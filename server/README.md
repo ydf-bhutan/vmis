@@ -1,0 +1,237 @@
+﻿# VMIS Server
+
+FastAPI backend for the Volunteer Management Information System. Implemented modules include `users`, `auth`, `roles`, and `permissions`. Volunteer registration, login, token refresh, logout, a protected current-user endpoint, and permission-protected role and permission catalogs are available.
+
+[Repository overview](../README.md) · [Client documentation](../client/README.md)
+
+## Requirements
+
+- Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
+- PostgreSQL 17 or another supported modern PostgreSQL release, including its `psql` client.
+- Two terminals: one for PostgreSQL administration and one for the API.
+
+The Windows examples below use PowerShell. Run API commands from `server/` so `.env` is loaded and `app.main` is importable.
+
+## Local database setup
+
+Start your PostgreSQL service. On Windows, check it with `Get-Service -Name 'postgresql*'`. If `psql` is not on `PATH`, use its full path, for example `& 'C:\Program Files\PostgreSQL\17\bin\psql.exe'`.
+
+Connect as a PostgreSQL administrator:
+
+```powershell
+psql -h 127.0.0.1 -U postgres -d postgres
+```
+
+At the `postgres=#` prompt, create a dedicated local user and database. `\password` prompts for a password without putting it into the shell command history:
+
+```sql
+CREATE ROLE vmis LOGIN;
+\password vmis
+CREATE DATABASE vmis OWNER vmis;
+\q
+```
+
+Use the password you chose in `DATABASE_URL`. If it contains URL reserved characters such as `@`, `:`, `/`, or `#`, percent-encode them in the URL. The database role only needs to own the `vmis` database; do not use the `postgres` superuser for the application.
+
+## Environment and dependencies
+
+From the repository root:
+
+```powershell
+cd server
+Copy-Item .env.example .env
+uv sync --locked
+```
+
+Edit `server/.env` and set these values:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Async PostgreSQL URL: `postgresql+asyncpg://vmis:<encoded-password>@127.0.0.1:5432/vmis` |
+| `APP_ENV` | `development`, `test`, or `production`; development accepts missing `Origin` headers from API clients |
+| `JWT_SECRET_KEY` | Random secret with at least 32 characters; never commit it |
+| `JWT_ISSUER` | Access-token issuer; default `vmis-api` |
+| `ACCESS_TOKEN_MINUTES` | Access-token lifetime; default 15, allowed 1–60 |
+| `REFRESH_TOKEN_DAYS` | Refresh-cookie and session lifetime; default 7, allowed 1–30 |
+| `REFRESH_COOKIE_SECURE` | `false` for plain HTTP localhost only; `true` for HTTPS deployments |
+| `CORS_ORIGINS` | JSON array of exact allowed frontend origins, for example `["http://localhost:3000"]` |
+
+Generate a secret in PowerShell without committing it:
+
+```powershell
+uv run python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Copy the output into `JWT_SECRET_KEY` in `.env`. Keep `.env` private; only `.env.example` belongs in version control.
+
+For browser requests, use the same host name on both apps, such as `http://localhost:3000` for the client and `http://localhost:8000` for the API. A browser treats `localhost` and `127.0.0.1` as different sites, which affects the refresh cookie. If your frontend uses another origin, add that exact origin to `CORS_ORIGINS`. Set `REFRESH_COOKIE_SECURE=true` behind HTTPS in deployment.
+
+## Create tables, seed roles, and run the API
+
+From `server/` after configuring `.env`:
+
+```powershell
+uv run alembic upgrade head
+```
+
+Set these bootstrap values in `server/.env` before running the seeder. Use a unique password of at least 12 characters. The password is hashed before storage. Keep these credentials out of source control and rotate the password after initial setup if the account will be used beyond local development.
+
+| Variable | Purpose |
+| --- | --- |
+| `ADMIN_EMAIL` | Initial administrator email |
+| `ADMIN_USERNAME` | Initial administrator username |
+| `ADMIN_PASSWORD` | Initial administrator password (minimum 12 characters) |
+| `ADMIN_FIRST_NAME` | Administrator profile first name |
+| `ADMIN_LAST_NAME` | Administrator profile last name |
+
+Then run the idempotent seeder and start the API:
+
+```powershell
+uv run python -m app.seeders.seed_rbac
+uv run uvicorn app.main:app --reload --host localhost --port 8000
+```
+
+The seeder creates `ADMIN`, `COORDINATOR`, and `VOLUNTEER` system roles and an initial permission catalog. It grants all seeded permissions to `ADMIN`, a focused activity and attendance set to `COORDINATOR`, and self-service permissions to `VOLUNTEER`. If an account already matches both configured admin email and username, the seeder assigns the admin role without changing its password. Conflicting identities stop the seeder for manual resolution. Volunteer registration also requires the seeder because it assigns the `VOLUNTEER` role.
+
+Open `http://localhost:8000/docs` for the interactive API reference. To check the schema version later, run `uv run alembic current`. Apply future migrations with `uv run alembic upgrade head`. Do not use `Base.metadata.create_all()` for application setup.
+
+## API endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/volunteers/register` | Create a volunteer user and profile and assign the seeded `VOLUNTEER` role; returns a standard response envelope |
+| `POST` | `/api/v1/auth/login` | Authenticate; return the access token in the response envelope and refresh token in an HttpOnly cookie |
+| `POST` | `/api/v1/auth/refresh` | Rotate the refresh cookie and return the new access token in the response envelope |
+| `POST` | `/api/v1/auth/logout` | Revoke the refresh session, clear the cookie, and return a standard response envelope |
+| `GET` | `/api/v1/auth/me` | Return the active user and effective permission codes in a standard response envelope |
+| `GET` | `/api/v1/roles?page=1&page_size=20` | Paginated role list and assigned permissions (`roles.read`) |
+| `GET` | `/api/v1/permissions?page=1&page_size=20` | Paginated permission catalog (`permissions.read`) |
+| `GET` | `/` | Basic API greeting in a standard response envelope |
+
+Registration accepts `email`, `username`, `password`, `first_name`, and `last_name`; `middle_name`, `date_of_birth`, `gender`, and `phone` are optional. Passwords must have at least 12 characters. Usernames allow letters, digits, `_`, `.`, and `-`. Email and username are normalized to lowercase. Duplicate email or username returns HTTP 409. Registration does not log the user in; call login next.
+
+The login and refresh token response is shaped like:
+
+```json
+{"success":true,"message":"Login successful","data":{"access_token":"<JWT>","token_type":"bearer","expires_in":900}}
+```
+
+The authenticated `/api/v1/auth/me` response includes a sorted `permissions` array containing the user's effective permission codes. The frontend uses these codes to decide which routes and controls to display; API routes must still enforce permissions on the server.
+
+The refresh token is never returned in JSON. It is an opaque random token whose SHA-256 hash is stored in `auth_sessions`; the cookie is `HttpOnly`, `SameSite=Lax`, scoped to `/api/v1/auth`, and `Secure` when configured. Refresh rotates it, and logout revokes it. Access tokens are short-lived JWTs and remain valid until expiry after logout. Keep access tokens in memory in browser clients and send them as `Authorization: Bearer <token>`; do not put them in local storage.
+
+## Response formats
+
+Standard successful endpoints use a generic envelope:
+
+```json
+{
+  "success": true,
+  "message": "Volunteer registered successfully",
+  "data": {
+    "id": "<uuid>",
+    "email": "volunteer@example.com",
+    "username": "volunteer1",
+    "status": "ACTIVE",
+    "first_name": "Demo",
+    "middle_name": null,
+    "last_name": "Volunteer"
+  }
+}
+```
+
+Paginated endpoints use the same success, message, and data fields, with page metadata in `meta`:
+
+```json
+{
+  "success": true,
+  "message": "Roles retrieved successfully",
+  "data": [],
+  "meta": {
+    "page": 1,
+    "page_size": 20,
+    "total_items": 0,
+    "total_pages": 0,
+    "has_next": false,
+    "has_previous": false
+  }
+}
+```
+
+Pagination defaults to page 1 with 20 records per page. `page_size` must be between 1 and 100. Login and refresh place their token payload inside `data`; the opaque refresh token remains only in the HttpOnly cookie. Logout returns HTTP 200 with the standard envelope and `data: null`.
+
+When `APP_ENV=development`, login, refresh, and logout accept requests without an `Origin` header so Postman and Bruno can call the API directly. If an `Origin` header is present, it must match the API origin or one of `CORS_ORIGINS`. In `test` and `production`, an allowed `Origin` is required. Browser requests send it automatically. For refresh and logout, browser clients must also use `credentials: "include"`.
+
+## Try the flow in PowerShell
+
+Run this from another PowerShell terminal after starting the API. Change the example password before use:
+
+```powershell
+$base = 'http://localhost:8000'
+$origin = @{ Origin = 'http://localhost:3000' }
+$volunteer = @{
+  email = 'volunteer@example.com'
+  username = 'volunteer1'
+  password = 'replace-with-a-long-unique-password'
+  first_name = 'Demo'
+  last_name = 'Volunteer'
+} | ConvertTo-Json
+Invoke-RestMethod "$base/api/v1/volunteers/register" -Method Post -ContentType 'application/json' -Body $volunteer
+
+$webSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$login = @{ email = 'volunteer@example.com'; password = 'replace-with-a-long-unique-password' } | ConvertTo-Json
+$tokens = Invoke-RestMethod "$base/api/v1/auth/login" -Method Post -ContentType 'application/json' -Headers $origin -Body $login -WebSession $webSession
+$tokens.data.access_token
+Invoke-RestMethod "$base/api/v1/auth/me" -Headers @{ Authorization = "Bearer $($tokens.data.access_token)" }
+$newTokens = Invoke-RestMethod "$base/api/v1/auth/refresh" -Method Post -Headers $origin -WebSession $webSession
+Invoke-RestMethod "$base/api/v1/auth/logout" -Method Post -Headers $origin -WebSession $webSession
+```
+
+The registration password in this example is only for local testing. PowerShell variables and command history can expose it; use a test account. If using Swagger UI, complete registration first, then call login. The browser handles the cookie automatically.
+
+## Structure
+
+```text
+server/
+|-- app/
+|   |-- core/config.py         # Validated settings
+|   |-- shared/responses.py    # Generic response envelopes and pagination
+|   |-- db/                     # SQLAlchemy metadata and async sessions
+|   |-- modules/
+|   |   |-- users/
+|   |   |   |-- models/         # User and profile database models
+|   |   |   |-- schemas/        # Registration and response contracts
+|   |   |   |-- routers/        # Volunteer HTTP endpoint
+|   |   |   |-- repositories/   # User queries
+|   |   |   `-- services/       # Registration rules
+|   |   |-- roles/              # Role models, APIs, repositories, and services
+|   |   |-- permissions/        # Permission models, APIs, repositories, and checks
+|   |   `-- auth/
+|   |       |-- models/         # Refresh-session database model
+|   |       |-- schemas/        # Login and token contracts
+|   |       |-- routers/        # Auth HTTP endpoints and cookie handling
+|   |       |-- repositories/   # Refresh-session queries
+|   |       `-- services/       # Login, refresh, logout, and token security
+|   `-- main.py                 # App setup and CORS
+|-- app/seeders/                # Idempotent RBAC and administrator bootstrap
+|-- alembic/                    # Database migrations
+|-- alembic.ini
+|-- .env.example
+|-- pyproject.toml
+`-- uv.lock
+```
+
+The ERD contains many more entities than this implementation. The user profile's `profile_image_file_id` is kept as a UUID column without a foreign key until the ERD `files` table is implemented. Email verification is also not implemented; new volunteers are marked `ACTIVE` so they can log in after registration. The RBAC catalog protects role and permission listing and provides reusable permission checks for future endpoints; the other business modules and authorization policies still need implementation.
+
+## Development checks
+
+Run these from `server/`:
+
+```powershell
+uv run ruff check app alembic tests
+uv run ruff format --check app alembic tests
+uv run mypy app
+uv run pytest tests
+```
+
+The current tests cover token validation, registration input, cookie attributes, and origin checks without a database. Database integration tests should use a separate disposable PostgreSQL database; never point tests at your development database.

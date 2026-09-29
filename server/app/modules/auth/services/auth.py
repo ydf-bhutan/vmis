@@ -1,0 +1,111 @@
+import ipaddress
+from datetime import UTC, datetime, timedelta
+
+from fastapi import HTTPException, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.core.config import Settings
+from app.modules.auth.models import AuthSession
+from app.modules.auth.repositories.sessions import get_refresh_session_for_update
+from app.modules.auth.services.security import (
+    DUMMY_PASSWORD_HASH,
+    create_access_token,
+    hash_refresh_token,
+    new_refresh_token,
+    verify_password,
+)
+from app.modules.users.models import UserStatus
+from app.modules.users.repositories.users import (
+    get_user_by_email_for_update,
+    get_user_by_id,
+)
+
+INVALID_CREDENTIALS = HTTPException(
+    status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
+)
+INVALID_SESSION = HTTPException(
+    status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh session"
+)
+
+
+def client_ip(request: Request) -> str | None:
+    if request.client is None:
+        return None
+    try:
+        return str(ipaddress.ip_address(request.client.host))
+    except ValueError:
+        return None
+
+
+async def login(
+    session: AsyncSession,
+    email: str,
+    password: str,
+    request: Request,
+    settings: Settings,
+) -> tuple[str, str]:
+    now = datetime.now(UTC)
+    user = await get_user_by_email_for_update(session, email.lower())
+    if user is None:
+        await run_in_threadpool(verify_password, password, DUMMY_PASSWORD_HASH)
+        raise INVALID_CREDENTIALS
+    if user.status != UserStatus.ACTIVE:
+        await run_in_threadpool(verify_password, password, user.password_hash)
+        raise INVALID_CREDENTIALS
+    if user.locked_until and user.locked_until > now:
+        raise INVALID_CREDENTIALS
+    if not await run_in_threadpool(verify_password, password, user.password_hash):
+        user.failed_login_attempts += 1
+        if user.failed_login_attempts >= 5:
+            user.locked_until = now + timedelta(minutes=15)
+            user.failed_login_attempts = 0
+        await session.commit()
+        raise INVALID_CREDENTIALS
+
+    refresh = new_refresh_token()
+    session.add(
+        AuthSession(
+            user_id=user.id,
+            token_hash=hash_refresh_token(refresh),
+            ip_address=client_ip(request),
+            user_agent=request.headers.get("user-agent", "")[:255],
+            expires_at=now + timedelta(days=settings.refresh_token_days),
+        )
+    )
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    user.last_login_at = now
+    await session.commit()
+    return create_access_token(user.id, settings), refresh
+
+
+async def rotate_refresh(
+    session: AsyncSession, token: str, settings: Settings
+) -> tuple[str, str]:
+    now = datetime.now(UTC)
+    auth_session = await get_refresh_session_for_update(
+        session, hash_refresh_token(token)
+    )
+    if (
+        auth_session is None
+        or auth_session.revoked_at
+        or auth_session.expires_at <= now
+    ):
+        raise INVALID_SESSION
+    user = await get_user_by_id(session, auth_session.user_id)
+    if user is None or user.status != UserStatus.ACTIVE:
+        raise INVALID_SESSION
+    refresh = new_refresh_token()
+    auth_session.token_hash = hash_refresh_token(refresh)
+    await session.commit()
+    return create_access_token(user.id, settings), refresh
+
+
+async def revoke_refresh(session: AsyncSession, token: str) -> None:
+    auth_session = await get_refresh_session_for_update(
+        session, hash_refresh_token(token)
+    )
+    if auth_session is not None and auth_session.revoked_at is None:
+        auth_session.revoked_at = datetime.now(UTC)
+        await session.commit()

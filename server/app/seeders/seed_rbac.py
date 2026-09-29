@@ -1,0 +1,220 @@
+"""Idempotently seed RBAC permissions, built-in roles, and an initial admin."""
+
+import asyncio
+import re
+from uuid import uuid4
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.core.config import get_settings
+from app.db.session import get_session_factory
+from app.modules.auth.services.security import hash_password
+from app.modules.permissions.models import Permission
+from app.modules.roles.models import Role, RolePermission, UserRole
+from app.modules.users.models import User, UserProfile, UserStatus
+
+PERMISSIONS = {
+    "users.read": ("Read users", "View user accounts."),
+    "users.create": ("Create users", "Create user accounts."),
+    "users.update": ("Update users", "Update user accounts."),
+    "users.deactivate": ("Deactivate users", "Deactivate user accounts."),
+    "roles.read": ("Read roles", "View roles and their assigned permissions."),
+    "roles.create": ("Create roles", "Create roles."),
+    "roles.update": ("Update roles", "Update role definitions."),
+    "roles.assign": ("Assign roles", "Assign roles to users."),
+    "permissions.read": ("Read permissions", "View available permissions."),
+    "activities.read": ("Read activities", "View volunteer activities."),
+    "activities.create": ("Create activities", "Create volunteer activities."),
+    "activities.update": ("Update activities", "Update volunteer activities."),
+    "activities.delete": ("Delete activities", "Delete volunteer activities."),
+    "registrations.read": ("Read registrations", "View activity registrations."),
+    "registrations.create": ("Register for activities", "Register for activities."),
+    "registrations.cancel": ("Cancel registrations", "Cancel own registrations."),
+    "checkins.read": ("Read check-ins", "View volunteer check-ins."),
+    "checkins.record": ("Record check-ins", "Record volunteer attendance."),
+    "hours.read": ("Read service hours", "View verified service hours."),
+    "hours.verify": ("Verify service hours", "Verify submitted service hours."),
+    "reports.read": ("Read reports", "View operational reports."),
+    "settings.read": ("Read settings", "View system settings."),
+    "settings.update": ("Update settings", "Update system settings."),
+    "profile.read": ("Read own profile", "View own volunteer profile."),
+    "profile.update": ("Update own profile", "Update own volunteer profile."),
+}
+
+ADMIN_ROLE = "ADMIN"
+COORDINATOR_ROLE = "COORDINATOR"
+VOLUNTEER_ROLE = "VOLUNTEER"
+
+ALL_PERMISSIONS = set(PERMISSIONS)
+ROLE_PERMISSIONS = {
+    ADMIN_ROLE: ALL_PERMISSIONS,
+    COORDINATOR_ROLE: {
+        "users.read",
+        "activities.read",
+        "activities.create",
+        "activities.update",
+        "registrations.read",
+        "checkins.read",
+        "checkins.record",
+        "hours.read",
+        "hours.verify",
+        "reports.read",
+    },
+    VOLUNTEER_ROLE: {
+        "activities.read",
+        "registrations.create",
+        "registrations.cancel",
+        "profile.read",
+        "profile.update",
+        "hours.read",
+    },
+}
+ROLE_DETAILS = {
+    ADMIN_ROLE: ("Administrator", "Full system administration access."),
+    COORDINATOR_ROLE: (
+        "Coordinator",
+        "Manage activities and verify volunteer attendance and service hours.",
+    ),
+    VOLUNTEER_ROLE: ("Volunteer", "Self-registered volunteer access."),
+}
+
+
+def required_admin_settings() -> tuple[str, str, str, str, str]:
+    settings = get_settings()
+    values = (
+        settings.admin_email,
+        settings.admin_username,
+        settings.admin_password,
+        settings.admin_first_name,
+        settings.admin_last_name,
+    )
+    if any(value is None or not value.strip() for value in values):
+        raise SystemExit(
+            "Set ADMIN_EMAIL, ADMIN_USERNAME, ADMIN_PASSWORD, "
+            "ADMIN_FIRST_NAME, and ADMIN_LAST_NAME before seeding."
+        )
+    email, username, password, first_name, last_name = values
+    assert email and username and password and first_name and last_name
+    if len(password) < 12 or len(password) > 128:
+        raise SystemExit("ADMIN_PASSWORD must contain 12 to 128 characters.")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{3,100}", username.strip()):
+        raise SystemExit("ADMIN_USERNAME must use 3 to 100 letters, digits, _, . or -.")
+    if len(email.strip()) > 255:
+        raise SystemExit("ADMIN_EMAIL must be at most 255 characters.")
+    if (
+        not first_name.strip()
+        or not last_name.strip()
+        or len(first_name.strip()) > 100
+        or len(last_name.strip()) > 100
+    ):
+        raise SystemExit("Admin names must contain 1 to 100 nonblank characters.")
+    return (
+        email.strip().lower(),
+        username.strip().lower(),
+        password,
+        first_name.strip(),
+        last_name.strip(),
+    )
+
+
+async def seed(session: AsyncSession) -> None:
+    email, username, password, first_name, last_name = required_admin_settings()
+
+    permissions: dict[str, Permission] = {}
+    for code, (name, description) in PERMISSIONS.items():
+        permission = await session.scalar(
+            select(Permission).where(Permission.code == code)
+        )
+        if permission is None:
+            permission = Permission(code=code, name=name, description=description)
+            session.add(permission)
+        else:
+            permission.name = name
+            permission.description = description
+        permissions[code] = permission
+
+    roles: dict[str, Role] = {}
+    for code, (name, description) in ROLE_DETAILS.items():
+        role = await session.scalar(select(Role).where(Role.code == code))
+        if role is None:
+            role = Role(
+                code=code,
+                name=name,
+                description=description,
+                is_system_role=True,
+                is_active=True,
+            )
+            session.add(role)
+        else:
+            role.name = name
+            role.description = description
+            role.is_system_role = True
+            role.is_active = True
+        roles[code] = role
+
+    await session.flush()
+    for role_code, permission_codes in ROLE_PERMISSIONS.items():
+        role = roles[role_code]
+        for permission_code in permission_codes:
+            existing = await session.get(
+                RolePermission, (role.id, permissions[permission_code].id)
+            )
+            if existing is None:
+                session.add(
+                    RolePermission(
+                        role_id=role.id,
+                        permission_id=permissions[permission_code].id,
+                    )
+                )
+
+    matches = list(
+        (
+            await session.scalars(
+                select(User).where(
+                    or_(
+                        func.lower(User.email) == email,
+                        func.lower(User.username) == username,
+                    )
+                )
+            )
+        ).all()
+    )
+    if len(matches) > 1 or any(
+        user.email.lower() != email or user.username.lower() != username
+        for user in matches
+    ):
+        raise SystemExit(
+            "An existing account conflicts with ADMIN_EMAIL or ADMIN_USERNAME; "
+            "resolve the identity before seeding."
+        )
+
+    if matches:
+        admin = matches[0]
+    else:
+        admin = User(
+            id=uuid4(),
+            email=email,
+            username=username,
+            password_hash=await run_in_threadpool(hash_password, password),
+            status=UserStatus.ACTIVE,
+        )
+        admin.profile = UserProfile(first_name=first_name, last_name=last_name)
+        session.add(admin)
+        await session.flush()
+
+    has_admin_role = await session.get(UserRole, (admin.id, roles[ADMIN_ROLE].id))
+    if has_admin_role is None:
+        session.add(UserRole(user_id=admin.id, role_id=roles[ADMIN_ROLE].id))
+    await session.commit()
+
+
+async def main() -> None:
+    async with get_session_factory()() as session:
+        await seed(session)
+    print("RBAC permissions and roles seeded; admin role assigned.")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
