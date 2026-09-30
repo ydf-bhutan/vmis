@@ -5,6 +5,7 @@ import Link from "next/link"
 import { MoreHorizontal, Plus, Search, ShieldCheck } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import {
@@ -32,6 +33,7 @@ export function RolesPermissionsPage() {
   const overrides = useDemoRoleOverrides()
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<StatusFilter>("all")
+  const [page, setPage] = useState(1)
 
   const baseRoles = rolesQuery.data ?? demoRoles
   const roles = useMemo(
@@ -52,6 +54,13 @@ export function RolesPermissionsPage() {
       return matchesQuery && matchesStatus
     })
   }, [query, roles, status])
+  const pageSize = 5
+  const pageCount = Math.max(1, Math.ceil(filteredRoles.length / pageSize))
+  const currentPage = Math.min(page, pageCount)
+  const visibleRoles = filteredRoles.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  )
 
   function toggleStatus(role: Role, checked: boolean) {
     const updatedRole = { ...role, is_active: checked }
@@ -65,11 +74,11 @@ export function RolesPermissionsPage() {
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-            Roles &amp; Permissions
+          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
+            <ShieldCheck className="size-5" /> Roles &amp; Permissions
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage access levels for people using VMIS.
+            Manage roles, permissions, and access levels across the platform.
           </p>
         </div>
         <Button
@@ -108,7 +117,10 @@ export function RolesPermissionsPage() {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setPage(1)
+            }}
             placeholder="Search roles..."
             aria-label="Search roles"
             className="h-9 bg-card pl-9"
@@ -126,7 +138,10 @@ export function RolesPermissionsPage() {
           <DropdownMenuContent align="start" className="w-40">
             <DropdownMenuRadioGroup
               value={status}
-              onValueChange={(value) => setStatus(value as StatusFilter)}
+              onValueChange={(value) => {
+                setStatus(value as StatusFilter)
+                setPage(1)
+              }}
             >
               <DropdownMenuRadioItem value="all">
                 All statuses
@@ -172,7 +187,7 @@ export function RolesPermissionsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredRoles.map((role) => (
+              {visibleRoles.map((role) => (
                 <tr key={role.id} className="align-middle hover:bg-muted/30">
                   <th scope="row" className="min-w-0 px-4 py-3.5 font-medium">
                     <span className="flex min-w-0 items-center gap-2">
@@ -202,7 +217,7 @@ export function RolesPermissionsPage() {
                         }
                         aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
                       />
-                      <span className="w-[76px] shrink-0 rounded-full border border-border px-2 py-0.5 text-center text-xs">
+                      <span className={`w-[76px] shrink-0 rounded-full border px-2 py-0.5 text-center text-xs ${role.is_active ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-border bg-muted/30 text-muted-foreground"}`}>
                         {role.is_active ? "Active" : "Inactive"}
                       </span>
                     </div>
@@ -237,9 +252,12 @@ export function RolesPermissionsPage() {
             </tbody>
           </table>
         </div>
-        <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-          Showing {filteredRoles.length} of {roles.length} roles
-        </div>
+        <DataTablePagination
+          page={currentPage}
+          pageSize={pageSize}
+          totalItems={filteredRoles.length}
+          onPageChange={setPage}
+        />
       </div>
     </main>
   )

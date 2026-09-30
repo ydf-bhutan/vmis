@@ -33,6 +33,11 @@ function DashboardHeader() {
   const isCreate = pathname.endsWith("/new")
   const isEdit = pathname.endsWith("/edit")
   const isRolesRoute = pathname.startsWith("/dashboard/roles-permissions")
+  const isUsersRoute = pathname.startsWith("/dashboard/users")
+  const isNewUser = pathname.endsWith("/new")
+  const userId = isUsersRoute && !isNewUser && pathname !== "/dashboard/users"
+    ? pathname.endsWith("/edit") ? pathname.split("/").at(-2) : pathname.split("/").at(-1)
+    : undefined
   const roleId = isEdit ? pathname.split("/").at(-2) : undefined
 
   const roles = useMemo(
@@ -41,7 +46,9 @@ function DashboardHeader() {
   )
   const roleName = roles.find((role) => role.id === roleId)?.name
 
-  const pageTitle = isCreate
+  const pageTitle = isUsersRoute
+    ? isNewUser ? "Add New User" : pathname.endsWith("/edit") ? "Edit User" : userId ? "User Details" : "User Accounts"
+    : isCreate
     ? "Add Roles & Permissions"
     : isEdit
       ? roleName || "Edit Role"
@@ -50,7 +57,7 @@ function DashboardHeader() {
         : "Dashboard"
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur supports-backdrop-filter:bg-background/80 md:px-6">
+    <header className="sticky top-0 z-20 flex h-[72px] shrink-0 items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur supports-backdrop-filter:bg-background/80 md:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1" />
         <Separator orientation="vertical" className="h-5" />
@@ -77,7 +84,27 @@ function DashboardHeader() {
                 </BreadcrumbItem>
               </>
             ) : null}
-            {isCreate || isEdit ? (
+            {isUsersRoute ? (
+              <>
+                <BreadcrumbSeparator className="hidden sm:inline-flex" />
+                <BreadcrumbItem className="hidden sm:inline-flex">
+                  {isNewUser || userId ? (
+                    <BreadcrumbLink render={<a href="/dashboard/users" />}>
+                      User Accounts
+                    </BreadcrumbLink>
+                  ) : (
+                    <BreadcrumbPage>User Accounts</BreadcrumbPage>
+                  )}
+                </BreadcrumbItem>
+                {isNewUser || userId ? (
+                  <>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem><BreadcrumbPage>{pageTitle}</BreadcrumbPage></BreadcrumbItem>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+            {isRolesRoute && (isCreate || isEdit) ? (
               <>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem>

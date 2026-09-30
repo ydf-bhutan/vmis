@@ -52,7 +52,7 @@ const sections = [
   {
     label: "Administration",
     items: [
-      { label: "User Accounts", href: "#", icon: UserRound },
+      { label: "User Accounts", href: "/dashboard/users", icon: UserRound },
       {
         label: "Roles & Permissions",
         href: "/dashboard/roles-permissions",
@@ -135,7 +135,7 @@ export function AppSidebar() {
               {section.items.map((item) => {
                 const Icon = item.icon
                 const active =
-                  item.href === "/dashboard/roles-permissions"
+                  item.href === "/dashboard/roles-permissions" || item.href === "/dashboard/users"
                     ? pathname.startsWith(item.href)
                     : item.href !== "#" && pathname === item.href
                 return (

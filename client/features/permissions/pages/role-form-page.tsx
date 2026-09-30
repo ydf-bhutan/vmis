@@ -3,11 +3,14 @@
 import { useMemo, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { z } from "zod"
+import { toast } from "sonner"
 import { ArrowLeft, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
 import type { PermissionCode } from "@/features/permissions/types/permission"
 import { PermissionSelector } from "@/features/permissions/components/permission-selector"
 import {
@@ -35,6 +38,12 @@ type RoleEditorProps = {
   groups: PermissionGroup[]
 }
 
+const roleSchema = z.object({
+  name: z.string().trim().min(2, "Role name must contain at least 2 characters.").max(60, "Role name must be 60 characters or fewer."),
+  description: z.string().trim().max(240, "Description must be 240 characters or fewer."),
+  permissions: z.array(z.string()).min(1, "Select at least one permission for this role."),
+})
+
 export function RoleFormPage(props: RoleFormPageProps) {
   const rolesQuery = useRoles()
   const permissionQuery = usePermissionCatalog()
@@ -58,7 +67,15 @@ export function RoleFormPage(props: RoleFormPageProps) {
   const role = roles.find((item) => item.id === props.roleId)
   if (!role && !rolesQuery.isFetched && !rolesQuery.isError) {
     return (
-      <main className="mx-auto w-full max-w-[860px] p-6" aria-busy="true" />
+      <main className="mx-auto w-full max-w-[900px] px-5 py-7 sm:px-8 sm:py-9" role="status" aria-label="Loading role">
+        <Skeleton className="h-8 w-20" />
+        <div className="mt-5 mb-7 space-y-2"><Skeleton className="h-5 w-32" /><Skeleton className="h-4 w-80" /></div>
+        <div className="space-y-6">
+          <div className="space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-10 w-full" /></div>
+          <div className="space-y-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-20 w-full" /></div>
+          <div className="space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-64 w-full" /></div>
+        </div>
+      </main>
     )
   }
   if (!role) {
@@ -118,28 +135,18 @@ function RoleEditor({
 
   function validate() {
     const nextErrors: FormErrors = {}
-    const normalizedName = name.trim()
-    if (!normalizedName) {
-      nextErrors.name = "Enter a role name."
-    } else if (normalizedName.length < 2) {
-      nextErrors.name = "Role name must contain at least 2 characters."
-    } else if (normalizedName.length > 60) {
-      nextErrors.name = "Role name must be 60 characters or fewer."
+    const result = roleSchema.safeParse({ name, description, permissions })
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = issue.path[0] as keyof FormErrors | undefined
+        if (key && !nextErrors[key]) nextErrors[key] = issue.message
+      }
     } else if (
       roles.some(
-        (role) =>
-          role.id !== roleId &&
-          role.name.trim().toLocaleLowerCase() ===
-            normalizedName.toLocaleLowerCase()
+        (role) => role.id !== roleId && role.name.trim().toLowerCase() === result.data.name.toLowerCase()
       )
     ) {
       nextErrors.name = "A role with this name already exists."
-    }
-    if (description.trim().length > 240) {
-      nextErrors.description = "Description must be 240 characters or fewer."
-    }
-    if (permissions.length === 0) {
-      nextErrors.permissions = "Select at least one permission for this role."
     }
     setErrors(nextErrors)
     return Object.keys(nextErrors).length === 0
@@ -163,6 +170,7 @@ function RoleEditor({
       permissions,
     }
     upsertDemoRole(nextRole)
+    toast.success(isEdit ? "Role changes saved in this browser." : "Role created in this browser.")
     router.push("/dashboard/roles-permissions")
   }
 
@@ -173,6 +181,7 @@ function RoleEditor({
     )
     if (!confirmed) return
     deleteDemoRole(initialRole.id)
+    toast.success("Role deleted from this browser.")
     router.push("/dashboard/roles-permissions")
   }
 

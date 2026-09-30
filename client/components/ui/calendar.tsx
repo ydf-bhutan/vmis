@@ -1,0 +1,294 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import { Popover } from "@base-ui/react/popover"
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { cn } from "cn"
+
+type CalendarProps = {
+  id?: string
+  value: string
+  onValueChange: (value: string) => void
+  onManualError?: (message: string | undefined) => void
+  disabled?: (date: Date) => boolean
+  "aria-invalid"?: boolean
+  "aria-describedby"?: string
+}
+
+const weekdays = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+const monthNames = Array.from({ length: 12 }, (_, month) =>
+  new Date(2020, month, 1).toLocaleDateString("en", { month: "long" })
+)
+
+function dateToIso(date: Date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
+
+function formatDate(value: string) {
+  if (!value) return ""
+  const [year, month, day] = value.split("-").map(Number)
+  return `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`
+}
+
+function maskDate(value: string) {
+  const digits = value.replace(/\D/g, "").slice(0, 8)
+  if (digits.length <= 2) return digits
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+}
+
+function parseDate(value: string): string | undefined {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
+  if (!match) return undefined
+  const [, dayText, monthText, yearText] = match
+  const day = Number(dayText)
+  const month = Number(monthText)
+  const year = Number(yearText)
+  const date = new Date(year, month - 1, day)
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return undefined
+  }
+  return dateToIso(date)
+}
+
+export function Calendar({
+  id,
+  value,
+  onValueChange,
+  onManualError,
+  disabled,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
+}: CalendarProps) {
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState(() => formatDate(value))
+  const selectedDate = value ? new Date(`${value}T00:00:00`) : new Date()
+  const [month, setMonth] = useState(
+    () => new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
+  )
+
+  const days = useMemo(() => {
+    const firstDay = new Date(month.getFullYear(), month.getMonth(), 1)
+    const offset = (firstDay.getDay() + 6) % 7
+    const firstCell = new Date(firstDay)
+    firstCell.setDate(firstDay.getDate() - offset)
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(firstCell)
+      date.setDate(firstCell.getDate() + index)
+      return date
+    })
+  }, [month])
+
+  function selectDate(date: Date) {
+    const isoDate = dateToIso(date)
+    onValueChange(isoDate)
+    setDraft(formatDate(isoDate))
+    onManualError?.(undefined)
+    setOpen(false)
+  }
+
+  function updateDraft(rawValue: string) {
+    const nextDraft = maskDate(rawValue)
+    setDraft(nextDraft)
+    onManualError?.(undefined)
+    const parsed = parseDate(nextDraft)
+    if (parsed) {
+      onValueChange(parsed)
+    } else {
+      onValueChange("")
+    }
+  }
+
+  function validateDraft() {
+    if (!draft) {
+      onManualError?.(undefined)
+      return
+    }
+    const parsed = parseDate(draft)
+    if (!parsed) {
+      onManualError?.("Enter a real date in DD/MM/YYYY format.")
+      return
+    }
+    const date = new Date(`${parsed}T00:00:00`)
+    if (disabled?.(date)) {
+      onManualError?.("Date of birth must be in the past.")
+      onValueChange("")
+      return
+    }
+    onValueChange(parsed)
+    onManualError?.(undefined)
+  }
+
+  const currentYear = new Date().getFullYear()
+  const years = Array.from({ length: 121 }, (_, index) => currentYear - index)
+
+  return (
+    <div className="flex w-full">
+      <Input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="bday"
+        maxLength={10}
+        placeholder="DD/MM/YYYY"
+        value={draft}
+        onChange={(event) => updateDraft(event.target.value)}
+        onBlur={validateDraft}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
+        className="h-9 rounded-r-none bg-card"
+      />
+      <Popover.Root open={open} onOpenChange={setOpen}>
+        <Popover.Trigger
+          type="button"
+          aria-label="Open date of birth calendar"
+          aria-invalid={ariaInvalid}
+          className={cn(
+            "inline-flex h-9 w-10 shrink-0 items-center justify-center rounded-r-lg border border-l-0 border-input bg-card text-muted-foreground outline-none hover:bg-muted focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/50",
+            ariaInvalid && "border-destructive"
+          )}
+        >
+          <CalendarDays className="size-4" />
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner sideOffset={6} className="z-50 outline-none">
+            <Popover.Popup className="w-[312px] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
+              <div className="mb-3 flex items-center justify-between gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Previous month"
+                  onClick={() =>
+                    setMonth((current) =>
+                      new Date(current.getFullYear(), current.getMonth() - 1, 1)
+                    )
+                  }
+                >
+                  <ChevronLeft />
+                </Button>
+                <Select
+                  value={String(month.getMonth())}
+                  onValueChange={(nextMonth) => {
+                    if (typeof nextMonth === "string") {
+                      setMonth((current) =>
+                        new Date(current.getFullYear(), Number(nextMonth), 1)
+                      )
+                    }
+                  }}
+                >
+                  <SelectTrigger aria-label="Select month" className="h-8 min-w-[112px] px-2 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {monthNames.map((name, index) => (
+                      <SelectItem key={name} value={String(index)}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={String(month.getFullYear())}
+                  onValueChange={(year) => {
+                    if (typeof year === "string") {
+                      setMonth((current) =>
+                        new Date(Number(year), current.getMonth(), 1)
+                      )
+                    }
+                  }}
+                >
+                  <SelectTrigger aria-label="Select year" className="h-8 min-w-[82px] px-2 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {years.map((year) => (
+                      <SelectItem key={year} value={String(year)}>
+                        {year}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Next month"
+                  onClick={() =>
+                    setMonth((current) =>
+                      new Date(current.getFullYear(), current.getMonth() + 1, 1)
+                    )
+                  }
+                >
+                  <ChevronRight />
+                </Button>
+              </div>
+              <p className="mb-2 text-center text-xs text-muted-foreground">
+                Choose a date of birth
+              </p>
+              <div role="grid" aria-label="Choose date">
+                <div role="row" className="mb-1 grid grid-cols-7">
+                  {weekdays.map((day) => (
+                    <span
+                      key={day}
+                      role="columnheader"
+                      className="py-1 text-center text-xs text-muted-foreground"
+                    >
+                      {day}
+                    </span>
+                  ))}
+                </div>
+                <div className="grid grid-cols-7 gap-y-1">
+                  {days.map((date) => {
+                    const iso = dateToIso(date)
+                    const isCurrentMonth = date.getMonth() === month.getMonth()
+                    const isSelected = iso === value
+                    const isToday = iso === dateToIso(new Date())
+                    const isDisabled = disabled?.(date) ?? false
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        role="gridcell"
+                        aria-selected={isSelected}
+                        aria-label={date.toLocaleDateString("en", { dateStyle: "full" })}
+                        disabled={isDisabled}
+                        onClick={() => selectDate(date)}
+                        className={cn(
+                          "mx-auto flex size-9 items-center justify-center rounded-md text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30",
+                          !isCurrentMonth && "text-muted-foreground/50",
+                          isToday && !isSelected && "border border-primary-text",
+                          isSelected &&
+                            "bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover hover:text-primary-button-foreground"
+                        )}
+                      >
+                        {date.getDate()}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+    </div>
+  )
+}
