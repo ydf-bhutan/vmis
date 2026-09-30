@@ -41,17 +41,4 @@ export type Permission = {
 export type PermissionResponse = ApiResponse<Permission>
 export type PermissionsResponse = PaginatedApiResponse<Permission>
 
-export type Role = {
-  id: string
-  code: string
-  name: string
-  description: string | null
-  is_system_role: boolean
-  is_active: boolean
-  permissions: PermissionCode[]
-}
-
-export type RoleResponse = ApiResponse<Role>
-export type RolesResponse = PaginatedApiResponse<Role>
-
 export type PermissionMatchMode = "all" | "any"
