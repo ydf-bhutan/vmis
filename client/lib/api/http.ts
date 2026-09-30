@@ -1,59 +1,94 @@
-const CONFIGURED_API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000"
-).replace(/\/$/, "")
-
-function apiBaseUrl(): string {
-  if (typeof window === "undefined") {
-    return CONFIGURED_API_BASE_URL
-  }
-
-  const apiUrl = new URL(CONFIGURED_API_BASE_URL)
-  const browserHost = window.location.hostname
-  const loopbackHosts = new Set(["localhost", "127.0.0.1"])
-
-  if (loopbackHosts.has(apiUrl.hostname) && loopbackHosts.has(browserHost)) {
-    apiUrl.hostname = browserHost
-  }
-
-  return apiUrl.toString().replace(/\/$/, "")
-}
-
-type ErrorPayload = {
+export type ApiErrorPayload = {
   detail?: unknown
   message?: unknown
-}
-
-function errorMessage(payload: unknown, fallback: string): string {
-  if (!payload || typeof payload !== "object") {
-    return fallback
-  }
-
-  const { detail, message } = payload as ErrorPayload
-  if (typeof detail === "string") {
-    return detail
-  }
-  if (typeof message === "string") {
-    return message
-  }
-
-  return fallback
 }
 
 export class ApiError extends Error {
   constructor(
     message: string,
-    readonly status: number,
-    readonly payload?: unknown
+    public readonly status: number
   ) {
     super(message)
     this.name = "ApiError"
   }
 }
 
+function getApiBaseUrl(): string {
+  const configuredBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL
+  const baseUrl =
+    configuredBaseUrl ||
+    (process.env.NODE_ENV === "development" ? "http://localhost:8000" : null)
+
+  if (!baseUrl) {
+    throw new Error(
+      "NEXT_PUBLIC_API_BASE_URL must be configured for this deployment"
+    )
+  }
+
+  let parsedUrl: URL
+  try {
+    parsedUrl = new URL(baseUrl)
+  } catch {
+    throw new Error("NEXT_PUBLIC_API_BASE_URL must be an absolute API origin")
+  }
+
+  const isLocalDevelopmentHttp =
+    process.env.NODE_ENV === "development" &&
+    parsedUrl.protocol === "http:" &&
+    ["localhost", "127.0.0.1"].includes(parsedUrl.hostname)
+  if (parsedUrl.protocol !== "https:" && !isLocalDevelopmentHttp) {
+    throw new Error("The VMIS API must use HTTPS outside local development")
+  }
+  if (
+    parsedUrl.pathname !== "/" ||
+    parsedUrl.username ||
+    parsedUrl.password ||
+    parsedUrl.search ||
+    parsedUrl.hash
+  ) {
+    throw new Error(
+      "NEXT_PUBLIC_API_BASE_URL must be an origin without credentials or query parameters"
+    )
+  }
+
+  return parsedUrl.toString().replace(/\/$/, "")
+}
+
+function getErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== "object") {
+    return fallback
+  }
+
+  const errorPayload = payload as ApiErrorPayload
+  if (typeof errorPayload.detail === "string") {
+    return errorPayload.detail
+  }
+  if (typeof errorPayload.message === "string") {
+    return errorPayload.message
+  }
+  if (Array.isArray(errorPayload.detail)) {
+    const messages = errorPayload.detail
+      .map((item) => {
+        if (item && typeof item === "object" && "msg" in item) {
+          return String(item.msg)
+        }
+        return null
+      })
+      .filter((message): message is string => message !== null)
+
+    if (messages.length > 0) {
+      return messages.join(" ")
+    }
+  }
+
+  return fallback
+}
+
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {}
 ): Promise<T> {
+  const requestUrl = `${getApiBaseUrl()}${path}`
   const headers = new Headers(init.headers)
   headers.set("Accept", "application/json")
   if (init.body && !headers.has("Content-Type")) {
@@ -62,27 +97,27 @@ export async function apiRequest<T>(
 
   let response: Response
   try {
-    response = await fetch(`${apiBaseUrl()}${path}`, {
+    response = await fetch(requestUrl, {
       ...init,
       headers,
-      credentials: "include",
       cache: "no-store",
+      credentials: "include",
     })
   } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error
+    }
     throw new ApiError(
-      error instanceof Error ? error.message : "Unable to reach the API",
-      0,
-      error
+      "Unable to connect to the VMIS API. Check your connection and try again.",
+      0
     )
   }
 
   const payload: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new ApiError(
-      errorMessage(payload, `Request failed with status ${response.status}`),
-      response.status,
-      payload
-    )
+    const fallback =
+      response.statusText || "The request could not be completed."
+    throw new ApiError(getErrorMessage(payload, fallback), response.status)
   }
 
   return payload as T

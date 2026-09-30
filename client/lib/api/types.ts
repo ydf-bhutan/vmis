@@ -1,6 +1,6 @@
 export type ApiResponse<T> = {
-  success: boolean
-  message: string
+  success: true
+  message: string | null
   data: T
 }
 
@@ -15,4 +15,9 @@ export type PaginationMeta = {
 
 export type PaginatedApiResponse<T> = ApiResponse<T[]> & {
   meta: PaginationMeta
+}
+
+export type PaginationParams = {
+  page?: number
+  page_size?: number
 }
