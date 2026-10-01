@@ -43,6 +43,18 @@ def managed_user_read(user: User) -> ManagedUserRead:
         middle_name=user.profile.middle_name,
         last_name=user.profile.last_name,
         phone=user.profile.phone,
+        contact_no=user.profile.phone,
+        date_of_birth=user.profile.date_of_birth,
+        gender=user.profile.gender,
+        marital_status=user.profile.marital_status,
+        qualification=user.profile.qualification,
+        country=user.profile.country,
+        volunteer_term=user.profile.volunteer_term,
+        organization=user.profile.organization,
+        dzongkhag=user.profile.dzongkhag,
+        gewog=user.profile.gewog,
+        village=user.profile.village,
+        account_active=user.status in (UserStatus.PENDING, UserStatus.ACTIVE),
         roles=[
             UserRoleRead(id=item.role.id, code=item.role.code, name=item.role.name)
             for item in user.roles
@@ -104,7 +116,8 @@ async def create_user(
     assigned_by: User,
     settings: Settings,
 ) -> ManagedUserRead:
-    if await find_duplicate(session, str(data.email), data.username):
+    username = data.username or f"user-{uuid.uuid4().hex[:12]}"
+    if await find_duplicate(session, str(data.email), username):
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Email or username already registered"
         )
@@ -113,15 +126,25 @@ async def create_user(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid role ID")
     user = User(
         email=str(data.email),
-        username=data.username,
+        username=username,
         password_hash=await run_in_threadpool(hash_password, secrets.token_urlsafe(48)),
-        status=UserStatus.PENDING,
+        status=(UserStatus.PENDING if data.account_active else UserStatus.DEACTIVATED),
     )
     user.profile = UserProfile(
         first_name=data.first_name,
         middle_name=data.middle_name,
         last_name=data.last_name,
-        phone=data.phone,
+        phone=data.contact_no,
+        date_of_birth=data.date_of_birth,
+        gender=data.gender,
+        marital_status=data.marital_status,
+        qualification=data.qualification,
+        country=data.country,
+        volunteer_term=data.volunteer_term,
+        organization=data.organization,
+        dzongkhag=data.dzongkhag,
+        gewog=data.gewog,
+        village=data.village,
     )
     user.roles.append(
         UserRole(role_id=role.id, role=role, assigned_by_user_id=assigned_by.id)
@@ -129,7 +152,8 @@ async def create_user(
     session.add(user)
     try:
         await session.flush()
-        await _issue_account_link(session, user, "INVITATION", settings)
+        if data.account_active:
+            await _issue_account_link(session, user, "INVITATION", settings)
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()

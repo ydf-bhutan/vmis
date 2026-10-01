@@ -48,7 +48,7 @@ async def register_volunteer(
         email=user.email,
         username=user.username,
         status=user.status,
-        first_name=user.profile.first_name,
+        first_name=user.profile.first_name or "",
         middle_name=user.profile.middle_name,
-        last_name=user.profile.last_name,
+        last_name=user.profile.last_name or "",
     )

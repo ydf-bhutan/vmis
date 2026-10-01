@@ -76,13 +76,17 @@ async def retrieve_user(
 async def post_user(
     data: ManagedUserCreate,
     current_user: User = Depends(require_permission("users.create")),
+    _: User = Depends(require_permission("roles.assign")),
     session: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[ManagedUserRead]:
     user = await create_user(session, data, current_user, settings)
-    return ApiResponse[ManagedUserRead](
-        message="User created and invitation sent successfully", data=user
+    message = (
+        "User created and invitation sent successfully"
+        if data.account_active
+        else "Deactivated user created successfully"
     )
+    return ApiResponse[ManagedUserRead](message=message, data=user)
 
 
 @router.patch("/{user_id}/status", response_model=ApiResponse[ManagedUserRead])
@@ -92,7 +96,7 @@ async def patch_user_status(
     current_user: User = Depends(require_permission("users.deactivate")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[ManagedUserRead]:
-    user = await set_user_status(session, user_id, data.status, current_user)
+    user = await set_user_status(session, user_id, data.resolved_status, current_user)
     return ApiResponse[ManagedUserRead](
         message="User status updated successfully", data=user
     )

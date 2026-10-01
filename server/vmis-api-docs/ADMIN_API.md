@@ -395,12 +395,19 @@ HEADERS: Content-Type: application/json; Accept: application/json
 BODY:
 {
   "email": "YOUR_REAL_TEST_INBOX",
-  "username": "vmis.invite.test",
-  "first_name": "Invite",
-  "middle_name": null,
-  "last_name": "Tester",
-  "phone": "+97517123456",
-  "role_id": "{{role_id}}"
+  "contact_no": "+97517123456",
+  "date_of_birth": "2000-01-15",
+  "gender": "FEMALE",
+  "marital_status": "SINGLE",
+  "qualification": "Bachelors Degree",
+  "country": "Bhutan",
+  "volunteer_term": "2026",
+  "organization": "Youth Development Fund",
+  "dzongkhag": "Thimphu",
+  "gewog": "Chang",
+  "village": "Changzamtok",
+  "role_id": "{{role_id}}",
+  "account_active": true
 }
 EXPECTED STATUS: 201
 EXPECTED RESULT: PENDING user returned and invitation email received; no token appears in JSON
@@ -413,7 +420,7 @@ Repeat unchanged to verify `409`. Use the all-zero UUID as `role_id` to verify
 
 ```text
 METHOD: GET
-URL: {{base_url}}/users?page=1&page_size=20&search=vmis.invite.test&status=PENDING&sort_by=created_at&sort_order=desc
+URL: {{base_url}}/users?page=1&page_size=20&search=YOUR_REAL_TEST_INBOX&status=PENDING&sort_by=created_at&sort_order=desc
 BODY: none
 EXPECTED STATUS: 200
 EXPECTED RESULT: the created user appears and no password/token field is present

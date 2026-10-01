@@ -15,9 +15,8 @@ http:
     type: json
     data: |-
       {
-        "code": "volunteer",
-        "name": "volunteer",
-        "description": "volunteer for a activity",
+        "name": "Event Coordinator",
+        "description": "Coordinates volunteer events.",
         "permission_ids": [
           "{{permission_id}}"
         ]

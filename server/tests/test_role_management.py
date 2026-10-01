@@ -59,6 +59,11 @@ async def test_create_role_with_permissions(monkeypatch: pytest.MonkeyPatch) -> 
     session.commit.assert_awaited_once()
 
 
+def test_role_code_is_generated_from_name() -> None:
+    role = RoleCreate(name="Event Coordinator")
+    assert role.code == "EVENT_COORDINATOR"
+
+
 @pytest.mark.asyncio
 async def test_create_role_rejects_duplicate(monkeypatch: pytest.MonkeyPatch) -> None:
     session = AsyncMock()
