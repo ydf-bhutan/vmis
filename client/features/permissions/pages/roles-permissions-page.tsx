@@ -106,9 +106,9 @@ export function RolesPermissionsPage() {
         </p>
       ) : rolesQuery.isSuccess ? (
         <p className="mb-4 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-          Role data is loaded from the API. Create, edit, delete, and status
-          changes are local demo actions because the API currently has read-only
-          catalogs.
+          Roles and permissions are loaded from the API. Role creation and
+          updates are supported; deletion and status changes are not exposed by
+          the current API.
         </p>
       ) : null}
 
@@ -215,6 +215,8 @@ export function RolesPermissionsPage() {
                         onCheckedChange={(checked) =>
                           toggleStatus(role, checked)
                         }
+                        disabled={rolesQuery.isSuccess}
+                        title={rolesQuery.isSuccess ? "Role status changes are not available in the API." : undefined}
                         aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
                       />
                       <span className={`w-[76px] shrink-0 rounded-full border px-2 py-0.5 text-center text-xs ${role.is_active ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-border bg-muted/30 text-muted-foreground"}`}>

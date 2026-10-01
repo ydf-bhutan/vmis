@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useState, type FormEvent } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { toast } from "sonner"
 import Link from "next/link"
@@ -20,6 +21,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { saveDemoUser } from "@/features/users/lib/demo-user-storage"
+import { createManagedUser } from "@/features/users/api/users-api"
+import { useRoles } from "@/features/permissions/hooks/use-roles"
+import { userQueryKeys } from "@/features/users/query-keys"
 import type { ManagedUser, ManagedUserInput } from "@/features/users/types/managed-user"
 
 const emptyForm: ManagedUserInput = {
@@ -121,6 +125,8 @@ export function UserForm({
   formId,
 }: Props) {
   const router = useRouter()
+  const queryClient = useQueryClient()
+  const rolesQuery = useRoles()
   const initial = useMemo<ManagedUserInput>(
     () =>
       user
@@ -146,6 +152,15 @@ export function UserForm({
   )
   const [values, setValues] = useState<ManagedUserInput>(initial)
   const [errors, setErrors] = useState<FormErrors>({})
+  const createMutation = useMutation({
+    mutationFn: createManagedUser,
+    onSuccess: async (createdUser) => {
+      toast.success(`Invitation created for ${createdUser.email}.`)
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
+      router.push("/dashboard/users")
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not create the user invitation."),
+  })
 
   function update(key: keyof ManagedUserInput, value: string) {
     setValues((current) => ({ ...current, [key]: value }))
@@ -165,9 +180,27 @@ export function UserForm({
     setErrors(nextErrors)
     if (!result.success) return
 
+    if (mode === "create") {
+      const role = rolesQuery.data?.find((item) => item.name === result.data.role)
+      if (!role) {
+        setErrors((current) => ({ ...current, role: "Select a role available from the API." }))
+        return
+      }
+      const nameParts = result.data.fullName.trim().split(/\s+/)
+      const username = result.data.email.split("@")[0].toLowerCase().replace(/[^a-z0-9._-]+/g, ".").replace(/^\.+|\.+$/g, "")
+      createMutation.mutate({
+        email: result.data.email.trim(),
+        username,
+        first_name: nameParts[0],
+        middle_name: null,
+        last_name: nameParts.slice(1).join(" ") || nameParts[0],
+        phone: result.data.phone.trim() || null,
+        role_id: role.id,
+      })
+      return
+    }
     saveDemoUser(result.data, user?.id)
-    toast.success(mode === "create" ? "Demo invitation created successfully." : "User details saved in this browser.")
-    if (mode === "create") router.push("/dashboard/users")
+    toast.success("User details saved in this browser.")
   }
 
   function textField(
@@ -224,7 +257,10 @@ export function UserForm({
             <SelectValue placeholder={placeholder} />
           </SelectTrigger>
           <SelectContent searchable>
-            {(choices[key] ?? []).map((choice) => (
+            {(key === "role" && rolesQuery.data?.length
+              ? rolesQuery.data.map((item) => item.name)
+              : choices[key] ?? []
+            ).map((choice) => (
               <SelectItem key={choice} value={choice}>
                 {choice}
               </SelectItem>
@@ -263,6 +299,11 @@ export function UserForm({
                 ? "Create a new account and assign a user role."
                 : "Update the user's account information and role."}
             </p>
+          {mode === "create" && rolesQuery.isSuccess ? (
+            <p className="mt-3 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+              The API accepts name, email, phone, and role for invitations. Other profile fields shown below are not stored by the current API.
+            </p>
+          ) : null}
           </div>
         </>
       ) : null}
@@ -345,6 +386,7 @@ export function UserForm({
             </Button>
             <Button
               type="submit"
+              disabled={createMutation.isPending}
               className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
             >
               {mode === "create" ? "Send Invitation" : <><Save className="size-4" /> Save Changes</>}

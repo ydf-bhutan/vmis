@@ -1,9 +1,0 @@
-info:
-  name: volunteer terms
-  type: folder
-  seq: 4
-
-request:
-  auth:
-    type: bearer
-    token: "{{access_token}}"
