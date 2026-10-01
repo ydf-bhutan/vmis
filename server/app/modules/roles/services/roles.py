@@ -38,6 +38,9 @@ def role_read(role: Role) -> RoleRead:
         description=role.description,
         is_system_role=role.is_system_role,
         is_active=role.is_active,
+        permission_ids=sorted(
+            (item.permission_id for item in role.permissions), key=str
+        ),
         permissions=sorted(item.permission.code for item in role.permissions),
     )
 
@@ -52,6 +55,7 @@ async def _validated_permissions(session: AsyncSession, ids: list[uuid.UUID]):
 
 
 async def create_role(session: AsyncSession, data: RoleCreate) -> RoleRead:
+    assert data.code is not None
     if await find_role_duplicate(session, data.code, data.name):
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Role code or name already exists"

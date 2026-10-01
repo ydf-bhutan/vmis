@@ -9,5 +9,7 @@ async def list_permissions(
     session: AsyncSession, pagination: PaginationParams
 ) -> tuple[list[Permission], PaginationMeta]:
     return await paginate_statement(
-        session, select(Permission).order_by(Permission.code), pagination
+        session,
+        select(Permission).order_by(Permission.category, Permission.name),
+        pagination,
     )

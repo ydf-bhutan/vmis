@@ -16,10 +16,16 @@ from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
 
 PERMISSIONS = {
-    "users.read": ("Read users", "View user accounts."),
+    "users.read": ("View users", "View user accounts."),
     "users.create": ("Create users", "Create user accounts."),
-    "users.update": ("Update users", "Update user accounts."),
-    "users.deactivate": ("Deactivate users", "Deactivate user accounts."),
+    "users.update": (
+        "Resend activation / password links",
+        "Update user accounts and resend access links.",
+    ),
+    "users.deactivate": (
+        "Activate / deactivate users",
+        "Activate or deactivate user accounts.",
+    ),
     "roles.read": ("Read roles", "View roles and their assigned permissions."),
     "roles.create": ("Create roles", "Create roles."),
     "roles.update": ("Update roles", "Update role definitions."),
@@ -80,6 +86,19 @@ ROLE_DETAILS = {
     VOLUNTEER_ROLE: ("Volunteer", "Self-registered volunteer access."),
 }
 
+PERMISSION_CATEGORIES = {
+    "users": "User Management",
+    "profile": "User Management",
+    "roles": "User Management",
+    "permissions": "User Management",
+    "settings": "Organization & Administration",
+    "reports": "Organization & Administration",
+    "activities": "Event Management",
+    "registrations": "Event Management",
+    "checkins": "Event Management",
+    "hours": "Event Management",
+}
+
 
 def required_admin_settings() -> tuple[str, str, str, str, str]:
     settings = get_settings()
@@ -124,15 +143,22 @@ async def seed(session: AsyncSession) -> None:
 
     permissions: dict[str, Permission] = {}
     for code, (name, description) in PERMISSIONS.items():
+        category = PERMISSION_CATEGORIES.get(code.partition(".")[0], "Other")
         permission = await session.scalar(
             select(Permission).where(Permission.code == code)
         )
         if permission is None:
-            permission = Permission(code=code, name=name, description=description)
+            permission = Permission(
+                code=code,
+                name=name,
+                description=description,
+                category=category,
+            )
             session.add(permission)
         else:
             permission.name = name
             permission.description = description
+            permission.category = category
         permissions[code] = permission
 
     roles: dict[str, Role] = {}

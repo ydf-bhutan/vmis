@@ -8,13 +8,35 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
-from app.modules.users.schemas import AccessLinkRead, ManagedUserCreate
+from app.modules.users.schemas import (
+    AccessLinkRead,
+    ManagedUserCreate,
+    UserStatusUpdate,
+)
 from app.modules.users.services.management import (
     create_user,
     get_user,
     resend_account_link,
     set_user_status,
 )
+
+
+def user_form(role_id: uuid.UUID, **overrides: object) -> ManagedUserCreate:
+    values: dict[str, object] = {
+        "email": "new@example.com",
+        "contact_no": "+975 17123456",
+        "date_of_birth": "2000-01-01",
+        "gender": "FEMALE",
+        "marital_status": "SINGLE",
+        "country": "Bhutan",
+        "volunteer_term": "2026",
+        "dzongkhag": "Thimphu",
+        "gewog": "Chang",
+        "village": "Changzamtok",
+        "role_id": role_id,
+    }
+    values.update(overrides)
+    return ManagedUserCreate.model_validate(values)
 
 
 def managed_user(status: UserStatus = UserStatus.ACTIVE) -> User:
@@ -82,21 +104,24 @@ async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> 
 
     result = await create_user(
         session,
-        ManagedUserCreate(
-            email="new@example.com",
-            username="new-user",
-            first_name="New",
-            last_name="User",
-            role_id=role.id,
-        ),
+        user_form(role.id, username="new-user", first_name="New", last_name="User"),
         current,
         settings,
     )
 
     assert result.status == UserStatus.PENDING
     assert result.roles[0].code == "COORDINATOR"
+    assert result.contact_no == "+975 17123456"
+    assert result.dzongkhag == "Thimphu"
     issue.assert_awaited_once()
     session.commit.assert_awaited_once()
+
+
+def test_account_active_switch_resolves_to_status() -> None:
+    assert UserStatusUpdate(account_active=True).resolved_status == UserStatus.ACTIVE
+    assert (
+        UserStatusUpdate(account_active=False).resolved_status == UserStatus.DEACTIVATED
+    )
 
 
 @pytest.mark.asyncio
@@ -108,12 +133,12 @@ async def test_create_user_rejects_duplicate(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(HTTPException) as error:
         await create_user(
             AsyncMock(),
-            ManagedUserCreate(
+            user_form(
+                uuid.uuid4(),
                 email="person@example.com",
                 username="person",
                 first_name="Test",
                 last_name="Person",
-                role_id=uuid.uuid4(),
             ),
             managed_user(),
             Settings(
@@ -138,12 +163,11 @@ async def test_create_user_rejects_invalid_role(
     with pytest.raises(HTTPException) as error:
         await create_user(
             AsyncMock(),
-            ManagedUserCreate(
-                email="new@example.com",
+            user_form(
+                uuid.uuid4(),
                 username="new-user",
                 first_name="New",
                 last_name="User",
-                role_id=uuid.uuid4(),
             ),
             managed_user(),
             Settings(

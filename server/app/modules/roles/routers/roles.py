@@ -34,6 +34,9 @@ async def get_roles(
             description=role.description,
             is_system_role=role.is_system_role,
             is_active=role.is_active,
+            permission_ids=sorted(
+                (association.permission_id for association in role.permissions), key=str
+            ),
             permissions=[
                 association.permission.code for association in role.permissions
             ],
