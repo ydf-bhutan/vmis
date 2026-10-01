@@ -41,6 +41,29 @@ PERMISSIONS = {
     "settings.update": ("Update settings", "Update system settings."),
     "profile.read": ("Read own profile", "View own volunteer profile."),
     "profile.update": ("Update own profile", "Update own volunteer profile."),
+    "volunteer_terms.read": ("Read volunteer terms", "View volunteer terms."),
+    "volunteer_terms.create": ("Create volunteer terms", "Create volunteer terms."),
+    "volunteer_terms.update": ("Update volunteer terms", "Edit volunteer terms."),
+    "volunteer_terms.deactivate": (
+        "Activate or deactivate volunteer terms",
+        "Change volunteer-term availability.",
+    ),
+    "resource_categories.read": (
+        "Read resource categories",
+        "View resource categories.",
+    ),
+    "resource_categories.create": (
+        "Create resource categories",
+        "Create resource categories.",
+    ),
+    "resource_categories.update": (
+        "Update resource categories",
+        "Edit resource categories.",
+    ),
+    "resource_categories.deactivate": (
+        "Activate or deactivate resource categories",
+        "Change resource-category availability.",
+    ),
 }
 
 ADMIN_ROLE = "ADMIN"
@@ -78,6 +101,21 @@ ROLE_DETAILS = {
         "Manage activities and verify volunteer attendance and service hours.",
     ),
     VOLUNTEER_ROLE: ("Volunteer", "Self-registered volunteer access."),
+}
+
+PERMISSION_CATEGORIES = {
+    "users": "User Management",
+    "profile": "User Management",
+    "roles": "User Management",
+    "permissions": "User Management",
+    "settings": "Organization & Administration",
+    "reports": "Organization & Administration",
+    "volunteer_terms": "Categories & Frameworks",
+    "resource_categories": "Categories & Frameworks",
+    "activities": "Event Management",
+    "registrations": "Event Management",
+    "checkins": "Event Management",
+    "hours": "Event Management",
 }
 
 
@@ -124,15 +162,22 @@ async def seed(session: AsyncSession) -> None:
 
     permissions: dict[str, Permission] = {}
     for code, (name, description) in PERMISSIONS.items():
+        category = PERMISSION_CATEGORIES.get(code.partition(".")[0], "Other")
         permission = await session.scalar(
             select(Permission).where(Permission.code == code)
         )
         if permission is None:
-            permission = Permission(code=code, name=name, description=description)
+            permission = Permission(
+                code=code,
+                name=name,
+                description=description,
+                category=category,
+            )
             session.add(permission)
         else:
             permission.name = name
             permission.description = description
+            permission.category = category
         permissions[code] = permission
 
     roles: dict[str, Role] = {}

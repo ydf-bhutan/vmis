@@ -12,3 +12,9 @@ variables:
   - name: user_id
     value: 2de4d566-2627-4e0a-8730-c196aa3ef539
     description: Current local administrator user ID; replace with the invited user's ID after Create User succeeds.
+  - name: volunteer_term_id
+    value: replace-after-create
+    description: Automatically set by Create Volunteer Term after a successful request.
+  - name: resource_category_id
+    value: replace-after-create
+    description: Automatically set by Create Resource Category after a successful request.
