@@ -21,6 +21,10 @@ This guide documents the implemented API under `/api/v1`. Protected requests use
 | Deactivate user | WORKING | `PATCH /users/{user_id}/status` | `users.deactivate` | `{"status":"DEACTIVATED"}` |
 | Resend invitation | BROKEN (local SMTP auth) | `POST /users/{user_id}/resend-access-link` for a `PENDING` user | `users.update` | None |
 | Send recovery link | BROKEN (local SMTP auth) | `POST /users/{user_id}/resend-access-link` for an `ACTIVE` user | `users.update` | None |
+| Manage volunteer terms | WORKING | `GET/POST /volunteer-terms`, `GET/PUT /volunteer-terms/{term_id}` | `volunteer_terms.read/create/update` | See Bruno folder |
+| Change volunteer term status | WORKING | `PATCH /volunteer-terms/{term_id}/status` | `volunteer_terms.deactivate` | `{"is_active":true}` |
+| Manage resource categories | WORKING | `GET/POST /resource-categories`, `GET/PUT /resource-categories/{category_id}` | `resource_categories.read/create/update` | See Bruno folder |
+| Change resource category status | WORKING | `PATCH /resource-categories/{category_id}/status` | `resource_categories.deactivate` | `{"is_active":true}` |
 
 Activation and deactivation intentionally share the existing status endpoint.
 Invitation resend and recovery intentionally share the existing access-link
@@ -490,6 +494,50 @@ returns `400`. Deactivate the user and call the access-link endpoint to verify
 To verify authentication, omit the Authorization header and expect `401`. To
 verify authorization, log in as an active user without the endpoint's required
 permission and expect `403`.
+
+### 10. Volunteer terms
+
+Run the requests in the `volunteer terms` Bruno folder in sequence. `Create
+Volunteer Term` stores `data.id` as `volunteer_term_id` automatically.
+
+```text
+POST {{base_url}}/volunteer-terms
+BODY: {"name":"One-Year Volunteer Term","description":"Approved one-year term.","duration_years":1}
+EXPECTED STATUS: 201
+
+GET {{base_url}}/volunteer-terms?page=1&page_size=20&search=One-Year&is_active=true&sort_by=name&sort_order=asc
+EXPECTED STATUS: 200
+
+PUT {{base_url}}/volunteer-terms/{{volunteer_term_id}}
+BODY: {"name":"Updated One-Year Volunteer Term","description":"Updated term.","duration_years":1}
+EXPECTED STATUS: 200
+
+PATCH {{base_url}}/volunteer-terms/{{volunteer_term_id}}/status
+BODY: {"is_active":false}
+EXPECTED STATUS: 200
+```
+
+### 11. Resource categories
+
+Run the requests in the `resource categories` Bruno folder in sequence. `Create
+Resource Category` stores `data.id` as `resource_category_id` automatically.
+
+```text
+POST {{base_url}}/resource-categories
+BODY: {"name":"Policies & Guidelines","description":"Official policies and standards."}
+EXPECTED STATUS: 201
+
+GET {{base_url}}/resource-categories?page=1&page_size=20&search=Policies&is_active=true&sort_by=name&sort_order=asc
+EXPECTED STATUS: 200
+
+PUT {{base_url}}/resource-categories/{{resource_category_id}}
+BODY: {"name":"Updated Policies & Guidelines","description":"Updated policies and standards."}
+EXPECTED STATUS: 200
+
+PATCH {{base_url}}/resource-categories/{{resource_category_id}}/status
+BODY: {"is_active":false}
+EXPECTED STATUS: 200
+```
 
 ## Email configuration and safety
 

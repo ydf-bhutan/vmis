@@ -15,20 +15,13 @@ http:
     type: json
     data: |-
       {
-        "email": "lekiwangmo281@gmail.com",
-        "contact_no": "+97517123456",
-        "date_of_birth": "2000-01-15",
-        "gender": "FEMALE",
-        "marital_status": "SINGLE",
-        "qualification": "Bachelors Degree",
-        "country": "Bhutan",
-        "volunteer_term": "2026",
-        "organization": "Youth Development Fund",
-        "dzongkhag": "Thimphu",
-        "gewog": "Chang",
-        "village": "Changzamtok",
-        "role_id": "{{role_id}}",
-        "account_active": true
+        "email": "pelden207@gmail.com",
+        "username": "pelden",
+        "first_name": "Invite",
+        "middle_name": null,
+        "last_name": "Tester",
+        "phone": "+97517123456",
+        "role_id": "{{role_id}}"
       }
   auth:
     type: bearer

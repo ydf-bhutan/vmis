@@ -16,6 +16,7 @@ from app.modules.users.schemas import (
 from app.modules.users.services.management import (
     create_user,
     get_user,
+    managed_user_read,
     resend_account_link,
     set_user_status,
 )
@@ -60,6 +61,17 @@ def managed_user(status: UserStatus = UserStatus.ACTIVE) -> User:
     user.profile = UserProfile(first_name="Test", last_name="Person")
     user.roles = [UserRole(user_id=user.id, role_id=role.id, role=role)]
     return user
+
+
+def test_managed_user_allows_profiles_without_names() -> None:
+    user = managed_user()
+    user.profile.first_name = None
+    user.profile.last_name = None
+
+    result = managed_user_read(user)
+
+    assert result.first_name is None
+    assert result.last_name is None
 
 
 @pytest.mark.asyncio

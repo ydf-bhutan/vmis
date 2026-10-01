@@ -121,6 +121,12 @@ Open `http://localhost:8000/docs` for the interactive API reference. To check th
 | `POST` | `/api/v1/users` | Create a user from the administration form and optionally send an invitation (`users.create` and `roles.assign`) |
 | `PATCH` | `/api/v1/users/{user_id}/status` | Activate or deactivate an account using `account_active` or `status` (`users.deactivate`) |
 | `POST` | `/api/v1/users/{user_id}/resend-access-link` | Send an invitation or recovery link (`users.update`) |
+| `GET/POST` | `/api/v1/volunteer-terms` | Search/list or create volunteer terms (`volunteer_terms.read`/`volunteer_terms.create`) |
+| `GET/PUT` | `/api/v1/volunteer-terms/{term_id}` | Retrieve or update a volunteer term (`volunteer_terms.read`/`volunteer_terms.update`) |
+| `PATCH` | `/api/v1/volunteer-terms/{term_id}/status` | Activate or deactivate a volunteer term (`volunteer_terms.deactivate`) |
+| `GET/POST` | `/api/v1/resource-categories` | Search/list or create resource categories (`resource_categories.read`/`resource_categories.create`) |
+| `GET/PUT` | `/api/v1/resource-categories/{category_id}` | Retrieve or update a resource category (`resource_categories.read`/`resource_categories.update`) |
+| `PATCH` | `/api/v1/resource-categories/{category_id}/status` | Activate or deactivate a resource category (`resource_categories.deactivate`) |
 | `POST` | `/api/v1/auth/set-password` | Consume a one-time invitation/recovery token and set the password |
 | `GET` | `/` | Basic API greeting in a standard response envelope |
 
@@ -146,6 +152,11 @@ Role responses include both permission codes and `permission_ids`, and a role co
 is generated from the submitted role name when the client omits it.
 
 Registration accepts `email`, `username`, `password`, `first_name`, and `last_name`; `middle_name`, `date_of_birth`, `gender`, and `phone` are optional. Passwords must have at least 12 characters. Usernames allow letters, digits, `_`, `.`, and `-`. Email and username are normalized to lowercase. Duplicate email or username returns HTTP 409. Registration does not log the user in; call login next.
+
+Volunteer-term and resource-category names are unique without regard to letter
+case. New records are active by default and are retained when deactivated.
+Volunteer durations are whole years from 1 through 100. Both list endpoints
+support `search`, `is_active`, `sort_by`, `sort_order`, `page`, and `page_size`.
 
 The login and refresh token response is shaped like:
 
@@ -243,6 +254,7 @@ server/
 |   |   |   `-- services/       # Registration rules
 |   |   |-- roles/              # Role models, APIs, repositories, and services
 |   |   |-- permissions/        # Permission models, APIs, repositories, and checks
+|   |   |-- resources/          # Volunteer-term and resource-category catalogs
 |   |   `-- auth/
 |   |       |-- models/         # Refresh-session database model
 |   |       |-- schemas/        # Login and token contracts

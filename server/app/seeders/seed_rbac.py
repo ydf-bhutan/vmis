@@ -47,6 +47,29 @@ PERMISSIONS = {
     "settings.update": ("Update settings", "Update system settings."),
     "profile.read": ("Read own profile", "View own volunteer profile."),
     "profile.update": ("Update own profile", "Update own volunteer profile."),
+    "volunteer_terms.read": ("Read volunteer terms", "View volunteer terms."),
+    "volunteer_terms.create": ("Create volunteer terms", "Create volunteer terms."),
+    "volunteer_terms.update": ("Update volunteer terms", "Edit volunteer terms."),
+    "volunteer_terms.deactivate": (
+        "Activate or deactivate volunteer terms",
+        "Change volunteer-term availability.",
+    ),
+    "resource_categories.read": (
+        "Read resource categories",
+        "View resource categories.",
+    ),
+    "resource_categories.create": (
+        "Create resource categories",
+        "Create resource categories.",
+    ),
+    "resource_categories.update": (
+        "Update resource categories",
+        "Edit resource categories.",
+    ),
+    "resource_categories.deactivate": (
+        "Activate or deactivate resource categories",
+        "Change resource-category availability.",
+    ),
 }
 
 ADMIN_ROLE = "ADMIN"
@@ -93,6 +116,11 @@ PERMISSION_CATEGORIES = {
     "permissions": "User Management",
     "settings": "Organization & Administration",
     "reports": "Organization & Administration",
+<<<<<<< HEAD
+=======
+    "volunteer_terms": "Categories & Frameworks",
+    "resource_categories": "Categories & Frameworks",
+>>>>>>> 9dc41116d0f54267769c5fb50e937a2264807a5f
     "activities": "Event Management",
     "registrations": "Event Management",
     "checkins": "Event Management",
