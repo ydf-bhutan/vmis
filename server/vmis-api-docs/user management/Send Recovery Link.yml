@@ -1,0 +1,22 @@
+info:
+  name: Send Recovery Link
+  type: http
+  seq: 7
+  description: For an ACTIVE user, invalidate outstanding account-action tokens and send a password recovery link. Requires users.update. The token is never returned.
+
+http:
+  method: POST
+  url: "{{base_url}}/users/{{user_id}}/resend-access-link"
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

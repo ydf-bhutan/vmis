@@ -15,17 +15,19 @@ export function LoginForm() {
   const login = useLogin()
   const [showPassword, setShowPassword] = useState(false)
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const formData = new FormData(event.currentTarget)
     const email = String(formData.get("email") ?? "").trim()
     const password = String(formData.get("password") ?? "")
 
-    login.mutate(
-      { email, password },
-      { onSuccess: () => router.replace("/dashboard") }
-    )
+    try {
+      await login.mutateAsync({ email, password })
+      router.replace("/dashboard")
+    } catch {
+      // The mutation renders the API error below the password field.
+    }
   }
 
   return (
@@ -79,23 +81,25 @@ export function LoginForm() {
               disabled={login.isPending}
               className="h-[30px] rounded-[9px] border-input bg-background/40 px-2 pr-9 text-xs shadow-none focus-visible:bg-card/75"
             />
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              size="icon-sm"
               aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
               aria-controls="password"
+              title={showPassword ? "Hide password" : "Show password"}
               disabled={login.isPending}
               onClick={() => setShowPassword((visible) => !visible)}
-              className="absolute top-px right-1 size-7 text-muted-foreground transition-colors hover:text-foreground active:translate-y-0 [&_svg]:transition-none"
+              className="absolute inset-y-0 right-0 z-10 flex w-9 items-center justify-center rounded-r-[9px] text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
             >
               {showPassword ? (
-                <EyeOff aria-hidden="true" />
+                <EyeOff
+                  aria-hidden="true"
+                  className="size-[18px] stroke-[2.25]"
+                />
               ) : (
-                <Eye aria-hidden="true" />
+                <Eye aria-hidden="true" className="size-[18px] stroke-[2.25]" />
               )}
-            </Button>
+            </button>
           </div>
         </div>
 

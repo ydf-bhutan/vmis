@@ -1,3 +1,3 @@
-from app.modules.roles.schemas.role import RoleRead
+from app.modules.roles.schemas.role import RoleCreate, RoleRead, RoleUpdate
 
-__all__ = ["RoleRead"]
+__all__ = ["RoleCreate", "RoleRead", "RoleUpdate"]

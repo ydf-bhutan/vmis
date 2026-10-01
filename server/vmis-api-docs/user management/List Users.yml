@@ -1,0 +1,22 @@
+info:
+  name: List Users
+  type: http
+  seq: 1
+  description: List users with profile and role data. Optional query parameters are search, status, role_id, sort_by, and sort_order. Requires users.read.
+
+http:
+  method: GET
+  url: "{{base_url}}/users?page=1&page_size=20&search=&sort_by=created_at&sort_order=desc"
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

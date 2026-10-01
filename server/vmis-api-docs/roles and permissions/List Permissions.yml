@@ -1,0 +1,22 @@
+info:
+  name: List Permissions
+  type: http
+  seq: 3
+  description: List permission IDs and codes for role create/edit forms. Requires permissions.read.
+
+http:
+  method: GET
+  url: "{{base_url}}/permissions?page=1&page_size=100"
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

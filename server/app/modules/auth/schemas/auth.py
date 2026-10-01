@@ -10,3 +10,8 @@ class TokenData(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
+
+
+class SetPasswordRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
+    password: str = Field(min_length=12, max_length=128)

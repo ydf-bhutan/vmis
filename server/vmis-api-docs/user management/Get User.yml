@@ -1,0 +1,22 @@
+info:
+  name: Get User
+  type: http
+  seq: 2
+  description: Retrieve one user's profile, status, and assigned roles. Requires users.read.
+
+http:
+  method: GET
+  url: "{{base_url}}/users/{{user_id}}"
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

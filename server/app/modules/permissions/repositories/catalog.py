@@ -1,8 +1,8 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.shared import PaginationMeta, PaginationParams, paginate_statement
 from app.modules.permissions.models import Permission
+from app.shared import PaginationMeta, PaginationParams, paginate_statement
 
 
 async def list_permissions(
