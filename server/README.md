@@ -54,7 +54,14 @@ Edit `server/.env` and set these values:
 | `ACCESS_TOKEN_MINUTES` | Access-token lifetime; default 15, allowed 1–60 |
 | `REFRESH_TOKEN_DAYS` | Refresh-cookie and session lifetime; default 7, allowed 1–30 |
 | `REFRESH_COOKIE_SECURE` | `false` for plain HTTP localhost only; `true` for HTTPS deployments |
-| `CORS_ORIGINS` | JSON array of exact allowed frontend origins, for example `["http://localhost:3000"]` |
+| `CORS_ORIGINS` | JSON array of exact allowed frontend origins, for example `["http://localhost:3000","http://127.0.0.1:3000"]` |
+| `FROM_EMAIL` | Sender address used for invitations and recovery links |
+| `SMTP_HOST` | SMTP server hostname |
+| `SMTP_PORT` | SMTP port; use 587 for STARTTLS or 465 for implicit TLS |
+| `SMTP_USERNAME` | SMTP account username |
+| `SMTP_PASSWORD` | SMTP account/application password; never commit it |
+| `FRONTEND_URL` | Frontend origin; account links use its `/set-password` route |
+| `ACCOUNT_ACTION_TOKEN_HOURS` | Invitation/recovery link lifetime; default 24, allowed 1–168 |
 
 Generate a secret in PowerShell without committing it:
 
@@ -79,8 +86,8 @@ Set these bootstrap values in `server/.env` before running the seeder. Use a uni
 | Variable | Purpose |
 | --- | --- |
 | `ADMIN_EMAIL` | Initial administrator email |
-| `ADMIN_USERNAME` | Initial administrator username |
-| `ADMIN_PASSWORD` | Initial administrator password (minimum 12 characters) |
+| `ADMIN_USERNAME` | Initial administrator username (3-100 ASCII letters, digits, `_`, `.`, or `-`) |
+| `ADMIN_PASSWORD` | Initial administrator password (12-128 characters) |
 | `ADMIN_FIRST_NAME` | Administrator profile first name |
 | `ADMIN_LAST_NAME` | Administrator profile last name |
 
@@ -105,8 +112,25 @@ Open `http://localhost:8000/docs` for the interactive API reference. To check th
 | `POST` | `/api/v1/auth/logout` | Revoke the refresh session, clear the cookie, and return a standard response envelope |
 | `GET` | `/api/v1/auth/me` | Return the active user and effective permission codes in a standard response envelope |
 | `GET` | `/api/v1/roles?page=1&page_size=20` | Paginated role list and assigned permissions (`roles.read`) |
+| `GET` | `/api/v1/roles/{role_id}` | Retrieve a role and its assigned permissions (`roles.read`) |
 | `GET` | `/api/v1/permissions?page=1&page_size=20` | Paginated permission catalog (`permissions.read`) |
+| `POST` | `/api/v1/roles` | Create a custom role and assign permission IDs (`roles.create`) |
+| `PUT` | `/api/v1/roles/{role_id}` | Update role details and replace assigned permissions (`roles.update`) |
+| `GET` | `/api/v1/users` | Paginated user search/filter/sort (`users.read`) |
+| `GET` | `/api/v1/users/{user_id}` | Retrieve user profile, roles, and account details (`users.read`) |
+| `POST` | `/api/v1/users` | Create a pending account and send an invitation (`users.create`) |
+| `PATCH` | `/api/v1/users/{user_id}/status` | Activate or deactivate an account (`users.deactivate`) |
+| `POST` | `/api/v1/users/{user_id}/resend-access-link` | Send an invitation or recovery link (`users.update`) |
+| `POST` | `/api/v1/auth/set-password` | Consume a one-time invitation/recovery token and set the password |
 | `GET` | `/` | Basic API greeting in a standard response envelope |
+
+Admin-created users receive a one-time link through the configured SMTP server. Only a SHA-256 hash
+of the random token is stored in `account_action_tokens`; the raw token is sent by
+email and is never returned by an API. Creating a user is rolled back if delivery
+fails. Resending invalidates outstanding account-action tokens. Invitation tokens
+activate pending users when their password is set, while recovery tokens preserve
+the current account status. Deactivation preserves user data and revokes active
+refresh sessions.
 
 Registration accepts `email`, `username`, `password`, `first_name`, and `last_name`; `middle_name`, `date_of_birth`, `gender`, and `phone` are optional. Passwords must have at least 12 characters. Usernames allow letters, digits, `_`, `.`, and `-`. Email and username are normalized to lowercase. Duplicate email or username returns HTTP 409. Registration does not log the user in; call login next.
 

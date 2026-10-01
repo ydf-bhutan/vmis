@@ -1,0 +1,30 @@
+info:
+  name: Deactivate User
+  type: http
+  seq: 5
+  description: Set an existing account to DEACTIVATED and revoke its refresh sessions. The record is retained. Requires users.deactivate.
+
+http:
+  method: PATCH
+  url: "{{base_url}}/users/{{user_id}}/status"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "status": "DEACTIVATED"
+      }
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
