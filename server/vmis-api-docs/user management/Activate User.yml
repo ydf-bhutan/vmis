@@ -1,7 +1,7 @@
 info:
   name: Activate User
   type: http
-  seq: 4
+  seq: 5
   description: Set an existing account to ACTIVE without deleting any data. Requires users.deactivate.
 
 http:
@@ -28,3 +28,20 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |-
+  # Activate a user
+
+  Changes the account status to `ACTIVE` without changing profile or role data.
+
+  | Item | Value |
+  | --- | --- |
+  | Method / path | `PATCH /api/v1/users/{user_id}/status` |
+  | Path input | Existing user UUID |
+  | JSON body | `{ "status": "ACTIVE" }` |
+  | Required permission | `users.deactivate` |
+  | Success | `200 OK` |
+
+  Use this endpoint for the Account Status toggle. Do not include status in Create User or Update User. This does not set a password; a pending user still needs the invitation/password flow before normal login.
+
+  Errors: `401`, `403`, `404`, or `422` for an invalid UUID/body.

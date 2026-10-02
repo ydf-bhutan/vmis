@@ -2,6 +2,7 @@ from app.modules.users.schemas.management import (
     AccessLinkRead,
     ManagedUserCreate,
     ManagedUserRead,
+    ManagedUserUpdate,
     UserRoleRead,
     UserStatusUpdate,
 )
@@ -15,6 +16,7 @@ __all__ = [
     "AccessLinkRead",
     "ManagedUserCreate",
     "ManagedUserRead",
+    "ManagedUserUpdate",
     "UserRead",
     "UserRoleRead",
     "UserStatusUpdate",

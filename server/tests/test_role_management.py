@@ -12,7 +12,12 @@ from app.modules.auth.services.security import create_access_token
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.roles.schemas import RoleCreate, RoleUpdate
-from app.modules.roles.services.roles import create_role, get_role, update_role
+from app.modules.roles.services.roles import (
+    create_role,
+    get_role,
+    set_role_status,
+    update_role,
+)
 from app.modules.users.models import User, UserStatus
 
 
@@ -59,9 +64,9 @@ async def test_create_role_with_permissions(monkeypatch: pytest.MonkeyPatch) -> 
     session.commit.assert_awaited_once()
 
 
-def test_role_code_is_generated_from_name() -> None:
-    role = RoleCreate(name="Event Coordinator")
-    assert role.code == "EVENT_COORDINATOR"
+def test_role_code_accepts_human_friendly_input() -> None:
+    assert RoleCreate(code="Y-VIA ", name="Y-VIA Volunteer").code == "Y_VIA"
+    assert RoleCreate(name="Event Volunteer").code == "EVENT_VOLUNTEER"
 
 
 @pytest.mark.asyncio
@@ -74,6 +79,7 @@ async def test_create_role_rejects_duplicate(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(HTTPException) as error:
         await create_role(session, RoleCreate(code="exists", name="Exists"))
     assert error.value.status_code == 409
+    assert error.value.detail == "Role code and name already exist"
 
 
 @pytest.mark.asyncio
@@ -148,6 +154,49 @@ async def test_update_role_returns_not_found(monkeypatch: pytest.MonkeyPatch) ->
 
 
 @pytest.mark.asyncio
+async def test_update_role_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    role = Role(
+        id=uuid.uuid4(),
+        code="VOLUNTEER",
+        name="Volunteer",
+        is_system_role=True,
+        is_active=True,
+    )
+    role.permissions = []
+    session = AsyncMock()
+    monkeypatch.setattr(
+        "app.modules.roles.services.roles.find_role", AsyncMock(return_value=role)
+    )
+
+    result = await set_role_status(session, role.id, False)
+
+    assert result.is_active is False
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_admin_role_cannot_be_deactivated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    role = Role(
+        id=uuid.uuid4(),
+        code="ADMIN",
+        name="Administrator",
+        is_system_role=True,
+        is_active=True,
+    )
+    role.permissions = []
+    monkeypatch.setattr(
+        "app.modules.roles.services.roles.find_role", AsyncMock(return_value=role)
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await set_role_status(AsyncMock(), role.id, False)
+
+    assert error.value.status_code == 409
+
+
+@pytest.mark.asyncio
 async def test_get_role_returns_permissions(monkeypatch: pytest.MonkeyPatch) -> None:
     permission = Permission(id=uuid.uuid4(), code="users.read", name="Read users")
     role = Role(
@@ -214,5 +263,8 @@ def test_role_endpoint_rejects_unauthorized_and_forbidden() -> None:
                 "/api/v1/roles", headers={"Authorization": f"Bearer {token}"}
             )
             assert response.status_code == 403
+            assert response.json() == {
+                "detail": "Insufficient permissions: requires roles.read"
+            }
     finally:
         app.dependency_overrides.clear()

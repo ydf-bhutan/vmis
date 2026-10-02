@@ -5,8 +5,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.modules.permissions.services.authorization import require_permission
-from app.modules.roles.schemas import RoleCreate, RoleRead, RoleUpdate
-from app.modules.roles.services import create_role, get_role, update_role
+from app.modules.roles.schemas import RoleCreate, RoleRead, RoleStatusUpdate, RoleUpdate
+from app.modules.roles.services import (
+    create_role,
+    get_role,
+    set_role_status,
+    update_role,
+)
 from app.modules.roles.services import get_roles as fetch_roles
 from app.modules.users.models import User
 from app.shared import (
@@ -79,3 +84,14 @@ async def put_role(
 ) -> ApiResponse[RoleRead]:
     role = await update_role(session, role_id, data)
     return ApiResponse[RoleRead](message="Role updated successfully", data=role)
+
+
+@router.patch("/{role_id}/status", response_model=ApiResponse[RoleRead])
+async def patch_role_status(
+    role_id: uuid.UUID,
+    data: RoleStatusUpdate,
+    _: User = Depends(require_permission("roles.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[RoleRead]:
+    role = await set_role_status(session, role_id, data.is_active)
+    return ApiResponse[RoleRead](message="Role status updated successfully", data=role)

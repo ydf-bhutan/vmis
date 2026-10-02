@@ -20,3 +20,35 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |-
+  # List users
+
+  Supplies the User Accounts table with paginated users, profile details, account status, and role assignments. It does not return password hashes, refresh tokens, or invitation tokens.
+
+  | Item | Value |
+  | --- | --- |
+  | Method / path | `GET /api/v1/users` |
+  | Body | None |
+  | Required permission | `users.read` |
+  | Success | `200 OK` |
+
+  ## Query parameters
+
+  | Name | Default | Behavior |
+  | --- | --- | --- |
+  | `page` | `1` | Page number, minimum 1. |
+  | `page_size` | `20` | 1-100. Follow `meta.has_next` to load more than 100 users. |
+  | `search` | empty | Partial, case-insensitive email, username, first-name, or last-name search. |
+  | `status` | omitted | Optional: `PENDING`, `ACTIVE`, `SUSPENDED`, or `DEACTIVATED`. |
+  | `role_id` | omitted | Optional role UUID; use this to list all coordinators or volunteers. |
+  | `sort_by` | `created_at` | `created_at`, `email`, `username`, or `status`. |
+  | `sort_order` | `desc` | `asc` or `desc`. |
+
+  Response `meta` contains `page`, `page_size`, `total_items`, `total_pages`, `has_next`, and `has_previous`.
+
+  Each `data` item uses the same shape as **Get User**. For large installations, request the next page while `meta.has_next` is true. Filtering by `role_id` is how the frontend retrieves all users assigned as coordinators or volunteers.
+
+  Empty `search` is allowed. Do not send an empty `status` or `role_id`; omit those query parameters unless a filter is selected.
+
+  Errors: `401`, `403`, or `422` for invalid query values.

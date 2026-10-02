@@ -14,13 +14,19 @@ This guide documents the implemented API under `/api/v1`. Protected requests use
 | List permissions | WORKING | `GET /permissions` | `permissions.read` | None |
 | Create role | WORKING | `POST /roles` | `roles.create` | `RoleCreate` |
 | Update role and permissions | WORKING | `PUT /roles/{role_id}` | `roles.update` | `RoleUpdate` |
+| Activate/deactivate role | WORKING | `PATCH /roles/{role_id}/status` | `roles.update` | `{"is_active":true}` |
 | List users | WORKING | `GET /users` | `users.read` | None |
 | Get user | WORKING | `GET /users/{user_id}` | `users.read` | None |
-| Create/invite user | BROKEN (local SMTP auth) | `POST /users` | `users.create` | `ManagedUserCreate` |
+| Create/invite user | BROKEN (local SMTP auth) | `POST /users` | `users.create` + `roles.assign` | `ManagedUserCreate` |
+| Update user/profile/role | WORKING | `PUT /users/{user_id}` | `users.update` + `roles.assign` | `ManagedUserUpdate` |
 | Activate user | WORKING | `PATCH /users/{user_id}/status` | `users.deactivate` | `{"status":"ACTIVE"}` |
 | Deactivate user | WORKING | `PATCH /users/{user_id}/status` | `users.deactivate` | `{"status":"DEACTIVATED"}` |
 | Resend invitation | BROKEN (local SMTP auth) | `POST /users/{user_id}/resend-access-link` for a `PENDING` user | `users.update` | None |
 | Send recovery link | BROKEN (local SMTP auth) | `POST /users/{user_id}/resend-access-link` for an `ACTIVE` user | `users.update` | None |
+| Manage volunteer terms | WORKING | `GET/POST /volunteer-terms`, `GET/PUT /volunteer-terms/{term_id}` | `volunteer_terms.read/create/update` | See Bruno folder |
+| Change volunteer term status | WORKING | `PATCH /volunteer-terms/{term_id}/status` | `volunteer_terms.deactivate` | `{"is_active":true}` |
+| Manage resource categories | WORKING | `GET/POST /resource-categories`, `GET/PUT /resource-categories/{category_id}` | `resource_categories.read/create/update` | See Bruno folder |
+| Change resource category status | WORKING | `PATCH /resource-categories/{category_id}/status` | `resource_categories.deactivate` | `{"is_active":true}` |
 
 Activation and deactivation intentionally share the existing status endpoint.
 Invitation resend and recovery intentionally share the existing access-link
@@ -82,7 +88,18 @@ included:
   "first_name": "Invite",
   "middle_name": null,
   "last_name": "Tester",
+  "date_of_birth": "2000-01-15",
+  "gender": "FEMALE",
+  "marital_status": "SINGLE",
   "phone": "+97517123456",
+  "qualification": "College Degree/Diploma",
+  "country": "Bhutan",
+  "volunteer_term": "1 Year",
+  "organization": "GCIT",
+  "dzongkhag": "Sarpang",
+  "gewog": "Samtenling",
+  "village": "Samtenthang",
+  "reason_for_joining": "I want to support my community.",
   "roles": [
     {
       "id": "9b56ab01-a46d-4ab6-9597-c5e7bba46f1a",
@@ -168,6 +185,11 @@ currently assigned ID removes it. An empty array removes every permission.
 Success is `200` with the updated role. Applicable errors are `401`, `403`, `404`,
 `409` for a duplicate name, and `422` for validation or an unknown permission.
 
+Roles are reusable definitions, not user slots. There is no limit on how many
+users may share a role: the same Coordinator role can be assigned to 20 users and
+the same Volunteer role to 200 users. Role and permission list endpoints are
+paginated; clients must follow `meta.has_next` when more than 100 records exist.
+
 ## User management
 
 ### List users
@@ -213,7 +235,18 @@ Applicable errors are `401`, `403`, and `422` for invalid query values.
   "first_name": "Invite",
   "middle_name": null,
   "last_name": "Tester",
+  "date_of_birth": "2000-01-15",
+  "gender": "FEMALE",
+  "marital_status": "SINGLE",
   "phone": "+97517123456",
+  "qualification": "College Degree/Diploma",
+  "country": "Bhutan",
+  "volunteer_term": "1 Year",
+  "organization": "GCIT",
+  "dzongkhag": "Sarpang",
+  "gewog": "Samtenling",
+  "village": "Samtenthang",
+  "reason_for_joining": "I want to support my community.",
   "role_id": "{{role_id}}"
 }
 ```
@@ -225,6 +258,25 @@ SMTP. Database changes roll back if email delivery fails. Success is `201` with
 the managed user; no token is returned. Applicable errors are `401`, `403`, `409`
 for duplicate email/username, `422` for input or role validation, and `503` when
 email is unconfigured or delivery fails.
+
+The required administration-form fields are `email`, `username`, `first_name`,
+`last_name`, `qualification`, `country`, `volunteer_term`, `dzongkhag`, `gewog`,
+`village`, `reason_for_joining`, and `role_id`. Middle name, date of birth,
+gender, marital status, phone, and organization are optional. Activation-link
+state and last login are server-managed display values, not create fields.
+
+### Update user
+
+- Method: `PUT`
+- Endpoint: `/api/v1/users/{user_id}`
+- Permission: `users.update`
+- Body: the complete Create User JSON body shown above.
+
+This full update saves identity/profile fields and replaces the administration
+form's role selection. The selected role remains reusable by other users. Status,
+last login, email verification, and invitation-link state are not editable here.
+Success is `200`. Applicable errors are `401`, `403`, `404`, `409` for an email
+or username used by another user, and `422` for validation or an invalid role.
 
 ### Activate user
 
@@ -395,19 +447,23 @@ HEADERS: Content-Type: application/json; Accept: application/json
 BODY:
 {
   "email": "YOUR_REAL_TEST_INBOX",
-  "contact_no": "+97517123456",
+  "username": "vmis.invite.test",
+  "first_name": "Invite",
+  "middle_name": null,
+  "last_name": "Tester",
   "date_of_birth": "2000-01-15",
   "gender": "FEMALE",
   "marital_status": "SINGLE",
-  "qualification": "Bachelors Degree",
+  "phone": "+97517123456",
+  "qualification": "College Degree/Diploma",
   "country": "Bhutan",
-  "volunteer_term": "2026",
-  "organization": "Youth Development Fund",
-  "dzongkhag": "Thimphu",
-  "gewog": "Chang",
-  "village": "Changzamtok",
-  "role_id": "{{role_id}}",
-  "account_active": true
+  "volunteer_term": "1 Year",
+  "organization": "GCIT",
+  "dzongkhag": "Sarpang",
+  "gewog": "Samtenling",
+  "village": "Samtenthang",
+  "reason_for_joining": "I want to support my community.",
+  "role_id": "{{role_id}}"
 }
 EXPECTED STATUS: 201
 EXPECTED RESULT: PENDING user returned and invitation email received; no token appears in JSON
@@ -420,7 +476,7 @@ Repeat unchanged to verify `409`. Use the all-zero UUID as `role_id` to verify
 
 ```text
 METHOD: GET
-URL: {{base_url}}/users?page=1&page_size=20&search=YOUR_REAL_TEST_INBOX&status=PENDING&sort_by=created_at&sort_order=desc
+URL: {{base_url}}/users?page=1&page_size=20&search=vmis.invite.test&status=PENDING&sort_by=created_at&sort_order=desc
 BODY: none
 EXPECTED STATUS: 200
 EXPECTED RESULT: the created user appears and no password/token field is present
@@ -433,6 +489,10 @@ EXPECTED RESULT: the created user, profile, status, and role are returned
 ```
 
 Use the all-zero UUID as `user_id` to verify `404`, then restore the real value.
+
+Run **Update User** with the same complete body, change `first_name` or another
+profile field, and expect `200` with the updated value. This confirms the User
+Details **Save Changes** integration before testing account actions.
 
 ### 7. Resend invitation
 
@@ -490,6 +550,50 @@ returns `400`. Deactivate the user and call the access-link endpoint to verify
 To verify authentication, omit the Authorization header and expect `401`. To
 verify authorization, log in as an active user without the endpoint's required
 permission and expect `403`.
+
+### 10. Volunteer terms
+
+Run the requests in the `volunteer terms` Bruno folder in sequence. `Create
+Volunteer Term` stores `data.id` as `volunteer_term_id` automatically.
+
+```text
+POST {{base_url}}/volunteer-terms
+BODY: {"name":"One-Year Volunteer Term","description":"Approved one-year term.","duration_years":1}
+EXPECTED STATUS: 201
+
+GET {{base_url}}/volunteer-terms?page=1&page_size=20&search=One-Year&is_active=true&sort_by=name&sort_order=asc
+EXPECTED STATUS: 200
+
+PUT {{base_url}}/volunteer-terms/{{volunteer_term_id}}
+BODY: {"name":"Updated One-Year Volunteer Term","description":"Updated term.","duration_years":1}
+EXPECTED STATUS: 200
+
+PATCH {{base_url}}/volunteer-terms/{{volunteer_term_id}}/status
+BODY: {"is_active":false}
+EXPECTED STATUS: 200
+```
+
+### 11. Resource categories
+
+Run the requests in the `resource categories` Bruno folder in sequence. `Create
+Resource Category` stores `data.id` as `resource_category_id` automatically.
+
+```text
+POST {{base_url}}/resource-categories
+BODY: {"name":"Policies & Guidelines","description":"Official policies and standards."}
+EXPECTED STATUS: 201
+
+GET {{base_url}}/resource-categories?page=1&page_size=20&search=Policies&is_active=true&sort_by=name&sort_order=asc
+EXPECTED STATUS: 200
+
+PUT {{base_url}}/resource-categories/{{resource_category_id}}
+BODY: {"name":"Updated Policies & Guidelines","description":"Updated policies and standards."}
+EXPECTED STATUS: 200
+
+PATCH {{base_url}}/resource-categories/{{resource_category_id}}/status
+BODY: {"is_active":false}
+EXPECTED STATUS: 200
+```
 
 ## Email configuration and safety
 

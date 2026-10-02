@@ -20,3 +20,26 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |-
+  # Get a role
+
+  Loads one role for its details/edit screen.
+
+  | Input | Required | Meaning |
+  | --- | --- | --- |
+  | Path `role_id` | Yes | Role UUID from **List Roles**. |
+
+  **Method/path:** `GET /api/v1/roles/{role_id}`
+  **Required permission:** `roles.read`
+  **Success:** `200 OK`
+
+  Response `data` contains `id`, immutable `code`, editable `name`/`description`, `is_system_role`, `is_active`, and the complete array of assigned permission **codes**.
+
+  To populate editable permission checkboxes, also call **List Permissions** and match `role.permissions` codes to catalog items. Update Role accepts permission UUIDs, not these codes.
+
+  | Status | Meaning |
+  | --- | --- |
+  | `401` / `403` | Authentication or permission failure. |
+  | `404` | No role has that UUID. |
+  | `422` | `role_id` is not a UUID. |

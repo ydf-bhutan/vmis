@@ -17,6 +17,17 @@ from app.modules.roles.schemas import RoleCreate, RoleRead, RoleUpdate
 from app.shared import PaginationMeta, PaginationParams
 
 
+def duplicate_role_detail(role: Role, code: str, name: str) -> str:
+    conflicts: list[str] = []
+    if role.code.lower() == code.lower():
+        conflicts.append("code")
+    if role.name.lower() == name.lower():
+        conflicts.append("name")
+    if len(conflicts) == 1:
+        return f"Role {conflicts[0]} already exists"
+    return "Role code and name already exist"
+
+
 async def get_roles(
     session: AsyncSession, pagination: PaginationParams
 ) -> tuple[list[Role], PaginationMeta]:
@@ -38,9 +49,6 @@ def role_read(role: Role) -> RoleRead:
         description=role.description,
         is_system_role=role.is_system_role,
         is_active=role.is_active,
-        permission_ids=sorted(
-            (item.permission_id for item in role.permissions), key=str
-        ),
         permissions=sorted(item.permission.code for item in role.permissions),
     )
 
@@ -55,10 +63,11 @@ async def _validated_permissions(session: AsyncSession, ids: list[uuid.UUID]):
 
 
 async def create_role(session: AsyncSession, data: RoleCreate) -> RoleRead:
-    assert data.code is not None
-    if await find_role_duplicate(session, data.code, data.name):
+    duplicate = await find_role_duplicate(session, data.code, data.name)
+    if duplicate is not None:
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "Role code or name already exists"
+            status.HTTP_409_CONFLICT,
+            duplicate_role_detail(duplicate, data.code, data.name),
         )
     permissions = await _validated_permissions(session, data.permission_ids)
     role = Role(
@@ -89,8 +98,14 @@ async def update_role(
     role = await find_role(session, role_id, for_update=True)
     if role is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
-    if await find_role_duplicate(session, role.code, data.name, exclude_id=role.id):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Role name already exists")
+    duplicate = await find_role_duplicate(
+        session, role.code, data.name, exclude_id=role.id
+    )
+    if duplicate is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            duplicate_role_detail(duplicate, role.code, data.name),
+        )
     permissions = await _validated_permissions(session, data.permission_ids)
     role.name = data.name
     role.description = data.description
@@ -109,4 +124,19 @@ async def update_role(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Role name already exists"
         ) from exc
+    return role_read(role)
+
+
+async def set_role_status(
+    session: AsyncSession, role_id: uuid.UUID, is_active: bool
+) -> RoleRead:
+    role = await find_role(session, role_id, for_update=True)
+    if role is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
+    if role.code == "ADMIN" and not is_active:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "The administrator role cannot be deactivated"
+        )
+    role.is_active = is_active
+    await session.commit()
     return role_read(role)

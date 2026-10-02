@@ -12,6 +12,7 @@ from app.modules.users.schemas import (
     AccessLinkRead,
     ManagedUserCreate,
     ManagedUserRead,
+    ManagedUserUpdate,
     UserStatusUpdate,
 )
 from app.modules.users.services.management import (
@@ -20,6 +21,7 @@ from app.modules.users.services.management import (
     get_users,
     resend_account_link,
     set_user_status,
+    update_user,
 )
 from app.shared import (
     ApiResponse,
@@ -81,12 +83,21 @@ async def post_user(
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[ManagedUserRead]:
     user = await create_user(session, data, current_user, settings)
-    message = (
-        "User created and invitation sent successfully"
-        if data.account_active
-        else "Deactivated user created successfully"
+    return ApiResponse[ManagedUserRead](
+        message="User created and invitation sent successfully", data=user
     )
-    return ApiResponse[ManagedUserRead](message=message, data=user)
+
+
+@router.put("/{user_id}", response_model=ApiResponse[ManagedUserRead])
+async def put_user(
+    user_id: uuid.UUID,
+    data: ManagedUserUpdate,
+    current_user: User = Depends(require_permission("users.update")),
+    _: User = Depends(require_permission("roles.assign")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[ManagedUserRead]:
+    user = await update_user(session, user_id, data, current_user)
+    return ApiResponse[ManagedUserRead](message="User updated successfully", data=user)
 
 
 @router.patch("/{user_id}/status", response_model=ApiResponse[ManagedUserRead])
