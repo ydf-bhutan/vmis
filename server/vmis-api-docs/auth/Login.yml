@@ -1,0 +1,42 @@
+info:
+  name: Login
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{base_url}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "12230035.gcit@rub.edu.bt",
+        "password": "Password@1234567"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        const accessToken = body?.data?.access_token;
+
+        if (
+          res.getStatus() >= 200 &&
+          res.getStatus() < 300 &&
+          typeof accessToken === "string" &&
+          accessToken.length > 0
+        ) {
+          bru.setVar("access_token", accessToken);
+        } else {
+          bru.deleteVar("access_token");
+          console.error("Login failed or access_token was missing; cleared the runtime token.");
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
