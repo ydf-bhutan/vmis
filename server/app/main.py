@@ -1,7 +1,12 @@
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
+from app.db.session import check_database_connection, close_database_connection
 from app.modules.auth.routers.auth import router as auth_router
 from app.modules.permissions.routers import router as permissions_router
 from app.modules.resources.routers import (
@@ -14,11 +19,26 @@ from app.modules.users.routers.volunteers import router as volunteers_router
 from app.shared import ApiResponse
 
 settings = get_settings()
+logger = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if settings.app_env != "test":
+        await check_database_connection()
+        logger.info("PostgreSQL readiness check succeeded")
+    try:
+        yield
+    finally:
+        if settings.app_env != "test":
+            await close_database_connection()
+
 
 app = FastAPI(
     title="VMIS API",
     description="Backend API for the Volunteer Management Information System",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

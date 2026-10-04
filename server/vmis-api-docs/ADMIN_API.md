@@ -17,12 +17,12 @@ This guide documents the implemented API under `/api/v1`. Protected requests use
 | Activate/deactivate role | WORKING | `PATCH /roles/{role_id}/status` | `roles.update` | `{"is_active":true}` |
 | List users | WORKING | `GET /users` | `users.read` | None |
 | Get user | WORKING | `GET /users/{user_id}` | `users.read` | None |
-| Create/invite user | BROKEN (local SMTP auth) | `POST /users` | `users.create` + `roles.assign` | `ManagedUserCreate` |
+| Create/invite user | WORKING | `POST /users` | `users.create` + `roles.assign` | `ManagedUserCreate` |
 | Update user/profile/role | WORKING | `PUT /users/{user_id}` | `users.update` + `roles.assign` | `ManagedUserUpdate` |
 | Activate user | WORKING | `PATCH /users/{user_id}/status` | `users.deactivate` | `{"status":"ACTIVE"}` |
 | Deactivate user | WORKING | `PATCH /users/{user_id}/status` | `users.deactivate` | `{"status":"DEACTIVATED"}` |
-| Resend invitation | BROKEN (local SMTP auth) | `POST /users/{user_id}/resend-access-link` for a `PENDING` user | `users.update` | None |
-| Send recovery link | BROKEN (local SMTP auth) | `POST /users/{user_id}/resend-access-link` for an `ACTIVE` user | `users.update` | None |
+| Resend invitation | WORKING | `POST /users/{user_id}/resend-access-link` for a `PENDING` user | `users.update` | None |
+| Send recovery link | WORKING | `POST /users/{user_id}/resend-access-link` for an `ACTIVE` user | `users.update` | None |
 | Manage volunteer terms | WORKING | `GET/POST /volunteer-terms`, `GET/PUT /volunteer-terms/{term_id}` | `volunteer_terms.read/create/update` | See Bruno folder |
 | Change volunteer term status | WORKING | `PATCH /volunteer-terms/{term_id}/status` | `volunteer_terms.deactivate` | `{"is_active":true}` |
 | Manage resource categories | WORKING | `GET/POST /resource-categories`, `GET/PUT /resource-categories/{category_id}` | `resource_categories.read/create/update` | See Bruno folder |
@@ -33,10 +33,11 @@ Invitation resend and recovery intentionally share the existing access-link
 endpoint: the current user status selects `INVITATION` or `RECOVERY`. No duplicate
 endpoint was added.
 
-The three email-dependent APIs are implemented and pass isolated tests, but the
-live configured SMTP server returned `535 Username and Password not accepted` on
-2026-09-30. They therefore return `503` in the current local environment until
-valid mailbox credentials (for Gmail, a current App Password) are configured.
+The three email-dependent APIs are implemented and pass isolated tests. The live
+configured SMTP connection, STARTTLS negotiation, and authentication were
+successfully verified on 2026-10-04 without sending a message. Delivery failures
+are logged by the server and return `503` while the database transaction is
+rolled back.
 
 All protected endpoints return `401` for a missing/invalid bearer token and `403`
 when the authenticated active user lacks the named permission. Request-schema and
