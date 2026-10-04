@@ -1,11 +1,14 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useMemo, type ReactNode } from "react"
 import { usePathname } from "next/navigation"
 import { Bell } from "lucide-react"
 
 import { AppSidebar } from "@/features/dashboard/components/app-sidebar"
+import { demoRoles } from "@/features/permissions/data/demo-roles"
 import { useRoles } from "@/features/permissions/hooks/use-roles"
+import { useDemoRoleOverrides } from "@/features/permissions/hooks/use-demo-role-overrides"
+import { mergeDemoRoleOverrides } from "@/features/permissions/lib/demo-role-storage"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   Breadcrumb,
@@ -26,6 +29,7 @@ import {
 function DashboardHeader() {
   const pathname = usePathname()
   const rolesQuery = useRoles()
+  const overrides = useDemoRoleOverrides()
   const isCreate = pathname.endsWith("/new")
   const isEdit = pathname.endsWith("/edit")
   const isRolesRoute = pathname.startsWith("/dashboard/roles-permissions")
@@ -36,7 +40,11 @@ function DashboardHeader() {
     : undefined
   const roleId = isEdit ? pathname.split("/").at(-2) : undefined
 
-  const roleName = rolesQuery.data?.find((role) => role.id === roleId)?.name
+  const roles = useMemo(
+    () => mergeDemoRoleOverrides(rolesQuery.data ?? demoRoles, overrides),
+    [rolesQuery.data, overrides]
+  )
+  const roleName = roles.find((role) => role.id === roleId)?.name
 
   const pageTitle = isUsersRoute
     ? isNewUser ? "Add New User" : pathname.endsWith("/edit") ? "Edit User" : userId ? "User Details" : "User Accounts"

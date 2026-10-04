@@ -1,7 +1,6 @@
 "use client"
 
 import { toast } from "sonner"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { ArrowLeft, Mail } from "lucide-react"
@@ -11,33 +10,19 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
 import { UserForm } from "@/features/users/components/user-form"
-import { useManagedUser } from "@/features/users/hooks/use-managed-users"
-import { resendManagedUserAccessLink, updateManagedUserStatus } from "@/features/users/api/users-api"
-import { userQueryKeys } from "@/features/users/query-keys"
+import { UserStatusBadge } from "@/features/users/components/user-status-badge"
+import { useDemoUsers } from "@/features/users/hooks/use-demo-users"
+import {
+  resendDemoActivation,
+  updateDemoUserStatus,
+} from "@/features/users/lib/demo-user-storage"
 
 export function UserDetailsPage() {
   const params = useParams<{ userId: string }>()
-  const queryClient = useQueryClient()
-  const apiUserQuery = useManagedUser(params.userId)
-  const user = apiUserQuery.data
-  const statusMutation = useMutation({
-    mutationFn: (active: boolean) => updateManagedUserStatus(params.userId, active),
-    onSuccess: async () => {
-      toast.success("User status updated.")
-      await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update user status."),
-  })
-  const resendMutation = useMutation({
-    mutationFn: () => resendManagedUserAccessLink(params.userId),
-    onSuccess: async () => {
-      toast.success("Account access link sent.")
-      await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not send the account access link."),
-  })
+  const users = useDemoUsers()
+  const user = users?.find((item) => item.id === params.userId)
 
-  if (apiUserQuery.isPending) {
+  if (users === null) {
     return (
       <main role="status" aria-label="Loading user account" className="mx-auto w-full max-w-[1050px] space-y-5 p-5 sm:p-7 lg:p-10">
         <Skeleton className="h-8 w-20" />
@@ -48,25 +33,12 @@ export function UserDetailsPage() {
     )
   }
 
-  if (apiUserQuery.isError) {
-    return (
-      <main className="mx-auto max-w-3xl p-8">
-        <h1 className="text-xl font-semibold">Could not load this user</h1>
-        <p className="mt-2 text-sm text-muted-foreground">The user details could not be retrieved from the API.</p>
-        <div className="mt-5 flex gap-2">
-          <Button type="button" onClick={() => void apiUserQuery.refetch()}>Retry</Button>
-          <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/users" />}>Back to users</Button>
-        </div>
-      </main>
-    )
-  }
-
   if (!user) {
     return (
       <main className="mx-auto max-w-3xl p-8">
         <h1 className="text-xl font-semibold">User not found</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          This user is not available in the API.
+          This demo account may have been cleared from this browser.
         </p>
         <Button
           nativeButton={false}
@@ -80,38 +52,16 @@ export function UserDetailsPage() {
     )
   }
 
-  const currentUser = user
-  const initials = currentUser.fullName
+  const initials = user.fullName
     .split(/\s+/)
     .map((part) => part[0])
     .slice(0, 2)
     .join("")
     .toUpperCase()
-  function changeStatus(active: boolean) {
-    statusMutation.mutate(active)
-  }
-
   function resendInvitation() {
-    resendMutation.mutate()
+    resendDemoActivation(user.id)
+    toast.success(`Demo invitation resent to ${user.email}.`)
   }
-
-  const accountStatusControl = (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-orange-100 bg-orange-50/80 px-3 py-3 sm:px-4">
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-orange-800">Account Status</p>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          When enabled, the user has active access to the VMIS. Disabling this will immediately revoke their ability to log in.
-        </p>
-      </div>
-      <Switch
-        checked={currentUser.status === "ACTIVE"}
-        onCheckedChange={changeStatus}
-        disabled={statusMutation.isPending}
-        aria-label="User account active status"
-        className="shrink-0"
-      />
-    </div>
-  )
 
   return (
     <main className="mx-auto w-full max-w-[1050px] p-5 sm:p-7 lg:p-10">
@@ -141,17 +91,33 @@ export function UserDetailsPage() {
         </div>
       </div>
 
+      <div className="mb-4 flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
+        <Switch
+          checked={user.status === "ACTIVE"}
+          onCheckedChange={(checked) => updateDemoUserStatus(user.id, checked)}
+          aria-label="User account active status"
+        />
+        <UserStatusBadge status={user.status} />
+        <span className="ml-auto text-xs text-muted-foreground">Change account status</span>
+      </div>
+
       <UserForm
         mode="edit"
-        user={currentUser}
+        user={user}
         showHeader={false}
         showActions={false}
         formId="user-detail-form"
-        statusControl={accountStatusControl}
       />
+      <section className="mt-5 rounded-xl border border-border bg-card p-5 sm:p-6" aria-labelledby="account-activity-heading">
+        <h2 id="account-activity-heading" className="text-sm font-semibold">Account activity</h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <ReadOnlyDetail label="Activation link sent" value={user.activationSent} />
+          <ReadOnlyDetail label="Last login" value={user.lastLogin} />
+        </div>
+      </section>
       <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
-        <Button type="button" variant="outline" loading={resendMutation.isPending} onClick={resendInvitation} disabled={resendMutation.isPending || user.apiStatus === "DEACTIVATED"} className="gap-2">
-          <Mail className="size-4" /> {user.apiStatus === "ACTIVE" || user.apiStatus === "SUSPENDED" ? "Send recovery link" : "Resend invitation"}
+        <Button type="button" variant="outline" onClick={resendInvitation} className="gap-2">
+          <Mail className="size-4" /> Resend invitation
         </Button>
         <Button
           variant="outline"
@@ -163,12 +129,22 @@ export function UserDetailsPage() {
         <Button
           type="submit"
           form="user-detail-form"
-          disabled={apiUserQuery.isFetching}
           className="bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
         >
           Save Changes
         </Button>
       </div>
     </main>
+  )
+}
+
+function ReadOnlyDetail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">{label}</p>
+      <div className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+        {value}
+      </div>
+    </div>
   )
 }

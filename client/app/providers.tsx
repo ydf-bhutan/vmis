@@ -49,7 +49,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         {children}
-        <Toaster  position="top-right"/>
+        <Toaster richColors position="top-right" />
       </ThemeProvider>
     </QueryClientProvider>
   )
