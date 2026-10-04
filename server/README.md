@@ -95,7 +95,22 @@ Then run the idempotent seeder and start the API:
 
 ```powershell
 uv run python -m app.seeders.seed_rbac
-uv run uvicorn app.main:app --reload --host localhost --port 8000
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Use this stable command while testing requests in Bruno. The API verifies its
+PostgreSQL connection during startup, so wait for both
+`PostgreSQL readiness check succeeded` and `Application startup complete` before
+sending requests. Startup fails immediately if PostgreSQL is unavailable instead
+of letting the first API request discover the problem.
+
+For active code editing, `--reload` is optional. Be aware that every detected file
+change intentionally stops and replaces the worker; a request sent during that
+brief restart can fail at the network layer and will not appear in the API access
+log:
+
+```powershell
+uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 The seeder creates `ADMIN`, `COORDINATOR`, and `VOLUNTEER` system roles and an initial permission catalog. It grants all seeded permissions to `ADMIN`, a focused activity and attendance set to `COORDINATOR`, and self-service permissions to `VOLUNTEER`. If an account already matches both configured admin email and username, the seeder assigns the admin role without changing its password. Conflicting identities stop the seeder for manual resolution. Volunteer registration also requires the seeder because it assigns the `VOLUNTEER` role.
