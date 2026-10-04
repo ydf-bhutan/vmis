@@ -111,6 +111,7 @@ export function LoginForm() {
 
         <Button
           type="submit"
+          loading={login.isPending}
           disabled={login.isPending}
           className="h-[38px] w-full rounded-lg bg-primary-button text-xs font-medium text-primary-button-foreground hover:bg-primary-button-hover"
         >

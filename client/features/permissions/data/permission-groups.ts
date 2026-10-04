@@ -1,6 +1,5 @@
 import type { PermissionCode } from "@/features/permissions/types/permission"
 import type { Permission } from "@/features/permissions/types/permission"
-import type { Role } from "@/features/permissions/types/role"
 
 export const permissionGroups: {
   title: string
@@ -48,8 +47,7 @@ export const permissionGroups: {
   },
 ]
 
-export function getPermissionGroups(catalog?: Permission[]) {
-  if (!catalog?.length) return permissionGroups
+export function getPermissionGroups(catalog: Permission[]) {
 
   const catalogByCode = new Map(
     catalog.map((permission) => [permission.code, permission])
@@ -81,83 +79,3 @@ export function getPermissionGroups(catalog?: Permission[]) {
   }
   return groups
 }
-
-const allPermissionCodes = permissionGroups.flatMap((group) =>
-  group.permissions.map((permission) => permission.code)
-)
-
-export const demoRoles: Role[] = [
-  {
-    id: "role-admin",
-    code: "ADMIN",
-    name: "Admin",
-    description:
-      "Manage users, roles, master data, organizations, events, and reports.",
-    is_system_role: true,
-    is_active: true,
-    permissions: allPermissionCodes,
-  },
-  {
-    id: "role-cluster-coordinator",
-    code: "CLUSTER_COORDINATOR",
-    name: "Cluster Coordinator",
-    description:
-      "Manage school volunteers, events, attendance, skills, achievements, and participation.",
-    is_system_role: false,
-    is_active: true,
-    permissions: [
-      "users.read",
-      "activities.read",
-      "activities.create",
-      "activities.update",
-      "registrations.read",
-      "registrations.create",
-      "checkins.read",
-      "checkins.record",
-      "hours.read",
-      "reports.read",
-    ],
-  },
-  {
-    id: "role-dzongkhag-coordinator",
-    code: "DZONGKHAG_COORDINATOR",
-    name: "Dzongkhag Coordinator",
-    description:
-      "Coordinate schools, volunteers, events, attendance, and local reports.",
-    is_system_role: false,
-    is_active: true,
-    permissions: [
-      "users.read",
-      "users.create",
-      "activities.read",
-      "activities.create",
-      "activities.update",
-      "registrations.read",
-      "registrations.create",
-      "checkins.read",
-      "checkins.record",
-      "hours.read",
-      "hours.verify",
-      "reports.read",
-      "settings.read",
-    ],
-  },
-  {
-    id: "role-volunteer",
-    code: "VOLUNTEER",
-    name: "Volunteer",
-    description:
-      "Manage a personal profile, browse activities, and track volunteer participation.",
-    is_system_role: false,
-    is_active: true,
-    permissions: [
-      "activities.read",
-      "registrations.read",
-      "registrations.create",
-      "registrations.cancel",
-      "hours.read",
-      "profile.read",
-      "profile.update",
-    ],
-  },
-]

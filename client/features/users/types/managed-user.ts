@@ -5,12 +5,20 @@ export type ApiManagedUserStatus = "PENDING" | "ACTIVE" | "SUSPENDED" | "DEACTIV
 export type ApiManagedUser = {
   id: string
   email: string
-  username: string
   status: ApiManagedUserStatus
-  first_name: string
-  middle_name: string | null
-  last_name: string
+  full_name: string
+  cid: string | null
+  date_of_birth: string | null
+  gender: string | null
+  marital_status: string | null
   phone: string | null
+  qualification: string | null
+  country: string | null
+  volunteer_term: string | null
+  organization: string | null
+  dzongkhag: string | null
+  gewog: string | null
+  village: string | null
   roles: { id: string; code: string; name: string }[]
   email_verified_at: string | null
   last_login_at: string | null
@@ -20,13 +28,23 @@ export type ApiManagedUser = {
 
 export type CreateApiUserInput = {
   email: string
-  username: string
-  first_name: string
-  middle_name: string | null
-  last_name: string
+  full_name: string
+  cid: string | null
+  date_of_birth: string
+  gender: string
+  marital_status: string
   phone: string | null
+  qualification: string | null
+  country: string
+  volunteer_term: string
+  organization: string | null
+  dzongkhag: string
+  gewog: string
+  village: string
   role_id: string
 }
+
+export type UpdateApiUserInput = CreateApiUserInput
 
 export type ManagedUsersParams = {
   page?: number
@@ -53,6 +71,7 @@ export type ManagedUser = {
   gewog: string
   village: string
   role: string
+  reasonForJoining: string
   status: ManagedUserStatus
   apiStatus?: ApiManagedUserStatus
   activationSent: string

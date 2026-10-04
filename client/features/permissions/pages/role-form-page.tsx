@@ -12,17 +12,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Textarea } from "@/components/ui/textarea"
 import type { PermissionCode } from "@/features/permissions/types/permission"
 import type { Permission } from "@/features/permissions/types/permission"
 import { PermissionSelector } from "@/features/permissions/components/permission-selector"
-import {
-  demoRoles,
-  getPermissionGroups,
-} from "@/features/permissions/data/demo-roles"
-import { useDemoRoleOverrides } from "@/features/permissions/hooks/use-demo-role-overrides"
+import { getPermissionGroups } from "@/features/permissions/data/permission-groups"
 import { usePermissionCatalog } from "@/features/permissions/hooks/use-permission-catalog"
 import { useRole, useRoles } from "@/features/permissions/hooks/use-roles"
-import { deleteDemoRole, mergeDemoRoleOverrides, upsertDemoRole } from "@/features/permissions/lib/demo-role-storage"
 import { createRole, updateRole } from "@/features/permissions/api/rbac-api"
 import { rolePermissionKeys } from "@/features/permissions/api/query-keys"
 import type { Role } from "@/features/permissions/types/role"
@@ -37,11 +33,10 @@ type RoleEditorProps = {
   roles: Role[]
   groups: PermissionGroup[]
   permissionCatalog: Permission[]
-  apiEnabled: boolean
 }
 
 const roleSchema = z.object({
-  name: z.string().trim().min(2, "Role name must contain at least 2 characters.").max(60, "Role name must be 60 characters or fewer."),
+  name: z.string().trim().min(1, "Role name is required.").max(150, "Role name must be 150 characters or fewer."),
   description: z.string().trim().max(240, "Description must be 240 characters or fewer."),
   permissions: z.array(z.string()).min(1, "Select at least one permission for this role."),
 })
@@ -50,21 +45,22 @@ export function RoleFormPage(props: RoleFormPageProps) {
   const rolesQuery = useRoles()
   const singleRoleQuery = useRole(props.mode === "edit" ? props.roleId : "")
   const permissionQuery = usePermissionCatalog()
-  const overrides = useDemoRoleOverrides()
-  const baseRoles = rolesQuery.data ?? demoRoles
-  const roles = useMemo(
-    () => mergeDemoRoleOverrides(baseRoles, overrides),
-    [baseRoles, overrides]
-  )
+  const roles = rolesQuery.data ?? []
   const groups = useMemo(
-    () => getPermissionGroups(permissionQuery.data),
+    () => getPermissionGroups(permissionQuery.data ?? []),
     [permissionQuery.data]
   )
-  const apiEnabled = rolesQuery.isSuccess
+
+  if (rolesQuery.isPending || permissionQuery.isPending || (props.mode === "edit" && singleRoleQuery.isPending)) {
+    return <main className="mx-auto w-full max-w-[900px] space-y-5 px-5 py-7 sm:px-8 sm:py-9" role="status" aria-label="Loading role form"><Skeleton className="h-8 w-20"/><Skeleton className="h-10 w-full"/><Skeleton className="h-64 w-full"/></main>
+  }
+  if (rolesQuery.isError || permissionQuery.isError || (props.mode === "edit" && singleRoleQuery.isError)) {
+    return <main className="mx-auto w-full max-w-[900px] px-5 py-7 sm:px-8 sm:py-9"><p role="alert" className="rounded-md border border-border bg-card p-4 text-sm">Could not load role and permission data from the API.</p><Button type="button" className="mt-3" onClick={() => { void rolesQuery.refetch(); void permissionQuery.refetch(); if (props.mode === "edit") void singleRoleQuery.refetch() }}>Retry</Button></main>
+  }
 
   if (props.mode === "create") {
     return (
-      <RoleEditor key="new-role" mode="create" roles={roles} groups={groups} permissionCatalog={permissionQuery.data ?? []} apiEnabled={apiEnabled} />
+      <RoleEditor key="new-role" mode="create" roles={roles} groups={groups} permissionCatalog={permissionQuery.data ?? []} />
     )
   }
 
@@ -94,7 +90,7 @@ export function RoleFormPage(props: RoleFormPageProps) {
         </Button>
         <h1 className="mt-6 text-xl font-semibold">Role not found</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          This role is no longer in the API catalog or local demo data.
+          This role is not available in the API.
         </p>
       </main>
     )
@@ -109,7 +105,6 @@ export function RoleFormPage(props: RoleFormPageProps) {
       roles={role && !roles.some((item) => item.id === role.id) ? [...roles, role] : roles}
       groups={groups}
       permissionCatalog={permissionQuery.data ?? []}
-      apiEnabled={apiEnabled}
     />
   )
 }
@@ -121,7 +116,6 @@ function RoleEditor({
   roles,
   groups,
   permissionCatalog,
-  apiEnabled,
 }: RoleEditorProps) {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -145,12 +139,8 @@ function RoleEditor({
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save the role."),
   })
 
-  function togglePermission(code: PermissionCode) {
-    setPermissions((current) =>
-      current.includes(code)
-        ? current.filter((permission) => permission !== code)
-        : [...current, code]
-    )
+  function changePermissions(nextPermissions: PermissionCode[]) {
+    setPermissions(nextPermissions)
     setErrors((current) => ({ ...current, permissions: undefined }))
   }
 
@@ -178,53 +168,20 @@ function RoleEditor({
     if (!validate()) return
 
     const normalizedName = name.trim()
-    const nextRole: Role = {
-      id: roleId ?? `role-${crypto.randomUUID()}`,
-      code: normalizedName
-        .toUpperCase()
-        .replace(/[^A-Z0-9]+/g, "_")
-        .replace(/^_|_$/g, ""),
-      name: normalizedName,
-      description: description.trim() || null,
-      is_system_role: initialRole?.is_system_role ?? false,
-      is_active: initialRole?.is_active ?? true,
-      permissions,
-    }
-    if (apiEnabled) {
-      const permissionIds = permissions.map((code) => permissionCatalog.find((permission) => permission.code === code)?.id)
-      if (permissionIds.some((id) => !id)) {
-        setErrors((current) => ({ ...current, permissions: "The permission catalog has not loaded completely. Refresh and try again." }))
-        return
-      }
-      saveMutation.mutate({
-        roleId,
-        code: nextRole.code,
-        name: nextRole.name,
-        description: nextRole.description,
-        permissionIds: permissionIds as string[],
-      })
-    } else {
-      upsertDemoRole(nextRole)
-      toast.success(isEdit ? "Role changes saved in this browser." : "Role created in this browser.")
-      router.push("/dashboard/roles-permissions")
-    }
-  }
-
-  function handleDelete() {
-    if (!initialRole) return
-    if (apiEnabled) {
-      toast.error("The API does not provide a role deletion endpoint.")
+    const roleCode = normalizedName.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "")
+    const permissionIds = permissions.map((code) => permissionCatalog.find((permission) => permission.code === code)?.id)
+    if (permissionIds.some((id) => !id)) {
+      setErrors((current) => ({ ...current, permissions: "The permission catalog has not loaded completely. Refresh and try again." }))
       return
     }
-    const confirmed = window.confirm(
-      `Delete the “${initialRole.name}” role? This removes it from the role list in this browser.`
-    )
-    if (!confirmed) return
-    deleteDemoRole(initialRole.id)
-    toast.success("Role deleted from this browser.")
-    router.push("/dashboard/roles-permissions")
+    saveMutation.mutate({
+      roleId,
+      code: roleCode,
+      name: normalizedName,
+      description: description.trim() || null,
+      permissionIds: permissionIds as string[],
+    })
   }
-
   return (
     <main className="mx-auto w-full max-w-[900px] px-5 py-7 sm:px-8 sm:py-9">
       <Button
@@ -264,7 +221,7 @@ function RoleEditor({
             placeholder="e.g. School Coordinator"
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? "role-name-error" : undefined}
-            maxLength={60}
+            maxLength={150}
             className="h-10 bg-card"
           />
           {errors.name ? (
@@ -280,7 +237,7 @@ function RoleEditor({
 
         <div className="space-y-2">
           <Label htmlFor="role-description">Brief Description</Label>
-          <textarea
+          <Textarea
             id="role-description"
             name="description"
             value={description}
@@ -320,14 +277,12 @@ function RoleEditor({
         <PermissionSelector
           groups={groups}
           value={permissions}
-          onChange={togglePermission}
+          onChange={changePermissions}
           error={errors.permissions}
         />
 
         <p className="text-xs text-muted-foreground">
-          {apiEnabled
-            ? "Role creation and updates are saved through the API. The API does not currently support role deletion or status changes."
-            : "The role API is unavailable. Changes made in demo mode are saved in this browser."}
+          Role creation, permission updates, and status changes are saved through the API. The API does not currently support role deletion.
         </p>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
@@ -336,9 +291,8 @@ function RoleEditor({
               <Button
                 type="button"
                 variant="destructive"
-                onClick={handleDelete}
-              disabled={apiEnabled}
-              title={apiEnabled ? "Role deletion is not available in the API." : undefined}
+                disabled
+                title="Role deletion is not available in the API."
               >
                 <Trash2 className="size-4" /> Delete Role
               </Button>
@@ -354,6 +308,7 @@ function RoleEditor({
             </Button>
             <Button
               type="submit"
+              loading={saveMutation.isPending}
               disabled={saveMutation.isPending}
               className="bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
             >

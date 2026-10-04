@@ -6,17 +6,33 @@ import type { Role, RolesResponse } from "@/features/permissions/types/role"
 const CATALOG_PAGE_SIZE = 100
 
 export async function getRoles(): Promise<Role[]> {
-  const response = await authenticatedApiRequest<RolesResponse>(
-    `/api/v1/roles?page=1&page_size=${CATALOG_PAGE_SIZE}`
-  )
-  return response.data
+  const roles: Role[] = []
+  let page = 1
+  let hasNext = true
+  while (hasNext) {
+    const response = await authenticatedApiRequest<RolesResponse>(
+      `/api/v1/roles?page=${page}&page_size=${CATALOG_PAGE_SIZE}`
+    )
+    roles.push(...response.data)
+    hasNext = response.meta.has_next
+    page += 1
+  }
+  return roles
 }
 
 export async function getPermissionCatalog(): Promise<Permission[]> {
-  const response = await authenticatedApiRequest<PaginatedApiResponse<Permission>>(
-    `/api/v1/permissions?page=1&page_size=${CATALOG_PAGE_SIZE}`
-  )
-  return response.data
+  const permissions: Permission[] = []
+  let page = 1
+  let hasNext = true
+  while (hasNext) {
+    const response = await authenticatedApiRequest<PaginatedApiResponse<Permission>>(
+      `/api/v1/permissions?page=${page}&page_size=${CATALOG_PAGE_SIZE}`
+    )
+    permissions.push(...response.data)
+    hasNext = response.meta.has_next
+    page += 1
+  }
+  return permissions
 }
 
 export type RoleWritePayload = {
@@ -45,5 +61,13 @@ export async function updateRole(roleId: string, payload: RoleWritePayload): Pro
     method: "PUT",
     body: JSON.stringify(payload),
   })
+  return response.data
+}
+
+export async function updateRoleStatus(roleId: string, isActive: boolean): Promise<Role> {
+  const response = await authenticatedApiRequest<ApiResponse<Role>>(
+    `/api/v1/roles/${encodeURIComponent(roleId)}/status`,
+    { method: "PATCH", body: JSON.stringify({ is_active: isActive }) }
+  )
   return response.data
 }

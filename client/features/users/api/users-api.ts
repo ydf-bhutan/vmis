@@ -7,6 +7,7 @@ import type {
   CreateApiUserInput,
   ManagedUser,
   ManagedUsersParams,
+  UpdateApiUserInput,
 } from "@/features/users/types/managed-user"
 
 function formatTimestamp(value: string | null): string {
@@ -24,27 +25,24 @@ function formatTimestamp(value: string | null): string {
 }
 
 export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
-  const fullName = [user.first_name, user.middle_name, user.last_name]
-    .filter((part): part is string => Boolean(part?.trim()))
-    .join(" ")
-
   return {
     id: user.id,
-    fullName: fullName || user.username || user.email,
-    cid: "",
+    fullName: user.full_name || user.email,
+    cid: user.cid ?? "",
     email: user.email,
     phone: user.phone ?? "",
-    dateOfBirth: "",
-    gender: "",
-    maritalStatus: "",
-    qualification: "",
-    country: "",
-    volunteerTerm: "",
-    organization: "",
-    dzongkhag: "",
-    gewog: "",
-    village: "",
+    dateOfBirth: user.date_of_birth?.slice(0, 10) ?? "",
+    gender: formatEnumLabel(user.gender),
+    maritalStatus: formatEnumLabel(user.marital_status),
+    qualification: user.qualification ?? "",
+    country: user.country ?? "",
+    volunteerTerm: user.volunteer_term ?? "",
+    organization: user.organization ?? "",
+    dzongkhag: user.dzongkhag ?? "",
+    gewog: user.gewog ?? "",
+    village: user.village ?? "",
     role: user.roles.map((role) => role.name).join(", ") || "Unassigned",
+    reasonForJoining: "",
     status: user.status === "ACTIVE"
       ? "ACTIVE"
       : user.status === "PENDING"
@@ -54,6 +52,14 @@ export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
     activationSent: "Not provided by API",
     lastLogin: formatTimestamp(user.last_login_at),
   }
+}
+
+function formatEnumLabel(value: string | null): string {
+  return value?.toLowerCase().split("_").map((part) => part ? part[0].toUpperCase() + part.slice(1) : "").join(" ") ?? ""
+}
+
+function apiEnumValue(value: string): string {
+  return value.trim().toUpperCase().replace(/[ -]+/g, "_")
 }
 
 export async function getManagedUsers(params: ManagedUsersParams = {}): Promise<ManagedUser[]> {
@@ -95,6 +101,22 @@ export async function createManagedUser(payload: CreateApiUserInput): Promise<Ma
     body: JSON.stringify(payload),
   })
   return mapApiManagedUser(response.data)
+}
+
+export async function updateManagedUser(userId: string, payload: UpdateApiUserInput): Promise<ManagedUser> {
+  const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>(
+    `/api/v1/users/${encodeURIComponent(userId)}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  )
+  return mapApiManagedUser(response.data)
+}
+
+export function toApiUserInput(input: Omit<CreateApiUserInput, "gender" | "marital_status"> & { gender: string; marital_status: string }): CreateApiUserInput {
+  return {
+    ...input,
+    gender: apiEnumValue(input.gender),
+    marital_status: apiEnumValue(input.marital_status),
+  }
 }
 
 export async function updateManagedUserStatus(userId: string, active: boolean): Promise<ManagedUser> {
