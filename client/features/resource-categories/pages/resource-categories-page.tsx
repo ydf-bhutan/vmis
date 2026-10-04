@@ -34,7 +34,6 @@ export function ResourceCategoriesPage() {
   const pageSize = 10
   const categories = categoriesQuery.data ?? []
 
-
   const statusMutation = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
       updateResourceCategoryStatus(id, active),
@@ -172,4 +171,3 @@ export function ResourceCategoriesPage() {
     </main>
   )
 }
-// test
