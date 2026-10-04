@@ -83,11 +83,9 @@ included:
 {
   "id": "4d2cf438-d669-4932-a266-49550d845720",
   "email": "vmis.invite.test@example.com",
-  "username": "vmis.invite.test",
   "status": "PENDING",
-  "first_name": "Invite",
-  "middle_name": null,
-  "last_name": "Tester",
+  "full_name": "Invite Tester",
+  "cid": "10701001234",
   "date_of_birth": "2000-01-15",
   "gender": "FEMALE",
   "marital_status": "SINGLE",
@@ -99,7 +97,6 @@ included:
   "dzongkhag": "Sarpang",
   "gewog": "Samtenling",
   "village": "Samtenthang",
-  "reason_for_joining": "I want to support my community.",
   "roles": [
     {
       "id": "9b56ab01-a46d-4ab6-9597-c5e7bba46f1a",
@@ -205,10 +202,10 @@ Query parameters:
 | --- | --- | --- |
 | `page` | `1` | Integer at least 1 |
 | `page_size` | `20` | Integer from 1 through 100 |
-| `search` | omitted | Case-insensitive partial match on email, username, first name, or last name |
+| `search` | omitted | Case-insensitive partial match on email, full name, or CID |
 | `status` | omitted | `PENDING`, `ACTIVE`, `SUSPENDED`, or `DEACTIVATED` |
 | `role_id` | omitted | Exact role UUID |
-| `sort_by` | `created_at` | `created_at`, `email`, `username`, or `status` |
+| `sort_by` | `created_at` | `created_at`, `email`, or `status` |
 | `sort_order` | `desc` | `asc` or `desc` |
 
 Applicable errors are `401`, `403`, and `422` for invalid query values.
@@ -231,10 +228,8 @@ Applicable errors are `401`, `403`, and `422` for invalid query values.
 ```json
 {
   "email": "vmis.invite.test@example.com",
-  "username": "vmis.invite.test",
-  "first_name": "Invite",
-  "middle_name": null,
-  "last_name": "Tester",
+  "full_name": "Invite Tester",
+  "cid": "10701001234",
   "date_of_birth": "2000-01-15",
   "gender": "FEMALE",
   "marital_status": "SINGLE",
@@ -246,7 +241,6 @@ Applicable errors are `401`, `403`, and `422` for invalid query values.
   "dzongkhag": "Sarpang",
   "gewog": "Samtenling",
   "village": "Samtenthang",
-  "reason_for_joining": "I want to support my community.",
   "role_id": "{{role_id}}"
 }
 ```
@@ -256,14 +250,15 @@ unusable password hash is stored, one role is assigned, a secure 48-byte URL-saf
 token is generated, only its SHA-256 hash is stored, and the raw token is sent by
 SMTP. Database changes roll back if email delivery fails. Success is `201` with
 the managed user; no token is returned. Applicable errors are `401`, `403`, `409`
-for duplicate email/username, `422` for input or role validation, and `503` when
+for duplicate email/CID, `422` for input or role validation, and `503` when
 email is unconfigured or delivery fails.
 
-The required administration-form fields are `email`, `username`, `first_name`,
-`last_name`, `qualification`, `country`, `volunteer_term`, `dzongkhag`, `gewog`,
-`village`, `reason_for_joining`, and `role_id`. Middle name, date of birth,
-gender, marital status, phone, and organization are optional. Activation-link
-state and last login are server-managed display values, not create fields.
+The required administration-form fields are `full_name`, `email`, `phone`,
+`date_of_birth`, `gender`, `marital_status`, `country`, `volunteer_term`,
+`dzongkhag`, `gewog`, `village`, and `role_id`. CID, qualification, and
+organization are optional. Username is generated internally and reason for
+joining is not collected during invitation. Activation-link state and last
+login are server-managed display values, not create fields.
 
 ### Update user
 
@@ -276,7 +271,7 @@ This full update saves identity/profile fields and replaces the administration
 form's role selection. The selected role remains reusable by other users. Status,
 last login, email verification, and invitation-link state are not editable here.
 Success is `200`. Applicable errors are `401`, `403`, `404`, `409` for an email
-or username used by another user, and `422` for validation or an invalid role.
+or CID used by another user, and `422` for validation or an invalid role.
 
 ### Activate user
 
@@ -447,10 +442,8 @@ HEADERS: Content-Type: application/json; Accept: application/json
 BODY:
 {
   "email": "YOUR_REAL_TEST_INBOX",
-  "username": "vmis.invite.test",
-  "first_name": "Invite",
-  "middle_name": null,
-  "last_name": "Tester",
+  "full_name": "Invite Tester",
+  "cid": "10701001234",
   "date_of_birth": "2000-01-15",
   "gender": "FEMALE",
   "marital_status": "SINGLE",
@@ -462,7 +455,6 @@ BODY:
   "dzongkhag": "Sarpang",
   "gewog": "Samtenling",
   "village": "Samtenthang",
-  "reason_for_joining": "I want to support my community.",
   "role_id": "{{role_id}}"
 }
 EXPECTED STATUS: 201
@@ -490,7 +482,7 @@ EXPECTED RESULT: the created user, profile, status, and role are returned
 
 Use the all-zero UUID as `user_id` to verify `404`, then restore the real value.
 
-Run **Update User** with the same complete body, change `first_name` or another
+Run **Update User** with the same complete body, change `full_name` or another
 profile field, and expect `200` with the updated value. This confirms the User
 Details **Save Changes** integration before testing account actions.
 

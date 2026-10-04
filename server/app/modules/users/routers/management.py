@@ -41,7 +41,7 @@ async def list_users(
     search: str | None = Query(default=None, max_length=255),
     account_status: UserStatus | None = Query(default=None, alias="status"),
     role_id: uuid.UUID | None = None,
-    sort_by: Literal["created_at", "email", "username", "status"] = "created_at",
+    sort_by: Literal["created_at", "email", "status"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
 ) -> PaginatedApiResponse[ManagedUserRead]:
     users, meta = await get_users(
@@ -107,7 +107,7 @@ async def patch_user_status(
     current_user: User = Depends(require_permission("users.deactivate")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[ManagedUserRead]:
-    user = await set_user_status(session, user_id, data.resolved_status, current_user)
+    user = await set_user_status(session, user_id, data.status, current_user)
     return ApiResponse[ManagedUserRead](
         message="User status updated successfully", data=user
     )

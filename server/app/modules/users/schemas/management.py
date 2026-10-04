@@ -18,11 +18,9 @@ class ManagedUserRead(BaseModel):
 
     id: uuid.UUID
     email: EmailStr
-    username: str
     status: UserStatus
-    first_name: str | None
-    middle_name: str | None
-    last_name: str | None
+    full_name: str | None
+    cid: str | None
     date_of_birth: date | None
     gender: GenderCode | None
     marital_status: MaritalStatusCode | None
@@ -34,7 +32,6 @@ class ManagedUserRead(BaseModel):
     dzongkhag: str | None
     gewog: str | None
     village: str | None
-    reason_for_joining: str | None
     roles: list[UserRoleRead]
     email_verified_at: datetime | None
     last_login_at: datetime | None
@@ -42,74 +39,64 @@ class ManagedUserRead(BaseModel):
     updated_at: datetime
 
 
-class ManagedUserWrite(BaseModel):
+class ManagedUserCreate(BaseModel):
+    """Fields collected when an administrator invites a new user."""
+
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr = Field(max_length=255)
-    username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
-    first_name: str = Field(min_length=1, max_length=100)
-    middle_name: str | None = Field(default=None, max_length=100)
-    last_name: str = Field(min_length=1, max_length=100)
-    date_of_birth: date | None = None
-    gender: GenderCode | None = None
-    marital_status: MaritalStatusCode | None = None
-    phone: str | None = Field(default=None, max_length=30)
-    qualification: str = Field(min_length=1, max_length=150)
+    full_name: str = Field(min_length=1, max_length=200)
+    cid: str | None = Field(default=None, pattern=r"^\d{11}$")
+    phone: str = Field(min_length=1, max_length=30)
+    date_of_birth: date
+    gender: GenderCode
+    marital_status: MaritalStatusCode
+    qualification: str | None = Field(default=None, max_length=150)
     country: str = Field(min_length=1, max_length=100)
     volunteer_term: str = Field(min_length=1, max_length=100)
     organization: str | None = Field(default=None, max_length=200)
     dzongkhag: str = Field(min_length=1, max_length=100)
     gewog: str = Field(min_length=1, max_length=100)
     village: str = Field(min_length=1, max_length=150)
-    reason_for_joining: str = Field(min_length=1, max_length=2000)
     role_id: uuid.UUID
 
     @field_validator("email")
     @classmethod
-    def normalize_email(cls, value: str) -> str:
-        return value.lower()
-
-    @field_validator("username")
-    @classmethod
-    def normalize_username(cls, value: str) -> str:
+    def normalize_invitation_email(cls, value: str) -> str:
         return value.lower()
 
     @field_validator(
-        "first_name",
-        "last_name",
-        "qualification",
+        "full_name",
+        "phone",
         "country",
         "volunteer_term",
         "dzongkhag",
         "gewog",
         "village",
-        "reason_for_joining",
     )
     @classmethod
-    def normalize_required_text(cls, value: str) -> str:
+    def normalize_invitation_required_text(cls, value: str) -> str:
         value = value.strip()
         if not value:
             raise ValueError("Value cannot be blank")
         return value
 
-    @field_validator("middle_name", "phone", "organization")
+    @field_validator("cid", "qualification", "organization")
     @classmethod
-    def normalize_optional_text(cls, value: str | None) -> str | None:
+    def normalize_invitation_optional_text(cls, value: str | None) -> str | None:
         if value is None:
             return None
         return value.strip() or None
 
     @field_validator("date_of_birth")
     @classmethod
-    def require_past_birth_date(cls, value: date | None) -> date | None:
-        if value is not None and value >= datetime.now(UTC).date():
+    def require_invitee_past_birth_date(cls, value: date) -> date:
+        if value >= datetime.now(UTC).date():
             raise ValueError("Date of birth must be in the past")
         return value
 
 
-class ManagedUserCreate(ManagedUserWrite):
-    pass
-
-
-class ManagedUserUpdate(ManagedUserWrite):
+class ManagedUserUpdate(ManagedUserCreate):
     pass
 
 

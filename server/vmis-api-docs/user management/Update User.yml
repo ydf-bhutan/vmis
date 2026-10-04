@@ -16,10 +16,8 @@ http:
     data: |-
       {
         "email": "lekiwangmorai2@gmail.com",
-        "username": "lekiwangrai",
-        "first_name": "Invite Updated",
-        "middle_name": null,
-        "last_name": "Dema",
+        "full_name": "Invite Updated Dema",
+        "cid": "10701001234",
         "date_of_birth": "2000-01-15",
         "gender": "FEMALE",
         "marital_status": "SINGLE",
@@ -31,7 +29,6 @@ http:
         "dzongkhag": "Sarpang",
         "gewog": "Samtenling",
         "village": "Samtenthang",
-        "reason_for_joining": "I want to help my community, gain new skills, and make a positive impact through volunteering.",
         "role_id": "{{role_id}}"
       }
   auth:
@@ -63,32 +60,32 @@ docs: |-
 
   ## JSON input
 
-  This is a full replacement of editable fields. Its body fields and validation rules are exactly the same as **Create User**. Send all required values, even if only one field changed. Optional fields may be `null`.
+  This is a full replacement using the same fields and validation as **Create User**. Send all required values even if only one field changed. CID, qualification, and organization may be `null`.
 
   | Editable | Read-only / separate endpoint |
   | --- | --- |
-  | Email, username, names, DOB, gender, marital status, phone, qualification, country, volunteer term, organization, Dzongkhag, Gewog, village, reason, role | User ID, invitation-link time, email verification time, last login, created/updated timestamps |
+  | Full name, CID, email, DOB, gender, marital status, phone, qualification, country, volunteer term, organization, Dzongkhag, Gewog, village, role | User ID, invitation-link time, email verification time, last login, created/updated timestamps |
 
   Account status is changed separately with **Activate User** or **Deactivate User**.
 
   ## Correct Bruno workflow
 
   1. Run **Create User** successfully; it stores the returned ID as `user_id`.
-  2. Run **Get User** and confirm that ID, email, and username identify the same account.
-  3. Keep that user's existing email/username or replace them with genuinely unused values.
+  2. Run **Get User** and confirm that ID and email identify the same account.
+  3. Keep that user's existing email/CID or replace them with genuinely unused values.
   4. Run this request.
 
-  The previous example targeted the administrator's `user_id` while sending another user's email. That correctly produced `409`. This example now matches the user created by **Create User**.
+  The request must target the intended user's UUID and cannot take another user's email or CID.
 
   ## What works
 
-  - Keeping the target user's current email and username; the duplicate check excludes the target itself.
-  - Changing email/username to unused values.
+  - Keeping the target user's current email and CID; duplicate checks exclude the target itself.
+  - Changing email/CID to unused values.
   - Assigning the same role used by many other users.
 
   ## What does not work
 
-  - Targeting user A while sending user B's email or username; that returns `409` and prevents account identity collisions.
+  - Targeting user A while sending user B's email or CID; that returns `409` and prevents account identity collisions.
   - Replacing your own Administrator role with a lower-privilege role; the API blocks this with `409` to prevent administrative lockout.
   - Partial bodies. This endpoint uses `PUT`, so missing required fields return `422`.
   - Updating status, last login, verification, or invitation metadata through this endpoint.
@@ -98,5 +95,5 @@ docs: |-
   - `401`: missing or invalid access token
   - `403`: caller lacks `users.update` or `roles.assign`; the response names the missing permission
   - `404`: user not found
-  - `409`: updated email, username, or both belong to another user
+  - `409`: updated email or CID belongs to another user
   - `422`: invalid/missing field, unknown role ID, or inactive selected role; activate the role before retrying

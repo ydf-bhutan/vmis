@@ -10,8 +10,8 @@ http:
     type: json
     data: |-
       {
-        "email": "12230035.gcit@rub.edu.bt",
-        "password": "Password@1234567"
+        "email": "12230034.gcit@rub.edu.bt",
+        "password": "Pelden@w2002"
       }
   auth: inherit
 

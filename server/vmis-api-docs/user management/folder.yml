@@ -25,13 +25,13 @@ docs: |-
   ## Recommended frontend flow
 
   1. Load active roles from **List Roles** and active terms from **List Volunteer Terms**.
-  2. Submit **Create User** with a new email, new username, required profile values, and a role UUID.
+  2. Submit **Create User** with a new email, optional unique CID, required profile values, and a role UUID. Username is generated internally.
   3. Store the returned user ID; do not derive identity from a display name.
-  4. For editing, call **Get User**, prefill the form, then send the complete editable body to **Update User**.
+  4. For editing, call **Get User**, prefill the same Full Name/CID form, then send the complete editable body to **Update User**.
   5. Call the status endpoint only when the Account Status toggle changes.
 
   ## Conflict rule
 
-  Email and username are globally unique, case-insensitively. A `409` means the submitted identity belongs to an existing account. For Update User, the target may keep its own email/username, but it cannot take another user's values.
+  Email and CID are unique for create and update. A `409` means the submitted identity belongs to another account. Username is an internal compatibility key and is not part of managed-user requests or responses.
 
   The API also prevents an administrator from replacing their own ADMIN role. Role changes require `roles.assign` in addition to the relevant user create/update permission.
