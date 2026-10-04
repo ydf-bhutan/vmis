@@ -1,7 +1,6 @@
 "use client"
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMemo, useState, type FormEvent } from "react"
 import { z } from "zod"
 import { toast } from "sonner"
 import Link from "next/link"
@@ -13,7 +12,6 @@ import { Calendar } from "@/components/ui/calendar"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import {
   Select,
   SelectContent,
@@ -21,9 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { createManagedUser, toApiUserInput, updateManagedUser } from "@/features/users/api/users-api"
-import { useRoles } from "@/features/permissions/hooks/use-roles"
-import { userQueryKeys } from "@/features/users/query-keys"
+import { saveDemoUser } from "@/features/users/lib/demo-user-storage"
 import type { ManagedUser, ManagedUserInput } from "@/features/users/types/managed-user"
 
 const emptyForm: ManagedUserInput = {
@@ -35,20 +31,47 @@ const emptyForm: ManagedUserInput = {
   gender: "",
   maritalStatus: "",
   qualification: "",
-  country: "",
-  volunteerTerm: "1 Year",
+  country: "Bhutan",
+  volunteerTerm: "",
   organization: "",
   dzongkhag: "",
   gewog: "",
   village: "",
   role: "",
-  reasonForJoining: "",
 }
 
 const choices: Record<string, string[]> = {
-  gender: ["Female", "Male", "Other", "Prefer Not To Say"],
-  maritalStatus: ["Single", "Married", "Divorced", "Widowed", "Separated", "Prefer Not To Say"],
-  volunteerTerm: ["1 Year"],
+  gender: ["Female", "Male", "Other"],
+  maritalStatus: ["Single", "Married", "Divorced", "Widowed"],
+  qualification: [
+    "Primary School",
+    "High School",
+    "College Degree/Diploma",
+    "Bachelor's Degree",
+    "Master's Degree",
+    "Other",
+  ],
+  country: ["Bhutan", "India", "Nepal", "Bangladesh", "Other"],
+  volunteerTerm: ["6 Months", "1 Year", "2 Years", "3 Years"],
+  organization: ["BYDF", "GCIT", "Other"],
+  dzongkhag: [
+    "Bumthang",
+    "Chhukha",
+    "Paro",
+    "Punakha",
+    "Sarpang",
+    "Thimphu",
+    "Wangdue Phodrang",
+  ],
+  gewog: ["Chang", "Dopshari", "Samtenling", "Thedtsho", "Toepisa"],
+  village: ["Changzamtog", "Samtenthang", "Tareythang", "Thedtsho", "Toepisa"],
+  role: [
+    "Admin",
+    "Cluster Coordinator",
+    "Dzongkhag Coordinator",
+    "School Coordinator",
+    "Volunteer",
+  ],
 }
 
 type FormErrors = Partial<Record<keyof ManagedUserInput, string>>
@@ -58,11 +81,10 @@ type Props = {
   showHeader?: boolean
   showActions?: boolean
   formId?: string
-  statusControl?: ReactNode
 }
 
 const userSchema = z.object({
-  fullName: z.string().trim().min(1, "Full name is required.").max(200, "Full name must be 200 characters or fewer."),
+  fullName: z.string().trim().min(1, "Full name is required."),
   cid: z.string().trim().refine((value) => !value || /^\d{11}$/.test(value), "CID must contain exactly 11 digits."),
   email: z.string().trim().min(1, "Email is required.").email("Enter a valid email address."),
   phone: z.string().trim().min(1, "Contact number is required.").regex(/^\+?[\d\s()-]{7,18}$/, "Enter a valid contact number."),
@@ -82,14 +104,13 @@ const userSchema = z.object({
   gender: z.string().min(1, "Gender is required."),
   maritalStatus: z.string().min(1, "Marital status is required."),
   qualification: z.string(),
-  country: z.string().trim().min(1, "Country is required."),
-  volunteerTerm: z.string().trim().min(1, "Volunteer term is required."),
-  organization: z.string().trim(),
-  dzongkhag: z.string().trim().min(1, "Dzongkhag is required."),
-  gewog: z.string().trim().min(1, "Gewog is required."),
-  village: z.string().trim().min(1, "Village is required."),
+  country: z.string().min(1, "Country is required."),
+  volunteerTerm: z.string().min(1, "Volunteer term is required."),
+  organization: z.string(),
+  dzongkhag: z.string().min(1, "Dzongkhag is required."),
+  gewog: z.string().min(1, "Gewog is required."),
+  village: z.string().min(1, "Village is required."),
   role: z.string().min(1, "Assigned role is required."),
-  reasonForJoining: z.string(),
 })
 
 export function UserForm({
@@ -98,11 +119,8 @@ export function UserForm({
   showHeader = true,
   showActions = true,
   formId,
-  statusControl,
 }: Props) {
   const router = useRouter()
-  const queryClient = useQueryClient()
-  const rolesQuery = useRoles()
   const initial = useMemo<ManagedUserInput>(
     () =>
       user
@@ -122,31 +140,12 @@ export function UserForm({
             gewog: user.gewog,
             village: user.village,
             role: user.role,
-            reasonForJoining: user.reasonForJoining,
           }
         : emptyForm,
     [user]
   )
   const [values, setValues] = useState<ManagedUserInput>(initial)
   const [errors, setErrors] = useState<FormErrors>({})
-  const createMutation = useMutation({
-    mutationFn: createManagedUser,
-    onSuccess: async (createdUser) => {
-      toast.success(`Invitation created for ${createdUser.email}.`)
-      await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
-      router.push("/dashboard/users")
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not create the user invitation."),
-  })
-  const updateMutation = useMutation({
-    mutationFn: (payload: ReturnType<typeof toApiUserInput>) => updateManagedUser(user!.id, payload),
-    onSuccess: async () => {
-      toast.success("User details updated.")
-      await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
-      router.refresh()
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update user details."),
-  })
 
   function update(key: keyof ManagedUserInput, value: string) {
     setValues((current) => ({ ...current, [key]: value }))
@@ -165,30 +164,10 @@ export function UserForm({
     }
     setErrors(nextErrors)
     if (!result.success) return
-    const role = rolesQuery.data?.find((item) => item.is_active && item.name === result.data.role)
-    if (!role) {
-      setErrors((current) => ({ ...current, role: "Select a role available from the API." }))
-      return
-    }
-    const payload = toApiUserInput({
-        email: result.data.email.trim(),
-        full_name: result.data.fullName.trim(),
-        cid: result.data.cid.trim() || null,
-        date_of_birth: result.data.dateOfBirth,
-        gender: result.data.gender,
-        marital_status: result.data.maritalStatus,
-        phone: result.data.phone.trim() || null,
-        qualification: result.data.qualification.trim() || null,
-        country: result.data.country,
-        volunteer_term: result.data.volunteerTerm,
-        organization: result.data.organization || null,
-        dzongkhag: result.data.dzongkhag,
-        gewog: result.data.gewog,
-        village: result.data.village,
-        role_id: role.id,
-    })
-    if (mode === "create") createMutation.mutate(payload)
-    else updateMutation.mutate(payload)
+
+    saveDemoUser(result.data, user?.id)
+    toast.success(mode === "create" ? "Demo invitation created successfully." : "User details saved in this browser.")
+    if (mode === "create") router.push("/dashboard/users")
   }
 
   function textField(
@@ -234,7 +213,6 @@ export function UserForm({
         </Label>
         <Select
           name={key}
-          disabled={key === "role" && rolesQuery.isPending}
           value={values[key] || null}
           onValueChange={(value) => update(key, typeof value === "string" ? value : "")}
         >
@@ -243,13 +221,10 @@ export function UserForm({
             aria-invalid={Boolean(errors[key])}
             aria-describedby={errors[key] ? `${key}-error` : undefined}
           >
-            <SelectValue placeholder={key === "role" && rolesQuery.isPending ? "Loading roles…" : placeholder} />
+            <SelectValue placeholder={placeholder} />
           </SelectTrigger>
           <SelectContent searchable>
-            {(key === "role"
-              ? rolesQuery.data?.filter((item) => item.is_active).map((item) => item.name) ?? []
-              : choices[key] ?? []
-            ).map((choice) => (
+            {(choices[key] ?? []).map((choice) => (
               <SelectItem key={choice} value={choice}>
                 {choice}
               </SelectItem>
@@ -259,7 +234,6 @@ export function UserForm({
         {errors[key] ? (
           <FieldError id={`${key}-error`}>{errors[key]}</FieldError>
         ) : null}
-        {key === "role" && rolesQuery.isError ? <p role="alert" className="text-xs text-destructive">Could not load roles from the API.</p> : null}
       </div>
     )
   }
@@ -310,20 +284,20 @@ export function UserForm({
           <div className="space-y-2 lg:col-span-3">
             <Label htmlFor="dateOfBirth">DOB *</Label>
             <Calendar
-                id="dateOfBirth"
-                value={values.dateOfBirth}
-                onValueChange={(value) => update("dateOfBirth", value)}
-                onManualError={(message) =>
-                  setErrors((current) => ({ ...current, dateOfBirth: message }))
-                }
-                disabled={(date) => {
-                  const today = new Date()
-                  today.setHours(0, 0, 0, 0)
-                  return date >= today
-                }}
-                aria-invalid={Boolean(errors.dateOfBirth)}
-                aria-describedby={errors.dateOfBirth ? "dateOfBirth-error" : undefined}
-              />
+              id="dateOfBirth"
+              value={values.dateOfBirth}
+              onValueChange={(value) => update("dateOfBirth", value)}
+              onManualError={(message) =>
+                setErrors((current) => ({ ...current, dateOfBirth: message }))
+              }
+              disabled={(date) => {
+                const today = new Date()
+                today.setHours(0, 0, 0, 0)
+                return date >= today
+              }}
+              aria-invalid={Boolean(errors.dateOfBirth)}
+              aria-describedby={errors.dateOfBirth ? "dateOfBirth-error" : undefined}
+            />
             {errors.dateOfBirth ? (
               <FieldError id="dateOfBirth-error">{errors.dateOfBirth}</FieldError>
             ) : null}
@@ -335,46 +309,29 @@ export function UserForm({
             {selectField("maritalStatus", "Marital Status", true, "Select your marital status")}
           </div>
           <div className="lg:col-span-6">
-            {textField("qualification", "Qualification", false, "Enter qualification")}
+            {selectField("qualification", "Qualification")}
           </div>
           <div className="lg:col-span-6">
-            {textField("country", "Country", true, "Enter country")}
+            {selectField("country", "Country", true)}
           </div>
           <div className="lg:col-span-6">
-            {selectField("volunteerTerm", "Volunteer Term", true, "Select volunteer term")}
+            {selectField("volunteerTerm", "Volunteer Term", true)}
           </div>
           <div className="lg:col-span-6">
-            {textField("organization", "Organization", false, "Enter organization")}
+            {selectField("organization", "Organization")}
           </div>
           <div className="lg:col-span-6">
-            {textField("dzongkhag", "Dzongkhag", true, "Enter dzongkhag")}
+            {selectField("dzongkhag", "Dzongkhag", true, "Select a dzongkhag")}
           </div>
           <div className="lg:col-span-6">
-            {textField("gewog", "Gewog", true, "Enter gewog")}
+            {selectField("gewog", "Gewog", true)}
           </div>
           <div className="lg:col-span-6">
-            {textField("village", "Village", true, "Enter village")}
+            {selectField("village", "Village", true)}
           </div>
           <div className="lg:col-span-6">
             {selectField("role", "Assign role", true, "Assign a role")}
           </div>
-          {mode === "edit" ? (
-            <>
-              <div className="space-y-2 lg:col-span-6">
-                <Label htmlFor="activationSent">Activation link sent</Label>
-                <Input id="activationSent" value={user?.activationSent ?? "Not available"} disabled className="h-9 bg-card" />
-              </div>
-              <div className="space-y-2 lg:col-span-6">
-                <Label htmlFor="lastLogin">Last login</Label>
-                <Input id="lastLogin" value={user?.lastLogin ?? "Not available"} disabled className="h-9 bg-card" />
-              </div>
-              {statusControl ? <div className="lg:col-span-12">{statusControl}</div> : null}
-            </>
-          ) : null}
-          {mode === "edit" ? <div className="space-y-2 lg:col-span-12">
-            <Label htmlFor="reasonForJoining">Reason for Joining Y-VIA</Label>
-            <Textarea id="reasonForJoining" value={user?.apiStatus ? "Not included in the user API response" : values.reasonForJoining} disabled={Boolean(user?.apiStatus)} onChange={(event) => update("reasonForJoining", event.target.value)} rows={4} className="min-h-28 bg-card" />
-          </div> : null}
         </div>
         {showActions ? (
           <div className="mt-5 flex flex-wrap justify-end gap-3">
@@ -388,8 +345,6 @@ export function UserForm({
             </Button>
             <Button
               type="submit"
-              loading={createMutation.isPending || updateMutation.isPending}
-              disabled={createMutation.isPending || updateMutation.isPending}
               className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
             >
               {mode === "create" ? "Send Invitation" : <><Save className="size-4" /> Save Changes</>}

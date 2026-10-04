@@ -104,27 +104,16 @@ export function Calendar({
     setOpen(false)
   }
 
-  function updateDraft(
-    rawValue: string,
-    input: HTMLInputElement,
-    selectionStart: number | null
-  ) {
-    const digitsBeforeCursor = rawValue
-      .slice(0, selectionStart ?? rawValue.length)
-      .replace(/\D/g, "").length
+  function updateDraft(rawValue: string) {
     const nextDraft = maskDate(rawValue)
     setDraft(nextDraft)
     onManualError?.(undefined)
     const parsed = parseDate(nextDraft)
-    onValueChange(parsed ?? "")
-
-    const nextCursor = Math.min(
-      nextDraft.length,
-      digitsBeforeCursor + Number(digitsBeforeCursor > 2) + Number(digitsBeforeCursor > 4)
-    )
-    requestAnimationFrame(() => {
-      if (document.activeElement === input) input.setSelectionRange(nextCursor, nextCursor)
-    })
+    if (parsed) {
+      onValueChange(parsed)
+    } else {
+      onValueChange("")
+    }
   }
 
   function validateDraft() {
@@ -160,29 +149,13 @@ export function Calendar({
         maxLength={10}
         placeholder="DD/MM/YYYY"
         value={draft}
-        onChange={(event) =>
-          updateDraft(event.currentTarget.value, event.currentTarget, event.currentTarget.selectionStart)
-        }
+        onChange={(event) => updateDraft(event.target.value)}
         onBlur={validateDraft}
         aria-invalid={ariaInvalid}
         aria-describedby={ariaDescribedBy}
         className="h-9 rounded-r-none bg-card"
       />
-      <Popover.Root
-        open={open}
-        onOpenChange={(nextOpen) => {
-          setOpen(nextOpen)
-          if (nextOpen) {
-            const typedDate = parseDate(draft)
-            const dateToShow = typedDate
-              ? new Date(`${typedDate}T00:00:00`)
-              : value
-                ? new Date(`${value}T00:00:00`)
-                : new Date()
-            setMonth(new Date(dateToShow.getFullYear(), dateToShow.getMonth(), 1))
-          }
-        }}
-      >
+      <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger
           type="button"
           aria-label="Open date of birth calendar"
