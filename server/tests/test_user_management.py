@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.modules.roles.models import Role, UserRole
@@ -24,15 +25,22 @@ from app.modules.users.services.management import (
 )
 
 
-def managed_user_write_fields() -> dict[str, str]:
+def managed_user_create_fields() -> dict[str, object]:
     return {
+        "email": "new@example.com",
+        "full_name": "New User",
+        "cid": "10701001234",
+        "phone": "+975 17123456",
+        "date_of_birth": "2000-01-01",
+        "gender": "MALE",
+        "marital_status": "SINGLE",
         "qualification": "College Degree/Diploma",
         "country": "Bhutan",
         "volunteer_term": "1 Year",
+        "organization": None,
         "dzongkhag": "Sarpang",
         "gewog": "Samtenling",
         "village": "Samtenthang",
-        "reason_for_joining": "I want to support my community.",
     }
 
 
@@ -59,15 +67,53 @@ def managed_user(status: UserStatus = UserStatus.ACTIVE) -> User:
     return user
 
 
-def test_managed_user_allows_profiles_without_names() -> None:
+def test_managed_user_uses_full_name_instead_of_split_names() -> None:
     user = managed_user()
-    user.profile.first_name = None
-    user.profile.last_name = None
+    user.profile.full_name = "Test Person"
 
     result = managed_user_read(user)
 
-    assert result.first_name is None
-    assert result.last_name is None
+    assert result.full_name == "Test Person"
+    assert "username" not in result.model_dump()
+    assert "first_name" not in result.model_dump()
+    assert "reason_for_joining" not in result.model_dump()
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "full_name",
+        "email",
+        "phone",
+        "date_of_birth",
+        "gender",
+        "marital_status",
+        "country",
+        "volunteer_term",
+        "dzongkhag",
+        "gewog",
+        "village",
+        "role_id",
+    ],
+)
+def test_invitation_requires_every_starred_field(field: str) -> None:
+    values = {**managed_user_create_fields(), "role_id": uuid.uuid4()}
+    values.pop(field)
+
+    with pytest.raises(ValidationError):
+        ManagedUserCreate(**values)
+
+
+@pytest.mark.parametrize("removed_field", ["username", "reason_for_joining"])
+def test_invitation_rejects_removed_fields(removed_field: str) -> None:
+    values = {
+        **managed_user_create_fields(),
+        "role_id": uuid.uuid4(),
+        removed_field: "should not be accepted",
+    }
+
+    with pytest.raises(ValidationError):
+        ManagedUserCreate(**values)
 
 
 @pytest.mark.asyncio
@@ -97,6 +143,10 @@ async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> 
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
+        "app.modules.users.services.management.find_user_by_cid",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
         "app.modules.users.services.management.get_role", AsyncMock(return_value=role)
     )
     issue = AsyncMock(
@@ -113,12 +163,8 @@ async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> 
     result = await create_user(
         session,
         ManagedUserCreate(
-            email="new@example.com",
-            username="new-user",
-            first_name="New",
-            last_name="User",
             role_id=role.id,
-            **managed_user_write_fields(),
+            **managed_user_create_fields(),
         ),
         current,
         settings,
@@ -144,12 +190,8 @@ async def test_post_user_returns_created_response(
         jwt_secret_key="test-secret-that-is-longer-than-32-characters",
     )
     data = ManagedUserCreate(
-        email="new@example.com",
-        username="new-user",
-        first_name="New",
-        last_name="User",
         role_id=role_id,
-        **managed_user_write_fields(),
+        **managed_user_create_fields(),
     )
 
     response = await post_user(data, current, current, AsyncMock(), settings)
@@ -169,12 +211,8 @@ async def test_create_user_rejects_duplicate(monkeypatch: pytest.MonkeyPatch) ->
         await create_user(
             AsyncMock(),
             ManagedUserCreate(
-                email="person@example.com",
-                username="person",
-                first_name="Test",
-                last_name="Person",
                 role_id=uuid.uuid4(),
-                **managed_user_write_fields(),
+                **{**managed_user_create_fields(), "email": "person@example.com"},
             ),
             managed_user(),
             Settings(
@@ -183,7 +221,7 @@ async def test_create_user_rejects_duplicate(monkeypatch: pytest.MonkeyPatch) ->
             ),
         )
     assert error.value.status_code == 409
-    assert error.value.detail == "Email and username already registered"
+    assert error.value.detail == "Email already registered"
 
 
 @pytest.mark.asyncio
@@ -195,18 +233,18 @@ async def test_create_user_rejects_invalid_role(
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
+        "app.modules.users.services.management.find_user_by_cid",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
         "app.modules.users.services.management.get_role", AsyncMock(return_value=None)
     )
     with pytest.raises(HTTPException) as error:
         await create_user(
             AsyncMock(),
             ManagedUserCreate(
-                email="new@example.com",
-                username="new-user",
-                first_name="New",
-                last_name="User",
                 role_id=uuid.uuid4(),
-                **managed_user_write_fields(),
+                **managed_user_create_fields(),
             ),
             managed_user(),
             Settings(
@@ -234,6 +272,10 @@ async def test_create_user_rejects_inactive_role(
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
+        "app.modules.users.services.management.find_user_by_cid",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
         "app.modules.users.services.management.get_role", AsyncMock(return_value=role)
     )
 
@@ -241,12 +283,12 @@ async def test_create_user_rejects_inactive_role(
         await create_user(
             AsyncMock(),
             ManagedUserCreate(
-                email="inactive-role@example.com",
-                username="inactive-role",
-                first_name="Inactive",
-                last_name="Role",
                 role_id=role.id,
-                **managed_user_write_fields(),
+                **{
+                    **managed_user_create_fields(),
+                    "email": "inactive-role@example.com",
+                    "full_name": "Inactive Role",
+                },
             ),
             managed_user(),
             Settings(
@@ -284,6 +326,10 @@ async def test_update_user_updates_profile_and_role(
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
+        "app.modules.users.services.management.find_user_by_cid",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
         "app.modules.users.services.management.get_role",
         AsyncMock(return_value=replacement_role),
     )
@@ -292,19 +338,19 @@ async def test_update_user_updates_profile_and_role(
         session,
         target.id,
         ManagedUserUpdate(
-            email="updated@example.com",
-            username="updated-user",
-            first_name="Updated",
-            last_name="Person",
             role_id=replacement_role.id,
-            **managed_user_write_fields(),
+            **{
+                **managed_user_create_fields(),
+                "email": "updated@example.com",
+                "full_name": "Updated Person",
+            },
         ),
         current,
     )
 
     assert result.email == "updated@example.com"
+    assert result.full_name == "Updated Person"
     assert result.qualification == "College Degree/Diploma"
-    assert result.reason_for_joining == "I want to support my community."
     assert result.roles[0].id == replacement_role.id
     session.commit.assert_awaited_once()
     session.refresh.assert_awaited_once_with(target, attribute_names=["updated_at"])
@@ -332,6 +378,10 @@ async def test_admin_cannot_replace_own_admin_role(
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
+        "app.modules.users.services.management.find_user_by_cid",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
         "app.modules.users.services.management.get_role",
         AsyncMock(return_value=replacement_role),
     )
@@ -341,12 +391,12 @@ async def test_admin_cannot_replace_own_admin_role(
             AsyncMock(),
             admin.id,
             ManagedUserUpdate(
-                email=admin.email,
-                username=admin.username,
-                first_name="Admin",
-                last_name="User",
                 role_id=replacement_role.id,
-                **managed_user_write_fields(),
+                **{
+                    **managed_user_create_fields(),
+                    "email": admin.email,
+                    "full_name": "Admin User",
+                },
             ),
             admin,
         )

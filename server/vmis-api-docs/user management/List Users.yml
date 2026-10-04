@@ -39,10 +39,10 @@ docs: |-
   | --- | --- | --- |
   | `page` | `1` | Page number, minimum 1. |
   | `page_size` | `20` | 1-100. Follow `meta.has_next` to load more than 100 users. |
-  | `search` | empty | Partial, case-insensitive email, username, first-name, or last-name search. |
+  | `search` | empty | Partial, case-insensitive email, full-name, or CID search. |
   | `status` | omitted | Optional: `PENDING`, `ACTIVE`, `SUSPENDED`, or `DEACTIVATED`. |
   | `role_id` | omitted | Optional role UUID; use this to list all coordinators or volunteers. |
-  | `sort_by` | `created_at` | `created_at`, `email`, `username`, or `status`. |
+  | `sort_by` | `created_at` | `created_at`, `email`, or `status`. |
   | `sort_order` | `desc` | `asc` or `desc`. |
 
   Response `meta` contains `page`, `page_size`, `total_items`, `total_pages`, `has_next`, and `has_previous`.

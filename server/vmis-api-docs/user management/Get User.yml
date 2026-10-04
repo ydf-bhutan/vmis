@@ -38,15 +38,15 @@ docs: |-
 
   | Group | Fields |
   | --- | --- |
-  | Identity | `id`, `email`, `username`, `status` |
-  | Person | `first_name`, `middle_name`, `last_name`, `date_of_birth`, `gender`, `marital_status`, `phone` |
-  | Programme/profile | `qualification`, `country`, `volunteer_term`, `organization`, `reason_for_joining` |
+  | Identity | `id`, `email`, `status` |
+  | Person | `full_name`, `cid`, `date_of_birth`, `gender`, `marital_status`, `phone` |
+  | Programme/profile | `qualification`, `country`, `volunteer_term`, `organization` |
   | Location | `dzongkhag`, `gewog`, `village` |
   | Authorization | `roles[]` containing each role's `id`, `code`, and `name` |
   | Read-only audit | `email_verified_at`, `last_login_at`, `created_at`, `updated_at` |
 
   The frontend should treat `email_verified_at`, `last_login_at`, `created_at`, and `updated_at` as read-only. `roles` is an array in the response even though the administration form currently selects one role.
 
-  **Will not work:** using an email, username, or display name in the URL. The path requires the exact UUID from Create User or List Users.
+  **Will not work:** using an email or display name in the URL. The path requires the exact UUID from Create User or List Users.
 
   Errors: `401`, `403`, `404` when the user does not exist, or `422` for an invalid UUID.

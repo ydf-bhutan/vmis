@@ -12,15 +12,29 @@ from app.shared import PaginationMeta, PaginationParams, paginate_statement
 async def find_duplicate(
     session: AsyncSession,
     email: str,
-    username: str,
+    username: str | None,
     *,
     exclude_user_id: uuid.UUID | None = None,
 ) -> User | None:
-    statement = select(User).where(
-        or_(
-            func.lower(User.email) == email.lower(),
-            func.lower(User.username) == username.lower(),
-        )
+    duplicate_conditions = [func.lower(User.email) == email.lower()]
+    if username is not None:
+        duplicate_conditions.append(func.lower(User.username) == username.lower())
+    statement = select(User).where(or_(*duplicate_conditions))
+    if exclude_user_id is not None:
+        statement = statement.where(User.id != exclude_user_id)
+    return await session.scalar(statement)
+
+
+async def find_user_by_cid(
+    session: AsyncSession,
+    cid: str,
+    *,
+    exclude_user_id: uuid.UUID | None = None,
+) -> User | None:
+    statement = (
+        select(User)
+        .join(UserProfile, UserProfile.user_id == User.id)
+        .where(UserProfile.cid == cid)
     )
     if exclude_user_id is not None:
         statement = statement.where(User.id != exclude_user_id)
@@ -70,9 +84,8 @@ async def list_managed_users(
         statement = statement.join(UserProfile, UserProfile.user_id == User.id).where(
             or_(
                 func.lower(User.email).like(pattern),
-                func.lower(User.username).like(pattern),
-                func.lower(UserProfile.first_name).like(pattern),
-                func.lower(UserProfile.last_name).like(pattern),
+                func.lower(UserProfile.full_name).like(pattern),
+                func.lower(UserProfile.cid).like(pattern),
             )
         )
     if user_status is not None:
@@ -84,7 +97,6 @@ async def list_managed_users(
     sort_columns = {
         "created_at": User.created_at,
         "email": User.email,
-        "username": User.username,
         "status": User.status,
     }
     sort_column = sort_columns[sort_by]

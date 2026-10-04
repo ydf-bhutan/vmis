@@ -20,6 +20,7 @@ from app.modules.roles.repositories.roles import get_role
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.repositories.users import (
     find_duplicate,
+    find_user_by_cid,
     get_managed_user,
     list_managed_users,
 )
@@ -34,26 +35,13 @@ from app.modules.users.services.email import send_account_link
 from app.shared import PaginationMeta, PaginationParams
 
 
-def duplicate_user_detail(user: User, email: str, username: str) -> str:
-    conflicts: list[str] = []
-    if user.email.lower() == email.lower():
-        conflicts.append("email")
-    if user.username.lower() == username.lower():
-        conflicts.append("username")
-    if len(conflicts) == 1:
-        return f"{conflicts[0].capitalize()} already registered"
-    return "Email and username already registered"
-
-
 def managed_user_read(user: User) -> ManagedUserRead:
     return ManagedUserRead(
         id=user.id,
         email=user.email,
-        username=user.username,
         status=user.status,
-        first_name=user.profile.first_name,
-        middle_name=user.profile.middle_name,
-        last_name=user.profile.last_name,
+        full_name=user.profile.full_name,
+        cid=user.profile.cid,
         date_of_birth=user.profile.date_of_birth,
         gender=user.profile.gender,
         marital_status=user.profile.marital_status,
@@ -65,7 +53,6 @@ def managed_user_read(user: User) -> ManagedUserRead:
         dzongkhag=user.profile.dzongkhag,
         gewog=user.profile.gewog,
         village=user.profile.village,
-        reason_for_joining=user.profile.bio,
         roles=[
             UserRoleRead(id=item.role.id, code=item.role.code, name=item.role.name)
             for item in user.roles
@@ -127,12 +114,14 @@ async def create_user(
     assigned_by: User,
     settings: Settings,
 ) -> ManagedUserRead:
-    duplicate = await find_duplicate(session, str(data.email), data.username)
+    duplicate = await find_duplicate(session, str(data.email), None)
     if duplicate is not None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            duplicate_user_detail(duplicate, str(data.email), data.username),
+            "Email already registered",
         )
+    if data.cid is not None and await find_user_by_cid(session, data.cid) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "CID already registered")
     role = await get_role(session, data.role_id)
     if role is None:
         raise HTTPException(
@@ -145,14 +134,15 @@ async def create_user(
         )
     user = User(
         email=str(data.email),
-        username=data.username,
+        # Username remains an internal legacy key for existing authentication code.
+        # Invitation forms no longer ask people to invent one.
+        username=f"invited_{uuid.uuid4().hex}",
         password_hash=await run_in_threadpool(hash_password, secrets.token_urlsafe(48)),
         status=UserStatus.PENDING,
     )
     user.profile = UserProfile(
-        first_name=data.first_name,
-        middle_name=data.middle_name,
-        last_name=data.last_name,
+        full_name=data.full_name,
+        cid=data.cid,
         date_of_birth=data.date_of_birth,
         gender=data.gender,
         marital_status=data.marital_status,
@@ -164,7 +154,7 @@ async def create_user(
         dzongkhag=data.dzongkhag,
         gewog=data.gewog,
         village=data.village,
-        bio=data.reason_for_joining,
+        bio=None,
     )
     user.roles.append(
         UserRole(role_id=role.id, role=role, assigned_by_user_id=assigned_by.id)
@@ -177,7 +167,7 @@ async def create_user(
     except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "Email or username already registered"
+            status.HTTP_409_CONFLICT, "Email or CID already registered"
         ) from exc
     except Exception:
         await session.rollback()
@@ -197,13 +187,19 @@ async def update_user(
     duplicate = await find_duplicate(
         session,
         str(data.email),
-        data.username,
+        None,
         exclude_user_id=user.id,
     )
     if duplicate is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+    if (
+        data.cid is not None
+        and await find_user_by_cid(session, data.cid, exclude_user_id=user.id)
+        is not None
+    ):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            duplicate_user_detail(duplicate, str(data.email), data.username),
+            "CID already registered",
         )
     role = await get_role(session, data.role_id)
     if role is None:
@@ -226,10 +222,8 @@ async def update_user(
         )
 
     user.email = str(data.email)
-    user.username = data.username
-    user.profile.first_name = data.first_name
-    user.profile.middle_name = data.middle_name
-    user.profile.last_name = data.last_name
+    user.profile.full_name = data.full_name
+    user.profile.cid = data.cid
     user.profile.date_of_birth = data.date_of_birth
     user.profile.gender = data.gender
     user.profile.marital_status = data.marital_status
@@ -241,7 +235,6 @@ async def update_user(
     user.profile.dzongkhag = data.dzongkhag
     user.profile.gewog = data.gewog
     user.profile.village = data.village
-    user.profile.bio = data.reason_for_joining
     current_assignment = next(
         (assignment for assignment in user.roles if assignment.role_id == role.id), None
     )
@@ -259,7 +252,7 @@ async def update_user(
     except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "Email or username already registered"
+            status.HTTP_409_CONFLICT, "Email or CID already registered"
         ) from exc
     await session.refresh(user, attribute_names=["updated_at"])
     return managed_user_read(user)
