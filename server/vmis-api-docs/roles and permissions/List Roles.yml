@@ -1,0 +1,53 @@
+info:
+  name: List Roles
+  type: http
+  seq: 1
+  description: List roles with assigned permission codes. Requires roles.read. Pagination defaults to page 1 and page_size 20.
+
+http:
+  method: GET
+  url: "{{base_url}}/roles?page=1&page_size=20"
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List roles
+
+  Returns reusable role definitions for the Roles table and Assign Role dropdown. Use a returned `id` as `role_id` when creating or updating a user.
+
+  | Item | Value |
+  | --- | --- |
+  | Method / path | `GET /api/v1/roles` |
+  | Body | None |
+  | Required permission | `roles.read` |
+  | Success | `200 OK` |
+
+  ## Query inputs
+
+  | Name | Type | Default | Rules |
+  | --- | --- | --- | --- |
+  | `page` | integer | `1` | Minimum 1. |
+  | `page_size` | integer | `20` | 1-100. |
+
+  Each `data` item contains `id`, `code`, `name`, `description`, `is_system_role`, `is_active`, and `permissions` (permission-code array). The `meta` object describes pagination.
+
+  Roles do not have a user-capacity limit. The same role can be assigned to 20 coordinators, 200 volunteers, or more. `page_size` is 1-100; use `meta.has_next` and increment `page` when the installation has more than 100 roles.
+
+  This endpoint lists inactive roles too. The frontend should allow only `is_active: true` roles for a new assignment.
+
+  | Status | Meaning |
+  | --- | --- |
+  | `401` | Missing/invalid token. |
+  | `403` | Caller lacks `roles.read`. |
+  | `422` | Invalid page or page size. |

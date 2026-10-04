@@ -1,0 +1,37 @@
+info:
+  name: user management
+  type: folder
+  seq: 3
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs: |-
+  # User management integration
+
+  This folder supports the administration User Accounts screens: list/search, details, invitation, full profile editing, role assignment, status changes, and access-link resend/recovery.
+
+  | Request | Purpose | Required permission |
+  | --- | --- | --- |
+  | **List Users** | Paginated table, search, status filter, and role filter. | `users.read` |
+  | **Get User** | Load every field needed by User Details. | `users.read` |
+  | **Create User** | Create a pending account, save profile, assign role, and email invitation. | `users.create` + `roles.assign` |
+  | **Update User** | Save all editable profile fields and selected role. | `users.update` + `roles.assign` |
+  | **Activate/Deactivate User** | Change account access without deleting the record. | `users.deactivate` |
+  | **Resend Invitation/Send Recovery Link** | Email a fresh one-time account link. | `users.update` |
+
+  ## Recommended frontend flow
+
+  1. Load active roles from **List Roles** and active terms from **List Volunteer Terms**.
+  2. Submit **Create User** with a new email, optional unique CID, required profile values, and a role UUID. Username is generated internally.
+  3. Store the returned user ID; do not derive identity from a display name.
+  4. For editing, call **Get User**, prefill the same Full Name/CID form, then send the complete editable body to **Update User**.
+  5. Call the status endpoint only when the Account Status toggle changes.
+
+  ## Conflict rule
+
+  Email and CID are unique for create and update. A `409` means the submitted identity belongs to another account. Username is an internal compatibility key and is not part of managed-user requests or responses.
+
+  The API also prevents an administrator from replacing their own ADMIN role. Role changes require `roles.assign` in addition to the relevant user create/update permission.

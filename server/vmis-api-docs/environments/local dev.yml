@@ -1,0 +1,14 @@
+name: local dev
+variables:
+  - name: base_url
+    value: http://localhost:8000/api/v1
+    description: Local VMIS API v1 base URL.
+  - name: permission_id
+    value: 07c59489-e7ad-41c4-a400-d0e4df8c3026
+    description: Current local users.read permission ID; refresh from List Permissions if the database is recreated.
+  - name: role_id
+    value: 6621d6b2-6d64-487b-b531-83a62d2ba3df
+    description: Current local SCHOOL_COORDINATOR_DEMO role ID; refresh from List Roles if the database is recreated.
+  - name: user_id
+    value: 2de4d566-2627-4e0a-8730-c196aa3ef539
+    description: Current local administrator user ID; replace with the invited user's ID after Create User succeeds.

@@ -1,0 +1,52 @@
+info:
+  name: Get User
+  type: http
+  seq: 2
+  description: Retrieve one user's profile, status, and assigned roles. Requires users.read.
+
+http:
+  method: GET
+  url: "{{base_url}}/users/{{user_id}}"
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Get user details
+
+  Loads one complete account for the User Details screen and provides the source values for Update User.
+
+  | Item | Value |
+  | --- | --- |
+  | Method / path | `GET /api/v1/users/{user_id}` |
+  | Path input | Existing user UUID |
+  | Body | None |
+  | Required permission | `users.read` |
+  | Success | `200 OK` |
+
+  ## Response field groups
+
+  | Group | Fields |
+  | --- | --- |
+  | Identity | `id`, `email`, `status` |
+  | Person | `full_name`, `cid`, `date_of_birth`, `gender`, `marital_status`, `phone` |
+  | Programme/profile | `qualification`, `country`, `volunteer_term`, `organization` |
+  | Location | `dzongkhag`, `gewog`, `village` |
+  | Authorization | `roles[]` containing each role's `id`, `code`, and `name` |
+  | Read-only audit | `email_verified_at`, `last_login_at`, `created_at`, `updated_at` |
+
+  The frontend should treat `email_verified_at`, `last_login_at`, `created_at`, and `updated_at` as read-only. `roles` is an array in the response even though the administration form currently selects one role.
+
+  **Will not work:** using an email or display name in the URL. The path requires the exact UUID from Create User or List Users.
+
+  Errors: `401`, `403`, `404` when the user does not exist, or `422` for an invalid UUID.
