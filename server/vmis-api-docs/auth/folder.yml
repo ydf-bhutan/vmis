@@ -21,7 +21,7 @@ docs: |-
 
   ## Recommended frontend flow
 
-  1. Login and keep the short-lived access token in application session state.
+  1. Login and keep the short-lived access token in application session state
   2. Call **Me** to load permissions before rendering protected controls.
   3. Send the access token as `Authorization: Bearer <token>` on protected calls.
   4. On logout, call the endpoint and clear all local authentication state.
