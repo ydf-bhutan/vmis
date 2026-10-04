@@ -5,11 +5,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
-from app.modules.auth.schemas import CurrentUserRead, LoginRequest, TokenData
+from app.modules.auth.schemas import (
+    CurrentUserRead,
+    LoginRequest,
+    SetPasswordRequest,
+    TokenData,
+)
 from app.modules.auth.services.auth import (
     login,
     revoke_refresh,
     rotate_refresh,
+    set_password_from_account_token,
 )
 from app.modules.auth.services.security import REFRESH_COOKIE_NAME, decode_access_token
 from app.modules.permissions.repositories import get_user_permission_codes
@@ -19,6 +25,15 @@ from app.shared import ApiResponse
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
+
+
+@router.post("/set-password", response_model=ApiResponse[None])
+async def set_password_endpoint(
+    data: SetPasswordRequest,
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[None]:
+    await set_password_from_account_token(session, data.token, data.password)
+    return ApiResponse[None](message="Password set successfully", data=None)
 
 
 def set_refresh_cookie(response: Response, token: str, settings: Settings) -> None:

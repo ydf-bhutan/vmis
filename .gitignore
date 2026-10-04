@@ -49,6 +49,7 @@ eggs/
 .eggs/
 /lib/
 lib64/
+/server/lib/
 parts/
 sdist/
 var/
@@ -307,4 +308,3 @@ id_ed25519.pub
 
 # Local notes
 *.local
-

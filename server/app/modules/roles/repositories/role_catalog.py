@@ -2,8 +2,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.shared import PaginationMeta, PaginationParams, paginate_statement
 from app.modules.roles.models import Role, RolePermission
+from app.shared import PaginationMeta, PaginationParams, paginate_statement
 
 
 async def list_roles(

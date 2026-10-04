@@ -1,3 +1,9 @@
-from app.modules.roles.services.roles import get_roles
+from app.modules.roles.services.roles import (
+    create_role,
+    get_role,
+    get_roles,
+    set_role_status,
+    update_role,
+)
 
-__all__ = ["get_roles"]
+__all__ = ["create_role", "get_role", "get_roles", "set_role_status", "update_role"]
