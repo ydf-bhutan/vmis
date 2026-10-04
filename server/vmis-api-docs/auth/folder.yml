@@ -5,3 +5,25 @@ info:
 
 request:
   auth: inherit
+
+docs: |-
+  # Authentication integration
+
+  This folder contains the VMIS session and account-setup flow.
+
+  | Request | Frontend use | Authentication |
+  | --- | --- | --- |
+  | **Login** | Exchange email/password for access and refresh credentials. | Public |
+  | **Refresh Token** | Rotate the HttpOnly refresh cookie and receive a fresh access token. | Refresh cookie |
+  | **Me** | Load the logged-in user's identity and effective permission codes. | Bearer token |
+  | **Set Password** | Consume an invitation/recovery token from email. | Public one-time token |
+  | **Logout** | Revoke the current refresh session and clear local credentials. | Bearer/refresh session |
+
+  ## Recommended frontend flow
+
+  1. Login and keep the short-lived access token in application session state.
+  2. Call **Me** to load permissions before rendering protected controls.
+  3. Send the access token as `Authorization: Bearer <token>` on protected calls.
+  4. On logout, call the endpoint and clear all local authentication state.
+
+  Never place administrator passwords, SMTP credentials, invitation tokens, or refresh tokens in source control.

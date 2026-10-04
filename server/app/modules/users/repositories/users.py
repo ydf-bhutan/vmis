@@ -10,13 +10,21 @@ from app.shared import PaginationMeta, PaginationParams, paginate_statement
 
 
 async def find_duplicate(
-    session: AsyncSession, email: str, username: str
+    session: AsyncSession,
+    email: str,
+    username: str,
+    *,
+    exclude_user_id: uuid.UUID | None = None,
 ) -> User | None:
-    return await session.scalar(
-        select(User).where(
-            or_(func.lower(User.email) == email, func.lower(User.username) == username)
+    statement = select(User).where(
+        or_(
+            func.lower(User.email) == email.lower(),
+            func.lower(User.username) == username.lower(),
         )
     )
+    if exclude_user_id is not None:
+        statement = statement.where(User.id != exclude_user_id)
+    return await session.scalar(statement)
 
 
 async def get_user_by_email_for_update(

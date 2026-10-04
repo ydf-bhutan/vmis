@@ -26,6 +26,9 @@ class UserProfile(Base):
     gender: Mapped[GenderCode | None] = mapped_column(
         Enum(GenderCode, name="gender_code")
     )
+    marital_status: Mapped[MaritalStatusCode | None] = mapped_column(
+        Enum(MaritalStatusCode, name="marital_status_code")
+    )
     phone: Mapped[str | None] = mapped_column(String(30))
     marital_status: Mapped[MaritalStatusCode | None] = mapped_column(
         Enum(MaritalStatusCode, name="marital_status_code")
@@ -38,6 +41,13 @@ class UserProfile(Base):
     gewog: Mapped[str | None] = mapped_column(String(100))
     village: Mapped[str | None] = mapped_column(String(150))
     bio: Mapped[str | None] = mapped_column(Text)
+    qualification: Mapped[str | None] = mapped_column(String(150))
+    country: Mapped[str | None] = mapped_column(String(100))
+    volunteer_term: Mapped[str | None] = mapped_column(String(100))
+    organization: Mapped[str | None] = mapped_column(String(200))
+    dzongkhag: Mapped[str | None] = mapped_column(String(100))
+    gewog: Mapped[str | None] = mapped_column(String(100))
+    village: Mapped[str | None] = mapped_column(String(150))
     profile_image_file_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     emergency_contact_name: Mapped[str | None] = mapped_column(String(150))
     emergency_contact_phone: Mapped[str | None] = mapped_column(String(30))

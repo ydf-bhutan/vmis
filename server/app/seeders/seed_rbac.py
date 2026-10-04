@@ -73,17 +73,37 @@ PERMISSIONS = {
 }
 
 ADMIN_ROLE = "ADMIN"
-COORDINATOR_ROLE = "COORDINATOR"
+CLUSTER_COORDINATOR_ROLE = "COORDINATOR"
+DZONGKHAG_COORDINATOR_ROLE = "DZONGKHAG_COORDINATOR"
 VOLUNTEER_ROLE = "VOLUNTEER"
 
 ALL_PERMISSIONS = set(PERMISSIONS)
 ROLE_PERMISSIONS = {
     ADMIN_ROLE: ALL_PERMISSIONS,
-    COORDINATOR_ROLE: {
+    CLUSTER_COORDINATOR_ROLE: {
         "users.read",
         "activities.read",
         "activities.create",
         "activities.update",
+        "registrations.read",
+        "checkins.read",
+        "checkins.record",
+        "hours.read",
+        "hours.verify",
+        "reports.read",
+    },
+    DZONGKHAG_COORDINATOR_ROLE: {
+        "users.read",
+        "users.create",
+        "users.update",
+        "users.deactivate",
+        "roles.read",
+        "roles.assign",
+        "permissions.read",
+        "activities.read",
+        "activities.create",
+        "activities.update",
+        "activities.delete",
         "registrations.read",
         "checkins.read",
         "checkins.record",
@@ -102,9 +122,13 @@ ROLE_PERMISSIONS = {
 }
 ROLE_DETAILS = {
     ADMIN_ROLE: ("Administrator", "Full system administration access."),
-    COORDINATOR_ROLE: (
-        "Coordinator",
-        "Manage activities and verify volunteer attendance and service hours.",
+    CLUSTER_COORDINATOR_ROLE: (
+        "Cluster Coordinator",
+        "Manage cluster activities and verify volunteer attendance and service hours.",
+    ),
+    DZONGKHAG_COORDINATOR_ROLE: (
+        "Dzongkhag Coordinator",
+        "Manage users and activities across a dzongkhag and assign existing roles.",
     ),
     VOLUNTEER_ROLE: ("Volunteer", "Self-registered volunteer access."),
 }

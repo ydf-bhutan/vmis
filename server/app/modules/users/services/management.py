@@ -27,10 +27,22 @@ from app.modules.users.schemas import (
     AccessLinkRead,
     ManagedUserCreate,
     ManagedUserRead,
+    ManagedUserUpdate,
     UserRoleRead,
 )
 from app.modules.users.services.email import send_account_link
 from app.shared import PaginationMeta, PaginationParams
+
+
+def duplicate_user_detail(user: User, email: str, username: str) -> str:
+    conflicts: list[str] = []
+    if user.email.lower() == email.lower():
+        conflicts.append("email")
+    if user.username.lower() == username.lower():
+        conflicts.append("username")
+    if len(conflicts) == 1:
+        return f"{conflicts[0].capitalize()} already registered"
+    return "Email and username already registered"
 
 
 def managed_user_read(user: User) -> ManagedUserRead:
@@ -42,11 +54,10 @@ def managed_user_read(user: User) -> ManagedUserRead:
         first_name=user.profile.first_name,
         middle_name=user.profile.middle_name,
         last_name=user.profile.last_name,
-        phone=user.profile.phone,
-        contact_no=user.profile.phone,
         date_of_birth=user.profile.date_of_birth,
         gender=user.profile.gender,
         marital_status=user.profile.marital_status,
+        phone=user.profile.phone,
         qualification=user.profile.qualification,
         country=user.profile.country,
         volunteer_term=user.profile.volunteer_term,
@@ -54,7 +65,7 @@ def managed_user_read(user: User) -> ManagedUserRead:
         dzongkhag=user.profile.dzongkhag,
         gewog=user.profile.gewog,
         village=user.profile.village,
-        account_active=user.status in (UserStatus.PENDING, UserStatus.ACTIVE),
+        reason_for_joining=user.profile.bio,
         roles=[
             UserRoleRead(id=item.role.id, code=item.role.code, name=item.role.name)
             for item in user.roles
@@ -116,28 +127,36 @@ async def create_user(
     assigned_by: User,
     settings: Settings,
 ) -> ManagedUserRead:
-    username = data.username or f"user-{uuid.uuid4().hex[:12]}"
-    if await find_duplicate(session, str(data.email), username):
+    duplicate = await find_duplicate(session, str(data.email), data.username)
+    if duplicate is not None:
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "Email or username already registered"
+            status.HTTP_409_CONFLICT,
+            duplicate_user_detail(duplicate, str(data.email), data.username),
         )
     role = await get_role(session, data.role_id)
-    if role is None or not role.is_active:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid role ID")
+    if role is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Role ID does not exist"
+        )
+    if not role.is_active:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Selected role is inactive; activate it before assigning users",
+        )
     user = User(
         email=str(data.email),
-        username=username,
+        username=data.username,
         password_hash=await run_in_threadpool(hash_password, secrets.token_urlsafe(48)),
-        status=(UserStatus.PENDING if data.account_active else UserStatus.DEACTIVATED),
+        status=UserStatus.PENDING,
     )
     user.profile = UserProfile(
         first_name=data.first_name,
         middle_name=data.middle_name,
         last_name=data.last_name,
-        phone=data.contact_no,
         date_of_birth=data.date_of_birth,
         gender=data.gender,
         marital_status=data.marital_status,
+        phone=data.phone,
         qualification=data.qualification,
         country=data.country,
         volunteer_term=data.volunteer_term,
@@ -145,6 +164,7 @@ async def create_user(
         dzongkhag=data.dzongkhag,
         gewog=data.gewog,
         village=data.village,
+        bio=data.reason_for_joining,
     )
     user.roles.append(
         UserRole(role_id=role.id, role=role, assigned_by_user_id=assigned_by.id)
@@ -152,8 +172,7 @@ async def create_user(
     session.add(user)
     try:
         await session.flush()
-        if data.account_active:
-            await _issue_account_link(session, user, "INVITATION", settings)
+        await _issue_account_link(session, user, "INVITATION", settings)
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -163,6 +182,86 @@ async def create_user(
     except Exception:
         await session.rollback()
         raise
+    return managed_user_read(user)
+
+
+async def update_user(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data: ManagedUserUpdate,
+    assigned_by: User,
+) -> ManagedUserRead:
+    user = await get_managed_user(session, user_id, for_update=True)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    duplicate = await find_duplicate(
+        session,
+        str(data.email),
+        data.username,
+        exclude_user_id=user.id,
+    )
+    if duplicate is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            duplicate_user_detail(duplicate, str(data.email), data.username),
+        )
+    role = await get_role(session, data.role_id)
+    if role is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Role ID does not exist"
+        )
+    if not role.is_active:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Selected role is inactive; activate it before assigning users",
+        )
+    if (
+        user.id == assigned_by.id
+        and any(assignment.role.code == "ADMIN" for assignment in user.roles)
+        and role.code != "ADMIN"
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "You cannot remove your own administrator role",
+        )
+
+    user.email = str(data.email)
+    user.username = data.username
+    user.profile.first_name = data.first_name
+    user.profile.middle_name = data.middle_name
+    user.profile.last_name = data.last_name
+    user.profile.date_of_birth = data.date_of_birth
+    user.profile.gender = data.gender
+    user.profile.marital_status = data.marital_status
+    user.profile.phone = data.phone
+    user.profile.qualification = data.qualification
+    user.profile.country = data.country
+    user.profile.volunteer_term = data.volunteer_term
+    user.profile.organization = data.organization
+    user.profile.dzongkhag = data.dzongkhag
+    user.profile.gewog = data.gewog
+    user.profile.village = data.village
+    user.profile.bio = data.reason_for_joining
+    current_assignment = next(
+        (assignment for assignment in user.roles if assignment.role_id == role.id), None
+    )
+    user.roles = [
+        current_assignment
+        or UserRole(
+            role_id=role.id,
+            role=role,
+            assigned_by_user_id=assigned_by.id,
+        )
+    ]
+    user.updated_at = datetime.now(UTC)
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Email or username already registered"
+        ) from exc
+    await session.refresh(user, attribute_names=["updated_at"])
     return managed_user_read(user)
 
 

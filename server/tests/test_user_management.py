@@ -8,10 +8,11 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.routers.management import post_user
 from app.modules.users.schemas import (
     AccessLinkRead,
     ManagedUserCreate,
-    UserStatusUpdate,
+    ManagedUserUpdate,
 )
 from app.modules.users.services.management import (
     create_user,
@@ -19,25 +20,20 @@ from app.modules.users.services.management import (
     managed_user_read,
     resend_account_link,
     set_user_status,
+    update_user,
 )
 
 
-def user_form(role_id: uuid.UUID, **overrides: object) -> ManagedUserCreate:
-    values: dict[str, object] = {
-        "email": "new@example.com",
-        "contact_no": "+975 17123456",
-        "date_of_birth": "2000-01-01",
-        "gender": "FEMALE",
-        "marital_status": "SINGLE",
+def managed_user_write_fields() -> dict[str, str]:
+    return {
+        "qualification": "College Degree/Diploma",
         "country": "Bhutan",
-        "volunteer_term": "2026",
-        "dzongkhag": "Thimphu",
-        "gewog": "Chang",
-        "village": "Changzamtok",
-        "role_id": role_id,
+        "volunteer_term": "1 Year",
+        "dzongkhag": "Sarpang",
+        "gewog": "Samtenling",
+        "village": "Samtenthang",
+        "reason_for_joining": "I want to support my community.",
     }
-    values.update(overrides)
-    return ManagedUserCreate.model_validate(values)
 
 
 def managed_user(status: UserStatus = UserStatus.ACTIVE) -> User:
@@ -116,24 +112,51 @@ async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> 
 
     result = await create_user(
         session,
-        user_form(role.id, username="new-user", first_name="New", last_name="User"),
+        ManagedUserCreate(
+            email="new@example.com",
+            username="new-user",
+            first_name="New",
+            last_name="User",
+            role_id=role.id,
+            **managed_user_write_fields(),
+        ),
         current,
         settings,
     )
 
     assert result.status == UserStatus.PENDING
     assert result.roles[0].code == "COORDINATOR"
-    assert result.contact_no == "+975 17123456"
-    assert result.dzongkhag == "Thimphu"
     issue.assert_awaited_once()
     session.commit.assert_awaited_once()
 
 
-def test_account_active_switch_resolves_to_status() -> None:
-    assert UserStatusUpdate(account_active=True).resolved_status == UserStatus.ACTIVE
-    assert (
-        UserStatusUpdate(account_active=False).resolved_status == UserStatus.DEACTIVATED
+@pytest.mark.asyncio
+async def test_post_user_returns_created_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    role_id = uuid.uuid4()
+    current = managed_user()
+    created = managed_user(UserStatus.PENDING)
+    create = AsyncMock(return_value=managed_user_read(created))
+    monkeypatch.setattr("app.modules.users.routers.management.create_user", create)
+    settings = Settings(
+        database_url="postgresql+asyncpg://test:test@localhost/test",
+        jwt_secret_key="test-secret-that-is-longer-than-32-characters",
     )
+    data = ManagedUserCreate(
+        email="new@example.com",
+        username="new-user",
+        first_name="New",
+        last_name="User",
+        role_id=role_id,
+        **managed_user_write_fields(),
+    )
+
+    response = await post_user(data, current, current, AsyncMock(), settings)
+
+    assert response.message == "User created and invitation sent successfully"
+    assert response.data.email == created.email
+    create.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -145,12 +168,13 @@ async def test_create_user_rejects_duplicate(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(HTTPException) as error:
         await create_user(
             AsyncMock(),
-            user_form(
-                uuid.uuid4(),
+            ManagedUserCreate(
                 email="person@example.com",
                 username="person",
                 first_name="Test",
                 last_name="Person",
+                role_id=uuid.uuid4(),
+                **managed_user_write_fields(),
             ),
             managed_user(),
             Settings(
@@ -159,6 +183,7 @@ async def test_create_user_rejects_duplicate(monkeypatch: pytest.MonkeyPatch) ->
             ),
         )
     assert error.value.status_code == 409
+    assert error.value.detail == "Email and username already registered"
 
 
 @pytest.mark.asyncio
@@ -175,11 +200,13 @@ async def test_create_user_rejects_invalid_role(
     with pytest.raises(HTTPException) as error:
         await create_user(
             AsyncMock(),
-            user_form(
-                uuid.uuid4(),
+            ManagedUserCreate(
+                email="new@example.com",
                 username="new-user",
                 first_name="New",
                 last_name="User",
+                role_id=uuid.uuid4(),
+                **managed_user_write_fields(),
             ),
             managed_user(),
             Settings(
@@ -188,6 +215,144 @@ async def test_create_user_rejects_invalid_role(
             ),
         )
     assert error.value.status_code == 422
+    assert error.value.detail == "Role ID does not exist"
+
+
+@pytest.mark.asyncio
+async def test_create_user_rejects_inactive_role(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    role = Role(
+        id=uuid.uuid4(),
+        code="Y_VIA_VOLUNTEER",
+        name="Y-VIA Volunteer",
+        is_system_role=False,
+        is_active=False,
+    )
+    monkeypatch.setattr(
+        "app.modules.users.services.management.find_duplicate",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        "app.modules.users.services.management.get_role", AsyncMock(return_value=role)
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await create_user(
+            AsyncMock(),
+            ManagedUserCreate(
+                email="inactive-role@example.com",
+                username="inactive-role",
+                first_name="Inactive",
+                last_name="Role",
+                role_id=role.id,
+                **managed_user_write_fields(),
+            ),
+            managed_user(),
+            Settings(
+                database_url="postgresql+asyncpg://test:test@localhost/test",
+                jwt_secret_key="test-secret-that-is-longer-than-32-characters",
+            ),
+        )
+
+    assert error.value.status_code == 422
+    assert error.value.detail == (
+        "Selected role is inactive; activate it before assigning users"
+    )
+
+
+@pytest.mark.asyncio
+async def test_update_user_updates_profile_and_role(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = managed_user()
+    current = managed_user()
+    replacement_role = Role(
+        id=uuid.uuid4(),
+        code="SCHOOL_COORDINATOR",
+        name="School Coordinator",
+        is_system_role=False,
+        is_active=True,
+    )
+    session = AsyncMock()
+    monkeypatch.setattr(
+        "app.modules.users.services.management.get_managed_user",
+        AsyncMock(return_value=target),
+    )
+    monkeypatch.setattr(
+        "app.modules.users.services.management.find_duplicate",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        "app.modules.users.services.management.get_role",
+        AsyncMock(return_value=replacement_role),
+    )
+
+    result = await update_user(
+        session,
+        target.id,
+        ManagedUserUpdate(
+            email="updated@example.com",
+            username="updated-user",
+            first_name="Updated",
+            last_name="Person",
+            role_id=replacement_role.id,
+            **managed_user_write_fields(),
+        ),
+        current,
+    )
+
+    assert result.email == "updated@example.com"
+    assert result.qualification == "College Degree/Diploma"
+    assert result.reason_for_joining == "I want to support my community."
+    assert result.roles[0].id == replacement_role.id
+    session.commit.assert_awaited_once()
+    session.refresh.assert_awaited_once_with(target, attribute_names=["updated_at"])
+
+
+@pytest.mark.asyncio
+async def test_admin_cannot_replace_own_admin_role(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin = managed_user()
+    admin.roles[0].role.code = "ADMIN"
+    replacement_role = Role(
+        id=uuid.uuid4(),
+        code="VOLUNTEER",
+        name="Volunteer",
+        is_system_role=True,
+        is_active=True,
+    )
+    monkeypatch.setattr(
+        "app.modules.users.services.management.get_managed_user",
+        AsyncMock(return_value=admin),
+    )
+    monkeypatch.setattr(
+        "app.modules.users.services.management.find_duplicate",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        "app.modules.users.services.management.get_role",
+        AsyncMock(return_value=replacement_role),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await update_user(
+            AsyncMock(),
+            admin.id,
+            ManagedUserUpdate(
+                email=admin.email,
+                username=admin.username,
+                first_name="Admin",
+                last_name="User",
+                role_id=replacement_role.id,
+                **managed_user_write_fields(),
+            ),
+            admin,
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail == "You cannot remove your own administrator role"
 
 
 @pytest.mark.asyncio

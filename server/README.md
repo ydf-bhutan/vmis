@@ -114,12 +114,14 @@ Open `http://localhost:8000/docs` for the interactive API reference. To check th
 | `GET` | `/api/v1/roles?page=1&page_size=20` | Paginated role list and assigned permissions (`roles.read`) |
 | `GET` | `/api/v1/roles/{role_id}` | Retrieve a role and its assigned permissions (`roles.read`) |
 | `GET` | `/api/v1/permissions?page=1&page_size=20` | Paginated permission catalog (`permissions.read`) |
-| `POST` | `/api/v1/roles` | Create a custom role and assign permission IDs; code is generated from the role name when omitted (`roles.create`) |
+| `POST` | `/api/v1/roles` | Create a custom role and assign permission IDs (`roles.create`) |
 | `PUT` | `/api/v1/roles/{role_id}` | Update role details and replace assigned permissions (`roles.update`) |
+| `PATCH` | `/api/v1/roles/{role_id}/status` | Activate or deactivate a role (`roles.update`) |
 | `GET` | `/api/v1/users` | Paginated user search/filter/sort (`users.read`) |
 | `GET` | `/api/v1/users/{user_id}` | Retrieve user profile, roles, and account details (`users.read`) |
-| `POST` | `/api/v1/users` | Create a user from the administration form and optionally send an invitation (`users.create` and `roles.assign`) |
-| `PATCH` | `/api/v1/users/{user_id}/status` | Activate or deactivate an account using `account_active` or `status` (`users.deactivate`) |
+| `POST` | `/api/v1/users` | Create a pending account and send an invitation (`users.create`) |
+| `PUT` | `/api/v1/users/{user_id}` | Update identity/profile fields and replace the selected role (`users.update`) |
+| `PATCH` | `/api/v1/users/{user_id}/status` | Activate or deactivate an account (`users.deactivate`) |
 | `POST` | `/api/v1/users/{user_id}/resend-access-link` | Send an invitation or recovery link (`users.update`) |
 | `GET/POST` | `/api/v1/volunteer-terms` | Search/list or create volunteer terms (`volunteer_terms.read`/`volunteer_terms.create`) |
 | `GET/PUT` | `/api/v1/volunteer-terms/{term_id}` | Retrieve or update a volunteer term (`volunteer_terms.read`/`volunteer_terms.update`) |
@@ -137,19 +139,6 @@ fails. Resending invalidates outstanding account-action tokens. Invitation token
 activate pending users when their password is set, while recovery tokens preserve
 the current account status. Deactivation preserves user data and revokes active
 refresh sessions.
-
-The administration user form accepts `email`, `contact_no`, `date_of_birth`,
-`gender`, `marital_status`, `country`, `volunteer_term`, `dzongkhag`, `gewog`,
-`village`, `role_id`, and `account_active`. `qualification` and `organization`
-are optional. `username`, `first_name`, `middle_name`, and `last_name` remain
-optional compatibility fields; when username is omitted, the API creates an
-internal unique username. An enabled account is initially `PENDING` while the
-invitation is unused. A disabled account is created as `DEACTIVATED` without an
-invitation.
-
-Permission catalog items include a `category` value for the role form accordions.
-Role responses include both permission codes and `permission_ids`, and a role code
-is generated from the submitted role name when the client omits it.
 
 Registration accepts `email`, `username`, `password`, `first_name`, and `last_name`; `middle_name`, `date_of_birth`, `gender`, and `phone` are optional. Passwords must have at least 12 characters. Usernames allow letters, digits, `_`, `.`, and `-`. Email and username are normalized to lowercase. Duplicate email or username returns HTTP 409. Registration does not log the user in; call login next.
 

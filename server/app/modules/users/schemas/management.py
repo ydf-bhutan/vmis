@@ -1,16 +1,8 @@
-import re
 import uuid
 from datetime import UTC, date, datetime
-from typing import Literal, Self
+from typing import Literal
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    EmailStr,
-    Field,
-    field_validator,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.modules.users.models import GenderCode, MaritalStatusCode, UserStatus
 
@@ -31,11 +23,10 @@ class ManagedUserRead(BaseModel):
     first_name: str | None
     middle_name: str | None
     last_name: str | None
-    phone: str | None
-    contact_no: str | None
     date_of_birth: date | None
     gender: GenderCode | None
     marital_status: MaritalStatusCode | None
+    phone: str | None
     qualification: str | None
     country: str | None
     volunteer_term: str | None
@@ -43,7 +34,7 @@ class ManagedUserRead(BaseModel):
     dzongkhag: str | None
     gewog: str | None
     village: str | None
-    account_active: bool
+    reason_for_joining: str | None
     roles: list[UserRoleRead]
     email_verified_at: datetime | None
     last_login_at: datetime | None
@@ -51,27 +42,25 @@ class ManagedUserRead(BaseModel):
     updated_at: datetime
 
 
-class ManagedUserCreate(BaseModel):
+class ManagedUserWrite(BaseModel):
     email: EmailStr = Field(max_length=255)
-    username: str | None = Field(
-        default=None, min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$"
-    )
-    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
+    first_name: str = Field(min_length=1, max_length=100)
     middle_name: str | None = Field(default=None, max_length=100)
-    last_name: str | None = Field(default=None, min_length=1, max_length=100)
-    contact_no: str = Field(min_length=7, max_length=30)
-    date_of_birth: date
-    gender: GenderCode
-    marital_status: MaritalStatusCode
-    qualification: str | None = Field(default=None, max_length=150)
+    last_name: str = Field(min_length=1, max_length=100)
+    date_of_birth: date | None = None
+    gender: GenderCode | None = None
+    marital_status: MaritalStatusCode | None = None
+    phone: str | None = Field(default=None, max_length=30)
+    qualification: str = Field(min_length=1, max_length=150)
     country: str = Field(min_length=1, max_length=100)
     volunteer_term: str = Field(min_length=1, max_length=100)
     organization: str | None = Field(default=None, max_length=200)
     dzongkhag: str = Field(min_length=1, max_length=100)
     gewog: str = Field(min_length=1, max_length=100)
     village: str = Field(min_length=1, max_length=150)
+    reason_for_joining: str = Field(min_length=1, max_length=2000)
     role_id: uuid.UUID
-    account_active: bool = True
 
     @field_validator("email")
     @classmethod
@@ -80,79 +69,52 @@ class ManagedUserCreate(BaseModel):
 
     @field_validator("username")
     @classmethod
-    def normalize_username(cls, value: str | None) -> str | None:
-        return value.lower() if value else None
-
-    @field_validator("first_name", "last_name")
-    @classmethod
-    def normalize_name(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        value = value.strip()
-        if not value:
-            raise ValueError("Name cannot be blank")
-        return value
+    def normalize_username(cls, value: str) -> str:
+        return value.lower()
 
     @field_validator(
+        "first_name",
+        "last_name",
         "qualification",
-        "organization",
-    )
-    @classmethod
-    def strip_optional_text(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        value = value.strip()
-        return value or None
-
-    @field_validator(
         "country",
         "volunteer_term",
         "dzongkhag",
         "gewog",
         "village",
+        "reason_for_joining",
     )
     @classmethod
-    def require_nonblank_text(cls, value: str) -> str:
+    def normalize_required_text(cls, value: str) -> str:
         value = value.strip()
         if not value:
             raise ValueError("Value cannot be blank")
         return value
 
-    @field_validator("contact_no")
+    @field_validator("middle_name", "phone", "organization")
     @classmethod
-    def validate_contact_no(cls, value: str) -> str:
-        value = value.strip()
-        if not re.fullmatch(r"\+?[0-9][0-9 ()-]{5,28}[0-9]", value):
-            raise ValueError("Contact number has an invalid format")
-        return value
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
 
     @field_validator("date_of_birth")
     @classmethod
-    def require_past_birth_date(cls, value: date) -> date:
-        if value >= datetime.now(UTC).date():
+    def require_past_birth_date(cls, value: date | None) -> date | None:
+        if value is not None and value >= datetime.now(UTC).date():
             raise ValueError("Date of birth must be in the past")
         return value
 
 
+class ManagedUserCreate(ManagedUserWrite):
+    pass
+
+
+class ManagedUserUpdate(ManagedUserWrite):
+    pass
+
+
 class UserStatusUpdate(BaseModel):
-    status: Literal[UserStatus.ACTIVE, UserStatus.DEACTIVATED] | None = None
-    account_active: bool | None = None
-
-    @model_validator(mode="after")
-    def validate_status(self) -> Self:
-        if self.status is None and self.account_active is None:
-            raise ValueError("Either status or account_active is required")
-        if self.status is not None and self.account_active is not None:
-            expected = self.status == UserStatus.ACTIVE
-            if self.account_active != expected:
-                raise ValueError("status and account_active do not match")
-        return self
-
-    @property
-    def resolved_status(self) -> UserStatus:
-        if self.status is not None:
-            return self.status
-        return UserStatus.ACTIVE if self.account_active else UserStatus.DEACTIVATED
+    status: Literal[UserStatus.ACTIVE, UserStatus.DEACTIVATED]
 
 
 class AccessLinkRead(BaseModel):

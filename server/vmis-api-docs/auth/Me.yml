@@ -16,3 +16,21 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |-
+  # Current user
+
+  Returns the authenticated user's identity and effective permission codes. Use this after Login and whenever the frontend restores a session.
+
+  | Item | Value |
+  | --- | --- |
+  | Method / path | `GET /api/v1/auth/me` |
+  | Body | None |
+  | Authentication | `Authorization: Bearer <access_token>` |
+  | Success | `200 OK` |
+
+  Response `data` includes the user identity, status, and a sorted `permissions` string array. Use those codes to hide or disable unauthorized frontend routes and controls, but never rely on frontend checks alone—the API enforces every permission again.
+
+  **Will not work:** sending the refresh token as the bearer token, omitting `Bearer`, or using an expired/deactivated user's access token.
+
+  Error: `401` when the token is missing, invalid, expired, or belongs to an inactive account.
