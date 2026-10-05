@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.db.session import check_database_connection, close_database_connection
 from app.modules.auth.routers.auth import router as auth_router
+from app.modules.lookups.routers import router as lookups_router
 from app.modules.permissions.routers import router as permissions_router
 from app.modules.roles.routers import router as roles_router
 from app.modules.users.routers.management import router as users_router
@@ -41,7 +42,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -50,6 +51,7 @@ app.include_router(volunteers_router)
 app.include_router(roles_router)
 app.include_router(permissions_router)
 app.include_router(users_router)
+app.include_router(lookups_router)
 
 
 @app.get("/")

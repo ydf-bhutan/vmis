@@ -8,7 +8,7 @@ class RoleCreate(BaseModel):
     code: str = Field(default="", max_length=100)
     name: str = Field(min_length=1, max_length=150)
     description: str | None = None
-    permission_ids: list[uuid.UUID] = Field(default_factory=list)
+    permission_ids: list[uuid.UUID] = Field(min_length=1)
 
     @field_validator("name")
     @classmethod
@@ -67,8 +67,20 @@ class RoleRead(BaseModel):
     description: str | None
     is_system_role: bool
     is_active: bool
+    assigned_user_count: int
     permissions: list[str]
 
 
 class RoleStatusUpdate(BaseModel):
     is_active: bool
+
+
+class RolePermissionsUpdate(BaseModel):
+    permission_ids: list[uuid.UUID]
+
+    @field_validator("permission_ids")
+    @classmethod
+    def unique_permissions(cls, value: list[uuid.UUID]) -> list[uuid.UUID]:
+        if len(value) != len(set(value)):
+            raise ValueError("Permission IDs must be unique")
+        return value

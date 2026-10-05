@@ -6,7 +6,7 @@ info:
 
 http:
   method: POST
-  url: "{{base_url}}/users/{{user_id}}/resend-access-link"
+  url: "{{base_url}}/users/{{user_id}}/resend-invitation"
   headers:
     - name: Accept
       value: application/json
@@ -28,12 +28,15 @@ docs: |-
 
   | Item | Value |
   | --- | --- |
-  | Method / path | `POST /api/v1/users/{user_id}/resend-access-link` |
+  | Method / path | `POST /api/v1/users/{user_id}/resend-invitation` |
   | Body | None |
-  | Required permission | `users.update` |
+  | Required permission | `users.resend_invitation` |
   | Intended target status | `PENDING` |
   | Success | `200 OK`; `data.purpose` is `INVITATION` |
 
   The newest link invalidates all older unused links. This will not work for a deactivated user, and it returns `503` if SMTP delivery fails.
+
+  Run this only while `data.status` is `PENDING`. If the account is `ACTIVE`, use
+  **Send Recovery Link**. If it is `DEACTIVATED`, activate it first.
 
   Errors: `401`, `403`, `404`, `409` for a deactivated account, or `503` when email delivery fails.

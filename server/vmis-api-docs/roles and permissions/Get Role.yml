@@ -34,7 +34,10 @@ docs: |-
   **Required permission:** `roles.read`
   **Success:** `200 OK`
 
-  Response `data` contains `id`, immutable `code`, editable `name`/`description`, `is_system_role`, `is_active`, and the complete array of assigned permission **codes**.
+  Response `data` contains `id`, immutable `code`, editable `name`/`description`,
+  `is_system_role`, `is_active`, `assigned_user_count`, and the complete array of
+  assigned permission **codes**. A custom role can be deleted only when
+  `assigned_user_count` is `0`.
 
   To populate editable permission checkboxes, also call **List Permissions** and match `role.permissions` codes to catalog items. Update Role accepts permission UUIDs, not these codes.
 

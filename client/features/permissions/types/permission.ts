@@ -8,6 +8,7 @@ export const permissionCodes = [
   "roles.read",
   "roles.create",
   "roles.update",
+  "roles.delete",
   "roles.assign",
   "permissions.read",
   "activities.read",

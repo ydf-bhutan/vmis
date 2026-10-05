@@ -2,7 +2,7 @@ info:
   name: List Users
   type: http
   seq: 1
-  description: List users with profile and role data. Optional query parameters are search, status, role_id, sort_by, and sort_order. Requires users.read.
+  description: List users with profile and role data. Supports search, filters, sorting, and pagination. Requires users.read.
 
 http:
   method: GET
@@ -39,9 +39,11 @@ docs: |-
   | --- | --- | --- |
   | `page` | `1` | Page number, minimum 1. |
   | `page_size` | `20` | 1-100. Follow `meta.has_next` to load more than 100 users. |
-  | `search` | empty | Partial, case-insensitive email, full-name, or CID search. |
+  | `search` | empty | Partial, case-insensitive email, full-name, CID, or contact-number search. |
   | `status` | omitted | Optional: `PENDING`, `ACTIVE`, `SUSPENDED`, or `DEACTIVATED`. |
   | `role_id` | omitted | Optional role UUID; use this to list all coordinators or volunteers. |
+  | `dzongkhag` | omitted | Optional exact, case-insensitive Dzongkhag name. |
+  | `organization` | omitted | Optional exact, case-insensitive organization name. |
   | `sort_by` | `created_at` | `created_at`, `email`, or `status`. |
   | `sort_order` | `desc` | `asc` or `desc`. |
 

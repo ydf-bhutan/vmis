@@ -1,11 +1,11 @@
 import uuid
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission
+from app.modules.roles.models import Role, RolePermission, UserRole
 
 
 async def get_volunteer_role(session: AsyncSession) -> Role:
@@ -58,3 +58,24 @@ async def get_permissions_by_ids(
             )
         ).all()
     )
+
+
+async def role_has_users(session: AsyncSession, role_id: uuid.UUID) -> bool:
+    return bool(
+        await session.scalar(select(exists().where(UserRole.role_id == role_id)))
+    )
+
+
+async def count_role_users(
+    session: AsyncSession, role_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    if not role_ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(UserRole.role_id, func.count(UserRole.user_id))
+            .where(UserRole.role_id.in_(role_ids))
+            .group_by(UserRole.role_id)
+        )
+    ).all()
+    return {role_id: count for role_id, count in rows}

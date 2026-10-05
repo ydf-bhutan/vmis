@@ -13,25 +13,25 @@ This guide documents the implemented API under `/api/v1`. Protected requests use
 | Get role | WORKING | `GET /roles/{role_id}` | `roles.read` | None |
 | List permissions | WORKING | `GET /permissions` | `permissions.read` | None |
 | Create role | WORKING | `POST /roles` | `roles.create` | `RoleCreate` |
-| Update role and permissions | WORKING | `PUT /roles/{role_id}` | `roles.update` | `RoleUpdate` |
+| Update role and permissions | WORKING | `PUT /roles/{role_id}` | `roles.update` + `permissions.update` | `RoleUpdate` |
+| Replace role permissions | WORKING | `PUT /roles/{role_id}/permissions` | `permissions.update` | `RolePermissionsUpdate` |
 | Activate/deactivate role | WORKING | `PATCH /roles/{role_id}/status` | `roles.update` | `{"is_active":true}` |
+| Delete role | WORKING | `DELETE /roles/{role_id}` | `roles.delete` | None |
 | List users | WORKING | `GET /users` | `users.read` | None |
 | Get user | WORKING | `GET /users/{user_id}` | `users.read` | None |
 | Create/invite user | WORKING | `POST /users` | `users.create` + `roles.assign` | `ManagedUserCreate` |
 | Update user/profile/role | WORKING | `PUT /users/{user_id}` | `users.update` + `roles.assign` | `ManagedUserUpdate` |
-| Activate user | WORKING | `PATCH /users/{user_id}/status` | `users.deactivate` | `{"status":"ACTIVE"}` |
-| Deactivate user | WORKING | `PATCH /users/{user_id}/status` | `users.deactivate` | `{"status":"DEACTIVATED"}` |
-| Resend invitation | WORKING | `POST /users/{user_id}/resend-access-link` for a `PENDING` user | `users.update` | None |
-| Send recovery link | WORKING | `POST /users/{user_id}/resend-access-link` for an `ACTIVE` user | `users.update` | None |
+| Activate user | WORKING | `POST /users/{user_id}/activate` | `users.activate` | None |
+| Deactivate user | WORKING | `POST /users/{user_id}/deactivate` | `users.deactivate` | None |
+| Resend invitation | WORKING | `POST /users/{user_id}/resend-invitation` | `users.resend_invitation` | None |
+| Send recovery link | WORKING | `POST /users/{user_id}/recovery-link` | `users.send_recovery_link` | None |
 | Manage volunteer terms | WORKING | `GET/POST /volunteer-terms`, `GET/PUT /volunteer-terms/{term_id}` | `volunteer_terms.read/create/update` | See Bruno folder |
 | Change volunteer term status | WORKING | `PATCH /volunteer-terms/{term_id}/status` | `volunteer_terms.deactivate` | `{"is_active":true}` |
 | Manage resource categories | WORKING | `GET/POST /resource-categories`, `GET/PUT /resource-categories/{category_id}` | `resource_categories.read/create/update` | See Bruno folder |
 | Change resource category status | WORKING | `PATCH /resource-categories/{category_id}/status` | `resource_categories.deactivate` | `{"is_active":true}` |
 
-Activation and deactivation intentionally share the existing status endpoint.
-Invitation resend and recovery intentionally share the existing access-link
-endpoint: the current user status selects `INVITATION` or `RECOVERY`. No duplicate
-endpoint was added.
+Activation, deactivation, invitation resend, and recovery use distinct endpoints
+so each operation can enforce its own permission.
 
 The three email-dependent APIs are implemented and pass isolated tests. The live
 configured SMTP connection, STARTTLS negotiation, and authentication were
@@ -73,6 +73,7 @@ A role in `data` has this shape:
   "description": "Manages volunteers within a school",
   "is_system_role": false,
   "is_active": true,
+  "assigned_user_count": 0,
   "permissions": ["users.read"]
 }
 ```
@@ -183,6 +184,24 @@ currently assigned ID removes it. An empty array removes every permission.
 Success is `200` with the updated role. Applicable errors are `401`, `403`, `404`,
 `409` for a duplicate name, and `422` for validation or an unknown permission.
 
+### Delete role
+
+- Method: `DELETE`
+- Endpoint: `/api/v1/roles/{role_id}`
+- Permission: `roles.delete`
+- Role: active `ADMIN` assignment
+- Body: None
+- Success: `200` with `data: null`.
+
+Only custom roles can be deleted. System roles return `409`, as do custom roles
+that are still assigned to users. Reassign those users before deleting the role.
+Other applicable errors are `401`, `403`, `404`, and `422` for an invalid UUID.
+
+Permissions are system-defined. The API intentionally has no permission create,
+update, or delete endpoints. Administrators list permissions with
+`permissions.read`, then assign or remove their IDs through Create Role or Update
+Role. The permission catalog itself is maintained by migrations and seeders.
+
 Roles are reusable definitions, not user slots. There is no limit on how many
 users may share a role: the same Coordinator role can be assigned to 20 users and
 the same Volunteer role to 200 users. Role and permission list endpoints are
@@ -276,19 +295,19 @@ or CID used by another user, and `422` for validation or an invalid role.
 
 ### Activate user
 
-- Method: `PATCH`
-- Endpoint: `/api/v1/users/{user_id}/status`
-- Permission: `users.deactivate`
-- Body: `{"status":"ACTIVE"}`
+- Method: `POST`
+- Endpoint: `/api/v1/users/{user_id}/activate`
+- Permission: `users.activate`
+- Body: none
 - Success: `200`, standard envelope containing the updated managed user.
 - Other applicable errors: `401`, `403`, `404`, `422`.
 
 ### Deactivate user
 
-- Method: `PATCH`
-- Endpoint: `/api/v1/users/{user_id}/status`
+- Method: `POST`
+- Endpoint: `/api/v1/users/{user_id}/deactivate`
 - Permission: `users.deactivate`
-- Body: `{"status":"DEACTIVATED"}`
+- Body: none
 - Success: `200`. The user record/profile/roles remain; active refresh sessions
   are revoked.
 - Other applicable errors: `401`, `403`, `404`, `409` when deactivating oneself,
@@ -297,8 +316,8 @@ or CID used by another user, and `422` for validation or an invalid role.
 ### Resend invitation / send recovery link
 
 - Method: `POST`
-- Endpoint: `/api/v1/users/{user_id}/resend-access-link`
-- Permission: `users.update`
+- Invitation endpoint: `/api/v1/users/{user_id}/resend-invitation` (`users.resend_invitation`)
+- Recovery endpoint: `/api/v1/users/{user_id}/recovery-link` (`users.send_recovery_link`)
 - Body: none.
 - For `PENDING`, response `data.purpose` is `INVITATION`.
 - For `ACTIVE` or `SUSPENDED`, response `data.purpose` is `RECOVERY`.
@@ -493,7 +512,7 @@ Run this while the user is still `PENDING`:
 
 ```text
 METHOD: POST
-URL: {{base_url}}/users/{{user_id}}/resend-access-link
+URL: {{base_url}}/users/{{user_id}}/resend-invitation
 BODY: none
 EXPECTED STATUS: 200
 EXPECTED RESULT: data.purpose is INVITATION, a new email arrives, and no token appears in JSON
@@ -506,17 +525,17 @@ the same request again must return `400`.
 ### 8. Activate and deactivate
 
 ```text
-METHOD: PATCH
-URL: {{base_url}}/users/{{user_id}}/status
-HEADERS: Content-Type: application/json; Accept: application/json
-BODY: {"status":"ACTIVE"}
+METHOD: POST
+URL: {{base_url}}/users/{{user_id}}/activate
+HEADERS: Accept: application/json
+BODY: none
 EXPECTED STATUS: 200
 EXPECTED RESULT: data.status is ACTIVE
 
-METHOD: PATCH
-URL: {{base_url}}/users/{{user_id}}/status
-HEADERS: Content-Type: application/json; Accept: application/json
-BODY: {"status":"DEACTIVATED"}
+METHOD: POST
+URL: {{base_url}}/users/{{user_id}}/deactivate
+HEADERS: Accept: application/json
+BODY: none
 EXPECTED STATUS: 200
 EXPECTED RESULT: data.status is DEACTIVATED and all other user data remains
 ```
@@ -525,11 +544,11 @@ Run Activate User once more before testing recovery.
 
 ### 9. Send recovery link
 
-Run the same endpoint for the now-`ACTIVE` user:
+Run the recovery endpoint for the now-`ACTIVE` user:
 
 ```text
 METHOD: POST
-URL: {{base_url}}/users/{{user_id}}/resend-access-link
+URL: {{base_url}}/users/{{user_id}}/recovery-link
 BODY: none
 EXPECTED STATUS: 200
 EXPECTED RESULT: data.purpose is RECOVERY, a recovery email arrives, and no token appears in JSON
@@ -537,7 +556,7 @@ EXPECTED RESULT: data.purpose is RECOVERY, a recovery email arrives, and no toke
 
 Use the newest email token with `POST {{base_url}}/auth/set-password`. It succeeds
 once with a password of 12-128 characters. A reused, random, or expired token
-returns `400`. Deactivate the user and call the access-link endpoint to verify
+returns `400`. Deactivate the user and call the recovery endpoint to verify
 `409`, then reactivate it if the test account should remain usable.
 
 To verify authentication, omit the Authorization header and expect `401`. To

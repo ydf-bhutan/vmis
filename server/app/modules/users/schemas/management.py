@@ -33,6 +33,8 @@ class ManagedUserRead(BaseModel):
     gewog: str | None
     village: str | None
     roles: list[UserRoleRead]
+    permissions: list[str]
+    invitation_status: Literal["PENDING", "ACCEPTED", "NOT_APPLICABLE"]
     email_verified_at: datetime | None
     last_login_at: datetime | None
     created_at: datetime
@@ -47,7 +49,7 @@ class ManagedUserCreate(BaseModel):
     email: EmailStr = Field(max_length=255)
     full_name: str = Field(min_length=1, max_length=200)
     cid: str | None = Field(default=None, pattern=r"^\d{11}$")
-    phone: str = Field(min_length=1, max_length=30)
+    phone: str = Field(pattern=r"^\+?[0-9][0-9\s-]{6,28}[0-9]$")
     date_of_birth: date
     gender: GenderCode
     marital_status: MaritalStatusCode

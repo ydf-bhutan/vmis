@@ -24,7 +24,9 @@ docs: |-
   | **List Permissions** | Populate the create/edit role permission checklist. | `permissions.read` |
   | **Create Role** | Create a distinct reusable custom role. | `roles.create` |
   | **Update Role** | Replace a role's editable details and complete permission set. | `roles.update` |
+  | **Update Role Permissions** | Replace the permissions assigned to a role. | `permissions.update` |
   | **Update Role Status** | Activate/deactivate a role from the status toggle. | `roles.update` |
+  | **Delete Role** | Delete an unassigned custom role. | `roles.delete` |
 
   ## Important rules
 
@@ -32,6 +34,10 @@ docs: |-
   - Role `code` and `name` must be unique. Reposting the same role is a conflict, not a way to add another user.
   - To add another coordinator or volunteer, create another **user** and reuse the existing role ID.
   - Permissions are selected from **List Permissions**. This module does not accept arbitrary permission names supplied by the frontend.
+  - Seeded system roles cannot be deleted. A custom role must be removed from every user before it can be deleted.
+  - The `ADMIN` role cannot be modified or deactivated, preserving its complete seeded privilege set.
+  - Permissions are system-defined and cannot be created, updated, or deleted through the API. Assign or remove them through **Create Role** and **Update Role**.
+  - Role deletion is authorized by `roles.delete`; it does not rely on a hardcoded role-name check.
   - Both catalogs are paginated. Load subsequent pages while `meta.has_next` is `true`.
   - `403` does not mean the request body is invalid. It means the logged-in account lacks the exact permission named in the response. Role/user administration should be performed by an Administrator or another role explicitly granted those management permissions.
 
