@@ -132,18 +132,16 @@ Open `http://localhost:8000/docs` for the interactive API reference. To check th
 | `POST` | `/api/v1/roles` | Create a custom role and assign permission IDs (`roles.create`) |
 | `PUT` | `/api/v1/roles/{role_id}` | Update role details and replace assigned permissions (`roles.update`) |
 | `PATCH` | `/api/v1/roles/{role_id}/status` | Activate or deactivate a role (`roles.update`) |
+| `DELETE` | `/api/v1/roles/{role_id}` | Delete an unassigned custom role (`roles.delete`) |
+| `PUT` | `/api/v1/roles/{role_id}/permissions` | Replace a role's permission assignments (`permissions.update`) |
 | `GET` | `/api/v1/users` | Paginated user search/filter/sort (`users.read`) |
 | `GET` | `/api/v1/users/{user_id}` | Retrieve user profile, roles, and account details (`users.read`) |
 | `POST` | `/api/v1/users` | Create a pending account and send an invitation (`users.create`) |
 | `PUT` | `/api/v1/users/{user_id}` | Update identity/profile fields and replace the selected role (`users.update`) |
-| `PATCH` | `/api/v1/users/{user_id}/status` | Activate or deactivate an account (`users.deactivate`) |
-| `POST` | `/api/v1/users/{user_id}/resend-access-link` | Send an invitation or recovery link (`users.update`) |
-| `GET/POST` | `/api/v1/volunteer-terms` | Search/list or create volunteer terms (`volunteer_terms.read`/`volunteer_terms.create`) |
-| `GET/PUT` | `/api/v1/volunteer-terms/{term_id}` | Retrieve or update a volunteer term (`volunteer_terms.read`/`volunteer_terms.update`) |
-| `PATCH` | `/api/v1/volunteer-terms/{term_id}/status` | Activate or deactivate a volunteer term (`volunteer_terms.deactivate`) |
-| `GET/POST` | `/api/v1/resource-categories` | Search/list or create resource categories (`resource_categories.read`/`resource_categories.create`) |
-| `GET/PUT` | `/api/v1/resource-categories/{category_id}` | Retrieve or update a resource category (`resource_categories.read`/`resource_categories.update`) |
-| `PATCH` | `/api/v1/resource-categories/{category_id}/status` | Activate or deactivate a resource category (`resource_categories.deactivate`) |
+| `POST` | `/api/v1/users/{user_id}/activate` | Activate an account (`users.activate`) |
+| `POST` | `/api/v1/users/{user_id}/deactivate` | Deactivate an account (`users.deactivate`) |
+| `POST` | `/api/v1/users/{user_id}/resend-invitation` | Replace a pending user's invitation (`users.resend_invitation`) |
+| `POST` | `/api/v1/users/{user_id}/recovery-link` | Send an active user a recovery link (`users.send_recovery_link`) |
 | `POST` | `/api/v1/auth/set-password` | Consume a one-time invitation/recovery token and set the password |
 | `GET` | `/` | Basic API greeting in a standard response envelope |
 

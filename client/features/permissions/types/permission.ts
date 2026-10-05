@@ -1,34 +1,7 @@
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
+import type { PermissionCode } from "@/features/permissions/data/permission-catalog"
 
-export const permissionCodes = [
-  "users.read",
-  "users.create",
-  "users.update",
-  "users.deactivate",
-  "roles.read",
-  "roles.create",
-  "roles.update",
-  "roles.assign",
-  "permissions.read",
-  "activities.read",
-  "activities.create",
-  "activities.update",
-  "activities.delete",
-  "registrations.read",
-  "registrations.create",
-  "registrations.cancel",
-  "checkins.read",
-  "checkins.record",
-  "hours.read",
-  "hours.verify",
-  "reports.read",
-  "settings.read",
-  "settings.update",
-  "profile.read",
-  "profile.update",
-] as const
-
-export type PermissionCode = (typeof permissionCodes)[number]
+export type { PermissionCode } from "@/features/permissions/data/permission-catalog"
 
 export type Permission = {
   id: string

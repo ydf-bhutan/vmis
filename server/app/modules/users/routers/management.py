@@ -19,7 +19,7 @@ from app.modules.users.services.management import (
     create_user,
     get_user,
     get_users,
-    resend_account_link,
+    send_account_link,
     set_user_status,
     update_user,
 )
@@ -41,6 +41,8 @@ async def list_users(
     search: str | None = Query(default=None, max_length=255),
     account_status: UserStatus | None = Query(default=None, alias="status"),
     role_id: uuid.UUID | None = None,
+    dzongkhag: str | None = Query(default=None, max_length=100),
+    organization: str | None = Query(default=None, max_length=200),
     sort_by: Literal["created_at", "email", "status"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
 ) -> PaginatedApiResponse[ManagedUserRead]:
@@ -50,6 +52,8 @@ async def list_users(
         search,
         account_status,
         role_id,
+        dzongkhag,
+        organization,
         sort_by,
         sort_order,
     )
@@ -105,6 +109,7 @@ async def patch_user_status(
     user_id: uuid.UUID,
     data: UserStatusUpdate,
     current_user: User = Depends(require_permission("users.deactivate")),
+    _: User = Depends(require_permission("users.activate")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[ManagedUserRead]:
     user = await set_user_status(session, user_id, data.status, current_user)
@@ -113,16 +118,51 @@ async def patch_user_status(
     )
 
 
-@router.post(
-    "/{user_id}/resend-access-link", response_model=ApiResponse[AccessLinkRead]
-)
-async def post_resend_access_link(
+@router.post("/{user_id}/activate", response_model=ApiResponse[ManagedUserRead])
+async def activate_user(
     user_id: uuid.UUID,
-    _: User = Depends(require_permission("users.update")),
+    current_user: User = Depends(require_permission("users.activate")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[ManagedUserRead]:
+    user = await set_user_status(session, user_id, UserStatus.ACTIVE, current_user)
+    return ApiResponse[ManagedUserRead](
+        message="User activated successfully", data=user
+    )
+
+
+@router.post("/{user_id}/deactivate", response_model=ApiResponse[ManagedUserRead])
+async def deactivate_user(
+    user_id: uuid.UUID,
+    current_user: User = Depends(require_permission("users.deactivate")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[ManagedUserRead]:
+    user = await set_user_status(session, user_id, UserStatus.DEACTIVATED, current_user)
+    return ApiResponse[ManagedUserRead](
+        message="User deactivated successfully", data=user
+    )
+
+
+@router.post("/{user_id}/resend-invitation", response_model=ApiResponse[AccessLinkRead])
+async def resend_invitation(
+    user_id: uuid.UUID,
+    _: User = Depends(require_permission("users.resend_invitation")),
     session: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[AccessLinkRead]:
-    result = await resend_account_link(session, user_id, settings)
+    result = await send_account_link(session, user_id, "INVITATION", settings)
     return ApiResponse[AccessLinkRead](
-        message="Account access link sent successfully", data=result
+        message="Invitation sent successfully", data=result
+    )
+
+
+@router.post("/{user_id}/recovery-link", response_model=ApiResponse[AccessLinkRead])
+async def send_recovery_link(
+    user_id: uuid.UUID,
+    _: User = Depends(require_permission("users.send_recovery_link")),
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[AccessLinkRead]:
+    result = await send_account_link(session, user_id, "RECOVERY", settings)
+    return ApiResponse[AccessLinkRead](
+        message="Password recovery link sent successfully", data=result
     )

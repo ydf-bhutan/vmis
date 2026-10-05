@@ -8,6 +8,7 @@ export type Role = {
   description: string | null
   is_system_role: boolean
   is_active: boolean
+  assigned_user_count?: number
   permissions: PermissionCode[]
 }
 

@@ -19,18 +19,32 @@ PERMISSIONS = {
     "users.read": ("View users", "View user accounts."),
     "users.create": ("Create users", "Create user accounts."),
     "users.update": (
-        "Resend activation / password links",
-        "Update user accounts and resend access links.",
+        "Update users",
+        "Update user accounts.",
     ),
+    "users.activate": ("Activate users", "Activate user accounts."),
     "users.deactivate": (
-        "Activate / deactivate users",
-        "Activate or deactivate user accounts.",
+        "Deactivate users",
+        "Deactivate user accounts.",
+    ),
+    "users.resend_invitation": (
+        "Resend invitations",
+        "Issue replacement invitations to pending users.",
+    ),
+    "users.send_recovery_link": (
+        "Send recovery links",
+        "Issue password recovery links to active users.",
     ),
     "roles.read": ("Read roles", "View roles and their assigned permissions."),
     "roles.create": ("Create roles", "Create roles."),
     "roles.update": ("Update roles", "Update role definitions."),
+    "roles.delete": ("Delete roles", "Delete custom roles."),
     "roles.assign": ("Assign roles", "Assign roles to users."),
     "permissions.read": ("Read permissions", "View available permissions."),
+    "permissions.update": (
+        "Assign role permissions",
+        "Assign or remove system permissions on roles.",
+    ),
     "activities.read": ("Read activities", "View volunteer activities."),
     "activities.create": ("Create activities", "Create volunteer activities."),
     "activities.update": ("Update activities", "Update volunteer activities."),
@@ -140,11 +154,6 @@ PERMISSION_CATEGORIES = {
     "permissions": "User Management",
     "settings": "Organization & Administration",
     "reports": "Organization & Administration",
-<<<<<<< HEAD
-=======
-    "volunteer_terms": "Categories & Frameworks",
-    "resource_categories": "Categories & Frameworks",
->>>>>>> 9dc41116d0f54267769c5fb50e937a2264807a5f
     "activities": "Event Management",
     "registrations": "Event Management",
     "checkins": "Event Management",

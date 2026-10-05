@@ -1,12 +1,15 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import Link from "next/link"
 import { MoreHorizontal, Plus, Search, ShieldCheck } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   DropdownMenu,
@@ -16,31 +19,30 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useRoles } from "@/features/permissions/hooks/use-roles"
-import { useDemoRoleOverrides } from "@/features/permissions/hooks/use-demo-role-overrides"
 import { usePermissionCatalog } from "@/features/permissions/hooks/use-permission-catalog"
-import type { Role } from "@/features/permissions/types/role"
-import { demoRoles } from "@/features/permissions/data/demo-roles"
-import {
-  mergeDemoRoleOverrides,
-  upsertDemoRole,
-} from "@/features/permissions/lib/demo-role-storage"
+import { updateRoleStatus } from "@/features/permissions/api/rbac-api"
+import { rolePermissionKeys } from "@/features/permissions/api/query-keys"
 
 type StatusFilter = "all" | "active" | "inactive"
 
 export function RolesPermissionsPage() {
   const rolesQuery = useRoles()
   const permissionsQuery = usePermissionCatalog()
-  const overrides = useDemoRoleOverrides()
+  const queryClient = useQueryClient()
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<StatusFilter>("all")
   const [page, setPage] = useState(1)
 
-  const baseRoles = rolesQuery.data ?? demoRoles
-  const roles = useMemo(
-    () => mergeDemoRoleOverrides(baseRoles, overrides),
-    [baseRoles, overrides]
-  )
-  const permissionCount = permissionsQuery.data?.length ?? 25
+  const roles = rolesQuery.data ?? []
+  const permissionCount = permissionsQuery.data?.length ?? 0
+  const statusMutation = useMutation({
+    mutationFn: ({ roleId, isActive }: { roleId: string; isActive: boolean }) => updateRoleStatus(roleId, isActive),
+    onSuccess: async (_role, variables) => {
+      toast.success(variables.isActive ? "Role activated." : "Role deactivated.")
+      await queryClient.invalidateQueries({ queryKey: rolePermissionKeys.all })
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update role status."),
+  })
   const filteredRoles = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
     return roles.filter((role) => {
@@ -54,7 +56,7 @@ export function RolesPermissionsPage() {
       return matchesQuery && matchesStatus
     })
   }, [query, roles, status])
-  const pageSize = 5
+  const pageSize = 10
   const pageCount = Math.max(1, Math.ceil(filteredRoles.length / pageSize))
   const currentPage = Math.min(page, pageCount)
   const visibleRoles = filteredRoles.slice(
@@ -62,9 +64,8 @@ export function RolesPermissionsPage() {
     currentPage * pageSize
   )
 
-  function toggleStatus(role: Role, checked: boolean) {
-    const updatedRole = { ...role, is_active: checked }
-    upsertDemoRole(updatedRole)
+  function toggleStatus(roleId: string, isActive: boolean) {
+    statusMutation.mutate({ roleId, isActive })
   }
 
   const statusLabel =
@@ -90,26 +91,19 @@ export function RolesPermissionsPage() {
         </Button>
       </div>
 
-      {rolesQuery.isError ? (
-        <p className="mb-4 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-          Showing demo roles because the role catalog could not be loaded. New,
-          edited, and deleted roles are saved in this browser only.
+      {rolesQuery.isError || permissionsQuery.isError ? (
+        <div role="alert" className="mb-4 rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+          Could not load roles or permissions from the API.
           <Button
             type="button"
             variant="link"
             size="sm"
-            onClick={() => void rolesQuery.refetch()}
+            onClick={() => { void rolesQuery.refetch(); void permissionsQuery.refetch() }}
             className="ml-1 h-auto p-0"
           >
             Retry
           </Button>
-        </p>
-      ) : rolesQuery.isSuccess ? (
-        <p className="mb-4 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-          Role data is loaded from the API. Create, edit, delete, and status
-          changes are local demo actions because the API currently has read-only
-          catalogs.
-        </p>
+        </div>
       ) : null}
 
       <div className="mb-4 flex flex-wrap gap-3">
@@ -157,7 +151,11 @@ export function RolesPermissionsPage() {
         </DropdownMenu>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      {rolesQuery.isPending || permissionsQuery.isPending ? (
+        <div role="status" aria-label="Loading roles" className="space-y-3 rounded-lg border border-border bg-card p-4">
+          {Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-11 w-full" />)}
+        </div>
+      ) : <div className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[740px] table-fixed border-collapse text-left text-sm">
             <colgroup>
@@ -212,9 +210,8 @@ export function RolesPermissionsPage() {
                       <Switch
                         className="shrink-0"
                         checked={role.is_active}
-                        onCheckedChange={(checked) =>
-                          toggleStatus(role, checked)
-                        }
+                        onCheckedChange={(checked) => toggleStatus(role.id, checked)}
+                        disabled={statusMutation.isPending || role.code === "ADMIN"}
                         aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
                       />
                       <span className={`w-[76px] shrink-0 rounded-full border px-2 py-0.5 text-center text-xs ${role.is_active ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-border bg-muted/30 text-muted-foreground"}`}>
@@ -258,7 +255,7 @@ export function RolesPermissionsPage() {
           totalItems={filteredRoles.length}
           onPageChange={setPage}
         />
-      </div>
+      </div>}
     </main>
   )
 }
