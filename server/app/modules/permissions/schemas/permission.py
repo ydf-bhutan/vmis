@@ -11,4 +11,5 @@ class PermissionRead(BaseModel):
     code: str
     name: str
     description: str | None
+    category: str
     created_at: datetime

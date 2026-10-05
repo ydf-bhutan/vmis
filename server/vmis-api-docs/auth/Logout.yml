@@ -1,0 +1,51 @@
+info:
+  name: Logout
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{base_url}}/auth/logout"
+  body:
+    type: json
+    data: ""
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        const accessToken = body?.data?.access_token;
+
+        if (
+          res.getStatus() >= 200 &&
+          res.getStatus() < 300 &&
+          typeof accessToken === "string" &&
+          accessToken.length > 0
+        ) {
+          bru.setVar("access_token", accessToken);
+        } else {
+          bru.deleteVar("access_token");
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Logout
+
+  Revokes the refresh session represented by the HttpOnly cookie, deletes that cookie, and clears the Bruno runtime access token after the response.
+
+  | Item | Value |
+  | --- | --- |
+  | Method / path | `POST /api/v1/auth/logout` |
+  | Body | None |
+  | Authentication | HttpOnly `vmis_refresh` cookie, when present |
+  | Success | `200 OK` |
+
+  This endpoint is safe to call even when the cookie is already missing; it still returns `200`. The frontend must discard its in-memory access token and redirect to Login after success. A revoked refresh session cannot be reused. Browser requests from an origin outside configured CORS origins return `403`.

@@ -1,0 +1,114 @@
+info:
+  name: Create Role
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{base_url}}/roles"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Paro  Dzongkhag Coordinator ",
+        "description": "View events, register for events, manage own profile, and view service hours.",
+        "permission_ids": [
+          "{{permission_id}}"
+        ]
+      }
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() === 201 && body?.data?.id) {
+          bru.setVar("role_id", body.data.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Create a role
+
+  Creates a reusable authorization role from existing permission records. A role describes what its assigned users can do; it is not a user account and it is not consumed when assigned.
+
+  ## Endpoint
+
+  | Item | Value |
+  | --- | --- |
+  | Method | `POST` |
+  | Path | `/api/v1/roles` |
+  | Authentication | Bearer access token |
+  | Required permission | `roles.create` |
+  | Success | `201 Created` |
+
+  ## JSON input
+
+  | Field | Type | Required | Rules |
+  | --- | --- | --- | --- |
+  | `code` | string | No | Machine identifier. If omitted, the API generates it from `name`. Spaces/hyphens become `_`, surrounding spaces are removed, and letters are uppercased. Example: `Y-VIA ` becomes `Y_VIA`. |
+  | `name` | string | Yes | 1-150 characters, non-blank, unique case-insensitively. This is the frontend display label. |
+  | `description` | string or `null` | No | Human-readable explanation of the role. |
+  | `permission_ids` | UUID array | Yes | IDs returned by **List Permissions**. IDs must exist and cannot be repeated. Send `[]` for no permissions. |
+
+  ## Successful response
+
+  ```json
+  {
+    "success": true,
+    "message": "Role created successfully",
+    "data": {
+      "id": "uuid",
+      "code": "Y_VIA_VOLUNTEER",
+      "name": "Y-VIA Volunteer",
+      "description": "View events, register for events, manage own profile, and view service hours.",
+      "is_system_role": false,
+      "is_active": true,
+      "permissions": ["users.read"]
+    }
+  }
+  ```
+
+  Bruno stores `data.id` as `role_id` after a successful request.
+
+  ## What works
+
+  - Creating any number of roles when every role has a distinct code and name.
+  - Reusing one role ID for 20 coordinators, 200 volunteers, or more users.
+  - Assigning multiple existing permissions to one role.
+
+  ## What does not work
+
+  - Re-sending the same example unchanged after it has already succeeded. That correctly returns `409`; use a different `name` for another role.
+  - Creating another role named exactly `Volunteer`. `VOLUNTEER` / `Volunteer` is already a seeded system role. Update that role if its permissions should change, or use a distinct name such as `Y-VIA Volunteer`.
+  - Sending permission codes such as `"users.read"` in `permission_ids`; this field requires permission UUIDs.
+  - Repeating a permission UUID or sending an unknown UUID; that returns `422`.
+
+  ## Errors
+
+  | Status | Meaning |
+  | --- | --- |
+  | `401` | Access token is missing, invalid, or expired. |
+  | `403` | Logged-in user lacks `roles.create`. |
+  | `409` | Role code, role name, or both already exist. |
+  | `422` | Body validation failed or a permission ID does not exist. |
+
+  ## Volunteer permissions
+
+  The seeded `Volunteer` role already includes: `activities.read`, `registrations.create`, `registrations.cancel`, `profile.read`, `profile.update`, and `hours.read`. These mean view events, register/cancel own event registration, manage own profile, and view own service hours.
+
+  To create `Y-VIA Volunteer` with the same behavior, select the IDs for all six permission codes from **List Permissions**. Sending only `{{permission_id}}` assigns only that single permission.

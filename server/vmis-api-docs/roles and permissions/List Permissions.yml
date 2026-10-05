@@ -1,0 +1,49 @@
+info:
+  name: List Permissions
+  type: http
+  seq: 3
+  description: List permission IDs, labels, codes, and UI categories for role create/edit forms. Requires permissions.read.
+
+http:
+  method: GET
+  url: "{{base_url}}/permissions?page=1&page_size=100"
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List permissions
+
+  Returns the read-only, server-defined permission catalog used by role create/edit checklists. The frontend selects IDs from this response; it does not invent new permission strings.
+
+  | Item | Value |
+  | --- | --- |
+  | Method / path | `GET /api/v1/permissions` |
+  | Body | None |
+  | Required permission | `permissions.read` |
+  | Success | `200 OK` |
+
+  | Query | Default | Rules |
+  | --- | --- | --- |
+  | `page` | `1` | Minimum 1. |
+  | `page_size` | `100` | 1-100. |
+
+  Each `data` item contains `id`, `code`, `name`, `description`, `category`, and `created_at`. Group checkboxes by `category`, display `name`/`description`, and submit `id` in `permission_ids`.
+
+  `page_size` is 1-100. If `meta.has_next` is true, request the following pages before rendering the full permission checklist. A role may contain any number of unique permission IDs; the API does not impose a role permission-count limit.
+
+  **Will not work:** submitting `code` values to Create/Update Role, repeating an ID, or assuming the first page is complete when `meta.has_next` is true.
+
+  Permissions are maintained only through application migrations and seeders. There are intentionally no permission create, update, or delete API endpoints.
+
+  Errors: `401`, `403`, or `422` for invalid pagination.
