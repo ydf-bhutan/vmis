@@ -75,7 +75,7 @@ const sections = [
       { label: "Volunteer Terms", href: "/dashboard/volunteer-terms", icon: NotebookTabs },
       { label: "Resource Categories", href: "/dashboard/resource-categories", icon: FolderKanban },
       { label: "Badge & Milestone Rules", href: "#", icon: BookOpenCheck },
-      { label: "Organization/Institution Type", href: "#", icon: Network },
+      { label: "Organization/Institution Type", href: "/dashboard/organization-types", icon: Network },
     ],
   },
   {
