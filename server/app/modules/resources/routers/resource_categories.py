@@ -14,10 +14,7 @@ from app.modules.resources.schemas import (
 )
 from app.modules.resources.services import (
     create_resource_category,
-<<<<<<< HEAD
-=======
     delete_resource_category,
->>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
     get_resource_categories,
     get_resource_category,
     set_resource_category_status,
@@ -110,8 +107,6 @@ async def patch_category_status(
         message="Resource category status updated successfully",
         data=ResourceCategoryRead.model_validate(category),
     )
-<<<<<<< HEAD
-=======
 
 
 @router.delete("/{category_id}", response_model=ApiResponse[None])
@@ -124,4 +119,3 @@ async def remove_category(
     return ApiResponse[None](
         message="Resource category deleted successfully", data=None
     )
->>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
