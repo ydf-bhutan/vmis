@@ -54,6 +54,10 @@ async def create_resource_category(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Resource category name already exists"
         ) from exc
+<<<<<<< HEAD
+=======
+    await session.refresh(category, attribute_names=["updated_at"])
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
     return category
 
 
@@ -78,6 +82,10 @@ async def update_resource_category(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Resource category name already exists"
         ) from exc
+<<<<<<< HEAD
+=======
+    await session.refresh(category, attribute_names=["updated_at"])
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
     return category
 
 
@@ -89,4 +97,26 @@ async def set_resource_category_status(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Resource category not found")
     category.is_active = is_active
     await session.commit()
+<<<<<<< HEAD
     return category
+=======
+    await session.refresh(category, attribute_names=["updated_at"])
+    return category
+
+
+async def delete_resource_category(
+    session: AsyncSession, category_id: uuid.UUID
+) -> None:
+    category = await find_resource_category(session, category_id, for_update=True)
+    if category is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Resource category not found")
+    await session.delete(category)
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This resource category cannot be deleted because it is in use.",
+        ) from exc
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c

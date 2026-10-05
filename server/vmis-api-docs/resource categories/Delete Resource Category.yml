@@ -1,0 +1,33 @@
+info:
+  name: Delete Resource Category
+  type: http
+  seq: 6
+  description: Delete an unused resource category. Requires resource_categories.delete.
+
+http:
+  method: DELETE
+  url: "{{base_url}}/resource-categories/{{resource_category_id}}"
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() !== 200 || body?.success !== true || body?.data !== null) {
+          throw new Error(`Expected successful category deletion, received ${res.getStatus()}: ${JSON.stringify(body)}`);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  Run Create Resource Category first so Bruno stores `resource_category_id`.
+  Categories referenced by another resource return `409 Conflict`.

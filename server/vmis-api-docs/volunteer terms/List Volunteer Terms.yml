@@ -1,0 +1,20 @@
+info:
+  name: List Volunteer Terms
+  type: http
+  seq: 1
+  description: Search, filter, sort, and paginate volunteer terms. Requires volunteer_terms.read.
+
+http:
+  method: GET
+  url: "{{base_url}}/volunteer-terms?page=1&page_size=20&search=&sort_by=name&sort_order=asc"
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

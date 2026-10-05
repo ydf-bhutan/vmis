@@ -10,10 +10,17 @@ from app.db.session import check_database_connection, close_database_connection
 from app.modules.auth.routers.auth import router as auth_router
 from app.modules.lookups.routers import router as lookups_router
 from app.modules.permissions.routers import router as permissions_router
+<<<<<<< HEAD
 # from app.modules.resources.routers import (
 #     resource_categories_router,
 #     volunteer_terms_router,
 # )
+=======
+from app.modules.resources.routers import (
+    resource_categories_router,
+    volunteer_terms_router,
+)
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
 from app.modules.roles.routers import router as roles_router
 from app.modules.users.routers.management import router as users_router
 from app.modules.users.routers.volunteers import router as volunteers_router
@@ -56,6 +63,11 @@ app.include_router(roles_router)
 app.include_router(permissions_router)
 app.include_router(users_router)
 app.include_router(lookups_router)
+<<<<<<< HEAD
+=======
+app.include_router(volunteer_terms_router)
+app.include_router(resource_categories_router)
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
 
 
 @app.get("/")

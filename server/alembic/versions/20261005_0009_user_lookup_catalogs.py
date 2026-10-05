@@ -95,9 +95,25 @@ def upgrade() -> None:
     op.execute(
         "INSERT INTO villages (id, name, gewog_id) VALUES ('657c77a4-3f34-42db-8706-0fbdca907f77', 'Samtenthang', '3dff93f2-a467-4384-9eab-73fd13102b91')"
     )
+<<<<<<< HEAD
 
 
 def downgrade() -> None:
+=======
+    op.execute(
+        """
+        INSERT INTO volunteer_terms (id, name, description, duration_years)
+        VALUES ('b03fdc94-2b84-45a8-a556-785994f0a404', '1 Year', 'One-year volunteer term.', 1)
+        ON CONFLICT DO NOTHING
+        """
+    )
+
+
+def downgrade() -> None:
+    op.execute(
+        "DELETE FROM volunteer_terms WHERE id = 'b03fdc94-2b84-45a8-a556-785994f0a404'"
+    )
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
     op.drop_table("villages")
     op.drop_table("gewogs")
     op.drop_table("dzongkhags")

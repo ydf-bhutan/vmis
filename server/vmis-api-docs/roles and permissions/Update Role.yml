@@ -2,7 +2,6 @@ info:
   name: Update Role
   type: http
   seq: 5
-  description: Replace a role's name, description, and complete permission selection. Requires roles.update.
 
 http:
   method: PUT

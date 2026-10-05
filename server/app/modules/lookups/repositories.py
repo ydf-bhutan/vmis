@@ -9,10 +9,20 @@ from app.modules.lookups.models import (
     Organization,
     Village,
 )
+<<<<<<< HEAD
 
 
 async def active_name_exists(
     session: AsyncSession, model: type[NamedLookupMixin], name: str
+=======
+from app.modules.resources.models import VolunteerTerm
+
+LookupModel = type[NamedLookupMixin] | type[VolunteerTerm]
+
+
+async def active_name_exists(
+    session: AsyncSession, model: LookupModel, name: str
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
 ) -> bool:
     return bool(
         await session.scalar(
@@ -30,6 +40,10 @@ async def validate_profile_lookups(
     session: AsyncSession,
     *,
     country: str,
+<<<<<<< HEAD
+=======
+    volunteer_term: str,
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
     organization: str | None,
     dzongkhag: str,
     gewog: str,
@@ -37,6 +51,14 @@ async def validate_profile_lookups(
 ) -> str | None:
     checks = (
         (Country, country, "Country does not exist or is inactive"),
+<<<<<<< HEAD
+=======
+        (
+            VolunteerTerm,
+            volunteer_term,
+            "Volunteer Term does not exist or is inactive",
+        ),
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
         (Dzongkhag, dzongkhag, "Dzongkhag does not exist or is inactive"),
     )
     for model, name, message in checks:

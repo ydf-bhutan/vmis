@@ -1,6 +1,10 @@
 import uuid
 
+<<<<<<< HEAD
 from sqlalchemy import func, or_, select
+=======
+from sqlalchemy import func, or_, select, text
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.resources.models import ResourceCategory, VolunteerTerm
@@ -60,6 +64,24 @@ async def list_volunteer_terms(
     return await paginate_statement(session, statement, pagination)
 
 
+<<<<<<< HEAD
+=======
+async def volunteer_term_has_users(session: AsyncSession, name: str) -> bool:
+    """Return whether a profile still references this name-based catalog value."""
+    return bool(
+        await session.scalar(
+            text(
+                "SELECT EXISTS ("
+                "SELECT 1 FROM user_profiles "
+                "WHERE lower(volunteer_term) = lower(:name)"
+                ")"
+            ),
+            {"name": name},
+        )
+    )
+
+
+>>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
 async def get_resource_category(
     session: AsyncSession, category_id: uuid.UUID, *, for_update: bool = False
 ) -> ResourceCategory | None:
