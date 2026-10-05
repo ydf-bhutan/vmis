@@ -5,10 +5,7 @@ from app.modules.resources.repositories.catalogs import (
     get_volunteer_term,
     list_resource_categories,
     list_volunteer_terms,
-<<<<<<< HEAD
-=======
     volunteer_term_has_users,
->>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
 )
 
 __all__ = [
@@ -18,8 +15,5 @@ __all__ = [
     "get_volunteer_term",
     "list_resource_categories",
     "list_volunteer_terms",
-<<<<<<< HEAD
-=======
     "volunteer_term_has_users",
->>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
 ]

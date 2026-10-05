@@ -8,10 +8,7 @@ from app.modules.resources.models import VolunteerTerm
 from app.modules.resources.repositories import (
     find_volunteer_term_by_name,
     list_volunteer_terms,
-<<<<<<< HEAD
-=======
     volunteer_term_has_users,
->>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
 )
 from app.modules.resources.repositories import (
     get_volunteer_term as find_volunteer_term,
@@ -58,10 +55,7 @@ async def create_volunteer_term(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Volunteer term name already exists"
         ) from exc
-<<<<<<< HEAD
-=======
     await session.refresh(term, attribute_names=["updated_at"])
->>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
     return term
 
 
@@ -85,10 +79,7 @@ async def update_volunteer_term(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Volunteer term name already exists"
         ) from exc
-<<<<<<< HEAD
-=======
     await session.refresh(term, attribute_names=["updated_at"])
->>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
     return term
 
 
@@ -100,9 +91,6 @@ async def set_volunteer_term_status(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Volunteer term not found")
     term.is_active = is_active
     await session.commit()
-<<<<<<< HEAD
-    return term
-=======
     await session.refresh(term, attribute_names=["updated_at"])
     return term
 
@@ -126,4 +114,3 @@ async def delete_volunteer_term(session: AsyncSession, term_id: uuid.UUID) -> No
             status.HTTP_409_CONFLICT,
             "This volunteer term cannot be deleted because it is in use.",
         ) from exc
->>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
