@@ -62,7 +62,7 @@ export function RoleFormPage(props: RoleFormPageProps) {
   )
 
   if (rolesQuery.isPending || permissionQuery.isPending || (props.mode === "edit" && singleRoleQuery.isPending)) {
-    return <main className="mx-auto w-full max-w-[900px] space-y-5 px-5 py-7 sm:px-8 sm:py-9" role="status" aria-label="Loading role form"><Skeleton className="h-8 w-20"/><Skeleton className="h-10 w-full"/><Skeleton className="h-64 w-full"/></main>
+    return <main className="mx-auto w-full max-w-[900px] space-y-5 px-5 py-7 sm:px-8 sm:py-9" role="status" aria-label="Loading role form"><Skeleton className="h-8 w-20" /><Skeleton className="h-10 w-full" /><Skeleton className="h-64 w-full" /></main>
   }
   if (rolesQuery.isError || permissionQuery.isError || (props.mode === "edit" && singleRoleQuery.isError)) {
     return <main className="mx-auto w-full max-w-[900px] px-5 py-7 sm:px-8 sm:py-9"><p role="alert" className="rounded-md border border-border bg-card p-4 text-sm">Could not load role and permission data from the API.</p><Button type="button" className="mt-3" onClick={() => { void rolesQuery.refetch(); void permissionQuery.refetch(); if (props.mode === "edit") void singleRoleQuery.refetch() }}>Retry</Button></main>
@@ -250,7 +250,7 @@ function RoleEditor({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="role-description">Brief Description</Label>
+          <Label htmlFor="role-description">Brief Description  <span className="font-normal text-muted-foreground">(optional)</span></Label>
           <Textarea
             id="role-description"
             name="description"
@@ -259,16 +259,16 @@ function RoleEditor({
               setDescription(event.target.value)
               setErrors((current) => ({ ...current, description: undefined }))
             }}
-            placeholder="Short description..."
-            rows={3}
-            maxLength={240}
+            placeholder="e.g., admin can create, delete, edit and update the event"
+            rows={6}
+            maxLength={1500}
             aria-invalid={Boolean(errors.description)}
             aria-describedby={
               errors.description
                 ? "role-description-error"
                 : "role-description-help"
             }
-            className="flex min-h-20 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20"
+            className="flex min-h-36 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20"
           />
           {errors.description ? (
             <p
@@ -283,7 +283,7 @@ function RoleEditor({
               id="role-description-help"
               className="text-right text-xs text-muted-foreground"
             >
-              {description.length}/240
+              {description.length}/1500
             </p>
           )}
         </div>

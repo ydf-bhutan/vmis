@@ -18,3 +18,9 @@ variables:
   - name: user_id
     value: 267fc3d7-1a31-43a6-95cf-0b1d56ae111f
     description: Current Tashi Rinzin user ID. Create User replaces this runtime variable with the newly created user's ID.
+  - name: volunteer_term_id
+    value: b03fdc94-2b84-45a8-a556-785994f0a404
+    description: Seeded 1 Year term ID. Create Volunteer Term replaces this runtime variable with the newly created term ID.
+  - name: resource_category_id
+    value: 00000000-0000-0000-0000-000000000000
+    description: Run Create Resource Category first; Bruno replaces this runtime variable with the created category ID.

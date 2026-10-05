@@ -14,6 +14,7 @@ from app.modules.resources.schemas import (
 )
 from app.modules.resources.services import (
     create_resource_category,
+    delete_resource_category,
     get_resource_categories,
     get_resource_category,
     set_resource_category_status,
@@ -105,4 +106,16 @@ async def patch_category_status(
     return ApiResponse[ResourceCategoryRead](
         message="Resource category status updated successfully",
         data=ResourceCategoryRead.model_validate(category),
+    )
+
+
+@router.delete("/{category_id}", response_model=ApiResponse[None])
+async def remove_category(
+    category_id: uuid.UUID,
+    _: User = Depends(require_permission("resource_categories.delete")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[None]:
+    await delete_resource_category(session, category_id)
+    return ApiResponse[None](
+        message="Resource category deleted successfully", data=None
     )

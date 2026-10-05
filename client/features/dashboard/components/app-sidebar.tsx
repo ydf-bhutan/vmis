@@ -72,7 +72,7 @@ const sections = [
       { label: "Skills", href: "#", icon: BadgeCheck },
       { label: "Qualifications", href: "#", icon: GraduationCap },
       { label: "Occupations", href: "#", icon: BriefcaseBusiness },
-      { label: "Volunteer Terms", href: "#", icon: NotebookTabs },
+      { label: "Volunteer Terms", href: "/dashboard/volunteer-terms", icon: NotebookTabs },
       { label: "Resource Categories", href: "/dashboard/resource-categories", icon: FolderKanban },
       { label: "Badge & Milestone Rules", href: "#", icon: BookOpenCheck },
       { label: "Organization/Institution Type", href: "#", icon: Network },
@@ -135,7 +135,7 @@ export function AppSidebar() {
               {section.items.map((item) => {
                 const Icon = item.icon
                 const active =
-                  item.href === "/dashboard/roles-permissions" || item.href === "/dashboard/users" || item.href === "/dashboard/resource-categories"
+                  item.href === "/dashboard/roles-permissions" || item.href === "/dashboard/users" || item.href === "/dashboard/resource-categories" || item.href === "/dashboard/volunteer-terms"
                     ? pathname.startsWith(item.href)
                     : item.href !== "#" && pathname === item.href
                 return (

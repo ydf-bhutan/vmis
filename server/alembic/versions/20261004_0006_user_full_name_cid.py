@@ -1,11 +1,7 @@
 """Add full name and CID to managed user profiles.
 
 Revision ID: 20261004_0006
-<<<<<<< HEAD
-Revises: 20261001_0004
-=======
 Revises: 20261001_0005
->>>>>>> origin/development
 """
 
 import sqlalchemy as sa
@@ -13,11 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "20261004_0006"
-<<<<<<< HEAD
-down_revision = "20261001_0004"
-=======
 down_revision = "20261001_0005"
->>>>>>> origin/development
 branch_labels = None
 depends_on = None
 

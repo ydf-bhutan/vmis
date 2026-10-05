@@ -14,6 +14,7 @@ from app.modules.resources.schemas import (
 )
 from app.modules.resources.services import (
     create_volunteer_term,
+    delete_volunteer_term,
     get_volunteer_term,
     get_volunteer_terms,
     set_volunteer_term_status,
@@ -106,3 +107,13 @@ async def patch_term_status(
         message="Volunteer term status updated successfully",
         data=VolunteerTermRead.model_validate(term),
     )
+
+
+@router.delete("/{term_id}", response_model=ApiResponse[None])
+async def remove_term(
+    term_id: uuid.UUID,
+    _: User = Depends(require_permission("volunteer_terms.delete")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[None]:
+    await delete_volunteer_term(session, term_id)
+    return ApiResponse[None](message="Volunteer term deleted successfully", data=None)

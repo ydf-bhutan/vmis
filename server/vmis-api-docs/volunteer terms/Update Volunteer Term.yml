@@ -1,0 +1,30 @@
+info:
+  name: Update Volunteer Term
+  type: http
+  seq: 4
+  description: Replace a volunteer term's editable fields. Requires volunteer_terms.update.
+
+http:
+  method: PUT
+  url: "{{base_url}}/volunteer-terms/{{volunteer_term_id}}"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Updated One-Year Volunteer Term",
+        "description": "Updated approved volunteer membership term.",
+        "duration_years": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
