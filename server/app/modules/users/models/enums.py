@@ -13,12 +13,3 @@ class GenderCode(str, enum.Enum):
     FEMALE = "FEMALE"
     OTHER = "OTHER"
     PREFER_NOT_TO_SAY = "PREFER_NOT_TO_SAY"
-
-
-class MaritalStatusCode(str, enum.Enum):
-    SINGLE = "SINGLE"
-    MARRIED = "MARRIED"
-    DIVORCED = "DIVORCED"
-    WIDOWED = "WIDOWED"
-    SEPARATED = "SEPARATED"
-    PREFER_NOT_TO_SAY = "PREFER_NOT_TO_SAY"

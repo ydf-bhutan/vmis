@@ -2,20 +2,15 @@ import ipaddress
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, Request, status
-from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.modules.auth.models import AuthSession
-from app.modules.auth.repositories.account_actions import (
-    get_account_action_token_for_update,
-)
 from app.modules.auth.repositories.sessions import get_refresh_session_for_update
 from app.modules.auth.services.security import (
     DUMMY_PASSWORD_HASH,
     create_access_token,
-    hash_password,
     hash_refresh_token,
     new_refresh_token,
     verify_password,
@@ -114,33 +109,3 @@ async def revoke_refresh(session: AsyncSession, token: str) -> None:
     if auth_session is not None and auth_session.revoked_at is None:
         auth_session.revoked_at = datetime.now(UTC)
         await session.commit()
-
-
-async def set_password_from_account_token(
-    session: AsyncSession, raw_token: str, password: str
-) -> None:
-    action = await get_account_action_token_for_update(
-        session, hash_refresh_token(raw_token)
-    )
-    now = datetime.now(UTC)
-    if action is None or action.used_at is not None or action.expires_at <= now:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Invalid or expired account token"
-        )
-    user = await get_user_by_id(session, action.user_id)
-    if user is None or user.status == UserStatus.DEACTIVATED:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Invalid or expired account token"
-        )
-    user.password_hash = await run_in_threadpool(hash_password, password)
-    user.password_changed_at = now
-    if action.purpose == "INVITATION":
-        user.status = UserStatus.ACTIVE
-        user.email_verified_at = user.email_verified_at or now
-    action.used_at = now
-    await session.execute(
-        update(AuthSession)
-        .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
-        .values(revoked_at=now)
-    )
-    await session.commit()

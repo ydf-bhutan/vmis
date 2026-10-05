@@ -1,6 +1,5 @@
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, DateTime, Enum, Index, Integer, String, func
 from sqlalchemy.dialects.postgresql import UUID
@@ -8,10 +7,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.modules.users.models.enums import UserStatus
-
-if TYPE_CHECKING:
-    from app.modules.roles.models import UserRole
-    from app.modules.users.models.user_profile import UserProfile
 
 
 class User(Base):

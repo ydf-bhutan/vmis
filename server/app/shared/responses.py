@@ -1,7 +1,7 @@
 """Shared success response and page-based pagination contracts."""
 
 import math
-from typing import Literal
+from typing import Generic, Literal, TypeVar
 
 from fastapi import Query
 from pydantic import BaseModel, Field
@@ -9,8 +9,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
+T = TypeVar("T")
 
-class ApiResponse[T](BaseModel):
+
+class ApiResponse(BaseModel, Generic[T]):
     """Standard successful API response envelope."""
 
     success: Literal[True] = True
@@ -36,7 +38,7 @@ class PaginationMeta(BaseModel):
     has_previous: bool
 
 
-class PaginatedApiResponse[T](BaseModel):
+class PaginatedApiResponse(BaseModel, Generic[T]):
     """Successful response envelope for a page of records."""
 
     success: Literal[True] = True
@@ -52,7 +54,7 @@ def pagination_params(
     return PaginationParams(page=page, page_size=page_size)
 
 
-async def paginate_statement[T](
+async def paginate_statement(
     session: AsyncSession,
     statement: Select[tuple[T]],
     pagination: PaginationParams,

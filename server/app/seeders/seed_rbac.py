@@ -16,35 +16,15 @@ from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
 
 PERMISSIONS = {
-    "users.read": ("View users", "View user accounts."),
+    "users.read": ("Read users", "View user accounts."),
     "users.create": ("Create users", "Create user accounts."),
-    "users.update": (
-        "Update users",
-        "Update user accounts.",
-    ),
-    "users.activate": ("Activate users", "Activate user accounts."),
-    "users.deactivate": (
-        "Deactivate users",
-        "Deactivate user accounts.",
-    ),
-    "users.resend_invitation": (
-        "Resend invitations",
-        "Issue replacement invitations to pending users.",
-    ),
-    "users.send_recovery_link": (
-        "Send recovery links",
-        "Issue password recovery links to active users.",
-    ),
+    "users.update": ("Update users", "Update user accounts."),
+    "users.deactivate": ("Deactivate users", "Deactivate user accounts."),
     "roles.read": ("Read roles", "View roles and their assigned permissions."),
     "roles.create": ("Create roles", "Create roles."),
     "roles.update": ("Update roles", "Update role definitions."),
-    "roles.delete": ("Delete roles", "Delete custom roles."),
     "roles.assign": ("Assign roles", "Assign roles to users."),
     "permissions.read": ("Read permissions", "View available permissions."),
-    "permissions.update": (
-        "Assign role permissions",
-        "Assign or remove system permissions on roles.",
-    ),
     "activities.read": ("Read activities", "View volunteer activities."),
     "activities.create": ("Create activities", "Create volunteer activities."),
     "activities.update": ("Update activities", "Update volunteer activities."),
@@ -61,63 +41,20 @@ PERMISSIONS = {
     "settings.update": ("Update settings", "Update system settings."),
     "profile.read": ("Read own profile", "View own volunteer profile."),
     "profile.update": ("Update own profile", "Update own volunteer profile."),
-    "volunteer_terms.read": ("Read volunteer terms", "View volunteer terms."),
-    "volunteer_terms.create": ("Create volunteer terms", "Create volunteer terms."),
-    "volunteer_terms.update": ("Update volunteer terms", "Edit volunteer terms."),
-    "volunteer_terms.deactivate": (
-        "Activate or deactivate volunteer terms",
-        "Change volunteer-term availability.",
-    ),
-    "resource_categories.read": (
-        "Read resource categories",
-        "View resource categories.",
-    ),
-    "resource_categories.create": (
-        "Create resource categories",
-        "Create resource categories.",
-    ),
-    "resource_categories.update": (
-        "Update resource categories",
-        "Edit resource categories.",
-    ),
-    "resource_categories.deactivate": (
-        "Activate or deactivate resource categories",
-        "Change resource-category availability.",
-    ),
 }
 
 ADMIN_ROLE = "ADMIN"
-CLUSTER_COORDINATOR_ROLE = "COORDINATOR"
-DZONGKHAG_COORDINATOR_ROLE = "DZONGKHAG_COORDINATOR"
+COORDINATOR_ROLE = "COORDINATOR"
 VOLUNTEER_ROLE = "VOLUNTEER"
 
 ALL_PERMISSIONS = set(PERMISSIONS)
 ROLE_PERMISSIONS = {
     ADMIN_ROLE: ALL_PERMISSIONS,
-    CLUSTER_COORDINATOR_ROLE: {
+    COORDINATOR_ROLE: {
         "users.read",
         "activities.read",
         "activities.create",
         "activities.update",
-        "registrations.read",
-        "checkins.read",
-        "checkins.record",
-        "hours.read",
-        "hours.verify",
-        "reports.read",
-    },
-    DZONGKHAG_COORDINATOR_ROLE: {
-        "users.read",
-        "users.create",
-        "users.update",
-        "users.deactivate",
-        "roles.read",
-        "roles.assign",
-        "permissions.read",
-        "activities.read",
-        "activities.create",
-        "activities.update",
-        "activities.delete",
         "registrations.read",
         "checkins.read",
         "checkins.record",
@@ -136,28 +73,11 @@ ROLE_PERMISSIONS = {
 }
 ROLE_DETAILS = {
     ADMIN_ROLE: ("Administrator", "Full system administration access."),
-    CLUSTER_COORDINATOR_ROLE: (
-        "Cluster Coordinator",
-        "Manage cluster activities and verify volunteer attendance and service hours.",
-    ),
-    DZONGKHAG_COORDINATOR_ROLE: (
-        "Dzongkhag Coordinator",
-        "Manage users and activities across a dzongkhag and assign existing roles.",
+    COORDINATOR_ROLE: (
+        "Coordinator",
+        "Manage activities and verify volunteer attendance and service hours.",
     ),
     VOLUNTEER_ROLE: ("Volunteer", "Self-registered volunteer access."),
-}
-
-PERMISSION_CATEGORIES = {
-    "users": "User Management",
-    "profile": "User Management",
-    "roles": "User Management",
-    "permissions": "User Management",
-    "settings": "Organization & Administration",
-    "reports": "Organization & Administration",
-    "activities": "Event Management",
-    "registrations": "Event Management",
-    "checkins": "Event Management",
-    "hours": "Event Management",
 }
 
 
@@ -204,22 +124,15 @@ async def seed(session: AsyncSession) -> None:
 
     permissions: dict[str, Permission] = {}
     for code, (name, description) in PERMISSIONS.items():
-        category = PERMISSION_CATEGORIES.get(code.partition(".")[0], "Other")
         permission = await session.scalar(
             select(Permission).where(Permission.code == code)
         )
         if permission is None:
-            permission = Permission(
-                code=code,
-                name=name,
-                description=description,
-                category=category,
-            )
+            permission = Permission(code=code, name=name, description=description)
             session.add(permission)
         else:
             permission.name = name
             permission.description = description
-            permission.category = category
         permissions[code] = permission
 
     roles: dict[str, Role] = {}
