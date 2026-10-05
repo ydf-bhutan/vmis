@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import Link from "next/link"
-import { MoreHorizontal, Plus, Search, ShieldCheck } from "lucide-react"
+import { MoreHorizontal, Plus, Search, SlidersHorizontal } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
@@ -76,7 +76,7 @@ export function RolesPermissionsPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-            <ShieldCheck className="size-5" /> Roles &amp; Permissions
+            <SlidersHorizontal className="size-5" /> Roles &amp; Permissions
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Manage roles, permissions, and access levels across the platform.
@@ -124,7 +124,7 @@ export function RolesPermissionsPage() {
           <DropdownMenuTrigger
             render={
               <Button variant="outline" className="h-9 gap-2 bg-card px-3">
-                <ShieldCheck className="size-4 text-muted-foreground" />
+                <SlidersHorizontal className="size-4 text-muted-foreground" />
                 {statusLabel}
               </Button>
             }
@@ -138,7 +138,7 @@ export function RolesPermissionsPage() {
               }}
             >
               <DropdownMenuRadioItem value="all">
-                All statuses
+                All
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="active">
                 Active

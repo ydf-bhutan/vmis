@@ -64,13 +64,10 @@ PERMISSIONS = {
     "volunteer_terms.read": ("Read volunteer terms", "View volunteer terms."),
     "volunteer_terms.create": ("Create volunteer terms", "Create volunteer terms."),
     "volunteer_terms.update": ("Update volunteer terms", "Edit volunteer terms."),
-<<<<<<< HEAD
-=======
     "volunteer_terms.delete": (
         "Delete volunteer terms",
         "Delete unused volunteer terms.",
     ),
->>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
     "volunteer_terms.deactivate": (
         "Activate or deactivate volunteer terms",
         "Change volunteer-term availability.",
@@ -87,13 +84,10 @@ PERMISSIONS = {
         "Update resource categories",
         "Edit resource categories.",
     ),
-<<<<<<< HEAD
-=======
     "resource_categories.delete": (
         "Delete resource categories",
         "Delete unused resource categories.",
     ),
->>>>>>> c8258302e926441acf716cc57c2b398f40821d0c
     "resource_categories.deactivate": (
         "Activate or deactivate resource categories",
         "Change resource-category availability.",

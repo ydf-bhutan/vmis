@@ -10,8 +10,8 @@ http:
     type: json
     data: |-
       {
-        "email": "12230026.gcit@rub.edu.bt",
-        "password": "vmis_admin@123"
+        "email": "12230034.gcit@rub.edu.bt",
+        "password": "Pelden@w2002"
       }
   auth: inherit
 
@@ -39,7 +39,7 @@ settings:
   timeout: 0
   followRedirects: true
   maxRedirects: 5
-  forwardAuthorizationHeader: false 
+  forwardAuthorizationHeader: false
 
 docs: |-
   # Login

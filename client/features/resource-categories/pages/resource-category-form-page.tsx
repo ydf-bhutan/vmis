@@ -140,7 +140,7 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
       </div>
 
       <form onSubmit={handleSubmit} noValidate>
-        <div className="space-y-6 rounded-xl border border-border bg-card p-5 sm:p-7">
+        <div className="space-y-6">
           <div className="space-y-2">
             <Label htmlFor="resource-category-name">Resource Category Name <span aria-hidden="true">*</span></Label>
             <Input
@@ -151,6 +151,7 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
               aria-invalid={Boolean(errors.name)}
               aria-describedby={errors.name ? "resource-category-name-error" : undefined}
               autoComplete="off"
+              className="h-10 bg-card"
             />
             {errors.name ? <FieldError id="resource-category-name-error">{errors.name}</FieldError> : null}
           </div>
@@ -158,7 +159,6 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
               <Label htmlFor="resource-category-description">Description <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <span className="text-xs text-muted-foreground">{description.length}/2000</span>
             </div>
             <Textarea
               id="resource-category-description"
@@ -169,8 +169,9 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
               maxLength={2000}
               aria-invalid={Boolean(errors.description)}
               aria-describedby={errors.description ? "resource-category-description-error" : undefined}
-              className="min-h-36 resize-y"
+              className="min-h-36 resize-y bg-card"
             />
+            <span className="block text-right text-xs text-muted-foreground">{description.length}/2000</span>
             {errors.description ? <FieldError id="resource-category-description-error">{errors.description}</FieldError> : null}
           </div>
 
