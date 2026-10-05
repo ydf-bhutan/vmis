@@ -6,8 +6,17 @@ import { usePathname } from "next/navigation"
 import { Bell } from "lucide-react"
 
 import { AppSidebar } from "@/features/dashboard/components/app-sidebar"
+import { useRoles } from "@/features/permissions/hooks/use-roles"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
 import {
   SidebarInset,
