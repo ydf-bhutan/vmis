@@ -67,7 +67,7 @@ const sections = [
     items: [
       { label: "SDGs", href: "/dashboard/sdgs", icon: Waves },
       { label: "GNH Pillars", href: "/dashboard/gnh-pillars", icon: Heart },
-      { label: "Focus Areas", href: "#", icon: MapPinned },
+      { label: "Focus Areas", href: "/dashboard/focus-areas", icon: MapPinned },
       { label: "Event Types", href: "#", icon: Shapes },
       { label: "Skills", href: "#", icon: BadgeCheck },
       { label: "Qualifications", href: "#", icon: GraduationCap },
