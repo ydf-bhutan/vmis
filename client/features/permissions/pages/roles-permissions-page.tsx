@@ -56,7 +56,7 @@ export function RolesPermissionsPage() {
       return matchesQuery && matchesStatus
     })
   }, [query, roles, status])
-  const pageSize = 5
+  const pageSize = 10
   const pageCount = Math.max(1, Math.ceil(filteredRoles.length / pageSize))
   const currentPage = Math.min(page, pageCount)
   const visibleRoles = filteredRoles.slice(

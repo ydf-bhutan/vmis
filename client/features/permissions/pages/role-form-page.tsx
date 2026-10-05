@@ -5,21 +5,33 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { z } from "zod"
 import { toast } from "sonner"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Trash2 } from "lucide-react"
 
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogCancel,
+  AlertDialogDescription,
+  AlertDialogPopup,
+  AlertDialogPortal,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import type { PermissionCode } from "@/features/permissions/types/permission"
+import type { Permission, PermissionCode } from "@/features/permissions/types/permission"
 import { PermissionSelector } from "@/features/permissions/components/permission-selector"
 import { getPermissionGroups } from "@/features/permissions/data/permission-groups"
 import { usePermissionCatalog } from "@/features/permissions/hooks/use-permission-catalog"
 import { useRole, useRoles } from "@/features/permissions/hooks/use-roles"
-import { createRole, updateRole } from "@/features/permissions/api/rbac-api"
+import { createRole, deleteRole, updateRole } from "@/features/permissions/api/rbac-api"
 import { rolePermissionKeys } from "@/features/permissions/api/query-keys"
 import type { Role } from "@/features/permissions/types/role"
+import { ApiError } from "@/lib/api/http"
 
 type RoleFormPageProps = { mode: "create" } | { mode: "edit"; roleId: string }
 type FormErrors = { name?: string; description?: string; permissions?: string }
@@ -42,6 +54,7 @@ const roleSchema = z.object({
 export function RoleFormPage(props: RoleFormPageProps) {
   const rolesQuery = useRoles()
   const permissionQuery = usePermissionCatalog()
+  const singleRoleQuery = useRole(props.mode === "edit" ? props.roleId : "")
   const roles = rolesQuery.data ?? []
   const groups = useMemo(
     () => getPermissionGroups(permissionQuery.data ?? []),
@@ -61,20 +74,7 @@ export function RoleFormPage(props: RoleFormPageProps) {
     )
   }
 
-  const role = roles.find((item) => item.id === props.roleId)
-  if (!role && !rolesQuery.isFetched && !rolesQuery.isError) {
-    return (
-      <main className="mx-auto w-full max-w-[900px] px-5 py-7 sm:px-8 sm:py-9" role="status" aria-label="Loading role">
-        <Skeleton className="h-8 w-20" />
-        <div className="mt-5 mb-7 space-y-2"><Skeleton className="h-5 w-32" /><Skeleton className="h-4 w-80" /></div>
-        <div className="space-y-6">
-          <div className="space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-10 w-full" /></div>
-          <div className="space-y-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-20 w-full" /></div>
-          <div className="space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-64 w-full" /></div>
-        </div>
-      </main>
-    )
-  }
+  const role = singleRoleQuery.data
   if (!role) {
     return (
       <main className="mx-auto w-full max-w-[860px] p-6 sm:p-8">
@@ -115,6 +115,8 @@ function RoleEditor({
   permissionCatalog,
 }: RoleEditorProps) {
   const router = useRouter()
+  const queryClient = useQueryClient()
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [name, setName] = useState(initialRole?.name ?? "")
   const [description, setDescription] = useState(initialRole?.description ?? "")
   const [permissions, setPermissions] = useState<PermissionCode[]>(
@@ -133,6 +135,22 @@ function RoleEditor({
       router.push("/dashboard/roles-permissions")
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save the role."),
+  })
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteRole(id),
+    onSuccess: async () => {
+      toast.success("Role deleted.")
+      await queryClient.invalidateQueries({ queryKey: rolePermissionKeys.all })
+      router.push("/dashboard/roles-permissions")
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        setDeleteDialogOpen(false)
+        toast.error("This role is assigned to one or more users. Reassign those users to another role before deleting it.")
+        return
+      }
+      toast.error(error instanceof Error ? error.message : "Could not delete the role.")
+    },
   })
 
   function changePermissions(nextPermissions: PermissionCode[]) {
@@ -277,21 +295,44 @@ function RoleEditor({
           error={errors.permissions}
         />
 
-        <p className="text-xs text-muted-foreground">
-          Role creation, permission updates, and status changes are saved through the API. The API does not currently support role deletion.
-        </p>
-
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
           <div>
             {isEdit ? (
-              <Button
-                type="button"
-                variant="destructive"
-                disabled
-                title="Role deletion is not available in the API."
-              >
-                <Trash2 className="size-4" /> Delete Role
-              </Button>
+              <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+                <AlertDialogTrigger
+                  render={<Button type="button" variant="destructive" disabled={initialRole?.is_system_role || deleteMutation.isPending} />}
+                  title={initialRole?.is_system_role ? "System roles cannot be deleted." : undefined}
+                >
+                  <Trash2 className="size-4" /> Delete Role
+                </AlertDialogTrigger>
+                <AlertDialogPortal>
+                  <AlertDialogBackdrop />
+                  <AlertDialogPopup>
+                    <div className="space-y-2">
+                      <AlertDialogTitle>Delete this role?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This permanently deletes “{initialRole?.name}”. This action cannot be undone. Roles assigned to users cannot be deleted; reassign those users first.
+                      </AlertDialogDescription>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <AlertDialogCancel
+                        render={<Button type="button" variant="outline" disabled={deleteMutation.isPending} />}
+                      >
+                        Cancel
+                      </AlertDialogCancel>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        loading={deleteMutation.isPending}
+                        disabled={deleteMutation.isPending}
+                        onClick={() => roleId && deleteMutation.mutate(roleId)}
+                      >
+                        Delete Role
+                      </Button>
+                    </div>
+                  </AlertDialogPopup>
+                </AlertDialogPortal>
+              </AlertDialog>
             ) : null}
           </div>
           <div className="flex gap-2">

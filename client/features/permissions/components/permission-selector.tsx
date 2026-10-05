@@ -3,7 +3,7 @@
 import { ChevronDown } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
+import { Checkbox } from "@/components/ui/checkbox"
 import type { PermissionCode } from "@/features/permissions/types/permission"
 
 type PermissionGroup = {
@@ -106,11 +106,11 @@ export function PermissionSelector({
               </div>
               <div className="grid gap-x-8 px-3 pb-3 sm:grid-cols-2">
                 {group.permissions.map((permission) => (
-                  <div
+                  <label
                     key={permission.code}
-                    className="flex min-h-11 items-center gap-3 border-b border-border/60 px-2 text-sm"
+                    className="flex min-h-11 cursor-pointer items-center gap-3 border-b border-border/60 px-2 text-sm"
                   >
-                    <Switch
+                    <Checkbox
                       checked={value.includes(permission.code)}
                       onCheckedChange={(checked) => {
                         const next = checked
@@ -118,11 +118,9 @@ export function PermissionSelector({
                           : value.filter((code) => code !== permission.code)
                         onChange(next)
                       }}
-                      aria-label={permission.label}
-                      className="shrink-0"
                     />
                     <span className="leading-snug">{permission.label}</span>
-                  </div>
+                  </label>
                 ))}
               </div>
             </details>

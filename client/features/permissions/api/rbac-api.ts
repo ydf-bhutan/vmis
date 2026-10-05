@@ -71,3 +71,10 @@ export async function updateRoleStatus(roleId: string, isActive: boolean): Promi
   )
   return response.data
 }
+
+export async function deleteRole(roleId: string): Promise<void> {
+  await authenticatedApiRequest<ApiResponse<null>>(
+    `/api/v1/roles/${encodeURIComponent(roleId)}`,
+    { method: "DELETE" }
+  )
+}

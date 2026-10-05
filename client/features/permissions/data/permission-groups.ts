@@ -1,81 +1,34 @@
-import type { PermissionCode } from "@/features/permissions/types/permission"
 import type { Permission } from "@/features/permissions/types/permission"
-
-export const permissionGroups: {
-  title: string
-  permissions: { code: PermissionCode; label: string }[]
-}[] = [
-  {
-    title: "User Management",
-    permissions: [
-      { code: "users.read", label: "View Users" },
-      { code: "users.create", label: "Create Users" },
-      { code: "users.deactivate", label: "Activate / Deactivate Users" },
-      { code: "roles.assign", label: "Manage Roles & Permissions" },
-      { code: "users.update", label: "Update User Accounts" },
-      { code: "roles.read", label: "View Roles" },
-      { code: "roles.create", label: "Create Roles" },
-      { code: "roles.update", label: "Update Roles" },
-      { code: "permissions.read", label: "View Permission Catalog" },
-    ],
-  },
-  {
-    title: "Organization & Administration",
-    permissions: [
-      { code: "settings.read", label: "View Organization Settings" },
-      { code: "settings.update", label: "Manage Organization Settings" },
-      { code: "reports.read", label: "View Reports" },
-    ],
-  },
-  {
-    title: "Event Management",
-    permissions: [
-      { code: "activities.read", label: "View Activities" },
-      { code: "activities.create", label: "Create Activities" },
-      { code: "activities.update", label: "Update Activities" },
-      { code: "activities.delete", label: "Delete Activities" },
-      { code: "registrations.read", label: "View Registrations" },
-      { code: "registrations.create", label: "Manage Registrations" },
-      { code: "registrations.cancel", label: "Cancel Registrations" },
-      { code: "checkins.read", label: "View Attendance" },
-      { code: "checkins.record", label: "Record Attendance" },
-      { code: "hours.read", label: "View Volunteer Hours" },
-      { code: "hours.verify", label: "Verify Volunteer Hours" },
-      { code: "profile.read", label: "View Volunteer Profiles" },
-      { code: "profile.update", label: "Update Volunteer Profiles" },
-    ],
-  },
-]
+import { permissionDefinitions } from "@/features/permissions/data/permission-catalog"
 
 export function getPermissionGroups(catalog: Permission[]) {
+  const catalogByCode = new Map(catalog.map((permission) => [permission.code, permission]))
+  const groups = new Map<string, { title: string; permissions: { code: Permission["code"]; label: string }[] }>()
+  const knownCodes = new Set<Permission["code"]>()
 
-  const catalogByCode = new Map(
-    catalog.map((permission) => [permission.code, permission])
-  )
-  const knownCodes = new Set<PermissionCode>()
-  const groups = permissionGroups
-    .map((group) => ({
-      title: group.title,
-      permissions: group.permissions.flatMap((item) => {
-        const catalogPermission = catalogByCode.get(item.code)
-        if (!catalogPermission) return []
-        knownCodes.add(item.code)
-        return [{ ...item, label: item.label || catalogPermission.name }]
-      }),
-    }))
-    .filter((group) => group.permissions.length > 0)
+  for (const definition of permissionDefinitions) {
+    const permission = catalogByCode.get(definition.code)
+    if (!permission) continue
 
-  const ungrouped = catalog.filter(
-    (permission) => !knownCodes.has(permission.code)
-  )
-  if (ungrouped.length) {
-    groups.push({
+    const group = groups.get(definition.group) ?? {
+      title: definition.group,
+      permissions: [],
+    }
+    group.permissions.push({ code: permission.code, label: definition.label })
+    groups.set(definition.group, group)
+    knownCodes.add(permission.code)
+  }
+
+  const unknownPermissions = catalog.filter((permission) => !knownCodes.has(permission.code))
+  if (unknownPermissions.length) {
+    groups.set("Other Permissions", {
       title: "Other Permissions",
-      permissions: ungrouped.map((permission) => ({
+      permissions: unknownPermissions.map((permission) => ({
         code: permission.code,
         label: permission.name,
       })),
     })
   }
-  return groups
+
+  return [...groups.values()]
 }

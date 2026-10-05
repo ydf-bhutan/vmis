@@ -30,26 +30,34 @@ function DashboardHeader() {
   const isEdit = pathname.endsWith("/edit")
   const isRolesRoute = pathname.startsWith("/dashboard/roles-permissions")
   const isUsersRoute = pathname.startsWith("/dashboard/users")
+  const isResourceCategoriesRoute = pathname.startsWith("/dashboard/resource-categories")
   const isNewUser = pathname.endsWith("/new")
   const userId = isUsersRoute && !isNewUser && pathname !== "/dashboard/users"
-    ? pathname.endsWith("/edit") ? pathname.split("/").at(-2) : pathname.split("/").at(-1)
+    ? pathname.split("/").at(-1)
     : undefined
   const roleId = isEdit ? pathname.split("/").at(-2) : undefined
 
   const roleName = rolesQuery.data?.find((role) => role.id === roleId)?.name
 
+  const isNewResourceCategory = pathname.endsWith("/new")
   const pageTitle = isUsersRoute
-    ? isNewUser ? "Add New User" : pathname.endsWith("/edit") ? "Edit User" : userId ? "User Details" : "User Accounts"
-    : isCreate
-    ? "Add Roles & Permissions"
-    : isEdit
-      ? roleName || "Edit Role"
-      : pathname.includes("roles-permissions")
-        ? "Roles & Permissions"
-        : "Dashboard"
+    ? isNewUser ? "Add New User" : userId ? "User Details" : "User Accounts"
+    : isResourceCategoriesRoute
+      ? isNewResourceCategory
+        ? "Add Resource Category"
+        : isEdit
+          ? "Edit Resource Category"
+          : "Resource Category Management"
+      : isCreate
+        ? "Add Roles & Permissions"
+        : isEdit
+          ? roleName || "Edit Role"
+          : isRolesRoute
+            ? "Roles & Permissions"
+            : "Dashboard"
 
   return (
-    <header className="sticky top-0 z-20 flex h-[72px] shrink-0 items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur supports-backdrop-filter:bg-background/80 md:px-6">
+    <header className="sticky top-0 z-20 flex h-[72px] shrink-0 items-center justify-between border-b border-border bg-card px-4 md:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1" />
         <Separator orientation="vertical" className="h-5" />
@@ -89,6 +97,26 @@ function DashboardHeader() {
                   )}
                 </BreadcrumbItem>
                 {isNewUser || userId ? (
+                  <>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem><BreadcrumbPage>{pageTitle}</BreadcrumbPage></BreadcrumbItem>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+            {isResourceCategoriesRoute ? (
+              <>
+                <BreadcrumbSeparator className="hidden sm:inline-flex" />
+                <BreadcrumbItem className="hidden sm:inline-flex">
+                  {isNewResourceCategory || isEdit ? (
+                    <BreadcrumbLink render={<a href="/dashboard/resource-categories" />}>
+                      Resource Category Management
+                    </BreadcrumbLink>
+                  ) : (
+                    <BreadcrumbPage>Resource Category Management</BreadcrumbPage>
+                  )}
+                </BreadcrumbItem>
+                {isNewResourceCategory || isEdit ? (
                   <>
                     <BreadcrumbSeparator />
                     <BreadcrumbItem><BreadcrumbPage>{pageTitle}</BreadcrumbPage></BreadcrumbItem>

@@ -43,7 +43,7 @@ export function UsersPage() {
     const text = `${user.fullName} ${user.email} ${user.role}`.toLowerCase()
     return text.includes(search.trim().toLowerCase()) && (filter === "ALL" || user.status === filter)
   }), [filter, search, users])
-  const pageSize = 5
+  const pageSize = 10 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pageCount)
   const visibleUsers = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
