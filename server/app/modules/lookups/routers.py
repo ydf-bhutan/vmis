@@ -12,7 +12,6 @@ from app.modules.lookups.models import (
     NamedLookupMixin,
     Organization,
     Village,
-    VolunteerTerm,
 )
 from app.modules.lookups.schemas import ChildLookupRead, LookupRead
 from app.modules.permissions.services import require_permission
@@ -43,17 +42,6 @@ async def countries(
     return ApiResponse(
         message="Countries retrieved successfully",
         data=await _active_rows(session, Country),
-    )
-
-
-@router.get("/volunteer-terms", response_model=ApiResponse[list[LookupRead]])
-async def volunteer_terms(
-    _: User = Depends(require_permission("users.read")),
-    session: AsyncSession = Depends(get_db),
-) -> ApiResponse[list[LookupRead]]:
-    return ApiResponse(
-        message="Volunteer terms retrieved successfully",
-        data=await _active_rows(session, VolunteerTerm),
     )
 
 

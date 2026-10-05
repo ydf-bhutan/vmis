@@ -8,7 +8,6 @@ from app.modules.lookups.models import (
     NamedLookupMixin,
     Organization,
     Village,
-    VolunteerTerm,
 )
 
 
@@ -31,7 +30,6 @@ async def validate_profile_lookups(
     session: AsyncSession,
     *,
     country: str,
-    volunteer_term: str,
     organization: str | None,
     dzongkhag: str,
     gewog: str,
@@ -39,11 +37,6 @@ async def validate_profile_lookups(
 ) -> str | None:
     checks = (
         (Country, country, "Country does not exist or is inactive"),
-        (
-            VolunteerTerm,
-            volunteer_term,
-            "Volunteer Term does not exist or is inactive",
-        ),
         (Dzongkhag, dzongkhag, "Dzongkhag does not exist or is inactive"),
     )
     for model, name, message in checks:

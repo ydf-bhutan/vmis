@@ -19,7 +19,6 @@ async def test_rejects_gewog_outside_selected_dzongkhag(
     error = await validate_profile_lookups(
         session,
         country="Bhutan",
-        volunteer_term="1 Year",
         organization=None,
         dzongkhag="Sarpang",
         gewog="Wrong Gewog",
@@ -45,7 +44,6 @@ async def test_rejects_village_outside_selected_gewog(
     error = await validate_profile_lookups(
         session,
         country="Bhutan",
-        volunteer_term="1 Year",
         organization="GCIT",
         dzongkhag="Sarpang",
         gewog="Samtenling",

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,16 +25,6 @@ class Country(NamedLookupMixin, Base):
 
 class Organization(NamedLookupMixin, Base):
     __tablename__ = "organizations"
-
-
-class VolunteerTerm(NamedLookupMixin, Base):
-    __tablename__ = "volunteer_terms"
-
-    description: Mapped[str | None] = mapped_column(Text)
-    duration_years: Mapped[int] = mapped_column(Integer)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
 
 
 class Dzongkhag(NamedLookupMixin, Base):
