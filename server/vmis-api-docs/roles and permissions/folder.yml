@@ -7,3 +7,64 @@ request:
   auth:
     type: bearer
     token: "{{access_token}}"
+
+docs: |-
+  # Roles and permissions integration
+
+  VMIS uses role-based access control:
+
+  - A **permission** is an existing atomic capability such as `users.read` or `users.create`.
+  - A **role** is a reusable named collection of permission IDs.
+  - A **user assignment** connects a user to a role. Assigning a role does not copy or consume it.
+
+  | Request | Purpose | Required permission |
+  | --- | --- | --- |
+  | **List Roles** | Populate role tables and the Assign Role dropdown. | `roles.read` |
+  | **Get Role** | Load one role and its current permission codes. | `roles.read` |
+  | **List Permissions** | Populate the create/edit role permission checklist. | `permissions.read` |
+  | **Create Role** | Create a distinct reusable custom role. | `roles.create` |
+  | **Update Role** | Replace a role's editable details and complete permission set. | `roles.update` |
+  | **Update Role Permissions** | Replace the permissions assigned to a role. | `permissions.update` |
+  | **Update Role Status** | Activate/deactivate a role from the status toggle. | `roles.update` |
+  | **Delete Role** | Delete an unassigned custom role. | `roles.delete` |
+
+  ## Important rules
+
+  - There is no capacity limit per role. One role may be assigned to 20 coordinators, 200 volunteers, or more.
+  - Role `code` and `name` must be unique. Reposting the same role is a conflict, not a way to add another user.
+  - To add another coordinator or volunteer, create another **user** and reuse the existing role ID.
+  - Permissions are selected from **List Permissions**. This module does not accept arbitrary permission names supplied by the frontend.
+  - Seeded system roles cannot be deleted. A custom role must be removed from every user before it can be deleted.
+  - The `ADMIN` role cannot be modified or deactivated, preserving its complete seeded privilege set.
+  - Permissions are system-defined and cannot be created, updated, or deleted through the API. Assign or remove them through **Create Role** and **Update Role**.
+  - Role deletion is authorized by `roles.delete`; it does not rely on a hardcoded role-name check.
+  - Both catalogs are paginated. Load subsequent pages while `meta.has_next` is `true`.
+  - `403` does not mean the request body is invalid. It means the logged-in account lacks the exact permission named in the response. Role/user administration should be performed by an Administrator or another role explicitly granted those management permissions.
+
+  ## Built-in role presets
+
+  The seed command creates these active, reusable roles. Call **List Roles** and use the returned `data[].id` when creating a user; do not send a role name or code as `role_id`.
+
+  | Role | Code | Intended use |
+  | --- | --- | --- |
+  | Administrator | `ADMIN` | Full access to every seeded permission. |
+  | Dzongkhag Coordinator | `DZONGKHAG_COORDINATOR` | Manage users and activities across a dzongkhag and assign existing roles. |
+  | Cluster Coordinator | `COORDINATOR` | Manage cluster activities, attendance, and service-hour verification. |
+  | Volunteer | `VOLUNTEER` | View/register for events and manage their own profile. |
+
+  ## Volunteer permissions
+
+  | Capability | Permission code |
+  | --- | --- |
+  | View events | `activities.read` |
+  | Register for events | `registrations.create` |
+  | Cancel own registration | `registrations.cancel` |
+  | View own profile | `profile.read` |
+  | Edit own profile | `profile.update` |
+  | View own service hours | `hours.read` |
+
+  This preset intentionally does not include `roles.update` or `users.update`; ordinary volunteers must not manage authorization or other user accounts.
+
+  ## Role status and user assignment
+
+  A role must have `is_active: true` before it can be assigned. The **Update Role Status** example keeps a role active by default. If the frontend deliberately sends `{ "is_active": false }`, creating a user with that role correctly returns `422` until the role is reactivated.

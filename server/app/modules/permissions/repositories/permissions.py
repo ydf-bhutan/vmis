@@ -25,3 +25,26 @@ async def get_user_permission_codes(
         .distinct()
     )
     return set(rows.all())
+
+
+async def user_has_active_role(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    role_code: str,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    current_time = now or datetime.now(UTC)
+    return bool(
+        await session.scalar(
+            select(UserRole.user_id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(
+                UserRole.user_id == user_id,
+                Role.code == role_code,
+                Role.is_active.is_(True),
+                (UserRole.expires_at.is_(None)) | (UserRole.expires_at > current_time),
+            )
+            .limit(1)
+        )
+    )

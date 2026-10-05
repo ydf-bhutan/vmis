@@ -1,5 +1,5 @@
 info:
-  name: resource categories
+  name: Resource Categories
   type: folder
   seq: 5
 
@@ -7,3 +7,7 @@ request:
   auth:
     type: bearer
     token: "{{access_token}}"
+
+docs: |-
+  Separate Resource Category catalog requests. A category referenced by another
+  resource is protected from deletion.

@@ -15,7 +15,7 @@ http:
     type: json
     data: |-
       {
-        "name": "dagana Dzongkhag Coordinator ",
+        "name": "Paro  Dzongkhag Coordinator ",
         "description": "View events, register for events, manage own profile, and view service hours.",
         "permission_ids": [
           "{{permission_id}}"

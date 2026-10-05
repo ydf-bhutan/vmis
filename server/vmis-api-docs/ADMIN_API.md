@@ -13,28 +13,33 @@ This guide documents the implemented API under `/api/v1`. Protected requests use
 | Get role | WORKING | `GET /roles/{role_id}` | `roles.read` | None |
 | List permissions | WORKING | `GET /permissions` | `permissions.read` | None |
 | Create role | WORKING | `POST /roles` | `roles.create` | `RoleCreate` |
-| Update role and permissions | WORKING | `PUT /roles/{role_id}` | `roles.update` | `RoleUpdate` |
+| Update role and permissions | WORKING | `PUT /roles/{role_id}` | `roles.update` + `permissions.update` | `RoleUpdate` |
+| Replace role permissions | WORKING | `PUT /roles/{role_id}/permissions` | `permissions.update` | `RolePermissionsUpdate` |
+| Activate/deactivate role | WORKING | `PATCH /roles/{role_id}/status` | `roles.update` | `{"is_active":true}` |
+| Delete role | WORKING | `DELETE /roles/{role_id}` | `roles.delete` | None |
 | List users | WORKING | `GET /users` | `users.read` | None |
 | Get user | WORKING | `GET /users/{user_id}` | `users.read` | None |
-| Create/invite user | BROKEN (local SMTP auth) | `POST /users` | `users.create` | `ManagedUserCreate` |
-| Activate user | WORKING | `PATCH /users/{user_id}/status` | `users.deactivate` | `{"status":"ACTIVE"}` |
-| Deactivate user | WORKING | `PATCH /users/{user_id}/status` | `users.deactivate` | `{"status":"DEACTIVATED"}` |
-| Resend invitation | BROKEN (local SMTP auth) | `POST /users/{user_id}/resend-access-link` for a `PENDING` user | `users.update` | None |
-| Send recovery link | BROKEN (local SMTP auth) | `POST /users/{user_id}/resend-access-link` for an `ACTIVE` user | `users.update` | None |
+| Create/invite user | WORKING | `POST /users` | `users.create` + `roles.assign` | `ManagedUserCreate` |
+| Update user/profile/role | WORKING | `PUT /users/{user_id}` | `users.update` + `roles.assign` | `ManagedUserUpdate` |
+| Activate user | WORKING | `POST /users/{user_id}/activate` | `users.activate` | None |
+| Deactivate user | WORKING | `POST /users/{user_id}/deactivate` | `users.deactivate` | None |
+| Resend invitation | WORKING | `POST /users/{user_id}/resend-invitation` | `users.resend_invitation` | None |
+| Send recovery link | WORKING | `POST /users/{user_id}/recovery-link` | `users.send_recovery_link` | None |
 | Manage volunteer terms | WORKING | `GET/POST /volunteer-terms`, `GET/PUT /volunteer-terms/{term_id}` | `volunteer_terms.read/create/update` | See Bruno folder |
 | Change volunteer term status | WORKING | `PATCH /volunteer-terms/{term_id}/status` | `volunteer_terms.deactivate` | `{"is_active":true}` |
+| Delete volunteer term | WORKING | `DELETE /volunteer-terms/{term_id}` | `volunteer_terms.delete` | None |
 | Manage resource categories | WORKING | `GET/POST /resource-categories`, `GET/PUT /resource-categories/{category_id}` | `resource_categories.read/create/update` | See Bruno folder |
 | Change resource category status | WORKING | `PATCH /resource-categories/{category_id}/status` | `resource_categories.deactivate` | `{"is_active":true}` |
+| Delete resource category | WORKING | `DELETE /resource-categories/{category_id}` | `resource_categories.delete` | None |
 
-Activation and deactivation intentionally share the existing status endpoint.
-Invitation resend and recovery intentionally share the existing access-link
-endpoint: the current user status selects `INVITATION` or `RECOVERY`. No duplicate
-endpoint was added.
+Activation, deactivation, invitation resend, and recovery use distinct endpoints
+so each operation can enforce its own permission.
 
-The three email-dependent APIs are implemented and pass isolated tests, but the
-live configured SMTP server returned `535 Username and Password not accepted` on
-2026-09-30. They therefore return `503` in the current local environment until
-valid mailbox credentials (for Gmail, a current App Password) are configured.
+The three email-dependent APIs are implemented and pass isolated tests. The live
+configured SMTP connection, STARTTLS negotiation, and authentication were
+successfully verified on 2026-10-04 without sending a message. Delivery failures
+are logged by the server and return `503` while the database transaction is
+rolled back.
 
 All protected endpoints return `401` for a missing/invalid bearer token and `403`
 when the authenticated active user lacks the named permission. Request-schema and
@@ -70,6 +75,7 @@ A role in `data` has this shape:
   "description": "Manages volunteers within a school",
   "is_system_role": false,
   "is_active": true,
+  "assigned_user_count": 0,
   "permissions": ["users.read"]
 }
 ```
@@ -81,12 +87,20 @@ included:
 {
   "id": "4d2cf438-d669-4932-a266-49550d845720",
   "email": "vmis.invite.test@example.com",
-  "username": "vmis.invite.test",
   "status": "PENDING",
-  "first_name": "Invite",
-  "middle_name": null,
-  "last_name": "Tester",
+  "full_name": "Invite Tester",
+  "cid": "10701001234",
+  "date_of_birth": "2000-01-15",
+  "gender": "FEMALE",
+  "marital_status": "SINGLE",
   "phone": "+97517123456",
+  "qualification": "College Degree/Diploma",
+  "country": "Bhutan",
+  "volunteer_term": "1 Year",
+  "organization": "GCIT",
+  "dzongkhag": "Sarpang",
+  "gewog": "Samtenling",
+  "village": "Samtenthang",
   "roles": [
     {
       "id": "9b56ab01-a46d-4ab6-9597-c5e7bba46f1a",
@@ -172,6 +186,29 @@ currently assigned ID removes it. An empty array removes every permission.
 Success is `200` with the updated role. Applicable errors are `401`, `403`, `404`,
 `409` for a duplicate name, and `422` for validation or an unknown permission.
 
+### Delete role
+
+- Method: `DELETE`
+- Endpoint: `/api/v1/roles/{role_id}`
+- Permission: `roles.delete`
+- Role: active `ADMIN` assignment
+- Body: None
+- Success: `200` with `data: null`.
+
+Only custom roles can be deleted. System roles return `409`, as do custom roles
+that are still assigned to users. Reassign those users before deleting the role.
+Other applicable errors are `401`, `403`, `404`, and `422` for an invalid UUID.
+
+Permissions are system-defined. The API intentionally has no permission create,
+update, or delete endpoints. Administrators list permissions with
+`permissions.read`, then assign or remove their IDs through Create Role or Update
+Role. The permission catalog itself is maintained by migrations and seeders.
+
+Roles are reusable definitions, not user slots. There is no limit on how many
+users may share a role: the same Coordinator role can be assigned to 20 users and
+the same Volunteer role to 200 users. Role and permission list endpoints are
+paginated; clients must follow `meta.has_next` when more than 100 records exist.
+
 ## User management
 
 ### List users
@@ -187,10 +224,10 @@ Query parameters:
 | --- | --- | --- |
 | `page` | `1` | Integer at least 1 |
 | `page_size` | `20` | Integer from 1 through 100 |
-| `search` | omitted | Case-insensitive partial match on email, username, first name, or last name |
+| `search` | omitted | Case-insensitive partial match on email, full name, or CID |
 | `status` | omitted | `PENDING`, `ACTIVE`, `SUSPENDED`, or `DEACTIVATED` |
 | `role_id` | omitted | Exact role UUID |
-| `sort_by` | `created_at` | `created_at`, `email`, `username`, or `status` |
+| `sort_by` | `created_at` | `created_at`, `email`, or `status` |
 | `sort_order` | `desc` | `asc` or `desc` |
 
 Applicable errors are `401`, `403`, and `422` for invalid query values.
@@ -213,11 +250,19 @@ Applicable errors are `401`, `403`, and `422` for invalid query values.
 ```json
 {
   "email": "vmis.invite.test@example.com",
-  "username": "vmis.invite.test",
-  "first_name": "Invite",
-  "middle_name": null,
-  "last_name": "Tester",
+  "full_name": "Invite Tester",
+  "cid": "10701001234",
+  "date_of_birth": "2000-01-15",
+  "gender": "FEMALE",
+  "marital_status": "SINGLE",
   "phone": "+97517123456",
+  "qualification": "College Degree/Diploma",
+  "country": "Bhutan",
+  "volunteer_term": "1 Year",
+  "organization": "GCIT",
+  "dzongkhag": "Sarpang",
+  "gewog": "Samtenling",
+  "village": "Samtenthang",
   "role_id": "{{role_id}}"
 }
 ```
@@ -227,24 +272,44 @@ unusable password hash is stored, one role is assigned, a secure 48-byte URL-saf
 token is generated, only its SHA-256 hash is stored, and the raw token is sent by
 SMTP. Database changes roll back if email delivery fails. Success is `201` with
 the managed user; no token is returned. Applicable errors are `401`, `403`, `409`
-for duplicate email/username, `422` for input or role validation, and `503` when
+for duplicate email/CID, `422` for input or role validation, and `503` when
 email is unconfigured or delivery fails.
+
+The required administration-form fields are `full_name`, `email`, `phone`,
+`date_of_birth`, `gender`, `marital_status`, `country`, `volunteer_term`,
+`dzongkhag`, `gewog`, `village`, and `role_id`. CID, qualification, and
+organization are optional. Username is generated internally and reason for
+joining is not collected during invitation. Activation-link state and last
+login are server-managed display values, not create fields.
+
+### Update user
+
+- Method: `PUT`
+- Endpoint: `/api/v1/users/{user_id}`
+- Permission: `users.update`
+- Body: the complete Create User JSON body shown above.
+
+This full update saves identity/profile fields and replaces the administration
+form's role selection. The selected role remains reusable by other users. Status,
+last login, email verification, and invitation-link state are not editable here.
+Success is `200`. Applicable errors are `401`, `403`, `404`, `409` for an email
+or CID used by another user, and `422` for validation or an invalid role.
 
 ### Activate user
 
-- Method: `PATCH`
-- Endpoint: `/api/v1/users/{user_id}/status`
-- Permission: `users.deactivate`
-- Body: `{"status":"ACTIVE"}`
+- Method: `POST`
+- Endpoint: `/api/v1/users/{user_id}/activate`
+- Permission: `users.activate`
+- Body: none
 - Success: `200`, standard envelope containing the updated managed user.
 - Other applicable errors: `401`, `403`, `404`, `422`.
 
 ### Deactivate user
 
-- Method: `PATCH`
-- Endpoint: `/api/v1/users/{user_id}/status`
+- Method: `POST`
+- Endpoint: `/api/v1/users/{user_id}/deactivate`
 - Permission: `users.deactivate`
-- Body: `{"status":"DEACTIVATED"}`
+- Body: none
 - Success: `200`. The user record/profile/roles remain; active refresh sessions
   are revoked.
 - Other applicable errors: `401`, `403`, `404`, `409` when deactivating oneself,
@@ -253,8 +318,8 @@ email is unconfigured or delivery fails.
 ### Resend invitation / send recovery link
 
 - Method: `POST`
-- Endpoint: `/api/v1/users/{user_id}/resend-access-link`
-- Permission: `users.update`
+- Invitation endpoint: `/api/v1/users/{user_id}/resend-invitation` (`users.resend_invitation`)
+- Recovery endpoint: `/api/v1/users/{user_id}/recovery-link` (`users.send_recovery_link`)
 - Body: none.
 - For `PENDING`, response `data.purpose` is `INVITATION`.
 - For `ACTIVE` or `SUSPENDED`, response `data.purpose` is `RECOVERY`.
@@ -399,11 +464,19 @@ HEADERS: Content-Type: application/json; Accept: application/json
 BODY:
 {
   "email": "YOUR_REAL_TEST_INBOX",
-  "username": "vmis.invite.test",
-  "first_name": "Invite",
-  "middle_name": null,
-  "last_name": "Tester",
+  "full_name": "Invite Tester",
+  "cid": "10701001234",
+  "date_of_birth": "2000-01-15",
+  "gender": "FEMALE",
+  "marital_status": "SINGLE",
   "phone": "+97517123456",
+  "qualification": "College Degree/Diploma",
+  "country": "Bhutan",
+  "volunteer_term": "1 Year",
+  "organization": "GCIT",
+  "dzongkhag": "Sarpang",
+  "gewog": "Samtenling",
+  "village": "Samtenthang",
   "role_id": "{{role_id}}"
 }
 EXPECTED STATUS: 201
@@ -431,13 +504,17 @@ EXPECTED RESULT: the created user, profile, status, and role are returned
 
 Use the all-zero UUID as `user_id` to verify `404`, then restore the real value.
 
+Run **Update User** with the same complete body, change `full_name` or another
+profile field, and expect `200` with the updated value. This confirms the User
+Details **Save Changes** integration before testing account actions.
+
 ### 7. Resend invitation
 
 Run this while the user is still `PENDING`:
 
 ```text
 METHOD: POST
-URL: {{base_url}}/users/{{user_id}}/resend-access-link
+URL: {{base_url}}/users/{{user_id}}/resend-invitation
 BODY: none
 EXPECTED STATUS: 200
 EXPECTED RESULT: data.purpose is INVITATION, a new email arrives, and no token appears in JSON
@@ -450,17 +527,17 @@ the same request again must return `400`.
 ### 8. Activate and deactivate
 
 ```text
-METHOD: PATCH
-URL: {{base_url}}/users/{{user_id}}/status
-HEADERS: Content-Type: application/json; Accept: application/json
-BODY: {"status":"ACTIVE"}
+METHOD: POST
+URL: {{base_url}}/users/{{user_id}}/activate
+HEADERS: Accept: application/json
+BODY: none
 EXPECTED STATUS: 200
 EXPECTED RESULT: data.status is ACTIVE
 
-METHOD: PATCH
-URL: {{base_url}}/users/{{user_id}}/status
-HEADERS: Content-Type: application/json; Accept: application/json
-BODY: {"status":"DEACTIVATED"}
+METHOD: POST
+URL: {{base_url}}/users/{{user_id}}/deactivate
+HEADERS: Accept: application/json
+BODY: none
 EXPECTED STATUS: 200
 EXPECTED RESULT: data.status is DEACTIVATED and all other user data remains
 ```
@@ -469,11 +546,11 @@ Run Activate User once more before testing recovery.
 
 ### 9. Send recovery link
 
-Run the same endpoint for the now-`ACTIVE` user:
+Run the recovery endpoint for the now-`ACTIVE` user:
 
 ```text
 METHOD: POST
-URL: {{base_url}}/users/{{user_id}}/resend-access-link
+URL: {{base_url}}/users/{{user_id}}/recovery-link
 BODY: none
 EXPECTED STATUS: 200
 EXPECTED RESULT: data.purpose is RECOVERY, a recovery email arrives, and no token appears in JSON
@@ -481,7 +558,7 @@ EXPECTED RESULT: data.purpose is RECOVERY, a recovery email arrives, and no toke
 
 Use the newest email token with `POST {{base_url}}/auth/set-password`. It succeeds
 once with a password of 12-128 characters. A reused, random, or expired token
-returns `400`. Deactivate the user and call the access-link endpoint to verify
+returns `400`. Deactivate the user and call the recovery endpoint to verify
 `409`, then reactivate it if the test account should remain usable.
 
 To verify authentication, omit the Authorization header and expect `401`. To

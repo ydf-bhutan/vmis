@@ -4,17 +4,23 @@ variables:
     value: http://localhost:8000/api/v1
     description: Local VMIS API v1 base URL.
   - name: permission_id
-    value: 07c59489-e7ad-41c4-a400-d0e4df8c3026
+    value: dfd4b334-ce18-436c-b84b-d9999066fdde
     description: Current local users.read permission ID; refresh from List Permissions if the database is recreated.
   - name: role_id
     value: 6621d6b2-6d64-487b-b531-83a62d2ba3df
     description: Current local SCHOOL_COORDINATOR_DEMO role ID; refresh from List Roles if the database is recreated.
+  - name: assigned_role_id
+    value: 6621d6b2-6d64-487b-b531-83a62d2ba3df
+    description: Senior Cluster Coordinator custom role, currently assigned to 8 users.
+  - name: unassigned_role_id
+    value: eb36a965-a679-41ff-a299-440e5010b4df
+    description: Unassigned Y_VIA_VOLUNTEER custom role selected for the Delete Role example.
   - name: user_id
-    value: 2de4d566-2627-4e0a-8730-c196aa3ef539
-    description: Current local administrator user ID; replace with the invited user's ID after Create User succeeds.
+    value: 267fc3d7-1a31-43a6-95cf-0b1d56ae111f
+    description: Current Tashi Rinzin user ID. Create User replaces this runtime variable with the newly created user's ID.
   - name: volunteer_term_id
-    value: replace-after-create
-    description: Automatically set by Create Volunteer Term after a successful request.
+    value: b03fdc94-2b84-45a8-a556-785994f0a404
+    description: Seeded 1 Year term ID. Create Volunteer Term replaces this runtime variable with the newly created term ID.
   - name: resource_category_id
-    value: replace-after-create
-    description: Automatically set by Create Resource Category after a successful request.
+    value: 00000000-0000-0000-0000-000000000000
+    description: Run Create Resource Category first; Bruno replaces this runtime variable with the created category ID.

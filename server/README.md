@@ -95,7 +95,22 @@ Then run the idempotent seeder and start the API:
 
 ```powershell
 uv run python -m app.seeders.seed_rbac
-uv run uvicorn app.main:app --reload --host localhost --port 8000
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Use this stable command while testing requests in Bruno. The API verifies its
+PostgreSQL connection during startup, so wait for both
+`PostgreSQL readiness check succeeded` and `Application startup complete` before
+sending requests. Startup fails immediately if PostgreSQL is unavailable instead
+of letting the first API request discover the problem.
+
+For active code editing, `--reload` is optional. Be aware that every detected file
+change intentionally stops and replaces the worker; a request sent during that
+brief restart can fail at the network layer and will not appear in the API access
+log:
+
+```powershell
+uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 The seeder creates `ADMIN`, `COORDINATOR`, and `VOLUNTEER` system roles and an initial permission catalog. It grants all seeded permissions to `ADMIN`, a focused activity and attendance set to `COORDINATOR`, and self-service permissions to `VOLUNTEER`. If an account already matches both configured admin email and username, the seeder assigns the admin role without changing its password. Conflicting identities stop the seeder for manual resolution. Volunteer registration also requires the seeder because it assigns the `VOLUNTEER` role.
@@ -116,17 +131,25 @@ Open `http://localhost:8000/docs` for the interactive API reference. To check th
 | `GET` | `/api/v1/permissions?page=1&page_size=20` | Paginated permission catalog (`permissions.read`) |
 | `POST` | `/api/v1/roles` | Create a custom role and assign permission IDs (`roles.create`) |
 | `PUT` | `/api/v1/roles/{role_id}` | Update role details and replace assigned permissions (`roles.update`) |
+| `PATCH` | `/api/v1/roles/{role_id}/status` | Activate or deactivate a role (`roles.update`) |
+| `DELETE` | `/api/v1/roles/{role_id}` | Delete an unassigned custom role (`roles.delete`) |
+| `PUT` | `/api/v1/roles/{role_id}/permissions` | Replace a role's permission assignments (`permissions.update`) |
 | `GET` | `/api/v1/users` | Paginated user search/filter/sort (`users.read`) |
 | `GET` | `/api/v1/users/{user_id}` | Retrieve user profile, roles, and account details (`users.read`) |
 | `POST` | `/api/v1/users` | Create a pending account and send an invitation (`users.create`) |
-| `PATCH` | `/api/v1/users/{user_id}/status` | Activate or deactivate an account (`users.deactivate`) |
-| `POST` | `/api/v1/users/{user_id}/resend-access-link` | Send an invitation or recovery link (`users.update`) |
+| `PUT` | `/api/v1/users/{user_id}` | Update identity/profile fields and replace the selected role (`users.update`) |
+| `POST` | `/api/v1/users/{user_id}/activate` | Activate an account (`users.activate`) |
+| `POST` | `/api/v1/users/{user_id}/deactivate` | Deactivate an account (`users.deactivate`) |
+| `POST` | `/api/v1/users/{user_id}/resend-invitation` | Replace a pending user's invitation (`users.resend_invitation`) |
+| `POST` | `/api/v1/users/{user_id}/recovery-link` | Send an active user a recovery link (`users.send_recovery_link`) |
 | `GET/POST` | `/api/v1/volunteer-terms` | Search/list or create volunteer terms (`volunteer_terms.read`/`volunteer_terms.create`) |
 | `GET/PUT` | `/api/v1/volunteer-terms/{term_id}` | Retrieve or update a volunteer term (`volunteer_terms.read`/`volunteer_terms.update`) |
 | `PATCH` | `/api/v1/volunteer-terms/{term_id}/status` | Activate or deactivate a volunteer term (`volunteer_terms.deactivate`) |
+| `DELETE` | `/api/v1/volunteer-terms/{term_id}` | Delete an unused volunteer term (`volunteer_terms.delete`) |
 | `GET/POST` | `/api/v1/resource-categories` | Search/list or create resource categories (`resource_categories.read`/`resource_categories.create`) |
 | `GET/PUT` | `/api/v1/resource-categories/{category_id}` | Retrieve or update a resource category (`resource_categories.read`/`resource_categories.update`) |
 | `PATCH` | `/api/v1/resource-categories/{category_id}/status` | Activate or deactivate a resource category (`resource_categories.deactivate`) |
+| `DELETE` | `/api/v1/resource-categories/{category_id}` | Delete an unused resource category (`resource_categories.delete`) |
 | `POST` | `/api/v1/auth/set-password` | Consume a one-time invitation/recovery token and set the password |
 | `GET` | `/` | Basic API greeting in a standard response envelope |
 

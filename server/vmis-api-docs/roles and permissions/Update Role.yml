@@ -15,7 +15,7 @@ http:
     type: json
     data: |-
       {
-        "name": "dagana Cluster Coordinator",
+        "name": "Cluster Coordinator",
         "description": "Manage and review school volunteers and events",
         "permission_ids": [
           "{{permission_id}}"
@@ -53,5 +53,7 @@ docs: |-
   `permission_ids` uses replacement semantics: include every permission the role should keep. Omitting an existing ID removes it; `[]` removes all permissions. Existing users assigned to this role remain assigned and immediately receive the updated permission set.
 
   The role `code` is immutable here. To create a different code, use Create Role. Do not send permission codes; translate the selected permissions to IDs using **List Permissions**.
+
+  The seeded `ADMIN` role cannot be modified. This protects its full administrative permission set; attempts return `409`. Other roles, including other system presets, retain the update behavior described above.
 
   Errors: `401`, `403`, `404`, `409` for a duplicate name, or `422` for invalid/duplicate/unknown permission IDs.

@@ -19,11 +19,13 @@ from app.modules.resources.schemas import (
 )
 from app.modules.resources.services.resource_categories import (
     create_resource_category,
+    delete_resource_category,
     set_resource_category_status,
     update_resource_category,
 )
 from app.modules.resources.services.volunteer_terms import (
     create_volunteer_term,
+    delete_volunteer_term,
     get_volunteer_term,
     set_volunteer_term_status,
     update_volunteer_term,
@@ -56,6 +58,7 @@ async def test_create_volunteer_term(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.duration_years == 1
     assert result.is_active is True
     session.commit.assert_awaited_once()
+    session.refresh.assert_awaited_once_with(result, attribute_names=["updated_at"])
 
 
 @pytest.mark.asyncio
@@ -100,6 +103,7 @@ async def test_update_volunteer_term(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.name == "Updated term"
     assert result.duration_years == 2
     session.commit.assert_awaited_once()
+    session.refresh.assert_awaited_once_with(term, attribute_names=["updated_at"])
 
 
 @pytest.mark.asyncio
@@ -126,6 +130,48 @@ async def test_set_volunteer_term_status(monkeypatch: pytest.MonkeyPatch) -> Non
 
     assert result.is_active is False
     session.commit.assert_awaited_once()
+    session.refresh.assert_awaited_once_with(term, attribute_names=["updated_at"])
+
+
+@pytest.mark.asyncio
+async def test_delete_unused_volunteer_term(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    term = VolunteerTerm(id=uuid.uuid4(), name="Unused", duration_years=1)
+    session = AsyncMock()
+    monkeypatch.setattr(
+        "app.modules.resources.services.volunteer_terms.find_volunteer_term",
+        AsyncMock(return_value=term),
+    )
+    monkeypatch.setattr(
+        "app.modules.resources.services.volunteer_terms.volunteer_term_has_users",
+        AsyncMock(return_value=False),
+    )
+
+    await delete_volunteer_term(session, term.id)
+
+    session.delete.assert_awaited_once_with(term)
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_delete_used_volunteer_term_is_blocked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    term = VolunteerTerm(id=uuid.uuid4(), name="In use", duration_years=1)
+    monkeypatch.setattr(
+        "app.modules.resources.services.volunteer_terms.find_volunteer_term",
+        AsyncMock(return_value=term),
+    )
+    monkeypatch.setattr(
+        "app.modules.resources.services.volunteer_terms.volunteer_term_has_users",
+        AsyncMock(return_value=True),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await delete_volunteer_term(AsyncMock(), term.id)
+
+    assert error.value.status_code == 409
 
 
 @pytest.mark.asyncio
@@ -151,6 +197,7 @@ async def test_create_resource_category(monkeypatch: pytest.MonkeyPatch) -> None
     assert result.description == "Official policies."
     assert result.is_active is True
     session.commit.assert_awaited_once()
+    session.refresh.assert_awaited_once_with(result, attribute_names=["updated_at"])
 
 
 @pytest.mark.asyncio
@@ -179,6 +226,7 @@ async def test_update_resource_category(monkeypatch: pytest.MonkeyPatch) -> None
     assert result.description == "Updated"
     assert result.is_active is False
     session.commit.assert_awaited_once()
+    session.refresh.assert_awaited_once_with(category, attribute_names=["updated_at"])
 
 
 @pytest.mark.asyncio
@@ -195,6 +243,22 @@ async def test_set_resource_category_status(
     result = await set_resource_category_status(session, category.id, False)
 
     assert result.is_active is False
+    session.commit.assert_awaited_once()
+    session.refresh.assert_awaited_once_with(category, attribute_names=["updated_at"])
+
+
+@pytest.mark.asyncio
+async def test_delete_resource_category(monkeypatch: pytest.MonkeyPatch) -> None:
+    category = ResourceCategory(id=uuid.uuid4(), name="Unused")
+    session = AsyncMock()
+    monkeypatch.setattr(
+        "app.modules.resources.services.resource_categories.find_resource_category",
+        AsyncMock(return_value=category),
+    )
+
+    await delete_resource_category(session, category.id)
+
+    session.delete.assert_awaited_once_with(category)
     session.commit.assert_awaited_once()
 
 
@@ -233,6 +297,14 @@ def test_resource_endpoints_require_permissions() -> None:
         with TestClient(app) as client:
             assert client.get("/api/v1/volunteer-terms").status_code == 401
             assert client.get("/api/v1/resource-categories").status_code == 401
+            assert (
+                client.delete(f"/api/v1/volunteer-terms/{uuid.uuid4()}").status_code
+                == 401
+            )
+            assert (
+                client.delete(f"/api/v1/resource-categories/{uuid.uuid4()}").status_code
+                == 401
+            )
             token = create_access_token(user.id, settings)
             headers = {"Authorization": f"Bearer {token}"}
             assert (
@@ -243,5 +315,28 @@ def test_resource_endpoints_require_permissions() -> None:
                 client.get("/api/v1/resource-categories", headers=headers).status_code
                 == 403
             )
+            assert (
+                client.delete(
+                    f"/api/v1/volunteer-terms/{uuid.uuid4()}", headers=headers
+                ).status_code
+                == 403
+            )
+            assert (
+                client.delete(
+                    f"/api/v1/resource-categories/{uuid.uuid4()}", headers=headers
+                ).status_code
+                == 403
+            )
     finally:
         app.dependency_overrides.clear()
+
+
+def test_resource_mutation_routes_are_registered() -> None:
+    paths = app.openapi()["paths"]
+
+    assert {"put", "delete"} <= set(paths["/api/v1/volunteer-terms/{term_id}"])
+    assert "patch" in paths["/api/v1/volunteer-terms/{term_id}/status"]
+    assert {"put", "delete"} <= set(
+        paths["/api/v1/resource-categories/{category_id}"]
+    )
+    assert "patch" in paths["/api/v1/resource-categories/{category_id}/status"]

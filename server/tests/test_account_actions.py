@@ -17,6 +17,11 @@ def settings(**overrides: object) -> Settings:
     values: dict[str, object] = {
         "database_url": "postgresql+asyncpg://test:test@localhost/test",
         "jwt_secret_key": "test-secret-that-is-longer-than-32-characters",
+        # Keep tests independent from SMTP values in the developer's .env file.
+        "from_email": None,
+        "smtp_host": None,
+        "smtp_username": None,
+        "smtp_password": None,
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]
