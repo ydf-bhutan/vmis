@@ -15,11 +15,11 @@ http:
     type: json
     data: |-
       {
-        "email": "lekiwangmorai2@gmail.com",
-        "full_name": "Invite Updated Dema",
-        "cid": "10701001234",
+        "email": "lekiwangmo285@gmail.com",
+        "full_name": "Tashi Rinzin Updated",
+        "cid": "11812002872",
         "date_of_birth": "2000-01-15",
-        "gender": "FEMALE",
+        "gender": "MALE",
         "marital_status": "SINGLE",
         "phone": "+97517123456",
         "qualification": "College Degree/Diploma",

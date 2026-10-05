@@ -116,6 +116,17 @@ def test_invitation_rejects_removed_fields(removed_field: str) -> None:
         ManagedUserCreate(**values)
 
 
+def test_invitation_rejects_invalid_phone() -> None:
+    values = {
+        **managed_user_create_fields(),
+        "phone": "not-a-phone",
+        "role_id": uuid.uuid4(),
+    }
+
+    with pytest.raises(ValidationError):
+        ManagedUserCreate(**values)
+
+
 @pytest.mark.asyncio
 async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> None:
     role = Role(
@@ -433,6 +444,7 @@ async def test_activate_and_deactivate_user(
 
     assert result.status == new_status
     session.commit.assert_awaited_once()
+    session.refresh.assert_awaited_once_with(target, attribute_names=["updated_at"])
     if new_status == UserStatus.DEACTIVATED:
         session.execute.assert_awaited_once()
 

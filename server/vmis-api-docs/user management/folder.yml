@@ -19,8 +19,10 @@ docs: |-
   | **Get User** | Load every field needed by User Details. | `users.read` |
   | **Create User** | Create a pending account, save profile, assign role, and email invitation. | `users.create` + `roles.assign` |
   | **Update User** | Save all editable profile fields and selected role. | `users.update` + `roles.assign` |
-  | **Activate/Deactivate User** | Change account access without deleting the record. | `users.deactivate` |
-  | **Resend Invitation/Send Recovery Link** | Email a fresh one-time account link. | `users.update` |
+  | **Activate User** | Allow login again. | `users.activate` |
+  | **Deactivate User** | Block login and revoke refresh sessions. | `users.deactivate` |
+  | **Resend Invitation** | Replace a pending user's invitation. | `users.resend_invitation` |
+  | **Send Recovery Link** | Send an active user a one-time recovery link. | `users.send_recovery_link` |
 
   ## Recommended frontend flow
 

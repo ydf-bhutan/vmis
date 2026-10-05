@@ -24,7 +24,7 @@ settings:
 docs: |-
   # List permissions
 
-  Returns the server-defined permission catalog used by role create/edit checklists. The frontend selects IDs from this response; it does not invent new permission strings.
+  Returns the read-only, server-defined permission catalog used by role create/edit checklists. The frontend selects IDs from this response; it does not invent new permission strings.
 
   | Item | Value |
   | --- | --- |
@@ -43,5 +43,7 @@ docs: |-
   `page_size` is 1-100. If `meta.has_next` is true, request the following pages before rendering the full permission checklist. A role may contain any number of unique permission IDs; the API does not impose a role permission-count limit.
 
   **Will not work:** submitting `code` values to Create/Update Role, repeating an ID, or assuming the first page is complete when `meta.has_next` is true.
+
+  Permissions are maintained only through application migrations and seeders. There are intentionally no permission create, update, or delete API endpoints.
 
   Errors: `401`, `403`, or `422` for invalid pagination.

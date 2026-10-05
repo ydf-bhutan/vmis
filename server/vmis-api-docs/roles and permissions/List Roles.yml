@@ -40,7 +40,10 @@ docs: |-
   | `page` | integer | `1` | Minimum 1. |
   | `page_size` | integer | `20` | 1-100. |
 
-  Each `data` item contains `id`, `code`, `name`, `description`, `is_system_role`, `is_active`, and `permissions` (permission-code array). The `meta` object describes pagination.
+  Each `data` item contains `id`, stable machine `code`, editable display `name`,
+  `description`, `is_system_role`, `is_active`, `assigned_user_count`, and
+  `permissions` (permission-code array). Delete only custom roles where
+  `assigned_user_count` is `0`.
 
   Roles do not have a user-capacity limit. The same role can be assigned to 20 coordinators, 200 volunteers, or more. `page_size` is 1-100; use `meta.has_next` and increment `page` when the installation has more than 100 roles.
 
