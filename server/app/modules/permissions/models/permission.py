@@ -17,7 +17,6 @@ class Permission(Base):
     code: Mapped[str] = mapped_column(String(150), unique=True)
     name: Mapped[str] = mapped_column(String(150))
     description: Mapped[str | None] = mapped_column(Text)
-    category: Mapped[str] = mapped_column(String(100), default="Other")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

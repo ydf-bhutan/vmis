@@ -38,10 +38,7 @@ def require_permission(permission_code: str):
         if user is None or user.status != UserStatus.ACTIVE:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid bearer token")
         if not await has_permission(session, user.id, permission_code):
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                f"Insufficient permissions: requires {permission_code}",
-            )
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient permissions")
         return user
 
     return dependency
