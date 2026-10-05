@@ -155,6 +155,11 @@ refresh sessions.
 
 Registration accepts `email`, `username`, `password`, `first_name`, and `last_name`; `middle_name`, `date_of_birth`, `gender`, and `phone` are optional. Passwords must have at least 12 characters. Usernames allow letters, digits, `_`, `.`, and `-`. Email and username are normalized to lowercase. Duplicate email or username returns HTTP 409. Registration does not log the user in; call login next.
 
+Volunteer-term and resource-category names are unique without regard to letter
+case. New records are active by default and are retained when deactivated.
+Volunteer durations are whole years from 1 through 100. Both list endpoints
+support `search`, `is_active`, `sort_by`, `sort_order`, `page`, and `page_size`.
+
 The login and refresh token response is shaped like:
 
 ```json
@@ -251,6 +256,7 @@ server/
 |   |   |   `-- services/       # Registration rules
 |   |   |-- roles/              # Role models, APIs, repositories, and services
 |   |   |-- permissions/        # Permission models, APIs, repositories, and checks
+|   |   |-- resources/          # Volunteer-term and resource-category catalogs
 |   |   `-- auth/
 |   |       |-- models/         # Refresh-session database model
 |   |       |-- schemas/        # Login and token contracts

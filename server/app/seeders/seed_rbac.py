@@ -154,11 +154,6 @@ PERMISSION_CATEGORIES = {
     "permissions": "User Management",
     "settings": "Organization & Administration",
     "reports": "Organization & Administration",
-<<<<<<< HEAD
-=======
-    "volunteer_terms": "Categories & Frameworks",
-    "resource_categories": "Categories & Frameworks",
->>>>>>> 9dc41116d0f54267769c5fb50e937a2264807a5f
     "activities": "Event Management",
     "registrations": "Event Management",
     "checkins": "Event Management",
