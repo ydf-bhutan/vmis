@@ -58,7 +58,7 @@ const sections = [
         href: "/dashboard/roles-permissions",
         icon: ShieldCheck,
       },
-      { label: "Audit Logs", href: "#", icon: FileClock },
+      { label: "Audit Logs", href: "/dashboard/audit-logs", icon: FileClock },
       { label: "Backups", href: "#", icon: Archive },
     ],
   },
