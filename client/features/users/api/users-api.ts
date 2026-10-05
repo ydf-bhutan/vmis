@@ -128,11 +128,17 @@ export async function updateManagedUserStatus(userId: string, active: boolean): 
   return mapApiManagedUser(response.data)
 }
 
-export async function resendManagedUserAccessLink(userId: string): Promise<void> {
-  await authenticatedApiRequest<ApiResponse<{ purpose: "INVITATION" | "RECOVERY"; sent_to: string }>>(
-    `/api/v1/users/${encodeURIComponent(userId)}/resend-access-link`,
-    { method: "POST" }
-  )
+export async function resendManagedUserAccessLink(
+  userId: string,
+  status: "PENDING" | "ACTIVE" | "SUSPENDED"
+): Promise<{ purpose: "INVITATION" | "RECOVERY"; sent_to: string }> {
+  const action = status === "PENDING" ? "resend-invitation" : "recovery-link"
+  const response = await authenticatedApiRequest<
+    ApiResponse<{ purpose: "INVITATION" | "RECOVERY"; sent_to: string }>
+  >(`/api/v1/users/${encodeURIComponent(userId)}/${action}`, {
+    method: "POST",
+  })
+  return response.data
 }
 
 export async function getCurrentUser(): Promise<User> {

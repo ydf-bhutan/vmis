@@ -5,29 +5,69 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { ArrowLeft, Globe } from "lucide-react"
 import { toast } from "sonner"
+import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { DescriptionEditor } from "@/features/sdgs/components/description-editor"
+import { plainTextToDescriptionHtml } from "@/lib/description"
+import { Textarea } from "@/components/ui/textarea"
+import { ConfirmDeleteDialog } from "@/features/dashboard/components/confirm-delete-dialog"
 import { useDemoSdgs } from "@/features/sdgs/hooks/use-demo-sdgs"
-import { saveDemoSdg } from "@/features/sdgs/lib/demo-sdg-storage"
+import {
+  deleteDemoSdg,
+  saveDemoSdg,
+} from "@/features/sdgs/lib/demo-sdg-storage"
 import type { Sdg } from "@/features/sdgs/types/sdg"
 
 function SdgForm({ sdg }: { sdg?: Sdg }) {
   const router = useRouter()
   const [name, setName] = useState(sdg?.name ?? "")
-  const [html, setHtml] = useState(sdg?.descriptionHtml ?? "")
+  const [description, setDescription] = useState(sdg?.description ?? "")
   const [error, setError] = useState("")
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string
+    description?: string
+  }>({})
   const [saving, setSaving] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError("")
+    setFieldErrors({})
+    const validation = z
+      .object({
+        name: z
+          .string()
+          .trim()
+          .min(1, "Enter an SDG name.")
+          .max(120, "SDG name must be 120 characters or fewer."),
+        description: z
+          .string()
+          .max(1500, "Description must be 1,500 characters or fewer."),
+      })
+      .safeParse({ name, description })
+    if (!validation.success) {
+      const nextErrors: typeof fieldErrors = {}
+      for (const issue of validation.error.issues) {
+        const field = issue.path[0] as keyof typeof nextErrors
+        nextErrors[field] ??= issue.message
+      }
+      setFieldErrors(nextErrors)
+      return
+    }
     setSaving(true)
     try {
-      saveDemoSdg({ name, description: "", descriptionHtml: html }, sdg?.id)
+      saveDemoSdg(
+        {
+          name,
+          description,
+          descriptionHtml: plainTextToDescriptionHtml(description),
+        },
+        sdg?.id
+      )
       toast.success(
         sdg ? "SDG updated in demo records." : "SDG added to demo records."
       )
@@ -42,8 +82,19 @@ function SdgForm({ sdg }: { sdg?: Sdg }) {
     }
   }
 
+  function remove() {
+    if (!sdg) return
+    try {
+      deleteDemoSdg(sdg.id)
+      toast.success("SDG deleted from demo records.")
+      router.push("/dashboard/sdgs")
+    } catch {
+      toast.error("Unable to delete this SDG. Please try again.")
+    }
+  }
+
   return (
-    <form onSubmit={submit} className="mt-7 space-y-5">
+    <form noValidate onSubmit={submit} className="mt-7 space-y-5">
       <div className="space-y-2">
         <Label htmlFor="sdg-name">SDG Name</Label>
         <Input
@@ -54,19 +105,50 @@ function SdgForm({ sdg }: { sdg?: Sdg }) {
           placeholder="Name"
           required
           maxLength={120}
-          aria-describedby={error ? "sdg-form-error" : undefined}
+          aria-invalid={Boolean(fieldErrors.name)}
+          aria-describedby={fieldErrors.name ? "sdg-name-error" : undefined}
           className="h-10 bg-card"
         />
+        {fieldErrors.name ? (
+          <p
+            id="sdg-name-error"
+            role="alert"
+            className="text-sm text-destructive"
+          >
+            {fieldErrors.name}
+          </p>
+        ) : null}
       </div>
       <div className="space-y-2">
-        <Label id="sdg-description-label" htmlFor="sdg-description">
-          SDG description
+        <Label htmlFor="sdg-description">
+          SDG description{" "}
+          <span className="text-muted-foreground">(optional)</span>
         </Label>
-        <DescriptionEditor
-          initialHtml={sdg?.descriptionHtml ?? ""}
-          onChange={setHtml}
-          invalid={Boolean(error)}
+        <Textarea
+          id="sdg-description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="Describe the goal and the impact it aims to achieve."
+          rows={6}
+          maxLength={1500}
+          aria-invalid={Boolean(fieldErrors.description)}
+          aria-describedby={
+            fieldErrors.description ? "sdg-description-error" : undefined
+          }
+          className="min-h-52 resize-y bg-card"
         />
+        <p className="text-right text-sm text-muted-foreground">
+          {description.length}/1500
+        </p>
+        {fieldErrors.description ? (
+          <p
+            id="sdg-description-error"
+            role="alert"
+            className="text-sm text-destructive"
+          >
+            {fieldErrors.description}
+          </p>
+        ) : null}
       </div>
       {error ? (
         <p
@@ -77,27 +159,45 @@ function SdgForm({ sdg }: { sdg?: Sdg }) {
           {error}
         </p>
       ) : null}
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          nativeButton={false}
-          render={<Link href="/dashboard/sdgs" />}
-          variant="outline"
-          className="h-9 bg-card"
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={saving}
-          className="h-9 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-        >
-          {saving ? "Saving..." : sdg ? "Save Changes" : "Add SDG"}
-        </Button>
+      <div className="flex items-center justify-between gap-2">
+        {sdg ? (
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => setDeleteOpen(true)}
+          >
+            Delete SDG
+          </Button>
+        ) : (
+          <span />
+        )}
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            nativeButton={false}
+            render={<Link href="/dashboard/sdgs" />}
+            variant="outline"
+            className="h-9 bg-card"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            disabled={saving}
+            className="h-9 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+          >
+            {saving ? "Saving..." : sdg ? "Save Changes" : "Add SDG"}
+          </Button>
+        </div>
       </div>
       <p className="text-xs text-muted-foreground">
         Demo mode · Changes are saved in this browser.
       </p>
+      <ConfirmDeleteDialog
+        target={deleteOpen && sdg ? { id: sdg.id, name: sdg.name } : null}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={remove}
+      />
     </form>
   )
 }

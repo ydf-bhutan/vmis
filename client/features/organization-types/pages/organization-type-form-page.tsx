@@ -5,14 +5,20 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { ArrowLeft, Building2 } from "lucide-react"
 import { toast } from "sonner"
+import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { DescriptionEditor } from "@/features/organization-types/components/description-editor"
+import { plainTextToDescriptionHtml } from "@/lib/description"
+import { Textarea } from "@/components/ui/textarea"
+import { ConfirmDeleteDialog } from "@/features/dashboard/components/confirm-delete-dialog"
 import { useDemoOrganizationTypes } from "@/features/organization-types/hooks/use-demo-organization-types"
-import { saveDemoOrganizationType } from "@/features/organization-types/lib/demo-organization-type-storage"
+import {
+  deleteDemoOrganizationType,
+  saveDemoOrganizationType,
+} from "@/features/organization-types/lib/demo-organization-type-storage"
 import type { OrganizationType } from "@/features/organization-types/types/organization-type"
 
 function OrganizationTypeForm({
@@ -22,17 +28,50 @@ function OrganizationTypeForm({
 }) {
   const router = useRouter()
   const [name, setName] = useState(organizationType?.name ?? "")
-  const [html, setHtml] = useState(organizationType?.descriptionHtml ?? "")
+  const [description, setDescription] = useState(
+    organizationType?.description ?? ""
+  )
   const [error, setError] = useState("")
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string
+    description?: string
+  }>({})
   const [saving, setSaving] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError("")
+    setFieldErrors({})
+    const validation = z
+      .object({
+        name: z
+          .string()
+          .trim()
+          .min(1, "Enter an organization type name.")
+          .max(120, "Organization type name must be 120 characters or fewer."),
+        description: z
+          .string()
+          .max(1500, "Description must be 1,500 characters or fewer."),
+      })
+      .safeParse({ name, description })
+    if (!validation.success) {
+      const nextErrors: typeof fieldErrors = {}
+      for (const issue of validation.error.issues) {
+        const field = issue.path[0] as keyof typeof nextErrors
+        nextErrors[field] ??= issue.message
+      }
+      setFieldErrors(nextErrors)
+      return
+    }
     setSaving(true)
     try {
       saveDemoOrganizationType(
-        { name, description: "", descriptionHtml: html },
+        {
+          name,
+          description,
+          descriptionHtml: plainTextToDescriptionHtml(description),
+        },
         organizationType?.id
       )
       toast.success(
@@ -51,8 +90,19 @@ function OrganizationTypeForm({
     }
   }
 
+  function remove() {
+    if (!organizationType) return
+    try {
+      deleteDemoOrganizationType(organizationType.id)
+      toast.success("Organization type deleted from demo records.")
+      router.push("/dashboard/organization-types")
+    } catch {
+      toast.error("Unable to delete this organization type. Please try again.")
+    }
+  }
+
   return (
-    <form onSubmit={submit} className="mt-7 space-y-5">
+    <form noValidate onSubmit={submit} className="mt-7 space-y-5">
       <div className="space-y-2">
         <Label htmlFor="organization-type-name">Organization Type Name</Label>
         <Input
@@ -63,22 +113,54 @@ function OrganizationTypeForm({
           placeholder="Name"
           required
           maxLength={120}
-          aria-describedby={error ? "organization-type-form-error" : undefined}
+          aria-invalid={Boolean(fieldErrors.name)}
+          aria-describedby={
+            fieldErrors.name ? "organization-type-name-error" : undefined
+          }
           className="h-10 bg-card"
         />
+        {fieldErrors.name ? (
+          <p
+            id="organization-type-name-error"
+            role="alert"
+            className="text-sm text-destructive"
+          >
+            {fieldErrors.name}
+          </p>
+        ) : null}
       </div>
       <div className="space-y-2">
-        <Label
-          id="organization-type-description-label"
-          htmlFor="organization-type-description"
-        >
-          Organization Type Description
+        <Label htmlFor="organization-type-description">
+          Cluster Type Description{" "}
+          <span className="text-muted-foreground">(optional)</span>
         </Label>
-        <DescriptionEditor
-          initialHtml={organizationType?.descriptionHtml ?? ""}
-          onChange={setHtml}
-          invalid={Boolean(error)}
+        <Textarea
+          id="organization-type-description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="e.g., admin can create, delete, edit and update the event"
+          rows={6}
+          maxLength={1500}
+          aria-invalid={Boolean(fieldErrors.description)}
+          aria-describedby={
+            fieldErrors.description
+              ? "organization-type-description-error"
+              : undefined
+          }
+          className="min-h-52 resize-y bg-card"
         />
+        <p className="text-right text-sm text-muted-foreground">
+          {description.length}/1500
+        </p>
+        {fieldErrors.description ? (
+          <p
+            id="organization-type-description-error"
+            role="alert"
+            className="text-sm text-destructive"
+          >
+            {fieldErrors.description}
+          </p>
+        ) : null}
       </div>
       {error ? (
         <p
@@ -89,31 +171,53 @@ function OrganizationTypeForm({
           {error}
         </p>
       ) : null}
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          nativeButton={false}
-          render={<Link href="/dashboard/organization-types" />}
-          variant="outline"
-          className="h-9 bg-card"
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={saving}
-          className="h-9 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-        >
-          {saving
-            ? "Saving..."
-            : organizationType
-              ? "Save Changes"
-              : "Add Organization Type"}
-        </Button>
+      <div className="flex items-center justify-between gap-2">
+        {organizationType ? (
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => setDeleteOpen(true)}
+          >
+            Delete organization type
+          </Button>
+        ) : (
+          <span />
+        )}
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            nativeButton={false}
+            render={<Link href="/dashboard/organization-types" />}
+            variant="outline"
+            className="h-9 bg-card"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            disabled={saving}
+            className="h-9 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+          >
+            {saving
+              ? "Saving..."
+              : organizationType
+                ? "Save Changes"
+                : "Add Organization Type"}
+          </Button>
+        </div>
       </div>
       <p className="text-xs text-muted-foreground">
         Demo mode · Changes are saved in this browser.
       </p>
+      <ConfirmDeleteDialog
+        target={
+          deleteOpen && organizationType
+            ? { id: organizationType.id, name: organizationType.name }
+            : null
+        }
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={remove}
+      />
     </form>
   )
 }

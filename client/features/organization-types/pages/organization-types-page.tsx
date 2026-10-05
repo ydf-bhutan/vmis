@@ -7,11 +7,9 @@ import {
   ChevronDown,
   Building2,
   ListFilter,
-  MoreVertical,
-  Pencil,
+  MoreHorizontal,
   Plus,
   Search,
-  Trash2,
 } from "lucide-react"
 
 import {
@@ -22,7 +20,6 @@ import {
   TableHead,
   TableCell,
 } from "@/components/ui/table"
-import { ConfirmDeleteDialog } from "@/features/dashboard/components/confirm-delete-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -32,17 +29,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useDemoOrganizationTypes } from "@/features/organization-types/hooks/use-demo-organization-types"
-import {
-  deleteDemoOrganizationType,
-  updateDemoOrganizationTypeStatus,
-} from "@/features/organization-types/lib/demo-organization-type-storage"
+import { updateDemoOrganizationTypeStatus } from "@/features/organization-types/lib/demo-organization-type-storage"
 
 type Sort = "NUMBER" | "NAME"
 
@@ -51,10 +44,6 @@ export function OrganizationTypesPage() {
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<Sort>("NUMBER")
   const [range, setRange] = useState("ALL")
-  const [deleteTarget, setDeleteTarget] = useState<{
-    id: string
-    name: string
-  } | null>(null)
   const [page, setPage] = useState(1)
   const filtered = useMemo(
     () =>
@@ -85,28 +74,32 @@ export function OrganizationTypesPage() {
     currentPage * pageSize
   )
 
-  function remove(id: string) {
-    try {
-      deleteDemoOrganizationType(id)
-      setDeleteTarget(null)
-      toast.success("Focus area deleted from demo records.")
-    } catch {
-      toast.error("Unable to save changes in this browser. Please try again.")
-    }
-  }
-
   return (
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
-      <div className="mb-6">
-        <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
-          <Building2 className="size-5" />
-          Organization Type Management
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Create and manage organization types used to categorize institutions
-          and participating organizations.
-        </p>
+      <div className="mb-6 flex flex-wrap justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
+            <Building2 className="size-5" />
+            Cluster Type Management
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Create and manage cluster types used to categorize institutions and
+            participating organizations.
+          </p>
+        </div>
+        <div>
+          <Button
+            nativeButton={false}
+            render={<Link href="/dashboard/organization-types/new" />}
+
+            className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+          >
+            <Plus className="size-4" />
+            Add Cluster Type
+          </Button>
+        </div>
       </div>
+
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
           <div className="relative w-full sm:w-[280px]">
@@ -173,15 +166,6 @@ export function OrganizationTypesPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <Button
-          nativeButton={false}
-          render={<Link href="/dashboard/organization-types/new" />}
-
-          className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-        >
-          <Plus className="size-4" />
-          Add Organization Type
-        </Button>
       </div>
       {organizationTypes === null ? (
         <div
@@ -196,18 +180,27 @@ export function OrganizationTypesPage() {
       ) : (
         <div className="overflow-hidden rounded-lg border border-border bg-card">
           <div className="overflow-x-auto">
-            <Table className="w-full min-w-[800px] border-collapse text-left text-sm">
+            <Table className="w-full min-w-[800px] table-fixed border-collapse text-left text-sm">
+              <colgroup>
+                <col className="w-[6%]" />
+                <col className="w-[25%]" />
+                <col className="w-[44%]" />
+                <col className="w-[18%]" />
+                <col className="w-[7%]" />
+              </colgroup>
               <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
                 <TableRow>
-                  <TableHead className="w-20 px-3 py-3">No</TableHead>
-                  <TableHead className="w-[35%] px-3 py-3">
-                    Organization Type Name
+                  <TableHead className="w-20 px-3 py-2">No</TableHead>
+                  <TableHead className="w-[25%] px-3 py-2">
+                    Cluster Type Name
                   </TableHead>
-                  <TableHead className="px-3 py-3">
-                    Organization Type Description
+                  <TableHead className="px-3 py-2">
+                    Cluster Type Description
                   </TableHead>
-                  <TableHead className="w-36 px-3 py-3">Status</TableHead>
-                  <TableHead className="w-20 px-3 py-3">Action</TableHead>
+                  <TableHead className="px-3 py-2">Status</TableHead>
+                  <TableHead className="px-3 py-2">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-border">
@@ -216,10 +209,10 @@ export function OrganizationTypesPage() {
                     key={organizationType.id}
                     className="hover:bg-muted"
                   >
-                    <TableCell className="px-3 py-3">
+                    <TableCell className="px-3 py-2">
                       {organizationType.number}
                     </TableCell>
-                    <TableCell className="px-3 py-3">
+                    <TableCell className="px-3 py-2">
                       <Link
                         href={`/dashboard/organization-types/${organizationType.id}/edit`}
                         className="hover:underline"
@@ -227,11 +220,14 @@ export function OrganizationTypesPage() {
                         {organizationType.name}
                       </Link>
                     </TableCell>
-                    <TableCell className="px-3 py-3 text-sm">
+                    <TableCell
+                      className="truncate px-3 py-2 text-sm"
+                      title={organizationType.description}
+                    >
                       {organizationType.description}
                     </TableCell>
-                    <TableCell className="px-3 py-3">
-                      <div className="flex items-center gap-2">
+                    <TableCell className="px-3 py-2">
+                      <div className="flex items-center gap-2 whitespace-nowrap">
                         <Switch
                           checked={organizationType.active}
                           aria-label={`${organizationType.active ? "Deactivate" : "Activate"} ${organizationType.name}`}
@@ -254,43 +250,20 @@ export function OrganizationTypesPage() {
                       </div>
                     </TableCell>
                     <TableCell className="px-3 py-2">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Actions for ${organizationType.name}`}
-                            >
-                              <MoreVertical className="size-4" />
-                            </Button>
-                          }
-                        />
-                        <DropdownMenuContent align="end" className="w-36">
-                          <DropdownMenuItem
-                            render={
-                              <Link
-                                href={`/dashboard/organization-types/${organizationType.id}/edit`}
-                              />
-                            }
-                          >
-                            <Pencil className="size-4" />
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() =>
-                              setDeleteTarget({
-                                id: organizationType.id,
-                                name: organizationType.name,
-                              })
-                            }
-                          >
-                            <Trash2 className="size-4" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        nativeButton={false}
+                        render={
+                          <Link
+                            href={`/dashboard/organization-types/${organizationType.id}/edit`}
+                          />
+                        }
+                        aria-label={`Edit ${organizationType.name}`}
+                        title="Edit organization type"
+                      >
+                        <MoreHorizontal className="size-4" />
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -300,7 +273,7 @@ export function OrganizationTypesPage() {
                       colSpan={5}
                       className="px-4 py-12 text-center text-muted-foreground"
                     >
-                      No organization types match your search or filters.
+                      No cluster types match your search or filters.
                     </TableCell>
                   </TableRow>
                 ) : null}
@@ -320,13 +293,6 @@ export function OrganizationTypesPage() {
       <p className="mt-3 text-xs text-muted-foreground">
         Demo records · Changes are saved in this browser.
       </p>
-      <ConfirmDeleteDialog
-        target={deleteTarget}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          if (deleteTarget) remove(deleteTarget.id)
-        }}
-      />
     </main>
   )
 }

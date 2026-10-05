@@ -5,30 +5,67 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { ArrowLeft, Goal } from "lucide-react"
 import { toast } from "sonner"
+import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { DescriptionEditor } from "@/features/focus-areas/components/description-editor"
+import { plainTextToDescriptionHtml } from "@/lib/description"
+import { Textarea } from "@/components/ui/textarea"
+import { ConfirmDeleteDialog } from "@/features/dashboard/components/confirm-delete-dialog"
 import { useDemoFocusAreas } from "@/features/focus-areas/hooks/use-demo-focus-areas"
-import { saveDemoFocusArea } from "@/features/focus-areas/lib/demo-focus-area-storage"
+import {
+  deleteDemoFocusArea,
+  saveDemoFocusArea,
+} from "@/features/focus-areas/lib/demo-focus-area-storage"
 import type { FocusArea } from "@/features/focus-areas/types/focus-area"
 
 function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
   const router = useRouter()
   const [name, setName] = useState(focusArea?.name ?? "")
-  const [html, setHtml] = useState(focusArea?.descriptionHtml ?? "")
+  const [description, setDescription] = useState(focusArea?.description ?? "")
   const [error, setError] = useState("")
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string
+    description?: string
+  }>({})
   const [saving, setSaving] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError("")
+    setFieldErrors({})
+    const validation = z
+      .object({
+        name: z
+          .string()
+          .trim()
+          .min(1, "Enter a focus area name.")
+          .max(120, "Focus area name must be 120 characters or fewer."),
+        description: z
+          .string()
+          .max(1500, "Description must be 1,500 characters or fewer."),
+      })
+      .safeParse({ name, description })
+    if (!validation.success) {
+      const nextErrors: typeof fieldErrors = {}
+      for (const issue of validation.error.issues) {
+        const field = issue.path[0] as keyof typeof nextErrors
+        nextErrors[field] ??= issue.message
+      }
+      setFieldErrors(nextErrors)
+      return
+    }
     setSaving(true)
     try {
       saveDemoFocusArea(
-        { name, description: "", descriptionHtml: html },
+        {
+          name,
+          description,
+          descriptionHtml: plainTextToDescriptionHtml(description),
+        },
         focusArea?.id
       )
       toast.success(
@@ -47,8 +84,19 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
     }
   }
 
+  function remove() {
+    if (!focusArea) return
+    try {
+      deleteDemoFocusArea(focusArea.id)
+      toast.success("Focus area deleted from demo records.")
+      router.push("/dashboard/focus-areas")
+    } catch {
+      toast.error("Unable to delete this focus area. Please try again.")
+    }
+  }
+
   return (
-    <form onSubmit={submit} className="mt-7 space-y-5">
+    <form noValidate onSubmit={submit} className="mt-7 space-y-5">
       <div className="space-y-2">
         <Label htmlFor="focus-area-name">Focus Area Name</Label>
         <Input
@@ -59,22 +107,52 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
           placeholder="Name"
           required
           maxLength={120}
-          aria-describedby={error ? "focus-area-form-error" : undefined}
+          aria-invalid={Boolean(fieldErrors.name)}
+          aria-describedby={
+            fieldErrors.name ? "focus-area-name-error" : undefined
+          }
           className="h-10 bg-card"
         />
+        {fieldErrors.name ? (
+          <p
+            id="focus-area-name-error"
+            role="alert"
+            className="text-sm text-destructive"
+          >
+            {fieldErrors.name}
+          </p>
+        ) : null}
       </div>
       <div className="space-y-2">
-        <Label
-          id="focus-area-description-label"
-          htmlFor="focus-area-description"
-        >
-          Focus Area Description
+        <Label htmlFor="focus-area-description">
+          Focus Area Description{" "}
+          <span className="text-muted-foreground">(optional)</span>
         </Label>
-        <DescriptionEditor
-          initialHtml={focusArea?.descriptionHtml ?? ""}
-          onChange={setHtml}
-          invalid={Boolean(error)}
+        <Textarea
+          id="focus-area-description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="Describe this focus area."
+          rows={6}
+          maxLength={1500}
+          aria-invalid={Boolean(fieldErrors.description)}
+          aria-describedby={
+            fieldErrors.description ? "focus-area-description-error" : undefined
+          }
+          className="min-h-52 resize-y bg-card"
         />
+        <p className="text-right text-sm text-muted-foreground">
+          {description.length}/1500
+        </p>
+        {fieldErrors.description ? (
+          <p
+            id="focus-area-description-error"
+            role="alert"
+            className="text-sm text-destructive"
+          >
+            {fieldErrors.description}
+          </p>
+        ) : null}
       </div>
       {error ? (
         <p
@@ -85,27 +163,53 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
           {error}
         </p>
       ) : null}
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          nativeButton={false}
-          render={<Link href="/dashboard/focus-areas" />}
-          variant="outline"
-          className="h-9 bg-card"
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={saving}
-          className="h-9 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-        >
-          {saving ? "Saving..." : focusArea ? "Save Changes" : "Add Focus Area"}
-        </Button>
+      <div className="flex items-center justify-between gap-2">
+        {focusArea ? (
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => setDeleteOpen(true)}
+          >
+            Delete focus area
+          </Button>
+        ) : (
+          <span />
+        )}
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            nativeButton={false}
+            render={<Link href="/dashboard/focus-areas" />}
+            variant="outline"
+            className="h-9 bg-card"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            disabled={saving}
+            className="h-9 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+          >
+            {saving
+              ? "Saving..."
+              : focusArea
+                ? "Save Changes"
+                : "Add Focus Area"}
+          </Button>
+        </div>
       </div>
       <p className="text-xs text-muted-foreground">
         Demo mode · Changes are saved in this browser.
       </p>
+      <ConfirmDeleteDialog
+        target={
+          deleteOpen && focusArea
+            ? { id: focusArea.id, name: focusArea.name }
+            : null
+        }
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={remove}
+      />
     </form>
   )
 }

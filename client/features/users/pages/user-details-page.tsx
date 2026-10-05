@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { UserForm } from "@/features/users/components/user-form"
 import { useManagedUser } from "@/features/users/hooks/use-managed-users"
 import { resendManagedUserAccessLink, updateManagedUserStatus } from "@/features/users/api/users-api"
-import { userQueryKeys } from "@/features/users/query-keys"
+import { userQueryKeys } from "@/features/users/api/query-keys"
 
 export function UserDetailsPage() {
   const params = useParams<{ userId: string }>()
@@ -29,9 +29,21 @@ export function UserDetailsPage() {
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update user status."),
   })
   const resendMutation = useMutation({
-    mutationFn: () => resendManagedUserAccessLink(params.userId),
-    onSuccess: async () => {
-      toast.success("Account access link sent.")
+    mutationFn: () => {
+      if (
+        !user?.apiStatus ||
+        user.apiStatus === "DEACTIVATED"
+      ) {
+        throw new Error("Activate this account before sending an access link.")
+      }
+      return resendManagedUserAccessLink(params.userId, user.apiStatus)
+    },
+    onSuccess: async (result) => {
+      toast.success(
+        result.purpose === "RECOVERY"
+          ? `Recovery link sent to ${result.sent_to}.`
+          : `Invitation sent to ${result.sent_to}.`
+      )
       await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not send the account access link."),

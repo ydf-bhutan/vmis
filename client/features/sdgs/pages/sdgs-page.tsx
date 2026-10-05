@@ -2,16 +2,13 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { toast } from "sonner"
 import {
   ChevronDown,
   Globe,
   ListFilter,
-  MoreVertical,
-  Pencil,
+  MoreHorizontal,
   Plus,
   Search,
-  Trash2,
 } from "lucide-react"
 
 import {
@@ -22,7 +19,6 @@ import {
   TableHead,
   TableCell,
 } from "@/components/ui/table"
-import { ConfirmDeleteDialog } from "@/features/dashboard/components/confirm-delete-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -31,14 +27,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useDemoSdgs } from "@/features/sdgs/hooks/use-demo-sdgs"
-import { deleteDemoSdg } from "@/features/sdgs/lib/demo-sdg-storage"
 
 type Sort = "NUMBER" | "NAME"
 
@@ -47,10 +41,6 @@ export function SdgsPage() {
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<Sort>("NUMBER")
   const [range, setRange] = useState("ALL")
-  const [deleteTarget, setDeleteTarget] = useState<{
-    id: string
-    name: string
-  } | null>(null)
   const [page, setPage] = useState(1)
   const filtered = useMemo(
     () =>
@@ -79,27 +69,30 @@ export function SdgsPage() {
     currentPage * pageSize
   )
 
-  function remove(id: string) {
-    try {
-      deleteDemoSdg(id)
-      setDeleteTarget(null)
-      toast.success("SDG deleted from demo records.")
-    } catch {
-      toast.error("Unable to save changes in this browser. Please try again.")
-    }
-  }
-
   return (
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
-      <div className="mb-6">
-        <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
-          <Globe className="size-5" />
-          SDG
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Manage the Sustainable Development Goals used for volunteer
-          opportunities.
-        </p>
+      <div className="flex flex-wrap justify-between mb-6">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
+            <Globe className="size-5" />
+            SDG
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage the Sustainable Development Goals used for volunteer
+            opportunities.
+          </p>
+        </div>
+        <div>
+          <Button
+            nativeButton={false}
+            render={<Link href="/dashboard/sdgs/new" />}
+
+            className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+          >
+            <Plus className="size-4" />
+            Add SDG
+          </Button>
+        </div>
       </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
@@ -167,15 +160,6 @@ export function SdgsPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <Button
-          nativeButton={false}
-          render={<Link href="/dashboard/sdgs/new" />}
-
-          className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-        >
-          <Plus className="size-4" />
-          Add SDG
-        </Button>
       </div>
       {sdgs === null ? (
         <div
@@ -193,17 +177,17 @@ export function SdgsPage() {
             <Table className="w-full min-w-[800px] border-collapse text-left text-sm">
               <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
                 <TableRow>
-                  <TableHead className="w-20 px-3 py-3">SDG No</TableHead>
-                  <TableHead className="w-[25%] px-3 py-3">SDG Name</TableHead>
-                  <TableHead className="px-3 py-3">SDG Description</TableHead>
-                  <TableHead className="w-20 px-3 py-3">Action</TableHead>
+                  <TableHead className="w-20 px-3 py-2">SDG No</TableHead>
+                  <TableHead className="w-[25%] px-3 py-2">SDG Name</TableHead>
+                  <TableHead className="px-3 py-2">SDG Description</TableHead>
+                  <TableHead className="w-20 px-3 py-2">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-border">
                 {visible.map((sdg) => (
                   <TableRow key={sdg.id} className="hover:bg-muted">
-                    <TableCell className="px-3 py-3">{sdg.number}</TableCell>
-                    <TableCell className="px-3 py-3">
+                    <TableCell className="px-3 py-2">{sdg.number}</TableCell>
+                    <TableCell className="px-3 py-2">
                       <Link
                         href={`/dashboard/sdgs/${sdg.id}/edit`}
                         className="hover:underline"
@@ -211,42 +195,22 @@ export function SdgsPage() {
                         {sdg.name}
                       </Link>
                     </TableCell>
-                    <TableCell className="px-3 py-3 text-sm">
+                    <TableCell className="px-3 py-2 text-sm">
                       {sdg.description}
                     </TableCell>
                     <TableCell className="px-3 py-2">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Actions for ${sdg.name}`}
-                            >
-                              <MoreVertical className="size-4" />
-                            </Button>
-                          }
-                        />
-                        <DropdownMenuContent align="end" className="w-36">
-                          <DropdownMenuItem
-                            render={
-                              <Link href={`/dashboard/sdgs/${sdg.id}/edit`} />
-                            }
-                          >
-                            <Pencil className="size-4" />
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() =>
-                              setDeleteTarget({ id: sdg.id, name: sdg.name })
-                            }
-                          >
-                            <Trash2 className="size-4" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        nativeButton={false}
+                        render={
+                          <Link href={`/dashboard/sdgs/${sdg.id}/edit`} />
+                        }
+                        aria-label={`Edit ${sdg.name}`}
+                        title="Edit SDG"
+                      >
+                        <MoreHorizontal className="size-4" />
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -276,13 +240,6 @@ export function SdgsPage() {
       <p className="mt-3 text-xs text-muted-foreground">
         Demo records · Changes are saved in this browser.
       </p>
-      <ConfirmDeleteDialog
-        target={deleteTarget}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          if (deleteTarget) remove(deleteTarget.id)
-        }}
-      />
     </main>
   )
 }

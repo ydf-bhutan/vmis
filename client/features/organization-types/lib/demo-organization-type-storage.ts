@@ -1,5 +1,5 @@
 import { demoOrganizationTypes } from "@/features/organization-types/data/demo-organization-types"
-import { cleanDescription } from "@/features/organization-types/lib/description"
+import { cleanDescription } from "@/lib/description"
 import type {
   OrganizationType,
   OrganizationTypeInput,
@@ -58,8 +58,8 @@ export function saveDemoOrganizationType(
   const description = cleanDescription(input.descriptionHtml)
   if (!name || name.length > 120)
     throw new Error("Enter a organization type name with 1–120 characters.")
-  if (!description.text || description.text.length > 5000)
-    throw new Error("Enter a description with 1–5,000 characters.")
+  if (description.text.length > 1500)
+    throw new Error("Description must be 1,500 characters or fewer.")
   if (
     organizationTypes.some(
       (item) => item.id !== id && item.name.toLowerCase() === name.toLowerCase()

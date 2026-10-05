@@ -1,4 +1,4 @@
-// Preserve basic editor formatting while discarding attributes and unsafe tags.
+// Keep basic editor formatting while dropping attributes and unsafe elements.
 export function cleanDescription(html: string): { html: string; text: string } {
   const source = new DOMParser().parseFromString(html, "text/html")
   const output = document.createElement("div")
@@ -40,7 +40,6 @@ export function cleanDescription(html: string): { html: string; text: string } {
     for (const child of node.childNodes) copy(child, destination)
   }
   for (const node of source.body.childNodes) copy(node, output)
-  // Keep block boundaries readable in list rows and keyword searches.
   const plain = output.cloneNode(true) as HTMLElement
   for (const block of plain.querySelectorAll("p, div, li, h2, h3, br"))
     block.appendChild(document.createTextNode(" "))
@@ -48,4 +47,10 @@ export function cleanDescription(html: string): { html: string; text: string } {
     html: output.innerHTML,
     text: (plain.textContent ?? "").replace(/\s+/g, " ").trim(),
   }
+}
+
+export function plainTextToDescriptionHtml(value: string): string {
+  const paragraph = document.createElement("p")
+  paragraph.textContent = value
+  return paragraph.innerHTML
 }

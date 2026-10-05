@@ -2,11 +2,14 @@
 
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogCancel,
+  AlertDialogDescription,
+  AlertDialogPopup,
+  AlertDialogPortal,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 
 export function ConfirmDeleteDialog({
   target,
@@ -18,26 +21,33 @@ export function ConfirmDeleteDialog({
   onConfirm: () => void
 }) {
   return (
-    <Dialog
+    <AlertDialog
       open={Boolean(target)}
       onOpenChange={(open) => {
         if (!open) onCancel()
       }}
     >
-      <DialogContent>
-        <DialogTitle>Delete this record?</DialogTitle>
-        <DialogDescription>
-          “{target?.name}” will be removed from your demo records.
-        </DialogDescription>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={onConfirm}>
-            Delete
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+      <AlertDialogPortal>
+        <AlertDialogBackdrop />
+        <AlertDialogPopup>
+          <AlertDialogTitle>Delete this record?</AlertDialogTitle>
+          <AlertDialogDescription>
+            “{target?.name}” will be removed from your demo records.
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2">
+            <AlertDialogCancel
+              render={
+                <Button type="button" variant="outline" onClick={onCancel} />
+              }
+            >
+              Cancel
+            </AlertDialogCancel>
+            <Button type="button" variant="destructive" onClick={onConfirm}>
+              Delete
+            </Button>
+          </div>
+        </AlertDialogPopup>
+      </AlertDialogPortal>
+    </AlertDialog>
   )
 }

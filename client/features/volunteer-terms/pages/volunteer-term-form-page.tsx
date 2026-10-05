@@ -24,9 +24,20 @@ import {
 import { useVolunteerTerm } from "@/features/volunteer-terms/hooks/use-volunteer-terms"
 
 const termSchema = z.object({
-  name: z.string().trim().min(1, "Volunteer term name is required.").max(150, "Name must be 150 characters or fewer."),
-  description: z.string().trim().max(10_000, "Description must be 10,000 characters or fewer."),
-  duration: z.number().int("Duration must be a whole number of years.").min(1, "Duration must be at least 1 year.").max(100, "Duration cannot exceed 100 years."),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Volunteer term name is required.")
+    .max(150, "Name must be 150 characters or fewer."),
+  description: z
+    .string()
+    .trim()
+    .max(10_000, "Description must be 10,000 characters or fewer."),
+  duration: z
+    .number()
+    .int("Duration must be a whole number of years.")
+    .min(1, "Duration must be at least 1 year.")
+    .max(100, "Duration cannot exceed 100 years."),
 })
 
 type Props = { termId?: string }
@@ -55,8 +66,17 @@ export function VolunteerTermFormPage({ termId }: Props) {
   }, [termQuery.data])
 
   const saveMutation = useMutation({
-    mutationFn: async (values: { name: string; description: string | null; duration: number; isActive: boolean }) => {
-      const input = { name: values.name, description: values.description, duration_years: values.duration }
+    mutationFn: async (values: {
+      name: string
+      description: string | null
+      duration: number
+      isActive: boolean
+    }) => {
+      const input = {
+        name: values.name,
+        description: values.description,
+        duration_years: values.duration,
+      }
       if (!termId) return createVolunteerTerm(input)
       const saved = await updateVolunteerTerm(termId, input)
       if (saved.is_active !== values.isActive) {
@@ -65,16 +85,27 @@ export function VolunteerTermFormPage({ termId }: Props) {
       return saved
     },
     onSuccess: async () => {
-      toast.success(isEdit ? "Volunteer term updated." : "Volunteer term created.")
+      toast.success(
+        isEdit ? "Volunteer term updated." : "Volunteer term created."
+      )
       await queryClient.invalidateQueries({ queryKey: volunteerTermKeys.all })
       router.push("/dashboard/volunteer-terms")
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save the volunteer term."),
+    onError: (error) =>
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not save the volunteer term."
+      ),
   })
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const result = termSchema.safeParse({ name, description, duration: Number(duration) })
+    const result = termSchema.safeParse({
+      name,
+      description,
+      duration: Number(duration),
+    })
     if (!result.success) {
       const nextErrors: FormErrors = {}
       for (const issue of result.error.issues) {
@@ -94,7 +125,10 @@ export function VolunteerTermFormPage({ termId }: Props) {
     })
   }
 
-  if (isEdit && (termQuery.isPending || (termQuery.data && hydratedTerm.current !== termId))) {
+  if (
+    isEdit &&
+    (termQuery.isPending || (termQuery.data && hydratedTerm.current !== termId))
+  ) {
     return (
       <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
         <Skeleton className="mb-6 h-8 w-24" />
@@ -112,13 +146,31 @@ export function VolunteerTermFormPage({ termId }: Props) {
   if (isEdit && (termQuery.isError || !termQuery.data)) {
     return (
       <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
-        <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/volunteer-terms" />}>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/dashboard/volunteer-terms" />}
+        >
           <ArrowLeft data-icon="inline-start" /> Back to volunteer terms
         </Button>
-        <div role="alert" className="mt-6 rounded-lg border border-border bg-card p-5">
+        <div
+          role="alert"
+          className="mt-6 rounded-lg border border-border bg-card p-5"
+        >
           <h1 className="font-semibold">Volunteer term unavailable</h1>
-          <p className="mt-1 text-sm text-muted-foreground">This term could not be loaded.</p>
-          {termQuery.isError ? <Button type="button" variant="link" onClick={() => void termQuery.refetch()} className="mt-2 h-auto p-0">Try again</Button> : null}
+          <p className="mt-1 text-sm text-muted-foreground">
+            This term could not be loaded.
+          </p>
+          {termQuery.isError ? (
+            <Button
+              type="button"
+              variant="link"
+              onClick={() => void termQuery.refetch()}
+              className="mt-2 h-auto p-0"
+            >
+              Try again
+            </Button>
+          ) : null}
         </div>
       </main>
     )
@@ -126,58 +178,95 @@ export function VolunteerTermFormPage({ termId }: Props) {
 
   return (
     <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
-      <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/volunteer-terms" />}>
+      <Button
+        variant="outline"
+        nativeButton={false}
+        render={<Link href="/dashboard/volunteer-terms" />}
+      >
         <ArrowLeft data-icon="inline-start" /> Back
       </Button>
 
-      <div className="mb-6 mt-6">
+      <div className="mt-6 mb-6">
         <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-          <CalendarClock className="size-5" /> {isEdit ? "Edit Volunteer Term" : "Add Volunteer Term"}
+          <CalendarClock className="size-5" />{" "}
+          {isEdit ? "Edit Volunteer Term" : "Add Volunteer Term"}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Manage approved volunteer terms and membership validity periods used in volunteer records.
+          Manage approved volunteer terms and membership validity periods used
+          in volunteer records.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} noValidate>
         <div className="space-y-6">
           <div className="space-y-2">
-            <Label htmlFor="volunteer-term-name">Volunteer Term Name <span aria-hidden="true">*</span></Label>
+            <Label htmlFor="volunteer-term-name">
+              Volunteer Term Name <span aria-hidden="true">*</span>
+            </Label>
             <Input
               id="volunteer-term-name"
               value={name}
-              onChange={(event) => { setName(event.target.value); setErrors((current) => ({ ...current, name: undefined })) }}
+              onChange={(event) => {
+                setName(event.target.value)
+                setErrors((current) => ({ ...current, name: undefined }))
+              }}
               placeholder="e.g. One-Year Volunteer Term"
               aria-invalid={Boolean(errors.name)}
-              aria-describedby={errors.name ? "volunteer-term-name-error" : undefined}
+              aria-describedby={
+                errors.name ? "volunteer-term-name-error" : undefined
+              }
               maxLength={150}
               autoComplete="off"
               className="h-10 bg-card"
             />
-            {errors.name ? <FieldError id="volunteer-term-name-error">{errors.name}</FieldError> : null}
+            {errors.name ? (
+              <FieldError id="volunteer-term-name-error">
+                {errors.name}
+              </FieldError>
+            ) : null}
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
-              <Label htmlFor="volunteer-term-description">Volunteer Term Description <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Label htmlFor="volunteer-term-description">
+                Volunteer Term Description{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </Label>
             </div>
             <Textarea
               id="volunteer-term-description"
               value={description}
-              onChange={(event) => { setDescription(event.target.value); setErrors((current) => ({ ...current, description: undefined })) }}
+              onChange={(event) => {
+                setDescription(event.target.value)
+                setErrors((current) => ({ ...current, description: undefined }))
+              }}
               placeholder="Describe the membership validity period and who it applies to."
               rows={6}
               maxLength={10_000}
               aria-invalid={Boolean(errors.description)}
-              aria-describedby={errors.description ? "volunteer-term-description-error" : undefined}
+              aria-describedby={
+                errors.description
+                  ? "volunteer-term-description-error"
+                  : undefined
+              }
               className="min-h-48 resize-y bg-card"
             />
-            <span className="block text-right text-xs text-muted-foreground">{description.length.toLocaleString()}/10,000</span>
-            {errors.description ? <FieldError id="volunteer-term-description-error">{errors.description}</FieldError> : null}
+            <span className="block text-right text-xs text-muted-foreground">
+              {description.length.toLocaleString()}/10,000
+            </span>
+            {errors.description ? (
+              <FieldError id="volunteer-term-description-error">
+                {errors.description}
+              </FieldError>
+            ) : null}
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="volunteer-term-duration">Duration (years) <span aria-hidden="true">*</span></Label>
+            <Label htmlFor="volunteer-term-duration">
+              Duration (years) <span aria-hidden="true">*</span>
+            </Label>
             <Input
               id="volunteer-term-duration"
               type="number"
@@ -186,29 +275,57 @@ export function VolunteerTermFormPage({ termId }: Props) {
               max={100}
               step={1}
               value={duration}
-              onChange={(event) => { setDuration(event.target.value); setErrors((current) => ({ ...current, duration: undefined })) }}
+              onChange={(event) => {
+                setDuration(event.target.value)
+                setErrors((current) => ({ ...current, duration: undefined }))
+              }}
               placeholder="Enter duration in years"
               aria-invalid={Boolean(errors.duration)}
-              aria-describedby={errors.duration ? "volunteer-term-duration-error" : undefined}
+              aria-describedby={
+                errors.duration ? "volunteer-term-duration-error" : undefined
+              }
               className="h-10 bg-card"
             />
-            {errors.duration ? <FieldError id="volunteer-term-duration-error">{errors.duration}</FieldError> : null}
-            <p className="text-xs text-muted-foreground">Enter a whole number from 1 to 50 years.</p>
+            {errors.duration ? (
+              <FieldError id="volunteer-term-duration-error">
+                {errors.duration}
+              </FieldError>
+            ) : null}
+            <p className="text-xs text-muted-foreground">
+              Enter a whole number from 1 to 50 years.
+            </p>
           </div>
 
           {isEdit ? (
             <div className="flex items-center justify-between gap-4 rounded-lg border border-orange-200/80 bg-orange-50/70 p-4 dark:border-orange-900/70 dark:bg-orange-950/20">
               <div>
-                <Label htmlFor="volunteer-term-status" className="text-sm font-medium">Term status</Label>
-                <p className="mt-1 text-xs text-muted-foreground">Inactive terms are unavailable when assigning a volunteer term.</p>
+                <Label
+                  htmlFor="volunteer-term-status"
+                  className="text-sm font-medium"
+                >
+                  Term status
+                </Label>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Inactive terms are unavailable when assigning a volunteer
+                  term.
+                </p>
               </div>
-              <Switch id="volunteer-term-status" checked={isActive} onCheckedChange={setIsActive} aria-label="Volunteer term active status" />
+              <Switch
+                id="volunteer-term-status"
+                checked={isActive}
+                onCheckedChange={setIsActive}
+                aria-label="Volunteer term active status"
+              />
             </div>
           ) : null}
         </div>
 
         <div className="mt-5 flex flex-wrap justify-end gap-3">
-          <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/volunteer-terms" />}>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link href="/dashboard/volunteer-terms" />}
+          >
             Cancel
           </Button>
           <Button type="submit" loading={saveMutation.isPending}>

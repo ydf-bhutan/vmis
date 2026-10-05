@@ -6,10 +6,9 @@ import { toast } from "sonner"
 import {
   ChevronDown,
   Download,
-  Eye,
   FileClock,
   ListFilter,
-  MoreVertical,
+  MoreHorizontal,
   RefreshCw,
   Search,
 } from "lucide-react"
@@ -29,7 +28,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -81,10 +79,15 @@ export function AuditLogsPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
-      <h1 className="mb-7 flex items-center gap-2 text-xl font-medium tracking-tight">
-        <FileClock className="size-5" />
-        Audit Logs
-      </h1>
+      <div className="mb-6">
+        <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
+          <FileClock className="size-5" />
+          Audit Logs
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Review user actions and system events for accountability and security.
+        </p>
+      </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
           <div className="relative w-full sm:w-[280px]">
@@ -171,11 +174,11 @@ export function AuditLogsPage() {
                   "Affected record",
                   "Status",
                 ].map((label) => (
-                  <TableHead key={label} className="px-3 py-3">
+                  <TableHead key={label} className="px-3 py-2">
                     {label}
                   </TableHead>
                 ))}
-                <TableHead className="w-12 px-2 py-3">
+                <TableHead className="w-12 px-2 py-2">
                   <span className="sr-only">Actions</span>
                 </TableHead>
               </TableRow>
@@ -183,7 +186,7 @@ export function AuditLogsPage() {
             <TableBody className="divide-y divide-border">
               {visibleLogs.map((log) => (
                 <TableRow key={log.id} className="hover:bg-muted">
-                  <TableCell className="px-3 py-3">
+                  <TableCell className="px-3 py-2">
                     <Link
                       href={`/dashboard/audit-logs/${log.id}`}
                       className="flex items-center gap-2 hover:underline"
@@ -203,47 +206,33 @@ export function AuditLogsPage() {
                       </span>
                     </Link>
                   </TableCell>
-                  <TableCell className="px-3 py-3 whitespace-nowrap">
+                  <TableCell className="px-3 py-2 whitespace-nowrap">
                     {log.timestamp}
                   </TableCell>
-                  <TableCell className="px-3 py-3">
+                  <TableCell className="px-3 py-2">
                     <span className="rounded-full border border-border bg-background px-2 py-0.5 text-xs whitespace-nowrap">
                       {log.action}
                     </span>
                   </TableCell>
-                  <TableCell className="px-3 py-3 whitespace-nowrap">
+                  <TableCell className="px-3 py-2 whitespace-nowrap">
                     {log.module}
                   </TableCell>
-                  <TableCell className="px-3 py-3 whitespace-nowrap">
+                  <TableCell className="px-3 py-2 whitespace-nowrap">
                     {log.target.id}
                   </TableCell>
-                  <TableCell className="px-3 py-3">
+                  <TableCell className="px-3 py-2">
                     <AuditStatusBadge status={log.status} />
                   </TableCell>
-                  <TableCell className="px-2 py-3">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Actions for ${log.actor.name}: ${log.action}`}
-                          >
-                            <MoreVertical className="size-4" />
-                          </Button>
-                        }
-                      />
-                      <DropdownMenuContent align="end" className="w-44">
-                        <DropdownMenuItem
-                          render={
-                            <Link href={`/dashboard/audit-logs/${log.id}`} />
-                          }
-                        >
-                          <Eye className="size-4" />
-                          View details
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                  <TableCell className="px-2 py-2">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`View details for ${log.actor.name}: ${log.action}`}
+                      nativeButton={false}
+                      render={<Link href={`/dashboard/audit-logs/${log.id}`} />}
+                    >
+                      <MoreHorizontal className="size-4" />
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}

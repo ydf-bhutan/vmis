@@ -4,16 +4,23 @@ import { useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Eye, EyeOff } from "lucide-react"
+import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useLogin } from "@/features/auth/hooks/use-login"
 
+const loginSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address."),
+  password: z.string().min(1, "Enter your password."),
+})
+
 export function LoginForm() {
   const router = useRouter()
   const login = useLogin()
   const [showPassword, setShowPassword] = useState(false)
+  const [validationError, setValidationError] = useState("")
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -21,6 +28,14 @@ export function LoginForm() {
     const formData = new FormData(event.currentTarget)
     const email = String(formData.get("email") ?? "").trim()
     const password = String(formData.get("password") ?? "")
+    const validation = loginSchema.safeParse({ email, password })
+    if (!validation.success) {
+      setValidationError(
+        validation.error.issues[0]?.message ?? "Check your login details."
+      )
+      return
+    }
+    setValidationError("")
 
     try {
       await login.mutateAsync({ email, password })
@@ -34,6 +49,7 @@ export function LoginForm() {
     <div className="w-full">
       <form
         onSubmit={handleSubmit}
+        noValidate
         aria-busy={login.isPending}
         className="flex flex-col gap-5"
       >
@@ -50,7 +66,6 @@ export function LoginForm() {
             type="email"
             autoComplete="email"
             placeholder="m@example.com"
-            required
             disabled={login.isPending}
             className="h-[30px] rounded-[9px] border-input bg-background/40 px-2 text-xs shadow-none placeholder:text-muted-foreground focus-visible:bg-card/75"
           />
@@ -77,7 +92,6 @@ export function LoginForm() {
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
-              required
               disabled={login.isPending}
               className="h-[30px] rounded-[9px] border-input bg-background/40 px-2 pr-9 text-xs shadow-none focus-visible:bg-card/75"
             />
@@ -103,6 +117,11 @@ export function LoginForm() {
           </div>
         </div>
 
+        {validationError ? (
+          <p role="alert" className="text-xs text-error-foreground">
+            {validationError}
+          </p>
+        ) : null}
         {login.isError ? (
           <p role="alert" className="text-xs text-error-foreground">
             {login.error.message}

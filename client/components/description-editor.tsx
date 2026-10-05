@@ -21,7 +21,7 @@ import {
   SelectItem,
 } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
-import { cleanDescription } from "@/features/organization-types/lib/description"
+import { cleanDescription } from "@/lib/description"
 
 const tools = [
   { label: "Bold", command: "bold", icon: Bold },
@@ -40,10 +40,18 @@ export function DescriptionEditor({
   initialHtml,
   onChange,
   invalid,
+  id,
+  labelId,
+  errorId,
+  placeholder,
 }: {
   initialHtml: string
   onChange: (html: string) => void
   invalid: boolean
+  id: string
+  labelId: string
+  errorId: string
+  placeholder: string
 }) {
   const editor = useRef<HTMLDivElement>(null)
   const selection = useRef<Range | null>(null)
@@ -54,7 +62,6 @@ export function DescriptionEditor({
     editor.current.innerHTML = clean.html
     setEmpty(!clean.text)
   }, [initialHtml])
-
   function publish() {
     if (!editor.current) return
     onChange(editor.current.innerHTML)
@@ -65,19 +72,17 @@ export function DescriptionEditor({
     if (current?.rangeCount && editor.current?.contains(current.anchorNode))
       selection.current = current.getRangeAt(0).cloneRange()
   }
-  function format(command: string, value?: string) {
+  function format(command: string) {
     editor.current?.focus()
     const current = window.getSelection()
     if (selection.current && current) {
       current.removeAllRanges()
       current.addRange(selection.current)
     }
-    // Native commands preserve browser selection and undo history without a new dependency.
-    document.execCommand(command, false, value)
+    document.execCommand(command, false)
     rememberSelection()
     publish()
   }
-
   return (
     <div
       className={`overflow-hidden rounded-lg border bg-card ${invalid ? "border-destructive" : "border-border"}`}
@@ -91,7 +96,11 @@ export function DescriptionEditor({
           defaultValue="p"
           items={{ p: "Normal", h2: "Heading", h3: "Subheading" }}
           onValueChange={(value) => {
-            if (value) format("formatBlock", value)
+            if (value) {
+              editor.current?.focus()
+              document.execCommand("formatBlock", false, value)
+              publish()
+            }
           }}
         >
           <SelectTrigger
@@ -100,7 +109,7 @@ export function DescriptionEditor({
           >
             <SelectValue />
           </SelectTrigger>
-          <SelectContent searchable className="">
+          <SelectContent>
             <SelectItem value="p">Normal</SelectItem>
             <SelectItem value="h2">Heading</SelectItem>
             <SelectItem value="h3">Subheading</SelectItem>
@@ -128,21 +137,18 @@ export function DescriptionEditor({
             aria-hidden
             className="pointer-events-none absolute top-3 right-3 left-3 text-sm text-muted-foreground"
           >
-            Describe the organization type and its contribution to Gross
-            National Happiness.
+            {placeholder}
           </p>
         ) : null}
         <div
           ref={editor}
-          id="organization-type-description"
+          id={id}
           role="textbox"
-          aria-labelledby="organization-type-description-label"
+          aria-labelledby={labelId}
           aria-multiline="true"
           aria-required="true"
           aria-invalid={invalid}
-          aria-describedby={
-            invalid ? "organization-type-form-error" : undefined
-          }
+          aria-describedby={invalid ? errorId : undefined}
           contentEditable
           suppressContentEditableWarning
           onInput={publish}

@@ -1,5 +1,5 @@
 import { demoGnhPillars } from "@/features/gnh-pillars/data/demo-gnh-pillars"
-import { cleanDescription } from "@/features/gnh-pillars/lib/description"
+import { cleanDescription } from "@/lib/description"
 import type {
   GnhPillar,
   GnhPillarInput,
@@ -56,8 +56,8 @@ export function saveDemoGnhPillar(
   const description = cleanDescription(input.descriptionHtml)
   if (!name || name.length > 120)
     throw new Error("Enter a pillar name with 1–120 characters.")
-  if (!description.text || description.text.length > 5000)
-    throw new Error("Enter a description with 1–5,000 characters.")
+  if (description.text.length > 1500)
+    throw new Error("Description must be 1,500 characters or fewer.")
   if (
     gnhPillars.some(
       (item) => item.id !== id && item.name.toLowerCase() === name.toLowerCase()
