@@ -79,7 +79,7 @@ docs: |-
   | `phone` | Yes | Non-blank, maximum 30 characters. |
   | `qualification` | No | Maximum 150 characters; send `null` when empty. |
   | `country` | Yes | Selected country label, maximum 100 characters. |
-  | `volunteer_term` | Yes | Selected active term label from `GET /volunteer-terms`, maximum 100 characters. |
+  | `volunteer_term` | Yes | Non-blank term label, maximum 100 characters. |
   | `organization` | No | Maximum 200 characters; send `null` when not applicable. |
   | `dzongkhag`, `gewog` | Yes | Selected location labels, maximum 100 characters each. |
   | `village` | Yes | Selected village label, maximum 150 characters. |

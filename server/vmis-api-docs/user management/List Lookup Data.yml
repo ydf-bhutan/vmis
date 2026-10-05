@@ -26,7 +26,6 @@ docs: |-
   request loads countries. The related authenticated endpoints are:
 
   - `GET /countries`
-  - `GET /volunteer-terms`
   - `GET /organizations`
   - `GET /dzongkhags`
   - `GET /gewogs?dzongkhag_id=<uuid>`

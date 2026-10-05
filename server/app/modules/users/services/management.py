@@ -168,7 +168,6 @@ async def create_user(
     lookup_error = await validate_profile_lookups(
         session,
         country=data.country,
-        volunteer_term=data.volunteer_term,
         organization=data.organization,
         dzongkhag=data.dzongkhag,
         gewog=data.gewog,
@@ -258,7 +257,6 @@ async def update_user(
     lookup_error = await validate_profile_lookups(
         session,
         country=data.country,
-        volunteer_term=data.volunteer_term,
         organization=data.organization,
         dzongkhag=data.dzongkhag,
         gewog=data.gewog,

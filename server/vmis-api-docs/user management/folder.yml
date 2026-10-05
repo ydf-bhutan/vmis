@@ -26,7 +26,7 @@ docs: |-
 
   ## Recommended frontend flow
 
-  1. Load active roles from **List Roles** and active terms from **List Volunteer Terms**.
+  1. Load active roles from **List Roles** and the available managed-user lookup values.
   2. Submit **Create User** with a new email, optional unique CID, required profile values, and a role UUID. Username is generated internally.
   3. Store the returned user ID; do not derive identity from a display name.
   4. For editing, call **Get User**, prefill the same Full Name/CID form, then send the complete editable body to **Update User**.
