@@ -4,4 +4,8 @@ from app.modules.permissions.services.authorization import (
 )
 from app.modules.permissions.services.catalog import get_permissions
 
-__all__ = ["get_permissions", "has_permission", "require_permission"]
+__all__ = [
+    "get_permissions",
+    "has_permission",
+    "require_permission",
+]

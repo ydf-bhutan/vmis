@@ -1,0 +1,30 @@
+info:
+  name: Update Resource Category
+  type: http
+  seq: 4
+  description: Replace a resource category's editable fields. Requires resource_categories.update.
+
+http:
+  method: PUT
+  url: "{{base_url}}/resource-categories/{{resource_category_id}}"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Updated Policies & Guidelines",
+        "description": "Updated official policies, procedures, and standards.",
+        "is_active": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

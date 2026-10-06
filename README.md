@@ -40,10 +40,16 @@ cd server
 Copy-Item .env.example .env
 uv sync --locked
 uv run alembic upgrade head
-uv run uvicorn app.main:app --reload --host localhost --port 8000
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Before running the migration, set `DATABASE_URL` and `JWT_SECRET_KEY` in `server/.env` as described in the [server environment guide](server/README.md#environment-and-dependencies). Open http://localhost:8000/docs for interactive API documentation. The root endpoint returns:
+Before running the migration, set `DATABASE_URL` and `JWT_SECRET_KEY` in `server/.env` as described in the [server environment guide](server/README.md#environment-and-dependencies). Open http://localhost:8000/docs for interactive API documentation.
+
+The stable command above is recommended while exercising APIs in Bruno. Use
+`--reload` only while actively editing; requests can fail while Uvicorn replaces
+the worker after a file change.
+
+The root endpoint returns:
 
 ```json
 { "message": "Hello from VMIS API" }

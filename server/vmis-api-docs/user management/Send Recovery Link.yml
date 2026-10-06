@@ -1,12 +1,12 @@
 info:
   name: Send Recovery Link
   type: http
-  seq: 7
+  seq: 8
   description: For an ACTIVE user, invalidate outstanding account-action tokens and send a password recovery link. Requires users.update. The token is never returned.
 
 http:
   method: POST
-  url: "{{base_url}}/users/{{user_id}}/resend-access-link"
+  url: "{{base_url}}/users/{{user_id}}/recovery-link"
   headers:
     - name: Accept
       value: application/json
@@ -20,3 +20,21 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |-
+  # Send a recovery link
+
+  For an `ACTIVE` user, invalidates older account-action links and emails a password recovery link.
+
+  | Item | Value |
+  | --- | --- |
+  | Method / path | `POST /api/v1/users/{user_id}/recovery-link` |
+  | Body | None |
+  | Required permission | `users.send_recovery_link` |
+  | Intended target status | `ACTIVE` |
+  | Success | `200 OK`; `data.purpose` is `RECOVERY` |
+
+  The newest link invalidates older links. Pending users must use **Resend Invitation**;
+  deactivated users must be activated before a recovery link can be sent.
+
+  Errors: `401`, `403`, `404`, `409` for a deactivated account, or `503` when email delivery fails.

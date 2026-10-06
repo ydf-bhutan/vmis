@@ -1,0 +1,566 @@
+"use client"
+
+import { useMemo, useState, type FormEvent, type ReactNode } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { z } from "zod"
+import { toast } from "sonner"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { ArrowLeft, Save } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import { FieldError } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  createManagedUser,
+  toApiUserInput,
+  updateManagedUser,
+} from "@/features/users/api/users-api"
+import { useRoles } from "@/features/permissions/hooks/use-roles"
+import { userQueryKeys } from "@/features/users/api/query-keys"
+import type {
+  ManagedUser,
+  ManagedUserInput,
+} from "@/features/users/types/managed-user"
+import { useVolunteerTerms } from "@/features/volunteer-terms/hooks/use-volunteer-terms"
+
+const emptyForm: ManagedUserInput = {
+  fullName: "",
+  cid: "",
+  email: "",
+  phone: "",
+  dateOfBirth: "",
+  gender: "",
+  maritalStatus: "",
+  qualification: "",
+  country: "",
+  volunteerTerm: "",
+  organization: "",
+  dzongkhag: "",
+  gewog: "",
+  village: "",
+  role: "",
+  reasonForJoining: "",
+}
+
+const choices: Record<string, string[]> = {
+  gender: ["Female", "Male", "Other", "Prefer Not To Say"],
+  maritalStatus: [
+    "Single",
+    "Married",
+    "Divorced",
+    "Widowed",
+    "Separated",
+    "Prefer Not To Say",
+  ],
+}
+
+type FormErrors = Partial<Record<keyof ManagedUserInput, string>>
+type Props = {
+  user?: ManagedUser
+  mode: "create" | "edit"
+  showHeader?: boolean
+  showActions?: boolean
+  formId?: string
+  statusControl?: ReactNode
+}
+
+const userSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(1, "Full name is required.")
+    .max(200, "Full name must be 200 characters or fewer."),
+  cid: z
+    .string()
+    .trim()
+    .refine(
+      (value) => !value || /^\d{11}$/.test(value),
+      "CID must contain exactly 11 digits."
+    ),
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email is required.")
+    .email("Enter a valid email address."),
+  phone: z
+    .string()
+    .trim()
+    .min(1, "Contact number is required.")
+    .regex(/^\+?[\d\s()-]{7,18}$/, "Enter a valid contact number."),
+  dateOfBirth: z
+    .string()
+    .min(1, "Date of birth is required.")
+    .refine((value) => {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+      if (!match) return false
+      const [, yearText, monthText, dayText] = match
+      const year = Number(yearText)
+      const month = Number(monthText)
+      const day = Number(dayText)
+      const date = new Date(year, month - 1, day)
+      if (
+        date.getFullYear() !== year ||
+        date.getMonth() !== month - 1 ||
+        date.getDate() !== day
+      )
+        return false
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      return date < today
+    }, "Enter a valid date of birth in the past."),
+  gender: z.string().min(1, "Gender is required."),
+  maritalStatus: z.string().min(1, "Marital status is required."),
+  qualification: z.string(),
+  country: z.string().trim().min(1, "Country is required."),
+  volunteerTerm: z.string().trim().min(1, "Volunteer term is required."),
+  organization: z.string().trim(),
+  dzongkhag: z.string().trim().min(1, "Dzongkhag is required."),
+  gewog: z.string().trim().min(1, "Gewog is required."),
+  village: z.string().trim().min(1, "Village is required."),
+  role: z.string().min(1, "Assigned role is required."),
+  reasonForJoining: z.string(),
+})
+
+export function UserForm({
+  user,
+  mode,
+  showHeader = true,
+  showActions = true,
+  formId,
+  statusControl,
+}: Props) {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const rolesQuery = useRoles()
+  const volunteerTermsQuery = useVolunteerTerms()
+  const initial = useMemo<ManagedUserInput>(
+    () =>
+      user
+        ? {
+            fullName: user.fullName,
+            cid: user.cid,
+            email: user.email,
+            phone: user.phone,
+            dateOfBirth: user.dateOfBirth,
+            gender: user.gender,
+            maritalStatus: user.maritalStatus,
+            qualification: user.qualification,
+            country: user.country,
+            volunteerTerm: user.volunteerTerm,
+            organization: user.organization,
+            dzongkhag: user.dzongkhag,
+            gewog: user.gewog,
+            village: user.village,
+            role: user.role,
+            reasonForJoining: user.reasonForJoining,
+          }
+        : emptyForm,
+    [user]
+  )
+  const [values, setValues] = useState<ManagedUserInput>(initial)
+  const [errors, setErrors] = useState<FormErrors>({})
+  const createMutation = useMutation({
+    mutationFn: createManagedUser,
+    onSuccess: async (createdUser) => {
+      toast.success(`Invitation created for ${createdUser.email}.`)
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
+      router.push("/dashboard/users")
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not create the user invitation."
+      ),
+  })
+  const updateMutation = useMutation({
+    mutationFn: (payload: ReturnType<typeof toApiUserInput>) =>
+      updateManagedUser(user!.id, payload),
+    onSuccess: async () => {
+      toast.success("User details updated.")
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
+      router.refresh()
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not update user details."
+      ),
+  })
+
+  function update(key: keyof ManagedUserInput, value: string) {
+    setValues((current) => ({ ...current, [key]: value }))
+    setErrors((current) => ({ ...current, [key]: undefined }))
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const result = userSchema.safeParse(values)
+    const nextErrors: FormErrors = {}
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = issue.path[0] as keyof ManagedUserInput | undefined
+        if (key && !nextErrors[key]) nextErrors[key] = issue.message
+      }
+    }
+    setErrors(nextErrors)
+    if (!result.success) return
+    const role = rolesQuery.data?.find(
+      (item) => item.is_active && item.name === result.data.role
+    )
+    if (!role) {
+      setErrors((current) => ({
+        ...current,
+        role: "Select a role available from the API.",
+      }))
+      return
+    }
+    const payload = toApiUserInput({
+      email: result.data.email.trim(),
+      full_name: result.data.fullName.trim(),
+      cid: result.data.cid.trim() || null,
+      date_of_birth: result.data.dateOfBirth,
+      gender: result.data.gender,
+      marital_status: result.data.maritalStatus,
+      phone: result.data.phone.trim() || null,
+      qualification: result.data.qualification.trim() || null,
+      country: result.data.country,
+      volunteer_term: result.data.volunteerTerm,
+      organization: result.data.organization || null,
+      dzongkhag: result.data.dzongkhag,
+      gewog: result.data.gewog,
+      village: result.data.village,
+      role_id: role.id,
+    })
+    if (mode === "create") createMutation.mutate(payload)
+    else updateMutation.mutate(payload)
+  }
+
+  function textField(
+    key: keyof ManagedUserInput,
+    title: string,
+    required = false,
+    placeholder = ""
+  ) {
+    return (
+      <div className="space-y-2" key={key}>
+        <Label htmlFor={key}>
+          {title}
+          {required ? " *" : ""}
+        </Label>
+        <Input
+          id={key}
+          name={key}
+          value={values[key]}
+          onChange={(event) => update(key, event.target.value)}
+          placeholder={placeholder}
+          aria-invalid={Boolean(errors[key])}
+          aria-describedby={errors[key] ? `${key}-error` : undefined}
+          className="h-9 bg-card"
+        />
+        {errors[key] ? (
+          <FieldError id={`${key}-error`}>{errors[key]}</FieldError>
+        ) : null}
+      </div>
+    )
+  }
+
+  function selectField(
+    key: keyof ManagedUserInput,
+    title: string,
+    required = false,
+    placeholder = `Select ${title.toLowerCase()}`
+  ) {
+    return (
+      <div className="space-y-2" key={key}>
+        <Label htmlFor={key}>
+          {title}
+          {required ? " *" : ""}
+        </Label>
+        <Select
+          name={key}
+          disabled={
+            (key === "role" && rolesQuery.isPending) ||
+            (key === "volunteerTerm" && volunteerTermsQuery.isPending)
+          }
+          value={values[key] || null}
+          onValueChange={(value) =>
+            update(key, typeof value === "string" ? value : "")
+          }
+        >
+          <SelectTrigger
+            id={key}
+            aria-invalid={Boolean(errors[key])}
+            aria-describedby={errors[key] ? `${key}-error` : undefined}
+          >
+            <SelectValue
+              placeholder={
+                key === "role" && rolesQuery.isPending
+                  ? "Loading roles…"
+                  : key === "volunteerTerm" && volunteerTermsQuery.isPending
+                    ? "Loading volunteer terms…"
+                    : placeholder
+              }
+            />
+          </SelectTrigger>
+          <SelectContent searchable>
+            {(key === "role"
+              ? (rolesQuery.data
+                  ?.filter((item) => item.is_active)
+                  .map((item) => item.name) ?? [])
+              : key === "volunteerTerm"
+                ? (volunteerTermsQuery.data
+                    ?.filter(
+                      (term) =>
+                        term.is_active || term.name === values.volunteerTerm
+                    )
+                    .map((term) => term.name) ?? [])
+                : (choices[key] ?? [])
+            ).map((choice) => (
+              <SelectItem key={choice} value={choice}>
+                {choice}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {errors[key] ? (
+          <FieldError id={`${key}-error`}>{errors[key]}</FieldError>
+        ) : null}
+        {key === "role" && rolesQuery.isError ? (
+          <p role="alert" className="text-xs text-destructive">
+            Could not load roles from the API.
+          </p>
+        ) : null}
+        {key === "volunteerTerm" && volunteerTermsQuery.isError ? (
+          <div
+            role="alert"
+            className="flex items-center gap-2 text-xs text-destructive"
+          >
+            <span>Could not load volunteer terms from the API.</span>
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              onClick={() => void volunteerTermsQuery.refetch()}
+              className="h-auto p-0 text-xs"
+            >
+              Retry
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={
+        showHeader
+          ? "mx-auto w-full max-w-[1050px] p-5 sm:p-7 lg:p-10"
+          : "w-full"
+      }
+    >
+      {showHeader ? (
+        <>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link href="/dashboard/users" />}
+            className="mb-5 h-8 gap-2 bg-card"
+          >
+            <ArrowLeft className="size-4" /> Back
+          </Button>
+          <div className="mb-6">
+            <h1 className="text-lg font-semibold">
+              {mode === "create" ? "Add new user" : "Edit user details"}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {mode === "create"
+                ? "Create a new account and assign a user role."
+                : "Update the user's account information and role."}
+            </p>
+          </div>
+        </>
+      ) : null}
+
+      <form id={formId} onSubmit={submit} noValidate>
+        <div className="grid grid-cols-1 gap-x-5 gap-y-6 rounded-xl border border-border bg-card p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-12">
+          <div className="lg:col-span-6">
+            {textField("fullName", "Full name", true, "Full Name")}
+          </div>
+          <div className="lg:col-span-6">
+            {textField("cid", "CID No.", false, "Enter your CID")}
+          </div>
+          <div className="lg:col-span-6">
+            {textField("email", "Email", true, "example@bydf.org.bt")}
+          </div>
+          <div className="lg:col-span-6">
+            {textField(
+              "phone",
+              "Contact No",
+              true,
+              "+975 17xxxxxx / 16xxxxxx / 77xxxxxx"
+            )}
+          </div>
+          <div className="space-y-2 lg:col-span-3">
+            <Label htmlFor="dateOfBirth">DOB *</Label>
+            <Calendar
+              id="dateOfBirth"
+              value={values.dateOfBirth}
+              onValueChange={(value) => update("dateOfBirth", value)}
+              onManualError={(message) =>
+                setErrors((current) => ({ ...current, dateOfBirth: message }))
+              }
+              disabled={(date) => {
+                const today = new Date()
+                today.setHours(0, 0, 0, 0)
+                return date >= today
+              }}
+              aria-invalid={Boolean(errors.dateOfBirth)}
+              aria-describedby={
+                errors.dateOfBirth ? "dateOfBirth-error" : undefined
+              }
+            />
+            {errors.dateOfBirth ? (
+              <FieldError id="dateOfBirth-error">
+                {errors.dateOfBirth}
+              </FieldError>
+            ) : null}
+          </div>
+          <div className="lg:col-span-3">
+            {selectField("gender", "Gender", true, "Select your gender")}
+          </div>
+          <div className="lg:col-span-6">
+            {selectField(
+              "maritalStatus",
+              "Marital Status",
+              true,
+              "Select your marital status"
+            )}
+          </div>
+          <div className="lg:col-span-6">
+            {textField(
+              "qualification",
+              "Qualification",
+              false,
+              "Enter qualification"
+            )}
+          </div>
+          <div className="lg:col-span-6">
+            {textField("country", "Country", true, "Enter country")}
+          </div>
+          <div className="lg:col-span-6">
+            {selectField(
+              "volunteerTerm",
+              "Volunteer Term",
+              true,
+              "Select volunteer term"
+            )}
+          </div>
+          <div className="lg:col-span-6">
+            {textField(
+              "organization",
+              "Organization",
+              false,
+              "Enter organization"
+            )}
+          </div>
+          <div className="lg:col-span-6">
+            {textField("dzongkhag", "Dzongkhag", true, "Enter dzongkhag")}
+          </div>
+          <div className="lg:col-span-6">
+            {textField("gewog", "Gewog", true, "Enter gewog")}
+          </div>
+          <div className="lg:col-span-6">
+            {textField("village", "Village", true, "Enter village")}
+          </div>
+          <div className="lg:col-span-6">
+            {selectField("role", "Assign role", true, "Assign a role")}
+          </div>
+          {mode === "edit" ? (
+            <>
+              <div className="space-y-2 lg:col-span-6">
+                <Label htmlFor="activationSent">Activation link sent</Label>
+                <Input
+                  id="activationSent"
+                  value={user?.activationSent ?? "Not available"}
+                  disabled
+                  className="h-9 bg-card"
+                />
+              </div>
+              <div className="space-y-2 lg:col-span-6">
+                <Label htmlFor="lastLogin">Last login</Label>
+                <Input
+                  id="lastLogin"
+                  value={user?.lastLogin ?? "Not available"}
+                  disabled
+                  className="h-9 bg-card"
+                />
+              </div>
+              {statusControl ? (
+                <div className="lg:col-span-12">{statusControl}</div>
+              ) : null}
+            </>
+          ) : null}
+          {mode === "edit" ? (
+            <div className="space-y-2 lg:col-span-12">
+              <Label htmlFor="reasonForJoining">Reason for Joining Y-VIA</Label>
+              <Textarea
+                id="reasonForJoining"
+                value={
+                  user?.apiStatus
+                    ? "Not included in the user API response"
+                    : values.reasonForJoining
+                }
+                disabled={Boolean(user?.apiStatus)}
+                onChange={(event) =>
+                  update("reasonForJoining", event.target.value)
+                }
+                rows={4}
+                className="min-h-28 bg-card"
+              />
+            </div>
+          ) : null}
+        </div>
+        {showActions ? (
+          <div className="mt-5 flex flex-wrap justify-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/dashboard/users" />}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              loading={createMutation.isPending || updateMutation.isPending}
+              disabled={createMutation.isPending || updateMutation.isPending}
+              className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+            >
+              {mode === "create" ? (
+                "Send Invitation"
+              ) : (
+                <>
+                  <Save className="size-4" /> Save Changes
+                </>
+              )}
+            </Button>
+          </div>
+        ) : null}
+      </form>
+    </div>
+  )
+}

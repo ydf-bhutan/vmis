@@ -1,3 +1,4 @@
+import logging
 import smtplib
 from email.message import EmailMessage
 from urllib.parse import urlencode
@@ -5,6 +6,8 @@ from urllib.parse import urlencode
 from fastapi import HTTPException, status
 
 from app.core.config import Settings
+
+logger = logging.getLogger(__name__)
 
 
 def send_account_link(
@@ -53,6 +56,11 @@ def send_account_link(
                 )
             client.send_message(message)
     except Exception as exc:
+        logger.exception(
+            "SMTP delivery failed for host=%s port=%s",
+            settings.smtp_host,
+            settings.smtp_port,
+        )
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Unable to send account email",

@@ -1,6 +1,6 @@
 import uuid
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import jwt
 import pytest
@@ -10,7 +10,7 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.main import app
 from app.modules.auth.models import AuthSession
-from app.modules.auth.services.auth import rotate_refresh
+from app.modules.auth.services.auth import login, rotate_refresh
 from app.modules.auth.services.security import (
     REFRESH_COOKIE_NAME,
     create_access_token,
@@ -26,6 +26,7 @@ from app.modules.users.schemas import VolunteerRegister
 def settings() -> Settings:
     return Settings(
         database_url="postgresql+asyncpg://test:test@localhost:5432/test",
+        app_env="development",
         jwt_secret_key="test-secret-that-is-longer-than-32-characters",
         cors_origins=["http://localhost:3000"],
         refresh_cookie_secure=False,
@@ -99,6 +100,35 @@ async def test_expired_refresh_cannot_rotate(settings: Settings) -> None:
         await rotate_refresh(session, old_token, settings)
     assert error.value.status_code == 401
     session.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_deactivated_user_cannot_log_in(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = User(
+        id=uuid.uuid4(),
+        email="deactivated@example.com",
+        username="deactivated",
+        password_hash="unused",
+        status=UserStatus.DEACTIVATED,
+    )
+    monkeypatch.setattr(
+        "app.modules.auth.services.auth.get_user_by_email_for_update",
+        AsyncMock(return_value=user),
+    )
+    monkeypatch.setattr(
+        "app.modules.auth.services.auth.verify_password", lambda *_: True
+    )
+    request = MagicMock()
+    request.client.host = "127.0.0.1"
+
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as error:
+        await login(AsyncMock(), user.email, "password", request, settings)
+
+    assert error.value.status_code == 401
 
 
 def test_volunteer_registration_normalizes_identity_and_rejects_bad_input() -> None:

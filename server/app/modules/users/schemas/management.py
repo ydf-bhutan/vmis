@@ -1,10 +1,10 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.modules.users.models import UserStatus
+from app.modules.users.models import GenderCode, MaritalStatusCode, UserStatus
 
 
 class UserRoleRead(BaseModel):
@@ -18,13 +18,23 @@ class ManagedUserRead(BaseModel):
 
     id: uuid.UUID
     email: EmailStr
-    username: str
     status: UserStatus
-    first_name: str
-    middle_name: str | None
-    last_name: str
+    full_name: str | None
+    cid: str | None
+    date_of_birth: date | None
+    gender: GenderCode | None
+    marital_status: MaritalStatusCode | None
     phone: str | None
+    qualification: str | None
+    country: str | None
+    volunteer_term: str | None
+    organization: str | None
+    dzongkhag: str | None
+    gewog: str | None
+    village: str | None
     roles: list[UserRoleRead]
+    permissions: list[str]
+    invitation_status: Literal["PENDING", "ACCEPTED", "NOT_APPLICABLE"]
     email_verified_at: datetime | None
     last_login_at: datetime | None
     created_at: datetime
@@ -32,31 +42,64 @@ class ManagedUserRead(BaseModel):
 
 
 class ManagedUserCreate(BaseModel):
+    """Fields collected when an administrator invites a new user."""
+
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr = Field(max_length=255)
-    username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
-    first_name: str = Field(min_length=1, max_length=100)
-    middle_name: str | None = Field(default=None, max_length=100)
-    last_name: str = Field(min_length=1, max_length=100)
-    phone: str | None = Field(default=None, max_length=30)
+    full_name: str = Field(min_length=1, max_length=200)
+    cid: str | None = Field(default=None, pattern=r"^\d{11}$")
+    phone: str = Field(pattern=r"^\+?[0-9][0-9\s-]{6,28}[0-9]$")
+    date_of_birth: date
+    gender: GenderCode
+    marital_status: MaritalStatusCode
+    qualification: str | None = Field(default=None, max_length=150)
+    country: str = Field(min_length=1, max_length=100)
+    volunteer_term: str = Field(min_length=1, max_length=100)
+    organization: str | None = Field(default=None, max_length=200)
+    dzongkhag: str = Field(min_length=1, max_length=100)
+    gewog: str = Field(min_length=1, max_length=100)
+    village: str = Field(min_length=1, max_length=150)
     role_id: uuid.UUID
 
     @field_validator("email")
     @classmethod
-    def normalize_email(cls, value: str) -> str:
+    def normalize_invitation_email(cls, value: str) -> str:
         return value.lower()
 
-    @field_validator("username")
+    @field_validator(
+        "full_name",
+        "phone",
+        "country",
+        "volunteer_term",
+        "dzongkhag",
+        "gewog",
+        "village",
+    )
     @classmethod
-    def normalize_username(cls, value: str) -> str:
-        return value.lower()
-
-    @field_validator("first_name", "last_name")
-    @classmethod
-    def normalize_name(cls, value: str) -> str:
+    def normalize_invitation_required_text(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("Name cannot be blank")
+            raise ValueError("Value cannot be blank")
         return value
+
+    @field_validator("cid", "qualification", "organization")
+    @classmethod
+    def normalize_invitation_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def require_invitee_past_birth_date(cls, value: date) -> date:
+        if value >= datetime.now(UTC).date():
+            raise ValueError("Date of birth must be in the past")
+        return value
+
+
+class ManagedUserUpdate(ManagedUserCreate):
+    pass
 
 
 class UserStatusUpdate(BaseModel):
