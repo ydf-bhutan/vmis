@@ -8,9 +8,16 @@ from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
 from app.modules.auth import models as auth_models  # noqa: F401
+from app.modules.coordinators import models as coordinator_models  # noqa: F401
+from app.modules.emails import models as email_models  # noqa: F401
+from app.modules.files import models as file_models  # noqa: F401
+from app.modules.locations import models as location_models  # noqa: F401
+from app.modules.onboarding import models as onboarding_models  # noqa: F401
+from app.modules.organizations import models as organization_models  # noqa: F401
 from app.modules.permissions import models as permission_models  # noqa: F401
 from app.modules.roles import models as role_models  # noqa: F401
 from app.modules.users import models as user_models  # noqa: F401
+from app.modules.volunteers import models as volunteer_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

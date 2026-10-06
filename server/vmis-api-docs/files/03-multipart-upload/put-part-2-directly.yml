@@ -1,0 +1,67 @@
+info:
+  name: PUT part 2 directly
+  type: http
+  seq: 5
+http:
+  method: PUT
+  url: '{{part_2_url}}'
+  headers: []
+  body:
+    type: file
+    data:
+      - filePath: '{{part_2_file_path}}'
+        contentType: application/octet-stream
+        selected: true
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["part_2_file_path", "part_2_url"];
+        for (const name of required) {
+         const value=bru.getVar(name) ?? bru.getEnvVar(name);
+         if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing " + name + "; configure Files environment or run the preceding request.");
+        }
+    - type: after-response
+      code: |
+        const tag = res.getHeader('etag');
+        if (res.getStatus() === 200 && typeof tag === 'string' && tag.length) {
+          bru.setVar('part_2_etag', tag.replace(/^"|"$/g, ''));
+        } else { throw new Error('Part upload failed or ETag is missing. Check RustFS CORS/header exposure.'); }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+settings:
+  encodeUrl: false
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # PUT part 2 directly
+
+  `PUT {{part_2_url}}`
+
+  Upload the exact generated binary slice. Capture ETag for completion. No VMIS Authorization, file identity or ACL header is sent.
+
+  ## Authorization and prerequisites
+
+  No VMIS Authorization header. The signed URL grants only the requested storage operation until its expiry.
+  Prerequisite variables: `part_2_file_path`, `part_2_url`.
+
+  ## Request headers
+
+  Single PUT: send every `required_headers` value returned by Create Upload (Content-Type, x-amz-meta-file-id and encryption header if returned). Multipart part PUT: use the exact binary slice; normally no additional signed headers. Direct GET: use the captured signed URL unchanged. Do not add VMIS bearer authentication, re-encode the URL, or follow redirects.
+
+  ## Response
+
+  Expected **HTTP 200**. Direct storage responses are binary or empty, not the VMIS JSON envelope.
+
+  Direct S3 responses do not use the JSON envelope. Successful PUT is normally empty and includes ETag; successful GET returns raw file bytes with attachment disposition. The part scripts capture ETags automatically.
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

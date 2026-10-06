@@ -1,0 +1,12 @@
+info:
+  name: 05 Parent Rules
+  type: folder
+  seq: 5
+docs:
+  content: |
+    # 05 Parent Rules
+
+    Create, remove and restore an unused REGION -> LOCALITY rule before any nodes use it.
+
+    See each request's Docs tab for its contract and the Locations folder Docs for setup.
+  type: text/markdown

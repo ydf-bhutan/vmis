@@ -1,0 +1,103 @@
+info:
+  name: Thimphu Location Path
+  type: http
+  seq: 7
+http:
+  method: GET
+  url: '{{base_url}}/locations/{{bt_root_id}}/path'
+  headers:
+    - name: Accept
+      value: application/json
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["bt_root_id"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Thimphu Location Path
+
+  `GET /api/v1/locations/{location_id}/path`
+
+  Read the country and location summaries from the root to the selected node.
+
+  ## Authentication
+
+  No bearer token is sent. Public geography exposes active countries, types and locations only.
+
+  ## Workflow and example
+
+  Required variables: `bt_root_id`.
+  Earlier public discovery requests supply these UUIDs. No login is required. See the Locations folder Docs for the run order.
+
+  ## Parameters
+
+  | Name | In | Required | Type, limits and default |
+  | --- | --- | --- | --- |
+  | `location_id` | path | yes | uuid |
+
+  ## Response
+
+  This example expects **HTTP 200**.
+  Illustrative response (UUIDs, record values, timestamps and totals vary).
+  `success` is true; `message` is normally null for location endpoints; `data` has the documented response shape.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "country": {
+        "id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "created_at": "2026-10-04T17:41:34.522286Z",
+        "updated_at": "2026-10-04T17:41:34.522286Z",
+        "iso2": "BT",
+        "iso3": "BTN",
+        "numeric_code": "064",
+        "name": "Bhutan",
+        "official_name": "Kingdom of Bhutan",
+        "structured_locations_enabled": true,
+        "is_active": true
+      },
+      "locations": [
+        {
+          "id": "4242bd58-7d99-414a-9190-ac6ba0f89253",
+          "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+          "location_type_id": "97e989ab-1edd-4af0-b0f4-33a8be5728ce",
+          "parent_id": null,
+          "name": "Thimphu",
+          "code": "14",
+          "is_active": true
+        }
+      ]
+    }
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 404 | A referenced record does not exist or is hidden by active-only access. |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |
+  | 409 | Duplicate data, invalid hierarchy/lifecycle, in-use configuration or traversal limit, as applicable. Business-error detail is a string. |

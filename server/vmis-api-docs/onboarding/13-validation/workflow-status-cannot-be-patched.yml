@@ -1,0 +1,111 @@
+info:
+  name: Workflow status cannot be patched
+  type: http
+  seq: 4
+http:
+  method: PATCH
+  url: '{{base_url}}/me/coordinator-applications/{{coordinator_application_id}}'
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{user_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "status": "APPROVED"
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
+        for (const name of ["base_url", "coordinator_application_id", "user_token"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
+        function resolveBody(value) { if (typeof value === "string") return value.replace(/\{\{([^}]+)\}\}/g, (_, name) => String(lookup(name))); if (Array.isArray(value)) return value.map(resolveBody); if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, resolveBody(entry)])); return value; }
+        req.setBody(resolveBody({"status": "APPROVED"}));
+    - type: tests
+      code: |
+        test("Expected HTTP 422", function () { expect(res.getStatus()).to.equal(422); });
+        test("Documented error envelope", function () { expect(res.getBody()).to.have.property("detail"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # PATCH /me/coordinator-applications/{application_id}
+
+
+
+  ## Authorization and workflow
+
+  Requires an ACTIVE account and a valid bearer access token. Only the current user's records are accessible. Volunteer-specific profile, affiliation and consent submission require the VOLUNTEER role; coordinator applicants can use a basic APPLICANT account. Editing is allowed only in REVISION_REQUIRED. Status, reviewer metadata and assignment targets cannot be patched. Errors: 401 authentication; 403 permission/scope; 404 missing/private record; 409 duplicate, invalid transition or target conflict; 422 input/policy validation; 503 unavailable required service. Lists use page/page_size (maximum 100); error responses contain detail.
+
+  ## Parameters
+
+  | Name | In | Required | Type and constraints |
+  | --- | --- | --- | --- |
+  | `application_id` | path | True | uuid |
+
+  Collection examples omit optional filters: add these query parameters in the client. Pagination defaults to page=1/page_size=20. Submission date filters require an explicit timezone, for example 2026-10-06T00:00:00Z.
+
+  ## Request body
+
+  | Field | Required | Type and constraints |
+  | --- | --- | --- |
+  | `designation` | False | string; minLength=1; maxLength=255 or null |
+  | `reason` | False | string; minLength=1; maxLength=4000 or null |
+  | `experience` | False | string; maxLength=4000 or null |
+  | `supporting_file_id` | False | uuid or null |
+  | `psea_certificate_file_id` | False | uuid or null |
+
+  Unknown fields are rejected. PATCH distinguishes omitted fields from explicit null; required fields cannot be cleared. Workflow status and reviewer fields are server-controlled.
+
+  ```json
+  {
+    "status": "APPROVED"
+  }
+  ```
+
+  ## Response
+
+  Expected HTTP **422**. Success: `{success: true, message, data}`; lists add `meta`. Errors use `detail`.
+
+  Illustrative success shape; UUIDs, timestamps and values are examples.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "created_at": "2026-10-06T00:00:00Z",
+      "updated_at": "2026-10-06T00:00:00Z",
+      "applicant_user_id": null,
+      "application_type": "Example",
+      "organization_id": null,
+      "organization_registration_request_id": null,
+      "administrative_area_id": null,
+      "designation": null,
+      "reason": "Example",
+      "experience": null,
+      "supporting_file_id": null,
+      "psea_certificate_file_id": null,
+      "status": "Example",
+      "submitted_at": "2026-10-06T00:00:00Z",
+      "reviewed_by_user_id": null,
+      "reviewed_at": null,
+      "review_comment": null,
+      "actions": []
+    }
+  }
+  ```
+
+  ## Security and errors
+
+  401 unauthenticated; 403 missing permission or scope; 404 missing or inaccessible private resource; 409 duplicate or invalid transition/target; 422 malformed input or policy mismatch; 429 verification cooldown; 503 required storage/role service unavailable. Generic file access does not grant access to another user's consent. Submit only file IDs, never storage paths or URLs. Domain files remain private and retained.
+
+  See `server/docs/onboarding.md` and the Onboarding folder Docs for policy defaults, setup, and scenarios A–G. Use the existing Files folder for upload/PUT/complete; set GUARDIAN_CONSENT, ORGANIZATION_DOCUMENT or COORDINATOR_DOCUMENT before creating the upload. This API reference is a menu: run the documented scenario sequence rather than every mutation in order.

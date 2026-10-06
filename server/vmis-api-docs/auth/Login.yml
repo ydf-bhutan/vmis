@@ -10,8 +10,8 @@ http:
     type: json
     data: |-
       {
-        "email": "12230035.gcit@rub.edu.bt",
-        "password": "Password@1234567"
+        "email": "{{admin_email}}",
+        "password": "{{admin_password}}"
       }
   auth: inherit
 
@@ -40,3 +40,5 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: Ani api dhi login.

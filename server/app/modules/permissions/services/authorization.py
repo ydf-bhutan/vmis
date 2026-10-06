@@ -20,23 +20,30 @@ async def has_permission(
     return permission_code in await get_user_permission_codes(session, user_id)
 
 
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> User:
+    if credentials is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing bearer token")
+    try:
+        user_id = decode_access_token(credentials.credentials, settings)
+    except (InvalidTokenError, ValueError) as exc:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "Invalid bearer token"
+        ) from exc
+    user = await session.get(User, user_id)
+    if user is None or user.status != UserStatus.ACTIVE:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid bearer token")
+    return user
+
+
 def require_permission(permission_code: str):
     async def dependency(
-        credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+        user: User = Depends(get_current_user),
         session: AsyncSession = Depends(get_db),
-        settings: Settings = Depends(get_settings),
     ) -> User:
-        if credentials is None:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing bearer token")
-        try:
-            user_id = decode_access_token(credentials.credentials, settings)
-        except (InvalidTokenError, ValueError) as exc:
-            raise HTTPException(
-                status.HTTP_401_UNAUTHORIZED, "Invalid bearer token"
-            ) from exc
-        user = await session.get(User, user_id)
-        if user is None or user.status != UserStatus.ACTIVE:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid bearer token")
         if not await has_permission(session, user.id, permission_code):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient permissions")
         return user

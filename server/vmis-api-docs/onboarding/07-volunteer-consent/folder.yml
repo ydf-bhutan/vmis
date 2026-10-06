@@ -1,0 +1,8 @@
+info:
+  name: Volunteer Consent
+  type: folder
+  seq: 7
+docs: |
+  # Volunteer Consent
+
+  API reference requests. Follow scenarios A–G in the Onboarding folder Docs. Do not run all mutually exclusive review actions consecutively.

@@ -117,7 +117,7 @@ export function LoginForm() {
       <p className="mt-5 text-center text-xs text-muted-foreground">
         Don&apos;t have an account?{" "}
         <Link
-          href="/#get-started"
+          href="/join"
           className="text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           Sign up

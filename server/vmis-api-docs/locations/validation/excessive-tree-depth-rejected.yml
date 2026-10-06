@@ -1,0 +1,124 @@
+info:
+  name: Excessive tree depth rejected
+  type: http
+  seq: 10
+http:
+  method: GET
+  url: '{{base_url}}/admin/locations/tree?country_id={{country_id}}&max_depth=11'
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  params:
+    - name: country_id
+      value: '{{country_id}}'
+      type: query
+      description: uuid
+    - name: root_id
+      value: ''
+      type: query
+      description: uuid or null
+      disabled: true
+    - name: max_depth
+      value: '11'
+      type: query
+      description: 'integer; minimum: `1`; maximum: `10`; default: `3`'
+    - name: include_inactive
+      value: 'false'
+      type: query
+      description: 'boolean; default: `false`'
+      disabled: true
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["access_token", "country_id"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 422", function () {
+          expect(res.getStatus()).to.equal(422);
+        });
+        test("FastAPI error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+          expect(res.getBody().detail).to.be.a("array");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Excessive tree depth rejected
+
+  `GET /api/v1/admin/locations/tree`
+
+  Read nested location summaries with children arrays, bounded by depth and node count.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.read`.
+  Admin reads additionally require `locations.read_inactive` when returning inactive records or using `include_inactive=true` / `is_active=false`.
+
+  ## Workflow and example
+
+  Required variables: `access_token`, `country_id`.
+  Login supplies `access_token`; earlier creation/discovery requests supply UUIDs. See the Locations folder Docs for the run order.
+  max_depth=11 exceeds the endpoint maximum of 10 and returns a validation error.
+
+  ## Parameters
+
+  | Name | In | Required | Type, limits and default |
+  | --- | --- | --- | --- |
+  | `country_id` | query | yes | uuid |
+  | `root_id` | query | no | uuid or null |
+  | `max_depth` | query | no | integer; minimum: `1`; maximum: `10`; default: `3` |
+  | `include_inactive` | query | no | boolean; default: `false` |
+
+  Query parameters used by this example are enabled in the Params tab; other optional filters are disabled. Enable a filter and supply its value to use it.
+
+  ## Response
+
+  This example expects **HTTP 422**.
+  Example error response; error wording may change when a different rule is violated.
+
+  ```json
+  {
+    "detail": [
+      {
+        "type": "less_than_equal",
+        "loc": [
+          "query",
+          "max_depth"
+        ],
+        "msg": "Input should be less than or equal to 10",
+        "input": "11",
+        "ctx": {
+          "le": 10
+        }
+      }
+    ]
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 401 | Missing, expired or invalid bearer token, or an inactive/missing user. |
+  | 403 | Required permission is missing; inactive reads additionally require locations.read_inactive. |
+  | 404 | A referenced record does not exist or is hidden by active-only access. |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |
+  | 409 | Duplicate data, invalid hierarchy/lifecycle, in-use configuration or traversal limit, as applicable. Business-error detail is a string. |
+
+  Country ownership is immutable. Parent and child must share a country and have increasing type levels. Once rules exist, every edge must be permitted. Active nodes require active ancestors, country and type. A type with an incoming rule cannot be a root.
+  Trees/descendants accept depth 1..10 (default 3), counting edges below the root, and at most 1,000 total nodes including roots. Overlarge results return 409; select a narrower root or depth. Maximum stored path is 64 nodes.
+  Master geography has no hard-delete API. DELETE removes only an unused parent rule.

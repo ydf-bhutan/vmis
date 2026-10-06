@@ -3,3 +3,12 @@ variables:
   - name: base_url
     value: http://localhost:8000/api/v1
     description: ""
+  - secret: true
+    name: admin_password
+    description: ""
+  - name: admin_email
+    value: 12230035.gcit@rub.edu.bt
+    description: ""
+  - name: api_origin
+    value: http://localhost:8000
+    description: ""

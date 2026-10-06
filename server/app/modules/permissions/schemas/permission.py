@@ -11,4 +11,7 @@ class PermissionRead(BaseModel):
     code: str
     name: str
     description: str | None
+    module: str
+    is_active: bool
+    updated_at: datetime
     created_at: datetime

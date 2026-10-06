@@ -3,6 +3,27 @@ opencollection: 1.0.0
 info:
   name: vmis-api-docs
 bundled: false
+docs: |
+  # VMIS API documentation
+
+  **Emails** provides Admin delivery queue inspection/retry/cancel requests.
+  Use the Onboarding Admin login/environment. Google SMTP setup and standalone
+  worker commands are in its folder Docs and server/docs/email.md.
+
+  **Onboarding** contains organizations, consent, memberships, coordinator
+  applications/assignments and eligibility. Select **onboarding local**. Follow
+  scenarios A–G in its folder Docs; review actions are mutually exclusive.
+  Existing Postman Files collection also contains the Onboarding folder.
+
+  **Files** contains 47 native requests for private single/multipart uploads,
+  downloads, ownership validation, abort and cleanup. Select **files local**,
+  configure credentials locally and start with **01 Authentication and Health**.
+  The Files folder Docs provide the API catalog and step-by-step workflows.
+
+  **Locations** contains public/admin geography requests; select the appropriate
+  local environment before running it. Existing auth and user requests are preserved.
+
+  For local setup and request-file links, open README.md in this collection.
 extensions:
   bruno:
     ignore:

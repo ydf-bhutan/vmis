@@ -1,0 +1,8 @@
+info:
+  name: Admin Organizations
+  type: folder
+  seq: 5
+docs: |
+  # Admin Organizations
+
+  API reference requests. Follow scenarios A–G in the Onboarding folder Docs. Do not run all mutually exclusive review actions consecutively.

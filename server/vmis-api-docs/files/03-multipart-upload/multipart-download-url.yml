@@ -1,0 +1,95 @@
+info:
+  name: Multipart download URL
+  type: http
+  seq: 9
+http:
+  method: POST
+  url: '{{base_url}}/files/{{multipart_file_id}}/download-url'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        bru.deleteVar("multipart_download_url");
+        const required = ["access_token", "multipart_file_id"];
+        for (const name of required) {
+         const value=bru.getVar(name) ?? bru.getEnvVar(name);
+         if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing " + name + "; configure Files environment or run the preceding request.");
+        }
+    - type: after-response
+      code: |
+        if (res.getStatus() === 200) {
+         const value=res.getBody()?.data.download_url;
+         if (value === undefined || value === null) { bru.deleteVar("multipart_download_url"); throw new Error("Missing captured multipart_download_url"); }
+         bru.setVar("multipart_download_url",value);
+        } else { bru.deleteVar("multipart_download_url"); }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("VMIS success envelope", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Multipart download URL
+
+  `POST /api/v1/files/{{multipart_file_id}}/download-url`
+
+  Same private access/integrity checks as a single file.
+
+  ## Authorization and prerequisites
+
+  Owner: `files.view_own`, `files.view_all` or `files.manage`. Another user's private file: `files.view_all` or `files.manage`. Unauthorized foreign records are hidden with HTTP 404.
+  Send `Authorization: Bearer {{access_token}}`. Run Login first; refresh uses the cookie jar.
+  Prerequisite variables: `access_token`, `multipart_file_id`.
+  Captures runtime variables: `multipart_download_url`. Saved values are cleared on failure; signed URLs are not environment-file credentials.
+
+  ## Request headers
+
+  JSON bodies use `Content-Type: application/json`. Bodyless completion, abort, download-url, DELETE and purge requests require no JSON payload. Files API responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+  ## Parameters
+
+  | Name | Location | Required | Type and limits |
+  | --- | --- | --- | --- |
+  | `file_id` | path | yes | uuid |
+
+  ## Response
+
+  Expected **HTTP 200**. VMIS success envelope: success=true, message (normally null), data; paginated lists additionally return meta.
+
+  | data field | Type |
+  | --- | --- |
+  | `file_id` | uuid |
+  | `download_url` | string |
+  | `expires_at` | date-time |
+
+  ### Example response
+
+  Illustrative values; IDs, timestamps, limits and permissions depend on the server. URL/JWT placeholders are not usable credentials.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "file_id": "11111111-1111-4111-8111-111111111111",
+      "download_url": "https://storage.example.bt/vmis-private/verified-object?<signed-query>",
+      "expires_at": "2026-10-05T09:05:00Z"
+    }
+  }
+  ```
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

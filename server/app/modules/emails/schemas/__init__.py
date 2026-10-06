@@ -1,0 +1,65 @@
+import uuid
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from app.shared.workflow_schemas import Read
+
+JobStatus = Literal["PENDING", "PROCESSING", "SENT", "FAILED", "CANCELLED"]
+TemplateName = Literal["TRANSACTIONAL", "EMAIL_VERIFICATION", "WORKFLOW_NOTIFICATION"]
+
+
+class EmailInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+
+class TransactionalContent(EmailInput):
+    subject: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=100000)
+    html: str | None = Field(default=None, max_length=100000)
+
+    @field_validator("subject")
+    @classmethod
+    def safe_subject(cls, value: str):
+        if any(ord(c) < 32 or ord(c) == 127 for c in value):
+            raise ValueError("Subject cannot contain control characters")
+        return value
+
+
+class VerificationContext(EmailInput):
+    verification_id: uuid.UUID
+    user_id: uuid.UUID
+
+
+class WorkflowContext(EmailInput):
+    event_id: uuid.UUID
+
+
+class EmailEnqueue(EmailInput):
+    recipient_email: EmailStr
+    template_name: TemplateName
+    context: dict[str, Any]
+    idempotency_key: str = Field(min_length=1, max_length=200)
+    recipient_user_id: uuid.UUID | None = None
+    workflow_event_id: uuid.UUID | None = None
+
+
+class EmailJobRead(Read):
+    recipient_email: str
+    recipient_user_id: uuid.UUID | None
+    workflow_event_id: uuid.UUID | None
+    template_name: str
+    status: JobStatus
+    attempts: int
+    available_at: datetime
+    sent_at: datetime | None
+    last_error_code: str | None
+
+
+class EmailQueueStats(EmailInput):
+    counts: dict[str, int]
+    oldest_pending_at: datetime | None
+    outbox_counts: dict[str, int]
+    oldest_undispatched_at: datetime | None
+    email_enabled: bool

@@ -1,0 +1,96 @@
+"""Shared API contract wording used by route metadata and client collections."""
+
+TAGS = frozenset(
+    {
+        "onboarding",
+        "organizations (public)",
+        "organizations (admin)",
+        "organization registration requests",
+        "organization memberships",
+        "Volunteer onboarding (own)",
+        "Volunteer consent review",
+        "Scoped Volunteer directory",
+        "coordinator applications",
+        "coordinator assignments",
+    }
+)
+
+
+def operation_description(path: str, method: str) -> str:
+    public = path in {
+        "/api/v1/organizations",
+        "/api/v1/organization-types",
+        "/api/v1/auth/register",
+        "/api/v1/onboarding/options",
+    } or path.startswith("/api/v1/organizations/")
+    auth = (
+        "Public endpoint. Organization discovery includes only ACTIVE canonical organizations and active types."
+        if public
+        else "Requires an ACTIVE account and a valid bearer access token."
+    )
+    if path == "/api/v1/onboarding/options":
+        auth = "Public registration policy flags only. SMTP credentials and internal reviewer settings are excluded."
+    elif path in {"/api/v1/auth/register", "/api/v1/volunteers/register"}:
+        auth = "Public registration endpoint. Register once: duplicate normalized email or username returns 409; existing users must log in. Basic registration grants APPLICANT; Volunteer registration grants VOLUNTEER. Neither grants coordinator privileges."
+    elif path == "/api/v1/auth/login":
+        auth = "Public login using email/password and a trusted Origin header. The account must be ACTIVE. Returns an access JWT; the opaque refresh token remains in the HttpOnly vmis_refresh cookie jar."
+    elif path in {"/api/v1/auth/refresh", "/api/v1/auth/logout"}:
+        auth = "Uses the most recently logged-in account's HttpOnly vmis_refresh cookie and a trusted Origin header. No bearer token body or exported refresh token is required."
+    if "/me/" in path or path in {
+        "/api/v1/coordinator-applications",
+        "/api/v1/organization-registration-requests",
+    }:
+        auth += " Only the current user's records are accessible. Volunteer-specific profile, affiliation and consent submission require the VOLUNTEER role; coordinator applicants can use a basic APPLICANT account."
+    if "volunteer-consents" in path:
+        auth += " Requires the corresponding volunteers.consents read/review permission plus the current responsible organization assignment and active CLUSTER_COORDINATOR role. Admin override is explicit. Dzongkhag fallback is configurable and applies only without an eligible Cluster Coordinator. Outside-scope direct access returns 403."
+    elif "/coordinator/organization-memberships" in path:
+        auth += " Requires organizations.memberships read/review permission and a live assignment for the membership's organization, or explicit Admin membership management permission."
+    elif path.startswith("/api/v1/admin/organization-registration-requests"):
+        auth += " Requires the corresponding organizations.requests permission. Review is Admin-only by default; optional Dzongkhag delegation remains limited to the assigned area. Global read permission does not itself grant global approval."
+    elif path.startswith("/api/v1/admin/coordinator-applications"):
+        auth += " Requires the corresponding coordinators.applications read_all/approve/request_revision/reject permission."
+    elif path.startswith(
+        ("/api/v1/admin/volunteers", "/api/v1/coordinator/volunteers")
+    ):
+        auth += " Requires volunteers.read_scoped with live organization/area assignments and roles, or volunteers.read_all. Lists omit guardian data and contact details."
+    elif path.startswith("/api/v1/admin/"):
+        auth += " Requires the corresponding organizations lifecycle/types permission or coordinators.assignments read/manage permission."
+    if path.endswith("/approve"):
+        auth += " Only PENDING records can be approved. Organization approval creates/resolves a canonical organization and does not approve a coordinator. Coordinator approval requires an approved ACTIVE target, a verified active applicant by default, and atomically creates the role and scoped assignment."
+        if "organization-memberships" in path:
+            auth += " Affiliation approval transitions PENDING to ACTIVE without granting any coordinator role."
+    elif path.endswith(("/request-revision", "/reject")):
+        auth += " Only PENDING submissions can be reviewed; a nonblank comment is mandatory. Revision preserves history and allows the owner to edit and resubmit."
+    elif path.endswith("/verify"):
+        auth += " Only PENDING consent can become VERIFIED. This changes consent status without changing account status or granting coordinator privileges."
+    elif path.endswith("/resubmit"):
+        auth += " Only REVISION_REQUIRED records may be resubmitted to PENDING. Previous review actions and document references remain in history."
+    elif path.endswith("/cancel"):
+        auth += " Only the owner can cancel PENDING or REVISION_REQUIRED records; history is retained."
+    elif method == "PATCH" and any(
+        s in path
+        for s in [
+            "registration-requests",
+            "coordinator-applications",
+            "volunteer-consent",
+        ]
+    ):
+        auth += " Editing is allowed only in REVISION_REQUIRED. Status, reviewer metadata and assignment targets cannot be patched."
+    if "document-url" in path:
+        auth += " Returns a short-lived private download URL only after domain authorization. Treat the URL as a secret."
+    if method in {"POST", "PATCH"} and path in {
+        "/api/v1/me/volunteer-consent",
+        "/api/v1/coordinator-applications",
+        "/api/v1/organization-registration-requests",
+    }:
+        auth += " Attached files must be owned, PRIVATE and READY with the exact GUARDIAN_CONSENT, COORDINATOR_DOCUMENT or ORGANIZATION_DOCUMENT purpose."
+    if path.endswith("/assign"):
+        auth += " Manual assignment is disabled by default and requires ONBOARDING_ALLOW_MANUAL_COORDINATOR_ASSIGNMENT=true."
+    if path.endswith("email-verification/request"):
+        auth += " Queues a verification event for the Google SMTP email worker. Delivery requires EMAIL_ENABLED and configured SMTP credentials. EMAIL_WORKER_IN_APP=true runs the worker with the API; otherwise start it separately. QUEUED does not mean sent. The default response never returns the token. Request cooldown is 60 seconds."
+    if path.endswith("email-verification/confirm"):
+        auth += " Requires the current owner's unexpired one-time token; reused, changed-email or invalid tokens are rejected."
+    return (
+        auth
+        + " Errors: 401 authentication; 403 permission/scope; 404 missing/private record; 409 duplicate, invalid transition or target conflict; 422 input/policy validation; 503 unavailable required service. Lists use page/page_size (maximum 100); error responses contain detail."
+    )

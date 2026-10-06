@@ -1,0 +1,158 @@
+info:
+  name: Complete multipart
+  type: http
+  seq: 7
+http:
+  method: POST
+  url: '{{base_url}}/files/multipart/{{multipart_session_id}}/complete'
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "parts": [
+          {
+            "part_number": 1,
+            "etag": "{{part_1_etag}}"
+          },
+          {
+            "part_number": 2,
+            "etag": "{{part_2_etag}}"
+          }
+        ]
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["access_token", "multipart_session_id", "part_1_etag", "part_2_etag"];
+        for (const name of required) {
+         const value=bru.getVar(name) ?? bru.getEnvVar(name);
+         if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing " + name + "; configure Files environment or run the preceding request.");
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("VMIS success envelope", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Complete multipart
+
+  `POST /api/v1/files/multipart/{{multipart_session_id}}/complete`
+
+  Submit all expected parts in ascending order. Actual RustFS part count, sizes and ETags are checked before assembly, content verification and final publication.
+
+  ## Authorization and prerequisites
+
+  Requires `files.upload`. Existing sessions must belong to the current user; a caller with `files.manage` may manage another user's session, but still needs `files.upload`.
+  Send `Authorization: Bearer {{access_token}}`. Run Login first; refresh uses the cookie jar.
+  Prerequisite variables: `access_token`, `multipart_session_id`, `part_1_etag`, `part_2_etag`.
+
+  ## Request headers
+
+  JSON bodies use `Content-Type: application/json`. Bodyless completion, abort, download-url, DELETE and purge requests require no JSON payload. Files API responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+  ## Parameters
+
+  | Name | Location | Required | Type and limits |
+  | --- | --- | --- | --- |
+  | `upload_session_id` | path | yes | uuid |
+
+  ## JSON fields
+
+  | Field | Required | Type and limits |
+  | --- | --- | --- |
+  | `parts` | yes | array; min items 1; max items 10000 |
+
+  Each part has integer part_number (1..10000) and a quoted/unquoted hexadecimal S3 ETag. Numbers must be unique and ascending; the service also validates actual expected count and sizes.
+
+  The Files input schemas reject extra fields. Clients cannot set bucket/key/owner/status/visibility.
+
+  ## Response
+
+  Expected **HTTP 200**. VMIS success envelope: success=true, message (normally null), data; paginated lists additionally return meta.
+
+  | data field | Type |
+  | --- | --- |
+  | `id` | uuid |
+  | `original_filename` | string |
+  | `mime_type` | string |
+  | `detected_mime_type` | string or null |
+  | `size_bytes` | integer or null |
+  | `checksum_sha256` | string or null |
+  | `visibility` | PRIVATE, INTERNAL, PUBLIC |
+  | `status` | PENDING_UPLOAD, UPLOADED, VALIDATING, READY, REJECTED, FAILED, DELETED |
+  | `scan_status` | NOT_CONFIGURED, PENDING, CLEAN, INFECTED, ERROR |
+  | `purpose` | string |
+  | `is_temporary` | boolean |
+  | `expires_at` | date-time or null |
+  | `verified_at` | date-time or null |
+  | `created_at` | date-time |
+  | `updated_at` | date-time |
+  | `deleted_at` | date-time or null |
+  | `purged_at` | date-time or null |
+
+  Configured Bruno body (variables are interpolated before sending):
+
+  ```json
+  {
+    "parts": [
+      {
+        "part_number": 1,
+        "etag": "{{part_1_etag}}"
+      },
+      {
+        "part_number": 2,
+        "etag": "{{part_2_etag}}"
+      }
+    ]
+  }
+  ```
+
+  ### Example response
+
+  Illustrative values; IDs, timestamps, limits and permissions depend on the server. URL/JWT placeholders are not usable credentials.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "original_filename": "multipart.pdf",
+      "mime_type": "application/pdf",
+      "detected_mime_type": "application/pdf",
+      "size_bytes": 9437184,
+      "checksum_sha256": null,
+      "visibility": "PRIVATE",
+      "status": "READY",
+      "scan_status": "NOT_CONFIGURED",
+      "purpose": "GENERAL_PRIVATE_DOCUMENT",
+      "is_temporary": true,
+      "expires_at": "2026-10-06T09:00:01Z",
+      "verified_at": "2026-10-05T09:00:01Z",
+      "created_at": "2026-10-05T09:00:00Z",
+      "updated_at": "2026-10-05T09:00:01Z",
+      "deleted_at": null,
+      "purged_at": null
+    }
+  }
+  ```
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

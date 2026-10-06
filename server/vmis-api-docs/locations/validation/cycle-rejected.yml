@@ -1,0 +1,112 @@
+info:
+  name: Cycle rejected
+  type: http
+  seq: 7
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations/{{root_location_id}}/move'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "parent_id": "{{child_location_id}}"
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["access_token", "child_location_id", "root_location_id"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 409", function () {
+          expect(res.getStatus()).to.equal(409);
+        });
+        test("FastAPI error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+          expect(res.getBody().detail).to.be.a("string");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Cycle rejected
+
+  `POST /api/v1/admin/locations/{location_id}/move`
+
+  Move an existing location and its subtree to a compatible parent in the same country.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.areas.move`.
+
+  ## Workflow and example
+
+  Required variables: `access_token`, `child_location_id`, `root_location_id`.
+  Login supplies `access_token`; earlier creation/discovery requests supply UUIDs. See the Locations folder Docs for the run order.
+  Moving the root under its child would introduce a cycle and must fail without changing the tree.
+
+  ## Parameters
+
+  | Name | In | Required | Type, limits and default |
+  | --- | --- | --- | --- |
+  | `location_id` | path | yes | uuid |
+
+  ## JSON body
+
+  | Field | Required | Type, limits and default |
+  | --- | --- | --- |
+  | `parent_id` | yes | uuid or null |
+
+  Unknown JSON fields are rejected. Names are trimmed. ISO/type codes are normalized to uppercase.
+
+  Configured request body:
+
+  ```json
+  {
+    "parent_id": "{{child_location_id}}"
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 409**.
+  Example error response; error wording may change when a different rule is violated.
+
+  ```json
+  {
+    "detail": "Move would create a cycle below a descendant"
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 401 | Missing, expired or invalid bearer token, or an inactive/missing user. |
+  | 403 | Required permission is missing; inactive reads additionally require locations.read_inactive. |
+  | 404 | A referenced record does not exist or is hidden by active-only access. |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |
+  | 409 | Duplicate data, invalid hierarchy/lifecycle, in-use configuration or traversal limit, as applicable. Business-error detail is a string. |
+
+  Country ownership is immutable. Parent and child must share a country and have increasing type levels. Once rules exist, every edge must be permitted. Active nodes require active ancestors, country and type. A type with an incoming rule cannot be a root.
+  Trees/descendants accept depth 1..10 (default 3), counting edges below the root, and at most 1,000 total nodes including roots. Overlarge results return 409; select a narrower root or depth. Maximum stored path is 64 nodes.
+  Master geography has no hard-delete API. DELETE removes only an unused parent rule.
+
+  Set `parent_id` to a compatible parent UUID to move the node. Explicit null requests promotion to a root; that is rejected if the node type has an incoming parent rule. The example LOCALITY type has an incoming REGION rule, so it cannot be promoted to a root.

@@ -1,0 +1,72 @@
+"""Server-controlled upload policies; clients cannot supply their own policy."""
+
+from dataclasses import dataclass
+
+from fastapi import HTTPException
+
+from app.core.config import Settings
+from app.modules.files.constants import GENERAL_PRIVATE_DOCUMENT, GENERAL_PRIVATE_IMAGE
+
+
+@dataclass(frozen=True)
+class UploadPolicy:
+    purpose: str
+    max_size_bytes: int
+    allowed_mime_types: frozenset[str]
+    extensions: dict[str, frozenset[str]]
+    allow_multipart: bool = True
+    download_disposition: str = "attachment"
+
+
+class UploadPolicyRegistry:
+    def __init__(self, settings: Settings):
+        images = frozenset({"image/jpeg", "image/png"})
+        extensions = {
+            "image/jpeg": frozenset({"jpg", "jpeg"}),
+            "image/png": frozenset({"png"}),
+            "application/pdf": frozenset({"pdf"}),
+        }
+        self._policies = {
+            GENERAL_PRIVATE_DOCUMENT: UploadPolicy(
+                GENERAL_PRIVATE_DOCUMENT,
+                min(
+                    settings.file_document_max_size_bytes,
+                    settings.file_max_upload_size_bytes,
+                ),
+                images | {"application/pdf"},
+                extensions,
+            ),
+            GENERAL_PRIVATE_IMAGE: UploadPolicy(
+                GENERAL_PRIVATE_IMAGE,
+                min(
+                    settings.file_image_max_size_bytes,
+                    settings.file_max_upload_size_bytes,
+                ),
+                images,
+                extensions,
+                allow_multipart=False,
+            ),
+        }
+        for purpose in (
+            "GUARDIAN_CONSENT",
+            "ORGANIZATION_DOCUMENT",
+            "COORDINATOR_DOCUMENT",
+        ):
+            self._policies[purpose] = UploadPolicy(
+                purpose,
+                min(10 * 1024**2, settings.file_max_upload_size_bytes),
+                images | {"application/pdf"},
+                extensions,
+            )
+
+    def register(self, policy: UploadPolicy) -> None:
+        """Internal startup extension point; not exposed to clients."""
+        if policy.purpose in self._policies:
+            raise ValueError("Upload policy already registered")
+        self._policies[policy.purpose] = policy
+
+    def get(self, purpose: str) -> UploadPolicy:
+        try:
+            return self._policies[purpose]
+        except KeyError:
+            raise HTTPException(422, "Unsupported file purpose") from None

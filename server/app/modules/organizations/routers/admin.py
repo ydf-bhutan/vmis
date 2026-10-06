@@ -1,0 +1,243 @@
+import uuid
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.session import get_db
+from app.modules.onboarding.documentation import operation_description
+from app.modules.onboarding.services.common import WorkflowActor, found, get_actor
+from app.modules.organizations import repositories as repo
+from app.modules.organizations.models import Organization, OrganizationType
+from app.modules.organizations.schemas import (
+    OrganizationCreate,
+    OrganizationResponse,
+    OrganizationTypeCreate,
+    OrganizationTypeResponse,
+    OrganizationTypeUpdate,
+    OrganizationUpdate,
+)
+from app.modules.organizations.services import organizations as service
+from app.shared import (
+    ApiResponse,
+    PaginatedApiResponse,
+    PaginationParams,
+    paginate_statement,
+    pagination_params,
+)
+
+router = APIRouter(prefix="/api/v1/admin", tags=["organizations (admin)"])
+
+
+@router.get(
+    "/organization-types",
+    response_model=PaginatedApiResponse[OrganizationTypeResponse],
+    summary="GET admin/organization-types",
+    description=operation_description("/api/v1/admin/organization-types", "GET"),
+)
+async def types(
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    actor.require("organizations.types.manage")
+    rows, meta = await paginate_statement(
+        db,
+        select(OrganizationType).order_by(OrganizationType.name, OrganizationType.id),
+        pagination,
+    )
+    return {"data": rows, "meta": meta}
+
+
+@router.post(
+    "/organization-types",
+    status_code=201,
+    response_model=ApiResponse[OrganizationTypeResponse],
+    summary="POST admin/organization-types",
+    description=operation_description("/api/v1/admin/organization-types", "POST"),
+)
+async def create_type(
+    data: OrganizationTypeCreate,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.create_type(db, actor, data)}
+
+
+@router.patch(
+    "/organization-types/{type_id}",
+    response_model=ApiResponse[OrganizationTypeResponse],
+    summary="PATCH admin/organization-types/{type_id}",
+    description=operation_description(
+        "/api/v1/admin/organization-types/{type_id}", "PATCH"
+    ),
+)
+async def update_type(
+    type_id: uuid.UUID,
+    data: OrganizationTypeUpdate,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.update_type(db, actor, type_id, data)}
+
+
+@router.post(
+    "/organization-types/{type_id}/activate",
+    response_model=ApiResponse[OrganizationTypeResponse],
+    summary="POST admin/organization-types/{type_id}/activate",
+    description=operation_description(
+        "/api/v1/admin/organization-types/{type_id}/activate", "POST"
+    ),
+)
+async def activate_type(
+    type_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.set_type_active(db, actor, type_id, True)}
+
+
+@router.post(
+    "/organization-types/{type_id}/deactivate",
+    response_model=ApiResponse[OrganizationTypeResponse],
+    summary="POST admin/organization-types/{type_id}/deactivate",
+    description=operation_description(
+        "/api/v1/admin/organization-types/{type_id}/deactivate", "POST"
+    ),
+)
+async def deactivate_type(
+    type_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.set_type_active(db, actor, type_id, False)}
+
+
+@router.get(
+    "/organizations",
+    response_model=PaginatedApiResponse[OrganizationResponse],
+    summary="GET admin/organizations",
+    description=operation_description("/api/v1/admin/organizations", "GET"),
+)
+async def organizations(
+    search: str | None = Query(None, max_length=255),
+    organization_type_id: uuid.UUID | None = None,
+    organization_type_code: str | None = Query(None, max_length=50),
+    location_id: uuid.UUID | None = None,
+    status: Literal["ACTIVE", "SUSPENDED", "ARCHIVED"] | None = None,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    actor.require("organizations.read")
+    rows, meta = await repo.organization_list(
+        db,
+        pagination,
+        public=False,
+        search=search,
+        type_id=organization_type_id,
+        type_code=organization_type_code,
+        location_id=location_id,
+        status=status,
+    )
+    return {"data": rows, "meta": meta}
+
+
+@router.post(
+    "/organizations",
+    status_code=201,
+    response_model=ApiResponse[OrganizationResponse],
+    summary="POST admin/organizations",
+    description=operation_description("/api/v1/admin/organizations", "POST"),
+)
+async def create(
+    data: OrganizationCreate,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.create(db, actor, data)}
+
+
+@router.get(
+    "/organizations/{organization_id}",
+    response_model=ApiResponse[OrganizationResponse],
+    summary="GET admin/organizations/{organization_id}",
+    description=operation_description(
+        "/api/v1/admin/organizations/{organization_id}", "GET"
+    ),
+)
+async def get(
+    organization_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    actor.require("organizations.read")
+    return {
+        "data": found(await repo.get(db, Organization, organization_id), "Organization")
+    }
+
+
+@router.patch(
+    "/organizations/{organization_id}",
+    response_model=ApiResponse[OrganizationResponse],
+    summary="PATCH admin/organizations/{organization_id}",
+    description=operation_description(
+        "/api/v1/admin/organizations/{organization_id}", "PATCH"
+    ),
+)
+async def update(
+    organization_id: uuid.UUID,
+    data: OrganizationUpdate,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.update(db, actor, organization_id, data)}
+
+
+@router.post(
+    "/organizations/{organization_id}/activate",
+    response_model=ApiResponse[OrganizationResponse],
+    summary="POST admin/organizations/{organization_id}/activate",
+    description=operation_description(
+        "/api/v1/admin/organizations/{organization_id}/activate", "POST"
+    ),
+)
+async def activate(
+    organization_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.set_status(db, actor, organization_id, "ACTIVE")}
+
+
+@router.post(
+    "/organizations/{organization_id}/suspend",
+    response_model=ApiResponse[OrganizationResponse],
+    summary="POST admin/organizations/{organization_id}/suspend",
+    description=operation_description(
+        "/api/v1/admin/organizations/{organization_id}/suspend", "POST"
+    ),
+)
+async def suspend(
+    organization_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.set_status(db, actor, organization_id, "SUSPENDED")}
+
+
+@router.post(
+    "/organizations/{organization_id}/archive",
+    response_model=ApiResponse[OrganizationResponse],
+    summary="POST admin/organizations/{organization_id}/archive",
+    description=operation_description(
+        "/api/v1/admin/organizations/{organization_id}/archive", "POST"
+    ),
+)
+async def archive(
+    organization_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.set_status(db, actor, organization_id, "ARCHIVED")}

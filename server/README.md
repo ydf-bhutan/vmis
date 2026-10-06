@@ -1,8 +1,10 @@
 ﻿# VMIS Server
 
-FastAPI backend for the Volunteer Management Information System. Implemented modules include `users`, `auth`, `roles`, and `permissions`. Volunteer registration, login, token refresh, logout, a protected current-user endpoint, and permission-protected role and permission catalogs are available.
+FastAPI backend for the Volunteer Management Information System. Implemented modules include `users`, `auth`, `roles`, `permissions`, `locations`, `files`, `organizations`, `volunteers`, `coordinators`, and `onboarding`. APIs support account registration/authentication, geography, private verified uploads, organization proposals, affiliations, guardian consent, coordinator approvals and computed eligibility.
 
 [Repository overview](../README.md) · [Client documentation](../client/README.md)
+
+[Location module setup, APIs, seed provenance and Postman flow](docs/locations.md)
 
 ## Requirements
 
@@ -221,7 +223,7 @@ server/
 `-- uv.lock
 ```
 
-The ERD contains many more entities than this implementation. The user profile's `profile_image_file_id` is kept as a UUID column without a foreign key until the ERD `files` table is implemented. Email verification is also not implemented; new volunteers are marked `ACTIVE` so they can log in after registration. The RBAC catalog protects role and permission listing and provides reusable permission checks for future endpoints; the other business modules and authorization policies still need implementation.
+The ERD contains many more entities than this implementation. The user profile's `profile_image_file_id` remains a UUID placeholder; linking it to the new Files table and adding profile workflows is deferred to the relevant domain migration. Email verification is also not implemented; new volunteers are marked `ACTIVE` so they can log in after registration. The RBAC catalog protects role and permission listing and provides reusable permission checks for future endpoints; the other business modules and authorization policies still need implementation.
 
 ## Development checks
 
@@ -234,4 +236,32 @@ uv run mypy app
 uv run pytest tests
 ```
 
-The current tests cover token validation, registration input, cookie attributes, and origin checks without a database. Database integration tests should use a separate disposable PostgreSQL database; never point tests at your development database.
+Unit tests cover authentication, schema/file validation and the S3 adapter without external storage. Geography and Files API tests use disposable PostgreSQL; never point them at an application database. Real RustFS tests are separate and explicitly opt in with `RUN_STORAGE_INTEGRATION_TESTS=true`.
+
+## Private Files infrastructure
+
+Read [docs/storage.md](docs/storage.md) for architecture, configuration, dedicated
+RustFS credentials, bucket/IAM/CORS setup, single and multipart flows, lifecycle,
+cleanup and deployment verification. Storage defaults to disabled until configured;
+enabled storage requires a private bucket and separate internal/public endpoints.
+The new migration is `20261005_0004`, after `20261004_0003`.
+
+Bruno requests are in [vmis-api-docs/files](vmis-api-docs/files/); the collection
+[setup guide](vmis-api-docs/README.md) explains the **files local** environment and
+binary sample preparation. A separate Files Postman collection is in `postman/`;
+the existing Locations collection remains unchanged.
+
+Domains use `FileService` for attachment validation, promotion and authorized
+downloads. Onboarding uses it for private consent and application documents.
+Malware scanning is an extension point and currently reports `NOT_CONFIGURED`.
+## Onboarding backend
+
+Organizations, Volunteer consent, affiliations and coordinator applications are
+documented in [docs/onboarding.md](docs/onboarding.md). Apply migration
+`20261006_0005`, rerun RBAC seeds and seed organization types before using these APIs.
+Native requests live in the existing Bruno collection under **Onboarding**;
+Postman requests extend the existing Files collection. Verification email and
+workflow notifications use the standalone Google SMTP delivery worker documented in
+[docs/email.md](docs/email.md). With EMAIL_ENABLED=true and EMAIL_WORKER_IN_APP=true,
+the API runs it in the background. Set EMAIL_WORKER_IN_APP=false to use a separate
+worker process. Transactional outbox events and email jobs retain delivery/retry history.

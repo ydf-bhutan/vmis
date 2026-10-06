@@ -1,0 +1,178 @@
+"use client"
+
+import { useState } from "react"
+import { Eye, EyeOff } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+import { PhoneInput } from "@/features/registration/components/phone-input"
+
+export type RegistrationFieldProps<Name extends string = string> = {
+  name: Name
+  label: string
+  value: string
+  onChange: (name: Name, value: string) => void
+  error?: string
+  required?: boolean
+  options?: readonly (string | { label: string; value: string })[]
+  disabled?: boolean
+  placeholder?: string
+  type?: "text" | "email" | "tel" | "date" | "password" | "textarea"
+  autoComplete?: string
+  inputMode?: React.ComponentProps<"input">["inputMode"]
+  description?: string
+  maxLength?: number
+  max?: string
+}
+
+export function RegistrationField<Name extends string>({
+  name,
+  label,
+  value,
+  onChange,
+  error,
+  required,
+  options,
+  placeholder,
+  type = "text",
+  autoComplete,
+  inputMode,
+  description,
+  maxLength,
+  max,
+  disabled,
+}: RegistrationFieldProps<Name>) {
+  const [showPassword, setShowPassword] = useState(false)
+  const describedBy =
+    [description && `${name}-help`, error && `${name}-error`]
+      .filter(Boolean)
+      .join(" ") || undefined
+  const props = {
+    id: name,
+    name,
+    value,
+    "aria-invalid": Boolean(error),
+    "aria-describedby": describedBy,
+    "aria-required": required,
+  }
+  const inputProps = {
+    ...props,
+    required,
+    placeholder,
+    max,
+    maxLength: maxLength ?? (type === "password" ? 128 : 255),
+    autoComplete,
+    inputMode,
+    disabled,
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+      onChange(name, event.target.value),
+  }
+  return (
+    <Field data-invalid={Boolean(error)}>
+      <FieldLabel htmlFor={name}>
+        {label}
+        {required && <span aria-hidden="true">*</span>}
+      </FieldLabel>
+      {options ? (
+        <Select
+          disabled={disabled}
+          value={value || null}
+          onValueChange={(selected) => onChange(name, selected ?? "")}
+          items={options.map((option) =>
+            typeof option === "string"
+              ? { label: option, value: option }
+              : option
+          )}
+        >
+          <SelectTrigger
+            id={name}
+            className="w-full"
+            aria-required={required}
+            aria-invalid={Boolean(error)}
+            aria-describedby={describedBy}
+          >
+            <SelectValue
+              placeholder={placeholder ?? `Select ${label.toLowerCase()}`}
+            />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            {options.map((option) => (
+              <SelectItem
+                key={typeof option === "string" ? option : option.value}
+                value={typeof option === "string" ? option : option.value}
+              >
+                {typeof option === "string" ? option : option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : type === "textarea" ? (
+        <Textarea
+          disabled={disabled}
+          {...props}
+          maxLength={maxLength ?? 2000}
+          placeholder={placeholder}
+          onChange={(event) => onChange(name, event.target.value)}
+        />
+      ) : type === "tel" ? (
+        <PhoneInput
+          {...inputProps}
+          value={value}
+          label={label}
+          onChange={(phone) => onChange(name, phone)}
+        />
+      ) : type === "password" ? (
+        <InputGroup>
+          <InputGroupInput
+            {...inputProps}
+            type={showPassword ? "text" : "password"}
+          />
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              type="button"
+              size="icon-xs"
+              aria-label={
+                showPassword
+                  ? `Hide ${label.toLowerCase()}`
+                  : `Show ${label.toLowerCase()}`
+              }
+              aria-pressed={showPassword}
+              aria-controls={name}
+              onClick={() => setShowPassword((visible) => !visible)}
+            >
+              {showPassword ? (
+                <EyeOff aria-hidden="true" />
+              ) : (
+                <Eye aria-hidden="true" />
+              )}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+      ) : (
+        <Input {...inputProps} type={type} />
+      )}
+      {description && (
+        <FieldDescription id={`${name}-help`}>{description}</FieldDescription>
+      )}
+      {error && <FieldError id={`${name}-error`}>{error}</FieldError>}
+    </Field>
+  )
+}
