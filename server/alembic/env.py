@@ -8,9 +8,13 @@ from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
 from app.modules.auth import models as auth_models  # noqa: F401
+from app.modules.audit_logs import models as audit_log_models  # noqa: F401
 from app.modules.permissions import models as permission_models  # noqa: F401
 from app.modules.roles import models as role_models  # noqa: F401
 from app.modules.users import models as user_models  # noqa: F401
+# from app.modules.audit_logs import models as audit_log_models 
+from app.modules.focus_areas import models as focus_area_models  # noqa: F401
+from app.modules.gnh_pillars import models as gnh_pillar_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

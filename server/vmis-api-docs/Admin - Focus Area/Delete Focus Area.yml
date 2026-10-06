@@ -1,0 +1,27 @@
+info:
+  name: Delete Focus Area
+  type: http
+  seq: 5
+
+http:
+  method: DELETE
+  url: "{{base_url}}/focus-areas/{{focus_area_id}}"
+  auth:
+    type: bearer
+    token: "{{admin_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Delete Focus Area — Overview
+
+  > Deletes an existing focus area.
+  >
+  > Use this endpoint when an administrator chooses the delete action for a focus area.
+  >
+  > Requires `focus_areas.delete`.

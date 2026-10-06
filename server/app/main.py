@@ -7,6 +7,9 @@ from app.modules.auth.routers.auth import router as auth_router
 from app.modules.permissions.routers import router as permissions_router
 from app.modules.roles.routers import router as roles_router
 from app.modules.users.routers.volunteers import router as volunteers_router
+from app.modules.audit_logs.routers import router as audit_logs_router
+from app.modules.focus_areas.routers import router as focus_areas_router
+from app.modules.gnh_pillars.routers import router as gnh_pillars_router
 
 settings = get_settings()
 
@@ -28,6 +31,9 @@ app.include_router(auth_router)
 app.include_router(volunteers_router)
 app.include_router(roles_router)
 app.include_router(permissions_router)
+app.include_router(audit_logs_router)
+app.include_router(focus_areas_router)
+app.include_router(gnh_pillars_router)
 
 @app.get("/")
 async def root() -> ApiResponse[str]:

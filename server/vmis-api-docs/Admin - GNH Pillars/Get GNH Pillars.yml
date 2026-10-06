@@ -1,0 +1,38 @@
+info:
+  name: Get GNH Pillars
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{base_url}}/gnh-pillars?page=1&page_size=20"
+  params:
+    - name: search
+      value: Environmental
+      type: query
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+    - name: page_size
+      value: "20"
+      type: query
+  auth:
+    type: bearer
+    token: "{{admin_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Get GNH Pillars — Overview
+
+  > Retrieves paginated GNH pillar reference data for authorized administrators. Supports optional search using `search` and pagination using `page` and `page_size`.
+  >
+  > Frontend use: connect this endpoint to the GNH Pillars table and search field.
+  >
+  > Requires `gnh_pillars.read`.

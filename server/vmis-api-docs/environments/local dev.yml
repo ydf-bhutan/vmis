@@ -3,3 +3,15 @@ variables:
   - name: base_url
     value: http://localhost:8000/api/v1
     description: ""
+  - name: audit_log_id
+    value: 679fcc6c-6c9e-452f-a368-608238024908
+    description: ""
+  - name: focus_area_id
+    value: 0cbaf65a-fda5-4168-8103-ba1338fb5dd0
+    description: ""
+  - name: gnh_pillar_id
+    value: d7130954-0d19-4e2b-b0f9-888d210b7812
+    description: ""
+  - secret: true
+    name: admin_token
+    description: ""
