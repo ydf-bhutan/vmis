@@ -10,7 +10,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.modules.roles.models.role import Role
-    from app.modules.users.models import User
+    from app.modules.users.models.user import User
 
 
 class UserRole(Base):

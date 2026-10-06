@@ -14,11 +14,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { plainTextToDescriptionHtml } from "@/lib/description"
 import { Textarea } from "@/components/ui/textarea"
 import { ConfirmDeleteDialog } from "@/features/dashboard/components/confirm-delete-dialog"
-import { useDemoOrganizationTypes } from "@/features/organization-types/hooks/use-demo-organization-types"
+import { useOrganizationTypes } from "@/features/organization-types/hooks/use-organization-types"
 import {
-  deleteDemoOrganizationType,
-  saveDemoOrganizationType,
-} from "@/features/organization-types/lib/demo-organization-type-storage"
+  updateOrganizationTypeStatus,
+  saveOrganizationType,
+} from "@/features/organization-types/api/organization-types-api"
 import type { OrganizationType } from "@/features/organization-types/types/organization-type"
 
 function OrganizationTypeForm({
@@ -39,7 +39,7 @@ function OrganizationTypeForm({
   const [saving, setSaving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError("")
     setFieldErrors({})
@@ -49,7 +49,7 @@ function OrganizationTypeForm({
           .string()
           .trim()
           .min(1, "Enter an organization type name.")
-          .max(120, "Organization type name must be 120 characters or fewer."),
+          .max(100, "Organization type name must be 100 characters or fewer."),
         description: z
           .string()
           .max(1500, "Description must be 1,500 characters or fewer."),
@@ -66,7 +66,7 @@ function OrganizationTypeForm({
     }
     setSaving(true)
     try {
-      saveDemoOrganizationType(
+      await saveOrganizationType(
         {
           name,
           description,
@@ -76,8 +76,8 @@ function OrganizationTypeForm({
       )
       toast.success(
         organizationType
-          ? "Focus area updated in demo records."
-          : "Focus area added to demo records."
+          ? "Organization type updated."
+          : "Organization type added."
       )
       router.push("/dashboard/organization-types")
     } catch (cause) {
@@ -90,14 +90,16 @@ function OrganizationTypeForm({
     }
   }
 
-  function remove() {
+  async function remove() {
     if (!organizationType) return
     try {
-      deleteDemoOrganizationType(organizationType.id)
-      toast.success("Organization type deleted from demo records.")
+      await updateOrganizationTypeStatus(organizationType.id, false)
+      toast.success("Organization type deactivated.")
       router.push("/dashboard/organization-types")
     } catch {
-      toast.error("Unable to delete this organization type. Please try again.")
+      toast.error(
+        "Unable to deactivate this organization type. Please try again."
+      )
     }
   }
 
@@ -112,7 +114,7 @@ function OrganizationTypeForm({
           onChange={(event) => setName(event.target.value)}
           placeholder="Name"
           required
-          maxLength={120}
+          maxLength={100}
           aria-invalid={Boolean(fieldErrors.name)}
           aria-describedby={
             fieldErrors.name ? "organization-type-name-error" : undefined
@@ -178,7 +180,7 @@ function OrganizationTypeForm({
             variant="destructive"
             onClick={() => setDeleteOpen(true)}
           >
-            Delete organization type
+            Deactivate organization type
           </Button>
         ) : (
           <span />
@@ -207,7 +209,7 @@ function OrganizationTypeForm({
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        Demo mode · Changes are saved in this browser.
+        Changes are saved in VMIS.
       </p>
       <ConfirmDeleteDialog
         target={
@@ -216,7 +218,12 @@ function OrganizationTypeForm({
             : null
         }
         onCancel={() => setDeleteOpen(false)}
-        onConfirm={remove}
+        onConfirm={() => {
+          void remove()
+        }}
+        title="Deactivate this organization type?"
+        description="It will remain in existing records and become unavailable for new registrations."
+        confirmLabel="Deactivate"
       />
     </form>
   )
@@ -228,7 +235,7 @@ export function OrganizationTypeFormPage({
   mode: "create" | "edit"
 }) {
   const params = useParams<{ typeId: string }>()
-  const organizationTypes = useDemoOrganizationTypes()
+  const organizationTypes = useOrganizationTypes()
   const organizationType =
     mode === "edit"
       ? organizationTypes?.find((item) => item.id === params.typeId)
@@ -257,9 +264,9 @@ export function OrganizationTypeFormPage({
         </div>
       ) : mode === "edit" && !organizationType ? (
         <div>
-          <h1 className="text-xl font-semibold">Focus area not found</h1>
+          <h1 className="text-xl font-semibold">Organization type not found</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            This organization type may have been deleted from the demo records.
+            This organization type is unavailable.
           </p>
         </div>
       ) : (

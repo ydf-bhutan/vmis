@@ -1,12 +1,12 @@
 import Image from "next/image"
 
 import { LoginForm } from "@/features/auth/components/login-form"
-import { LoginHeader } from "@/components/login-header"
+import { Header } from "@/components/header"
 import roundedHills from "@/assets/abstract-rounded-hills.webp"
 
 export default function LoginPage() {
   return (
-    <div className="relative isolate flex min-h-svh flex-col overflow-hidden bg-background text-foreground">
+    <div className="relative isolate flex min-h-svh flex-col overflow-clip bg-background text-foreground">
       <Image
         src={roundedHills}
         alt=""
@@ -16,7 +16,7 @@ export default function LoginPage() {
         className="pointer-events-none absolute inset-0 -z-10 object-cover object-center opacity-50"
       />
 
-      <LoginHeader />
+      <Header />
 
       <main className="relative z-10 flex flex-1 justify-center px-5 pt-20 pb-16 sm:pt-24">
         <section

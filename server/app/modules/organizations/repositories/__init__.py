@@ -1,0 +1,142 @@
+import uuid
+from typing import Any
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
+
+from app.modules.organizations.models import (
+    Organization,
+    OrganizationMembership,
+    OrganizationRegistrationRequest,
+    OrganizationType,
+)
+from app.shared import PaginationParams, paginate_statement
+from app.shared.workflow_models import IdentityTimestamps
+
+
+async def get[T: IdentityTimestamps](
+    db: AsyncSession, model: type[T], identifier: uuid.UUID, *, lock: bool = False
+) -> T | None:
+    stmt = (
+        select(model)
+        .where(model.id == identifier)
+        .execution_options(populate_existing=True)
+    )
+    return await db.scalar(stmt.with_for_update() if lock else stmt)
+
+
+async def duplicate(
+    db: AsyncSession,
+    name: str,
+    type_id: uuid.UUID,
+    location_id: uuid.UUID | None,
+    registration: str | None,
+    *,
+    exclude: uuid.UUID | None = None,
+) -> Organization | None:
+    conditions: list[ColumnElement[bool]] = [
+        (Organization.organization_type_id == type_id)
+        & (Organization.location_id == location_id)
+        & (func.lower(func.btrim(Organization.name)) == name.strip().lower())
+    ]
+    if registration:
+        conditions.append(
+            func.lower(func.btrim(Organization.registration_number))
+            == registration.strip().lower()
+        )
+    stmt = select(Organization).where(or_(*conditions))
+    if exclude:
+        stmt = stmt.where(Organization.id != exclude)
+    return await db.scalar(stmt)
+
+
+async def organization_list(
+    db: AsyncSession,
+    pagination: PaginationParams,
+    *,
+    public: bool,
+    search: str | None = None,
+    type_id: uuid.UUID | None = None,
+    type_code: str | None = None,
+    location_id: uuid.UUID | None = None,
+    status: str | None = None,
+):
+    stmt = select(Organization).join(
+        OrganizationType, OrganizationType.id == Organization.organization_type_id
+    )
+    if public:
+        stmt = stmt.where(
+            Organization.status == "ACTIVE", OrganizationType.is_active.is_(True)
+        )
+    elif status:
+        stmt = stmt.where(Organization.status == status)
+    for column, value in [
+        (Organization.organization_type_id, type_id),
+        (Organization.location_id, location_id),
+    ]:
+        if value is not None:
+            stmt = stmt.where(column == value)
+    if type_code:
+        stmt = stmt.where(OrganizationType.code == type_code.upper())
+    if search:
+        stmt = stmt.where(
+            func.lower(Organization.name).contains(search.lower(), autoescape=True)
+        )
+    return await paginate_statement(
+        db, stmt.order_by(Organization.name, Organization.id), pagination
+    )
+
+
+async def primary_membership(
+    db: AsyncSession, user_id: uuid.UUID, *, active_only: bool = False
+) -> OrganizationMembership | None:
+    stmt = select(OrganizationMembership).where(
+        OrganizationMembership.user_id == user_id,
+        OrganizationMembership.is_primary.is_(True),
+        OrganizationMembership.status.in_(
+            ["ACTIVE"] if active_only else ["ACTIVE", "PENDING"]
+        ),
+    )
+    return await db.scalar(
+        stmt.order_by(
+            OrganizationMembership.created_at.desc(), OrganizationMembership.id
+        )
+    )
+
+
+async def requests_list(db: AsyncSession, pagination: PaginationParams, **filters: Any):
+    stmt = select(OrganizationRegistrationRequest)
+    for name in ("status", "organization_type_id", "location_id", "applicant_user_id"):
+        if filters.get(name) is not None:
+            stmt = stmt.where(
+                getattr(OrganizationRegistrationRequest, name) == filters[name]
+            )
+    if filters.get("submitted_from"):
+        stmt = stmt.where(
+            OrganizationRegistrationRequest.submitted_at >= filters["submitted_from"]
+        )
+    if filters.get("submitted_to"):
+        stmt = stmt.where(
+            OrganizationRegistrationRequest.submitted_at <= filters["submitted_to"]
+        )
+    if filters.get("search"):
+        stmt = stmt.where(
+            func.lower(OrganizationRegistrationRequest.organization_name).contains(
+                filters["search"].lower(), autoescape=True
+            )
+        )
+    if "allowed_locations" in filters:
+        stmt = stmt.where(
+            OrganizationRegistrationRequest.location_id.in_(
+                filters["allowed_locations"]
+            )
+        )
+    return await paginate_statement(
+        db,
+        stmt.order_by(
+            OrganizationRegistrationRequest.submitted_at.desc(),
+            OrganizationRegistrationRequest.id,
+        ),
+        pagination,
+    )

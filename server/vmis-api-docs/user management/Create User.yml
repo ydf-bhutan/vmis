@@ -106,7 +106,7 @@ docs: |-
   - Re-sending the same email or CID after a successful create. These values must be unique; this correctly returns `409`.
   - Sending a role name/code instead of its UUID, or using an inactive/unknown role.
   - Omitting required fields, sending blank required text, or using today/future as `date_of_birth`.
-  - Completing creation when SMTP delivery fails. The transaction is rolled back and the API returns `503`.
+  - Assuming a successful create means delivery completed. Invitations are queued atomically with the account and retried by the shared email worker.
 
   ## Errors
 
@@ -116,4 +116,9 @@ docs: |-
   - `422` with `Role ID does not exist`: `role_id` is stale, malformed, a name/code instead of a UUID, or absent from this database; refresh **List Roles** and use `data[].id`
   - `422` with `Selected role is inactive`: reactivate that role or choose another active role
   - other `422`: one or more request fields failed validation; read `detail[].loc` and `detail[].msg`
-  - `503`: invitation email is not configured or delivery failed
+  - Delivery errors are recorded in the email queue; inspect the Emails collection. With `EMAIL_ENABLED=false`, queued mail waits until delivery is enabled.
+
+  ## Integrated registration contract
+
+  Dashboard labels resolve to canonical country/location records, volunteer terms and organization memberships. Ambiguous organization names are rejected. Declaring an organization does not bypass affiliation review.
+  Dzongkhag coordinators need a current role and a live assignment, can manage users only inside that area, and can assign only VOLUNTEER/APPLICANT. Administrator appointments use the coordinator approval/assignment workflows.

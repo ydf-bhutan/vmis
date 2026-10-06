@@ -1,0 +1,42 @@
+{
+  "country_iso2": "BT",
+  "source": "https://tech.gov.bt/wp-content/uploads/2024/09/data_standards.pdf",
+  "types": [
+    {"code": "DZONGKHAG", "name": "Dzongkhag", "category": "ADMINISTRATIVE", "level_order": 10, "is_required": true},
+    {"code": "GEWOG", "name": "Gewog", "category": "ADMINISTRATIVE", "level_order": 20, "is_required": false},
+    {"code": "THROMDE", "name": "Thromde", "category": "URBAN", "level_order": 20, "is_required": false},
+    {"code": "CHIWOG", "name": "Chiwog", "category": "ELECTORAL", "level_order": 30, "is_required": false},
+    {"code": "VILLAGE", "name": "Village", "category": "LOCALITY", "level_order": 40, "is_required": false}
+  ],
+  "parent_rules": [
+    ["DZONGKHAG", "GEWOG"], ["DZONGKHAG", "THROMDE"],
+    ["GEWOG", "CHIWOG"], ["GEWOG", "VILLAGE"],
+    ["CHIWOG", "VILLAGE"], ["THROMDE", "VILLAGE"]
+  ],
+  "dzongkhags": [
+    {"code": "01", "name": "Bumthang"},
+    {"code": "02", "name": "Chhukha"},
+    {"code": "03", "name": "Dagana"},
+    {"code": "04", "name": "Gasa"},
+    {"code": "05", "name": "Haa"},
+    {"code": "06", "name": "Lhuentse"},
+    {"code": "07", "name": "Mongar"},
+    {"code": "08", "name": "Paro"},
+    {"code": "09", "name": "Pema Gatshel"},
+    {"code": "10", "name": "Punakha"},
+    {"code": "11", "name": "Samdrup Jongkhar"},
+    {"code": "12", "name": "Samtse"},
+    {"code": "13", "name": "Sarpang"},
+    {"code": "14", "name": "Thimphu"},
+    {"code": "15", "name": "Trashigang"},
+    {"code": "16", "name": "Trashiyangtse"},
+    {"code": "17", "name": "Trongsa"},
+    {"code": "18", "name": "Tsirang"},
+    {"code": "19", "name": "Wangdue Phodrang"},
+    {"code": "20", "name": "Zhemgang"}
+  ],
+  "gewogs": [],
+  "villages": [],
+  "gewog_dataset_complete": false,
+  "village_dataset_complete": false
+}

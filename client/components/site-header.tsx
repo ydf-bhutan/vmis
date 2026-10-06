@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation"
 
-import { LoginHeader } from "@/components/login-header"
+import { Header } from "@/components/header"
 
 export function SiteHeader() {
   const pathname = usePathname()
@@ -15,5 +15,5 @@ export function SiteHeader() {
     return null
   }
 
-  return <LoginHeader showLoginCurrent={false} />
+  return <Header showLoginCurrent={false} />
 }

@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.modules.users.models.enums import GenderCode, MaritalStatusCode
+from app.modules.users.models.enums import GenderCode
 
 if TYPE_CHECKING:
     from app.modules.users.models.user import User
@@ -28,11 +28,13 @@ class UserProfile(Base):
     gender: Mapped[GenderCode | None] = mapped_column(
         Enum(GenderCode, name="gender_code")
     )
-    marital_status: Mapped[MaritalStatusCode | None] = mapped_column(
-        Enum(MaritalStatusCode, name="marital_status_code")
-    )
+    marital_status: Mapped[str | None] = mapped_column(String(30))
     phone: Mapped[str | None] = mapped_column(String(30))
-    qualification: Mapped[str | None] = mapped_column(String(150))
+    qualification: Mapped[str | None] = mapped_column(String(255))
+    address_text: Mapped[str | None] = mapped_column(Text)
+    country_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("countries.id", ondelete="RESTRICT"), index=True
+    )
     country: Mapped[str | None] = mapped_column(String(100))
     volunteer_term: Mapped[str | None] = mapped_column(String(100))
     organization: Mapped[str | None] = mapped_column(String(200))
@@ -41,6 +43,9 @@ class UserProfile(Base):
     village: Mapped[str | None] = mapped_column(String(150))
     bio: Mapped[str | None] = mapped_column(Text)
     profile_image_file_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    location_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("locations.id", ondelete="RESTRICT"), index=True
+    )
     emergency_contact_name: Mapped[str | None] = mapped_column(String(150))
     emergency_contact_phone: Mapped[str | None] = mapped_column(String(30))
     created_at: Mapped[datetime] = mapped_column(

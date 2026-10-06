@@ -1,7 +1,16 @@
+import re
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, EmailStr, Field, SecretStr, field_validator
+from pydantic import (
+    AliasChoices,
+    EmailStr,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +21,7 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
         populate_by_name=True,
+        hide_input_in_errors=True,
     )
 
     database_url: str
@@ -30,18 +40,202 @@ class Settings(BaseSettings):
     admin_password: str | None = None
     admin_first_name: str | None = None
     admin_last_name: str | None = None
-    from_email: EmailStr | None = Field(
-        default=None, validation_alias=AliasChoices("FROM_EMAIL", "EMAIL_FROM")
-    )
-    smtp_host: str | None = None
-    smtp_port: int = Field(default=587, ge=1, le=65535)
-    smtp_username: str | None = None
-    smtp_password: SecretStr | None = None
     frontend_url: str = Field(
         default="http://localhost:3000",
         validation_alias=AliasChoices("FRONTEND_URL", "ACCOUNT_SETUP_URL"),
     )
     account_action_token_hours: int = Field(default=24, ge=1, le=168)
+
+    onboarding_consent_policy: Literal["ALL", "UNDER_AGE", "NONE"] = "ALL"
+    onboarding_consent_age_threshold: int = Field(default=18, ge=1, le=100)
+    organization_membership_requires_verification: bool = True
+    onboarding_allow_independent_volunteers: bool = False
+    onboarding_consent_fallback: Literal["ADMIN", "ADMIN_AND_AREA"] = "ADMIN"
+    onboarding_area_can_review_organizations: bool = False
+    onboarding_allow_multiple_coordinators: bool = False
+    onboarding_require_coordinator_documents: bool = False
+    onboarding_require_verified_email_for_applications: bool = True
+    onboarding_allow_manual_coordinator_assignment: bool = False
+    email_verification_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
+    email_verification_debug_tokens: bool = False
+
+    email_enabled: bool = False
+    email_worker_in_app: bool = True
+    email_smtp_host: str = Field(
+        default="smtp.gmail.com",
+        validation_alias=AliasChoices("EMAIL_SMTP_HOST", "SMTP_HOST"),
+    )
+    email_smtp_port: int = Field(
+        default=587,
+        ge=1,
+        le=65535,
+        validation_alias=AliasChoices("EMAIL_SMTP_PORT", "SMTP_PORT"),
+    )
+    email_smtp_security: Literal["STARTTLS", "TLS"] = "STARTTLS"
+    email_smtp_username: EmailStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("EMAIL_SMTP_USERNAME", "SMTP_USERNAME"),
+    )
+    email_smtp_password: SecretStr | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("EMAIL_SMTP_PASSWORD", "SMTP_PASSWORD"),
+    )
+    email_from_address: EmailStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("EMAIL_FROM_ADDRESS", "FROM_EMAIL", "EMAIL_FROM"),
+    )
+    email_from_name: str = Field(default="VMIS", min_length=1, max_length=100)
+    email_smtp_timeout_seconds: int = Field(default=30, ge=5, le=120)
+    email_worker_concurrency: int = Field(default=2, ge=1, le=32)
+    email_worker_poll_seconds: float = Field(default=2, ge=0.1, le=60)
+    email_worker_batch_size: int = Field(default=50, ge=1, le=500)
+    email_job_lease_seconds: int = Field(default=120, ge=30, le=900)
+    email_max_attempts: int = Field(default=5, ge=1, le=10)
+    email_retry_base_seconds: int = Field(default=30, ge=1, le=3600)
+    email_retry_max_seconds: int = Field(default=3600, ge=30, le=86400)
+    email_rate_per_minute: int = Field(default=20, ge=1, le=1000)
+    email_daily_limit: int = Field(default=400, ge=1, le=100000)
+
+    @field_validator("email_smtp_host", "email_from_name")
+    @classmethod
+    def email_no_header_controls(cls, value: str) -> str:
+        if any(ord(c) < 32 or ord(c) == 127 for c in value):
+            raise ValueError("Email settings cannot contain control characters")
+        return value.strip()
+
+    @model_validator(mode="after")
+    def email_configuration(self) -> "Settings":
+        if self.email_job_lease_seconds <= self.email_smtp_timeout_seconds * 2:
+            raise ValueError("Email lease must exceed twice the overall SMTP timeout")
+        if self.email_retry_max_seconds < self.email_retry_base_seconds:
+            raise ValueError("Email retry maximum must cover the base delay")
+        if self.email_enabled and (
+            not self.email_smtp_username
+            or not self.email_from_address
+            or not self.email_smtp_password
+            or not self.email_smtp_password.get_secret_value().strip()
+        ):
+            raise ValueError(
+                "Enabled email requires SMTP username, app password and From address"
+            )
+        if self.email_smtp_host == "smtp.gmail.com" and (
+            self.email_smtp_security,
+            self.email_smtp_port,
+        ) not in {
+            ("STARTTLS", 587),
+            ("TLS", 465),
+        }:
+            raise ValueError("Gmail SMTP requires STARTTLS/587 or TLS/465")
+        return self
+
+    storage_enabled: bool = False
+    storage_provider: Literal["s3"] = "s3"
+    s3_internal_endpoint_url: str | None = None
+    s3_public_endpoint_url: str | None = None
+    s3_region: str = "us-east-1"
+    s3_access_key_id: SecretStr | None = Field(default=None, repr=False)
+    s3_secret_access_key: SecretStr | None = Field(default=None, repr=False)
+    s3_private_bucket: str | None = None
+    s3_public_bucket: str | None = None
+    s3_addressing_style: Literal["path", "virtual"] = "path"
+    s3_connect_timeout_seconds: int = Field(default=3, ge=1, le=30)
+    s3_read_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    s3_max_pool_connections: int = Field(default=16, ge=1, le=128)
+    s3_retry_max_attempts: int = Field(default=3, ge=1, le=5)
+    s3_presigned_upload_ttl_seconds: int = Field(default=900, ge=30, le=3600)
+    s3_presigned_download_ttl_seconds: int = Field(default=300, ge=30, le=900)
+    s3_server_side_encryption: Literal["AES256"] | None = None
+    storage_auto_create_buckets: bool = False
+    file_max_upload_size_bytes: int = Field(default=1024**3, ge=1, le=5 * 1024**3)
+    file_document_max_size_bytes: int = Field(default=1024**3, ge=1)
+    file_image_max_size_bytes: int = Field(default=10 * 1024**2, ge=1)
+    file_checksum_max_size_bytes: int = Field(default=64 * 1024**2, ge=1)
+    file_temporary_ttl_hours: int = Field(default=24, ge=1, le=168)
+    file_upload_session_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
+    file_cleanup_grace_seconds: int = Field(default=300, ge=60, le=86400)
+    multipart_upload_threshold_bytes: int = Field(default=25 * 1024**2, ge=1)
+    multipart_part_size_bytes: int = Field(
+        default=8 * 1024**2, ge=5 * 1024**2, le=5 * 1024**3
+    )
+    multipart_max_parts: int = Field(default=1000, ge=1, le=10000)
+
+    @field_validator("s3_internal_endpoint_url", "s3_public_endpoint_url")
+    @classmethod
+    def storage_endpoint(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parsed = urlsplit(value)
+        try:
+            port = parsed.port
+        except ValueError:
+            raise ValueError("Storage endpoint port is invalid") from None
+        if port is not None and not 1 <= port <= 65535:
+            raise ValueError("Storage endpoint port is invalid")
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+            or parsed.path not in {"", "/"}
+        ):
+            raise ValueError(
+                "Storage endpoint must be an HTTP(S) origin without credentials, path, query or fragment"
+            )
+        return parsed.geturl().rstrip("/")
+
+    @field_validator("s3_private_bucket", "s3_public_bucket")
+    @classmethod
+    def storage_bucket(cls, value: str | None) -> str | None:
+        if value is not None and (
+            not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", value)
+            or ".." in value
+            or re.fullmatch(r"\d+\.\d+\.\d+\.\d+", value)
+        ):
+            raise ValueError("Invalid S3 bucket name")
+        return value
+
+    @model_validator(mode="after")
+    def storage_configuration(self) -> "Settings":
+        if self.email_verification_debug_tokens and self.app_env != "development":
+            raise ValueError(
+                "Email verification debug tokens are permitted only in development"
+            )
+        if self.multipart_upload_threshold_bytes <= self.multipart_part_size_bytes:
+            raise ValueError("Multipart threshold must be greater than part size")
+        if self.file_upload_session_ttl_seconds < self.s3_presigned_upload_ttl_seconds:
+            raise ValueError(
+                "Upload session lifetime must cover the upload URL lifetime"
+            )
+        if self.file_upload_session_ttl_seconds > self.file_temporary_ttl_hours * 3600:
+            raise ValueError(
+                "Upload session lifetime must not exceed temporary file lifetime"
+            )
+        if self.app_env != "development" and self.storage_auto_create_buckets:
+            raise ValueError("Automatic bucket creation is allowed only in development")
+        if self.storage_enabled:
+            values = (
+                self.s3_internal_endpoint_url,
+                self.s3_public_endpoint_url,
+                self.s3_private_bucket,
+                self.s3_access_key_id,
+                self.s3_secret_access_key,
+            )
+            if not all(values) or not all(
+                v.get_secret_value().strip()
+                for v in (self.s3_access_key_id, self.s3_secret_access_key)
+                if v
+            ):
+                raise ValueError(
+                    "Enabled storage requires both endpoints, a private bucket and dedicated service credentials"
+                )
+            if self.app_env == "production" and not str(
+                self.s3_public_endpoint_url
+            ).startswith("https://"):
+                raise ValueError("Production public storage endpoint must use HTTPS")
+        return self
 
     @field_validator("database_url")
     @classmethod

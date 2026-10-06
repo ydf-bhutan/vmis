@@ -1,0 +1,43 @@
+info:
+  name: Queue statistics
+  type: http
+  seq: 2
+http:
+  method: GET
+  url: '{{base_url}}/admin/emails/stats'
+  auth:
+    type: bearer
+    token: '{{admin_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["admin_token"]) { if (!(bru.getVar(name) ?? bru.getEnvVar(name))) throw new Error("Missing " + name); }
+    - type: tests
+      code: |
+        test("Expected success", () => { expect(res.getStatus()).to.equal(200); expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  forwardAuthorizationHeader: false
+docs: |
+  # Queue statistics
+
+  `GET /api/v1/admin/emails/stats`
+
+  ## Authorization and prerequisites
+
+  Requires ACTIVE account, bearer `admin_token` and `emails.read`. Use the existing Onboarding Admin login. Inspect counts, oldest timestamps and email_enabled. This does not connect to SMTP.
+
+  ## Request
+
+  base_url includes /api/v1. GET jobs accepts validated status and page/page_size (maximum 100). POST actions take no JSON body. email_job_id is a UUID, not a workflow event or challenge ID.
+
+  ## Response
+
+  Expected HTTP 200 with VMIS success/data envelope; list also has meta. Job metadata: id, recipient_email, recipient_user_id, workflow_event_id, template_name, status, attempts, available_at, sent_at, last_error_code and timestamps. Stats: counts, oldest_pending_at, outbox_counts, oldest_undispatched_at, email_enabled. No message context/body/token or SMTP credentials are exposed.
+
+  ## Security and errors
+
+  401 missing auth; 403 missing permission; 404 missing job; 409 invalid retry/cancel state; 422 invalid status/pagination/UUID. Responses are private/no-store. SENT means SMTP accepted the message; inbox placement is not guaranteed. See server/docs/email.md for Google app password configuration, worker deployment, quotas and delivery semantics.

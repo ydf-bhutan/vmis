@@ -1,0 +1,1446 @@
+{
+  "info": {
+    "name": "VMIS Locations",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run on a disposable QA database. Seed Bhutan first. Configure base_url, admin_email/admin_password and a nonprivileged user's bearer token. Login keeps refresh tokens in Postman's cookie jar. ZZ/ZZZ records are QA placeholders and are never seeded as real geography. See server/docs/locations.md."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "admin_email",
+      "value": ""
+    },
+    {
+      "key": "admin_password",
+      "value": ""
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "unprivileged_access_token",
+      "value": ""
+    },
+    {
+      "key": "country_id",
+      "value": ""
+    },
+    {
+      "key": "location_type_id",
+      "value": ""
+    },
+    {
+      "key": "child_type_id",
+      "value": ""
+    },
+    {
+      "key": "root_location_id",
+      "value": ""
+    },
+    {
+      "key": "child_location_id",
+      "value": ""
+    },
+    {
+      "key": "bt_country_id",
+      "value": ""
+    },
+    {
+      "key": "bt_root_id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Admin Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{base_url}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.set(\"access_token\", pm.response.json().data.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh using cookie jar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{base_url}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/refresh",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.set(\"access_token\", pm.response.json().data.access_token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Public Locations",
+      "item": [
+        {
+          "name": "List Countries and discover Bhutan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/locations/countries?search=Bhutan",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });",
+                  "const bt = pm.response.json().data.find(c => c.iso2 === \"BT\"); if (bt) pm.collectionVariables.set(\"bt_country_id\", bt.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Country",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/locations/countries/{{bt_country_id}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Country Types",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/locations/countries/{{bt_country_id}}/types",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Country Hierarchy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/locations/countries/{{bt_country_id}}/hierarchy",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Root Locations and discover Thimphu",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/locations/roots?country_id={{bt_country_id}}&page_size=100",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });",
+                  "const rows = pm.response.json().data; pm.test(\"20 Dzongkhags\", () => pm.expect(rows.length).to.eql(20)); const root = rows.find(r => r.name === \"Thimphu\"); if (root) pm.collectionVariables.set(\"bt_root_id\", root.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thimphu Children (may be empty)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/locations/{{bt_root_id}}/children",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thimphu Location Path",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/locations/{{bt_root_id}}/path",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search Locations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/locations/search?q=thim&country_id={{bt_country_id}}&limit=20",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin Countries",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/countries?page_size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create QA-only Country",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations/countries",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"iso2\": \"ZZ\",\n  \"iso3\": \"ZZZ\",\n  \"name\": \"VMIS TEST COUNTRY\",\n  \"structured_locations_enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"country_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/countries/{{country_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations/countries/{{country_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"official_name\": \"VMIS TEST COUNTRY - QA ONLY\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deactivate before creating nodes",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/countries/{{country_id}}/deactivate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activate",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/countries/{{country_id}}/activate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin Location Types",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/types?country_id={{country_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Root Type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations/types",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": \"{{country_id}}\",\n  \"code\": \"REGION\",\n  \"name\": \"Test Region\",\n  \"category\": \"ADMINISTRATIVE\",\n  \"level_order\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"location_type_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Child Type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations/types",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": \"{{country_id}}\",\n  \"code\": \"LOCALITY\",\n  \"name\": \"Test Locality\",\n  \"category\": \"LOCALITY\",\n  \"level_order\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"child_type_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Root Type",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/types/{{location_type_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations/types/{{location_type_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"VMIS TEST REGION\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deactivate before creating nodes",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/types/{{location_type_id}}/deactivate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activate",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/types/{{location_type_id}}/activate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin Parent Rules",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/parent-rules?country_id={{country_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations/parent-rules",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parent_type_id\": \"{{location_type_id}}\",\n  \"child_type_id\": \"{{child_type_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove unused rule",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/parent-rules/{{location_type_id}}/{{child_type_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restore before creating nodes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations/parent-rules",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parent_type_id\": \"{{location_type_id}}\",\n  \"child_type_id\": \"{{child_type_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin Locations",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations?country_id={{country_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Root",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": \"{{country_id}}\",\n  \"location_type_id\": \"{{location_type_id}}\",\n  \"name\": \"VMIS TEST ROOT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"root_location_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Child",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": \"{{country_id}}\",\n  \"location_type_id\": \"{{child_type_id}}\",\n  \"parent_id\": \"{{root_location_id}}\",\n  \"name\": \"VMIS TEST CHILD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"child_location_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/{{child_location_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations/{{child_location_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"local_name\": \"VMIS TEST LOCAL NAME\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Move to same valid parent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations/{{child_location_id}}/move",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parent_id\": \"{{root_location_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Children",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/{{root_location_id}}/children?include_inactive=true"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tree",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/tree?country_id={{country_id}}&max_depth=2"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Descendants",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/{{root_location_id}}/descendants?max_depth=2"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deactivate leaf",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/{{child_location_id}}/deactivate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activate leaf",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/{{child_location_id}}/activate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Validation and authorization",
+      "item": [
+        {
+          "name": "Anonymous mutation rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": \"{{country_id}}\",\n  \"location_type_id\": \"{{child_type_id}}\",\n  \"parent_id\": \"{{root_location_id}}\",\n  \"name\": \"VMIS TEST CHILD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "User without permission rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{unprivileged_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": \"{{country_id}}\",\n  \"location_type_id\": \"{{child_type_id}}\",\n  \"parent_id\": \"{{root_location_id}}\",\n  \"name\": \"VMIS TEST CHILD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid coordinates rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": \"{{country_id}}\",\n  \"location_type_id\": \"{{child_type_id}}\",\n  \"parent_id\": \"{{root_location_id}}\",\n  \"name\": \"VMIS TEST CHILD\",\n  \"latitude\": 91\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate sibling rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": \"{{country_id}}\",\n  \"location_type_id\": \"{{child_type_id}}\",\n  \"parent_id\": \"{{root_location_id}}\",\n  \"name\": \" vmis test child \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cross-country parent rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": \"{{country_id}}\",\n  \"location_type_id\": \"{{child_type_id}}\",\n  \"parent_id\": \"{{bt_root_id}}\",\n  \"name\": \"VMIS TEST CHILD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid hierarchy rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"country_id\": \"{{country_id}}\",\n  \"location_type_id\": \"{{location_type_id}}\",\n  \"name\": \"VMIS TEST INVALID\",\n  \"parent_id\": \"{{root_location_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cycle rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/admin/locations/{{root_location_id}}/move",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parent_id\": \"{{child_location_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Parent deactivation blocked",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/{{root_location_id}}/deactivate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Used rule removal blocked",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/parent-rules/{{location_type_id}}/{{child_type_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Excessive tree depth rejected",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/tree?country_id={{country_id}}&max_depth=11"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Deactivate QA records",
+      "item": [
+        {
+          "name": "Cascade deactivate QA root",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/{{root_location_id}}/deactivate?cascade=true"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deactivate QA country",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/admin/locations/countries/{{country_id}}/deactivate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"VMIS response envelope\", () => { const body = pm.response.json(); pm.expect(body.success).to.eql(true); pm.expect(body).to.have.property(\"data\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

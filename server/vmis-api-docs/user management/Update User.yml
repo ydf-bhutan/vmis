@@ -97,3 +97,8 @@ docs: |-
   - `404`: user not found
   - `409`: updated email or CID belongs to another user
   - `422`: invalid/missing field, unknown role ID, or inactive selected role; activate the role before retrying
+
+  ## Integrated registration contract
+
+  Dashboard labels resolve to canonical country/location records, volunteer terms and organization memberships. Ambiguous organization names are rejected. Declaring an organization does not bypass affiliation review.
+  Dzongkhag coordinators need a current role and a live assignment, can manage users only inside that area, and can assign only VOLUNTEER/APPLICANT. Administrator appointments use the coordinator approval/assignment workflows.

@@ -1,0 +1,82 @@
+info:
+  name: Refresh using cookie jar
+  type: http
+  seq: 3
+http:
+  method: POST
+  url: '{{base_url}}/auth/refresh'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Origin
+      value: '{{api_origin}}'
+runtime:
+  scripts:
+    - type: after-response
+      code: |
+        const token = res.getBody()?.data?.access_token;
+        if (res.getStatus() === 200 && typeof token === "string" && token.length > 0) {
+          bru.setVar("access_token", token);
+        } else {
+          bru.deleteVar("access_token");
+          throw new Error("Authentication failed; runtime access_token was cleared.");
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Refresh using cookie jar
+
+  `POST /api/v1/auth/refresh`
+
+  Rotate the opaque refresh cookie and replace the runtime access JWT.
+
+  ## Authentication
+
+  No bearer token is sent. Login uses email/password; refresh and logout use Bruno's cookie jar. `Origin: {{api_origin}}` must match an allowed origin.
+
+  ## Workflow and example
+
+
+  ## Parameters
+
+  No path or query parameters.
+
+  ## Response
+
+  This example expects **HTTP 200**.
+  Illustrative response (UUIDs, record values, timestamps and totals vary).
+  `success` is true and `message` describes the authentication result.
+
+  ```json
+  {
+    "success": true,
+    "message": "Token refreshed successfully",
+    "data": {
+      "access_token": "<access JWT>",
+      "token_type": "bearer",
+      "expires_in": 900
+    }
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 403 | Supplied Origin is not an allowed frontend/API origin. |
+  | 401 | Missing, revoked, expired or otherwise invalid refresh cookie. |
+
+  The access JWT is returned in JSON. `expires_in` is a duration in seconds determined by server configuration. The opaque `vmis_refresh` token is delivered only in an HttpOnly cookie scoped to `/api/v1/auth`; Bruno stores/rotates it in the cookie jar. Do not add it to a bearer header or request body.

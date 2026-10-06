@@ -1,4 +1,5 @@
 export type OrganizationType = {
+  code: string
   active: boolean
   id: string
   number: number

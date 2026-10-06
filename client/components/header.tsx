@@ -1,38 +1,100 @@
+"use client"
+
+import { useEffect, useState, useSyncExternalStore } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowUpRight } from "lucide-react"
+import { usePathname } from "next/navigation"
+import { ArrowUpRight, Menu } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 
 const navigation = [
-  { label: "Opportunities", href: "/#opportunities" },
-  { label: "How it works", href: "/#how-it-works" },
-  { label: "About VMIS", href: "/about-us" },
+  { label: "Home", href: "/" },
+  { label: "About us", href: "/about-us" },
+  { label: "Coordinators", href: "/coordinators" },
+  { label: "Gallery", href: "/gallery" },
+  { label: "Resources", href: "/resources" },
 ] as const
 
-type HeaderProps = {
-  className?: string
-  variant?: "light" | "dark"
+function subscribeToScroll(onChange: () => void) {
+  window.addEventListener("scroll", onChange, { passive: true })
+  return () => window.removeEventListener("scroll", onChange)
 }
 
-export function Header({ className, variant = "light" }: HeaderProps) {
-  const isDark = variant === "dark"
+const getScrolled = () => window.scrollY > 32
+const getServerScrolled = () => false
+
+type HeaderProps = {
+  showLoginCurrent?: boolean
+  variant?: "default" | "hero"
+}
+
+export function Header({
+  showLoginCurrent = true,
+  variant = "default",
+}: HeaderProps) {
+  const scrolled = useSyncExternalStore(
+    subscribeToScroll,
+    getScrolled,
+    getServerScrolled
+  )
+  const pathname = usePathname()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const expanded = !scrolled
+  const overHero = variant === "hero" && expanded
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 64rem)")
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMenuOpen(false)
+    }
+
+    desktop.addEventListener("change", closeOnDesktop)
+    return () => desktop.removeEventListener("change", closeOnDesktop)
+  }, [])
 
   return (
-    <header className={cn("relative z-20", className)}>
+    <header
+      data-appearance={overHero ? "hero" : "solid"}
+      className={cn(
+        "z-50 mx-auto transition-[width,max-width] duration-500 ease-in-out motion-reduce:transition-none",
+        variant === "hero"
+          ? "fixed inset-x-0 top-4 sm:top-5"
+          : "sticky top-5 mt-5 sm:top-6 sm:mt-6",
+        expanded
+          ? "w-[calc(100%-2.5rem)] max-w-7xl sm:w-[calc(100%-4rem)]"
+          : "w-[calc(100%-4rem)] max-w-[980px] sm:w-[calc(100%-6rem)]"
+      )}
+    >
       <nav
         aria-label="Main navigation"
-        className="mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-5 sm:px-8 lg:px-10"
+        className={cn(
+          "relative flex h-[60px] items-center justify-between rounded-[18px] border px-3 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-500 motion-reduce:transition-none sm:px-4",
+          overHero
+            ? "border-white/60 bg-background/80 shadow-[0_8px_32px_rgb(41_35_29/0.1)] backdrop-blur-xl"
+            : variant === "hero"
+              ? "border-border/90 bg-background/95 backdrop-blur-md"
+              : "border-border/90 bg-background/75 shadow-[0_1px_2px_rgb(0_0_0/0.02)] backdrop-blur-sm"
+        )}
       >
         <Link
-          href="/#top"
-          aria-label="Youth Development Fund home"
-          className="grid size-14 place-items-center rounded-2xl border border-border/80 bg-card p-1.5 shadow-lg shadow-orange-950/10 transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          href="/"
+          aria-label="Y-VIA home"
+          className="grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <Image
             src="/logo-no-bg.png"
-            alt=""
+            alt="Y-VIA, Youth Development Fund"
             width={400}
             height={399}
             sizes="44px"
@@ -41,35 +103,125 @@ export function Header({ className, variant = "light" }: HeaderProps) {
           />
         </Link>
 
-        <div
-          className={cn(
-            "hidden items-center gap-8 text-sm font-medium md:flex",
-            isDark ? "text-white/85" : "text-foreground/80"
-          )}
-        >
+        <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-6 text-[13px] font-medium text-foreground/90 lg:flex">
           {navigation.map((item) => (
             <Link
-              key={item.href}
-              className={cn(
-                "transition-colors focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
-                isDark ? "hover:text-orange-100" : "hover:text-primary-text"
-              )}
+              key={item.label}
               href={item.href}
+              aria-current={pathname === item.href ? "page" : undefined}
+              style={
+                pathname === item.href
+                  ? { color: "var(--primary-button)" }
+                  : undefined
+              }
+              className={cn(
+                "whitespace-nowrap focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
+                pathname !== item.href && "hover:text-primary-text"
+              )}
             >
               {item.label}
             </Link>
           ))}
         </div>
 
-        <Button
-          size="lg"
-          nativeButton={false}
-          render={<Link href="/#get-started" />}
-          className="h-10 rounded-full bg-primary-button px-5 text-primary-button-foreground shadow-md shadow-primary/15 hover:bg-primary-button-hover"
-        >
-          Register
-          <ArrowUpRight data-icon="inline-end" />
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={
+              <Link
+                href="/login"
+                aria-current={showLoginCurrent ? "page" : undefined}
+              />
+            }
+            className={cn(
+              "hidden h-7 rounded-lg px-2.5 text-xs font-normal transition-[color,background-color,border-color,backdrop-filter] duration-500 lg:inline-flex",
+              overHero
+                ? "border-border/80 bg-white/25 text-foreground backdrop-blur-md hover:bg-white/60 hover:text-foreground"
+                : "border-border bg-card/40 text-foreground hover:bg-card"
+            )}
+          >
+            Log in
+          </Button>
+          <Button
+            size="sm"
+            nativeButton={false}
+            render={<Link href="/join" />}
+            className="h-7 rounded-lg bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
+          >
+            <span className="sm:hidden">Join</span>
+            <span className="hidden sm:inline">Join Y-VIA</span>
+            <ArrowUpRight data-icon="inline-end" />
+          </Button>
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+            <SheetTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-lg"
+                  aria-label="Open navigation menu"
+                  className="size-10 rounded-xl text-foreground lg:hidden"
+                />
+              }
+            >
+              <Menu aria-hidden="true" className="size-5" />
+            </SheetTrigger>
+            <SheetContent
+              side="right"
+              className="gap-0 border-border bg-background data-[side=right]:w-[min(22rem,88vw)]"
+            >
+              <SheetHeader className="border-b border-border/70 px-5 py-6">
+                <SheetTitle className="text-lg">Explore Y-VIA</SheetTitle>
+                <SheetDescription>
+                  Find your way around the volunteer community.
+                </SheetDescription>
+              </SheetHeader>
+              <nav
+                aria-label="Mobile navigation"
+                className="flex flex-col gap-1 px-3 py-4"
+              >
+                {navigation.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={pathname === item.href ? "page" : undefined}
+                    onClick={() => setMenuOpen(false)}
+                    className={cn(
+                      "flex min-h-12 items-center rounded-xl px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      pathname === item.href &&
+                        "bg-primary/10 text-primary-text"
+                    )}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </nav>
+              <SheetFooter className="border-t border-border/70 px-5 py-5">
+                <Button
+                  variant="outline"
+                  nativeButton={false}
+                  render={
+                    <Link href="/login" onClick={() => setMenuOpen(false)} />
+                  }
+                  className="h-11 w-full"
+                >
+                  Log in
+                </Button>
+                <Button
+                  nativeButton={false}
+                  render={
+                    <Link href="/join" onClick={() => setMenuOpen(false)} />
+                  }
+                  className="h-11 w-full"
+                >
+                  Join Y-VIA
+                  <ArrowUpRight data-icon="inline-end" />
+                </Button>
+              </SheetFooter>
+            </SheetContent>
+          </Sheet>
+        </div>
       </nav>
     </header>
   )

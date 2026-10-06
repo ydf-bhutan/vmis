@@ -53,13 +53,13 @@ class ManagedUserCreate(BaseModel):
     date_of_birth: date
     gender: GenderCode
     marital_status: MaritalStatusCode
-    qualification: str | None = Field(default=None, max_length=150)
-    country: str = Field(min_length=1, max_length=100)
-    volunteer_term: str = Field(min_length=1, max_length=100)
-    organization: str | None = Field(default=None, max_length=200)
-    dzongkhag: str = Field(min_length=1, max_length=100)
-    gewog: str = Field(min_length=1, max_length=100)
-    village: str = Field(min_length=1, max_length=150)
+    qualification: str | None = Field(default=None, max_length=255)
+    country: str = Field(min_length=1, max_length=150)
+    volunteer_term: str = Field(min_length=1, max_length=150)
+    organization: str | None = Field(default=None, max_length=255)
+    dzongkhag: str = Field(min_length=1, max_length=200)
+    gewog: str = Field(min_length=1, max_length=200)
+    village: str = Field(min_length=1, max_length=200)
     role_id: uuid.UUID
 
     @field_validator("email")

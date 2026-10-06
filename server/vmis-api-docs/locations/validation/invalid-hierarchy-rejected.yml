@@ -1,0 +1,124 @@
+info:
+  name: Invalid hierarchy rejected
+  type: http
+  seq: 6
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "country_id": "{{country_id}}",
+        "location_type_id": "{{location_type_id}}",
+        "name": "VMIS TEST INVALID",
+        "parent_id": "{{root_location_id}}"
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["access_token", "country_id", "location_type_id", "root_location_id"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 409", function () {
+          expect(res.getStatus()).to.equal(409);
+        });
+        test("FastAPI error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+          expect(res.getBody().detail).to.be.a("string");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Invalid hierarchy rejected
+
+  `POST /api/v1/admin/locations`
+
+  Create a root or child location after its country, types and parent rules exist.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.areas.create`.
+
+  ## Workflow and example
+
+  Required variables: `access_token`, `country_id`, `location_type_id`, `root_location_id`.
+  Login supplies `access_token`; earlier creation/discovery requests supply UUIDs. See the Locations folder Docs for the run order.
+  A REGION node cannot be a child of another REGION because parent level must be lower than child level.
+
+  ## Parameters
+
+  No path or query parameters.
+
+  ## JSON body
+
+  | Field | Required | Type, limits and default |
+  | --- | --- | --- |
+  | `country_id` | yes | uuid |
+  | `location_type_id` | yes | uuid |
+  | `parent_id` | no | uuid or null |
+  | `name` | yes | string; min length: `1`; max length: `200` |
+  | `local_name` | no | string; min length: `1`; max length: `200` or null |
+  | `code` | no | string; min length: `1`; max length: `100` or null |
+  | `latitude` | no | number; minimum: `-90.0`; maximum: `90.0` or string; pattern: `^(?!^[-+.]*$)[+-]?0*\d*\.?\d{0,6}0*$` or null |
+  | `longitude` | no | number; minimum: `-180.0`; maximum: `180.0` or string; pattern: `^(?!^[-+.]*$)[+-]?0*\d*\.?\d{0,6}0*$` or null |
+  | `sort_order` | no | integer; minimum: `-2147483648`; maximum: `2147483647`; default: `0` |
+  | `is_active` | no | boolean; default: `true` |
+
+  Unknown JSON fields are rejected. Names are trimmed. ISO/type codes are normalized to uppercase.
+  Coordinates allow at most six decimal places: latitude -90..90, longitude -180..180. Location codes are trimmed strings, not necessarily uppercase type codes.
+
+  Configured request body:
+
+  ```json
+  {
+    "country_id": "{{country_id}}",
+    "location_type_id": "{{location_type_id}}",
+    "name": "VMIS TEST INVALID",
+    "parent_id": "{{root_location_id}}"
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 409**.
+  Example error response; error wording may change when a different rule is violated.
+
+  ```json
+  {
+    "detail": "Parent type must have a lower level_order than child type"
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 401 | Missing, expired or invalid bearer token, or an inactive/missing user. |
+  | 403 | Required permission is missing; inactive reads additionally require locations.read_inactive. |
+  | 404 | A referenced record does not exist or is hidden by active-only access. |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |
+  | 409 | Duplicate data, invalid hierarchy/lifecycle, in-use configuration or traversal limit, as applicable. Business-error detail is a string. |
+
+  Country ownership is immutable. Parent and child must share a country and have increasing type levels. Once rules exist, every edge must be permitted. Active nodes require active ancestors, country and type. A type with an incoming rule cannot be a root.
+  Trees/descendants accept depth 1..10 (default 3), counting edges below the root, and at most 1,000 total nodes including roots. Overlarge results return 409; select a narrower root or depth. Maximum stored path is 64 nodes.
+  Master geography has no hard-delete API. DELETE removes only an unused parent rule.

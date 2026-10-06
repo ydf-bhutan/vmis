@@ -34,17 +34,21 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useDemoOrganizationTypes } from "@/features/organization-types/hooks/use-demo-organization-types"
-import { updateDemoOrganizationTypeStatus } from "@/features/organization-types/lib/demo-organization-type-storage"
+import { useOrganizationTypes } from "@/features/organization-types/hooks/use-organization-types"
+import {
+  updateOrganizationTypeStatus,
+  importBrowserOrganizationTypes,
+} from "@/features/organization-types/api/organization-types-api"
 
 type Sort = "NUMBER" | "NAME"
 
 export function OrganizationTypesPage() {
-  const organizationTypes = useDemoOrganizationTypes()
+  const organizationTypes = useOrganizationTypes()
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<Sort>("NUMBER")
   const [range, setRange] = useState("ALL")
   const [page, setPage] = useState(1)
+  const [importing, setImporting] = useState(false)
   const filtered = useMemo(
     () =>
       (organizationTypes ?? [])
@@ -87,7 +91,27 @@ export function OrganizationTypesPage() {
             participating organizations.
           </p>
         </div>
-        <div>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            disabled={importing}
+            onClick={async () => {
+              setImporting(true)
+              try {
+                toast.success(
+                  `Imported ${await importBrowserOrganizationTypes()} browser records.`
+                )
+              } catch (cause) {
+                toast.error(
+                  cause instanceof Error ? cause.message : "Import failed."
+                )
+              } finally {
+                setImporting(false)
+              }
+            }}
+          >
+            Import browser records
+          </Button>
           <Button
             nativeButton={false}
             render={<Link href="/dashboard/organization-types/new" />}
@@ -231,9 +255,9 @@ export function OrganizationTypesPage() {
                         <Switch
                           checked={organizationType.active}
                           aria-label={`${organizationType.active ? "Deactivate" : "Activate"} ${organizationType.name}`}
-                          onCheckedChange={(active) => {
+                          onCheckedChange={async (active) => {
                             try {
-                              updateDemoOrganizationTypeStatus(
+                              await updateOrganizationTypeStatus(
                                 organizationType.id,
                                 active
                               )
@@ -291,7 +315,7 @@ export function OrganizationTypesPage() {
         </div>
       )}
       <p className="mt-3 text-xs text-muted-foreground">
-        Demo records · Changes are saved in this browser.
+        Catalog shared with registration.
       </p>
     </main>
   )

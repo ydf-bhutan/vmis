@@ -1,0 +1,139 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings, get_settings
+from app.db.session import get_db
+from app.modules.coordinators.services.scope import role_exists, volunteer_scope
+from app.modules.onboarding.documentation import operation_description
+from app.modules.onboarding.services.common import WorkflowActor, get_actor
+from app.modules.users.models import User, UserProfile
+from app.modules.volunteers.models import VolunteerProfile
+from app.modules.volunteers.schemas import (
+    PersonalProfileResponse,
+    VolunteerDirectoryDetail,
+    VolunteerDirectoryEntry,
+    VolunteerProfileResponse,
+)
+from app.modules.volunteers.services.eligibility import calculate
+from app.shared import (
+    ApiResponse,
+    PaginatedApiResponse,
+    PaginationParams,
+    paginate_statement,
+    pagination_params,
+)
+
+router = APIRouter(prefix="/api/v1", tags=["Scoped Volunteer directory"])
+
+
+def authorized(actor: WorkflowActor):
+    actor.require(
+        "volunteers.read_all"
+        if "volunteers.read_all" in actor.permissions
+        else "volunteers.read_scoped"
+    )
+    return select(User).where(role_exists(User.id, "VOLUNTEER"), volunteer_scope(actor))
+
+
+@router.get(
+    "/coordinator/volunteers",
+    response_model=PaginatedApiResponse[VolunteerDirectoryEntry],
+    summary="GET coordinator/volunteers",
+    description=operation_description("/api/v1/coordinator/volunteers", "GET"),
+)
+@router.get(
+    "/admin/volunteers",
+    response_model=PaginatedApiResponse[VolunteerDirectoryEntry],
+    summary="GET admin/volunteers",
+    description=operation_description("/api/v1/admin/volunteers", "GET"),
+)
+async def directory(
+    search: str | None = Query(None, max_length=150),
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    statement = authorized(actor).outerjoin(UserProfile, UserProfile.user_id == User.id)
+    if search:
+        statement = statement.where(
+            or_(
+                User.username.icontains(search, autoescape=True),
+                func.concat(
+                    UserProfile.first_name, " ", UserProfile.last_name
+                ).icontains(search, autoescape=True),
+            )
+        )
+    rows, meta = await paginate_statement(
+        db, statement.order_by(User.username, User.id), pagination
+    )
+    ids = [u.id for u in rows]
+    profiles = {
+        p.user_id: p
+        for p in await db.scalars(
+            select(UserProfile).where(UserProfile.user_id.in_(ids))
+        )
+    }
+    return {
+        "data": [
+            VolunteerDirectoryEntry(
+                user_id=u.id,
+                username=u.username,
+                first_name=profiles[u.id].first_name if u.id in profiles else None,
+                last_name=profiles[u.id].last_name if u.id in profiles else None,
+                account_status=u.status.value,
+            )
+            for u in rows
+        ],
+        "meta": meta,
+    }
+
+
+@router.get(
+    "/coordinator/volunteers/{user_id}",
+    response_model=ApiResponse[VolunteerDirectoryDetail],
+    summary="GET coordinator/volunteers/{user_id}",
+    description=operation_description(
+        "/api/v1/coordinator/volunteers/{user_id}", "GET"
+    ),
+)
+@router.get(
+    "/admin/volunteers/{user_id}",
+    response_model=ApiResponse[VolunteerDirectoryDetail],
+    summary="GET admin/volunteers/{user_id}",
+    description=operation_description("/api/v1/admin/volunteers/{user_id}", "GET"),
+)
+async def detail(
+    user_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    user = await db.scalar(authorized(actor).where(User.id == user_id))
+    if user is None:
+        raise HTTPException(
+            403,
+            "Volunteer is outside the authorized scope or has no active Volunteer role",
+        )
+    profile = await db.get(UserProfile, user_id)
+    volunteering = await db.scalar(
+        select(VolunteerProfile).where(VolunteerProfile.user_id == user_id)
+    )
+    return {
+        "data": VolunteerDirectoryDetail(
+            user_id=user.id,
+            username=user.username,
+            first_name=profile.first_name if profile else None,
+            last_name=profile.last_name if profile else None,
+            account_status=user.status.value,
+            profile=PersonalProfileResponse.model_validate(profile)
+            if profile
+            else None,
+            volunteering=VolunteerProfileResponse.model_validate(volunteering)
+            if volunteering
+            else None,
+            eligibility=await calculate(db, settings, user_id),
+        )
+    }

@@ -1,0 +1,147 @@
+info:
+  name: Create Child Type
+  type: http
+  seq: 3
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations/types'
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  body:
+    type: json
+    data: |-
+      {
+        "country_id": "{{country_id}}",
+        "code": "LOCALITY",
+        "name": "Test Locality",
+        "category": "LOCALITY",
+        "level_order": 20
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        bru.deleteVar("child_type_id");
+        const required = ["access_token", "country_id"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+    - type: after-response
+      code: |
+        if (res.getStatus() === 201 && typeof res.getBody()?.data?.id === "string") {
+          bru.setVar("child_type_id", res.getBody().data.id);
+        } else {
+          bru.deleteVar("child_type_id");
+          throw new Error("Creation failed; child_type_id was cleared. Stop this workflow and inspect the response.");
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 201", function () {
+          expect(res.getStatus()).to.equal(201);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Create Child Type
+
+  `POST /api/v1/admin/locations/types`
+
+  Define a country-specific location type and its position in the hierarchy.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.types.create`.
+
+  ## Workflow and example
+
+  Required variables: `access_token`, `country_id`.
+  Login supplies `access_token`; earlier creation/discovery requests supply UUIDs. See the Locations folder Docs for the run order.
+  On success saves `child_type_id` as a runtime variable. A failed response clears that value.
+
+  ## Parameters
+
+  No path or query parameters.
+
+  ## JSON body
+
+  | Field | Required | Type, limits and default |
+  | --- | --- | --- |
+  | `country_id` | yes | uuid |
+  | `code` | yes | string; min length: `1`; max length: `50`; pattern: `^[A-Z][A-Z0-9_]*$` |
+  | `name` | yes | string; min length: `1`; max length: `100` |
+  | `category` | yes | `ADMINISTRATIVE`, `ELECTORAL`, `URBAN`, `LOCALITY`, `OTHER` |
+  | `level_order` | yes | integer; minimum: `1`; maximum: `32767` |
+  | `is_required` | no | boolean; default: `false` |
+  | `is_active` | no | boolean; default: `true` |
+  | `sort_order` | no | integer; minimum: `-2147483648`; maximum: `2147483647`; default: `0` |
+
+  Unknown JSON fields are rejected. Names are trimmed. ISO/type codes are normalized to uppercase.
+
+  Configured request body:
+
+  ```json
+  {
+    "country_id": "{{country_id}}",
+    "code": "LOCALITY",
+    "name": "Test Locality",
+    "category": "LOCALITY",
+    "level_order": 20
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 201**.
+  Illustrative response (UUIDs, record values, timestamps and totals vary).
+  `success` is true; `message` is normally null for location endpoints; `data` has the documented response shape.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "id": "026b2bcd-2416-4685-ac60-ed601694c7b1",
+      "created_at": "2026-10-04T18:35:43.233701Z",
+      "updated_at": "2026-10-04T18:35:43.233701Z",
+      "country_id": "1ef4d2fa-0ff9-47d0-bbb8-dc3a253cd685",
+      "code": "LOCALITY",
+      "name": "Test Locality",
+      "category": "LOCALITY",
+      "level_order": 20,
+      "is_required": false,
+      "is_active": true,
+      "sort_order": 0
+    }
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 401 | Missing, expired or invalid bearer token, or an inactive/missing user. |
+  | 403 | Required permission is missing; inactive reads additionally require locations.read_inactive. |
+  | 404 | A referenced record does not exist or is hidden by active-only access. |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |
+  | 409 | Duplicate data, invalid hierarchy/lifecycle, in-use configuration or traversal limit, as applicable. Business-error detail is a string. |
+
+  Country ownership is immutable. Parent and child must share a country and have increasing type levels. Once rules exist, every edge must be permitted. Active nodes require active ancestors, country and type. A type with an incoming rule cannot be a root.
+  Trees/descendants accept depth 1..10 (default 3), counting edges below the root, and at most 1,000 total nodes including roots. Overlarge results return 409; select a narrower root or depth. Maximum stored path is 64 nodes.
+  Master geography has no hard-delete API. DELETE removes only an unused parent rule.

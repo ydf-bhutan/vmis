@@ -25,6 +25,20 @@ from app.modules.users.services.management import (
 )
 
 
+@pytest.fixture(autouse=True)
+def catalog_isolation(monkeypatch):
+    monkeypatch.setattr(
+        "app.modules.users.services.management.synchronize_profile", AsyncMock()
+    )
+
+    async def project(db, users, serialize):
+        return [serialize(user) for user in users]
+
+    monkeypatch.setattr(
+        "app.modules.users.services.management.project_profiles", project
+    )
+
+
 def managed_user_create_fields() -> dict[str, object]:
     return {
         "email": "new@example.com",
@@ -207,7 +221,7 @@ async def test_post_user_returns_created_response(
 
     response = await post_user(data, current, current, AsyncMock(), settings)
 
-    assert response.message == "User created and invitation sent successfully"
+    assert response.message == "User created and invitation queued successfully"
     assert response.data.email == created.email
     create.assert_awaited_once()
 

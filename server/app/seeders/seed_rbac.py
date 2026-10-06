@@ -14,6 +14,13 @@ from app.modules.auth.services.security import hash_password
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.seeders.email_permissions import EMAIL_PERMISSIONS
+from app.seeders.file_permissions import FILE_PERMISSIONS, OWN_FILE_PERMISSIONS
+from app.seeders.location_permissions import LOCATION_PERMISSIONS
+from app.seeders.onboarding_permissions import (
+    ONBOARDING_PERMISSIONS,
+    SCOPED_CONSENT_PERMISSIONS,
+)
 
 PERMISSIONS = {
     "users.read": ("View users", "View user accounts."),
@@ -95,14 +102,18 @@ PERMISSIONS = {
 }
 
 ADMIN_ROLE = "ADMIN"
-CLUSTER_COORDINATOR_ROLE = "COORDINATOR"
-DZONGKHAG_COORDINATOR_ROLE = "DZONGKHAG_COORDINATOR"
+PERMISSIONS.update(LOCATION_PERMISSIONS)
+PERMISSIONS.update(FILE_PERMISSIONS)
+PERMISSIONS.update(ONBOARDING_PERMISSIONS)
+PERMISSIONS.update(EMAIL_PERMISSIONS)
+COORDINATOR_ROLE = "COORDINATOR"
 VOLUNTEER_ROLE = "VOLUNTEER"
 
 ALL_PERMISSIONS = set(PERMISSIONS)
 ROLE_PERMISSIONS = {
     ADMIN_ROLE: ALL_PERMISSIONS,
-    CLUSTER_COORDINATOR_ROLE: {
+    COORDINATOR_ROLE: OWN_FILE_PERMISSIONS
+    | {
         "users.read",
         "activities.read",
         "activities.create",
@@ -114,26 +125,8 @@ ROLE_PERMISSIONS = {
         "hours.verify",
         "reports.read",
     },
-    DZONGKHAG_COORDINATOR_ROLE: {
-        "users.read",
-        "users.create",
-        "users.update",
-        "users.deactivate",
-        "roles.read",
-        "roles.assign",
-        "permissions.read",
-        "activities.read",
-        "activities.create",
-        "activities.update",
-        "activities.delete",
-        "registrations.read",
-        "checkins.read",
-        "checkins.record",
-        "hours.read",
-        "hours.verify",
-        "reports.read",
-    },
-    VOLUNTEER_ROLE: {
+    VOLUNTEER_ROLE: OWN_FILE_PERMISSIONS
+    | {
         "activities.read",
         "registrations.create",
         "registrations.cancel",
@@ -142,18 +135,76 @@ ROLE_PERMISSIONS = {
         "hours.read",
     },
 }
+ROLE_PERMISSIONS.update(
+    {
+        "APPLICANT": OWN_FILE_PERMISSIONS | {"profile.read", "profile.update"},
+        "CLUSTER_COORDINATOR": OWN_FILE_PERMISSIONS
+        | SCOPED_CONSENT_PERMISSIONS
+        | {
+            "profile.read",
+            "profile.update",
+            "volunteers.read_scoped",
+            "organizations.memberships.read_scoped",
+            "organizations.memberships.review",
+        },
+        "DZONGKHAG_COORDINATOR": OWN_FILE_PERMISSIONS
+        | SCOPED_CONSENT_PERMISSIONS
+        | {
+            "profile.read",
+            "profile.update",
+            "volunteers.read_scoped",
+            "organizations.requests.read_scoped",
+            "organizations.requests.approve",
+            "organizations.requests.reject",
+            "organizations.requests.request_revision",
+            "users.read",
+            "users.create",
+            "users.update",
+            "users.deactivate",
+            "roles.read",
+            "roles.assign",
+            "permissions.read",
+            "activities.read",
+            "activities.create",
+            "activities.update",
+            "activities.delete",
+            "registrations.read",
+            "checkins.read",
+            "checkins.record",
+            "hours.read",
+            "hours.verify",
+            "reports.read",
+        },
+    }
+)
 ROLE_DETAILS = {
     ADMIN_ROLE: ("Administrator", "Full system administration access."),
-    CLUSTER_COORDINATOR_ROLE: (
-        "Cluster Coordinator",
+    COORDINATOR_ROLE: (
+        "Coordinator (legacy)",
         "Manage cluster activities and verify volunteer attendance and service hours.",
     ),
-    DZONGKHAG_COORDINATOR_ROLE: (
+    "DZONGKHAG_COORDINATOR": (
         "Dzongkhag Coordinator",
         "Manage users and activities across a dzongkhag and assign existing roles.",
     ),
     VOLUNTEER_ROLE: ("Volunteer", "Self-registered volunteer access."),
 }
+ROLE_DETAILS.update(
+    {
+        "APPLICANT": (
+            "Applicant",
+            "Basic authenticated applicant capabilities without coordinator privileges.",
+        ),
+        "CLUSTER_COORDINATOR": (
+            "Cluster Coordinator",
+            "Approved organization-scoped coordinator; live assignment required.",
+        ),
+        "DZONGKHAG_COORDINATOR": (
+            "Dzongkhag Coordinator",
+            "Approved administrative-area coordinator; live assignment required.",
+        ),
+    }
+)
 
 PERMISSION_CATEGORIES = {
     "users": "User Management",
@@ -221,12 +272,14 @@ async def seed(session: AsyncSession) -> None:
                 code=code,
                 name=name,
                 description=description,
+                module=code.split(".", 1)[0],
                 category=category,
             )
             session.add(permission)
         else:
             permission.name = name
             permission.description = description
+            permission.module = code.split(".", 1)[0]
             permission.category = category
         permissions[code] = permission
 

@@ -1,0 +1,64 @@
+info:
+  name: Logout
+  type: http
+  seq: 9
+http:
+  method: POST
+  url: '{{base_url}}/auth/logout'
+  headers:
+    - name: Origin
+      value: '{{api_origin}}'
+runtime:
+  scripts:
+    - type: after-response
+      code: |
+        bru.deleteVar('access_token');
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("VMIS success envelope", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Logout
+
+  `POST /api/v1/auth/logout`
+
+  Revoke the refresh session and clear its cookie. Already issued access JWTs expire naturally; remove the runtime token locally.
+
+  ## Authorization and prerequisites
+
+  No bearer token: login uses email/password; refresh/logout use the HttpOnly `vmis_refresh` cookie in Bruno's cookie jar. Send `Origin: {{api_origin}}`.
+
+  ## Request headers
+
+  JSON bodies use `Content-Type: application/json`. Bodyless completion, abort, download-url, DELETE and purge requests require no JSON payload. Files API responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+  Use `Origin: {{api_origin}}` (origin only, without /api/v1); keep the cookie jar enabled for refresh/logout.
+
+  ## Response
+
+  Expected **HTTP 200**. VMIS success envelope: success=true, message (normally null), data; paginated lists additionally return meta.
+
+  ### Example response
+
+  Illustrative values; IDs, timestamps, limits and permissions depend on the server. URL/JWT placeholders are not usable credentials.
+
+  ```json
+  {
+    "success": true,
+    "message": "Logout successful",
+    "data": null
+  }
+  ```
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

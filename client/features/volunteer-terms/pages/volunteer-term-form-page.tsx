@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { toast } from "sonner"
@@ -48,22 +48,21 @@ export function VolunteerTermFormPage({ termId }: Props) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const termQuery = useVolunteerTerm(termId ?? "")
-  const hydratedTerm = useRef<string | null>(null)
+  const [hydratedTerm, setHydratedTerm] = useState<string | null>(null)
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [duration, setDuration] = useState("1")
   const [isActive, setIsActive] = useState(true)
   const [errors, setErrors] = useState<FormErrors>({})
 
-  useEffect(() => {
+  if (termQuery.data && hydratedTerm !== termQuery.data.id) {
     const term = termQuery.data
-    if (!term || hydratedTerm.current === term.id) return
     setName(term.name)
     setDescription(term.description ?? "")
     setDuration(String(term.duration_years))
     setIsActive(term.is_active)
-    hydratedTerm.current = term.id
-  }, [termQuery.data])
+    setHydratedTerm(term.id)
+  }
 
   const saveMutation = useMutation({
     mutationFn: async (values: {
@@ -127,7 +126,7 @@ export function VolunteerTermFormPage({ termId }: Props) {
 
   if (
     isEdit &&
-    (termQuery.isPending || (termQuery.data && hydratedTerm.current !== termId))
+    (termQuery.isPending || (termQuery.data && hydratedTerm !== termId))
   ) {
     return (
       <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">

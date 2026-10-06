@@ -10,7 +10,7 @@ from app.db.base import Base
 from app.modules.users.models.enums import UserStatus
 
 if TYPE_CHECKING:
-    from app.modules.roles.models import UserRole
+    from app.modules.roles.models.user_role import UserRole
     from app.modules.users.models.user_profile import UserProfile
 
 

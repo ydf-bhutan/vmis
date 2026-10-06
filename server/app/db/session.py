@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.core.config import get_settings
+from app.db.models import register_models
 
 
 @lru_cache
@@ -24,6 +25,7 @@ def get_engine() -> AsyncEngine:
 
 @lru_cache
 def get_session_factory() -> async_sessionmaker[AsyncSession]:
+    register_models()
     return async_sessionmaker(get_engine(), expire_on_commit=False)
 
 
