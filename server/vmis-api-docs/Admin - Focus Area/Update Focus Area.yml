@@ -1,0 +1,34 @@
+info:
+  name: Update Focus Area
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{base_url}}/focus-areas/{{focus_area_id}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Youth Development",
+        "description": "Support youth skills, leadership and personal development."
+      }
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Update Focus Area — Overview
+
+  > Updates an existing focus area's name or description.
+  >
+  > Use this endpoint when saving changes from the Edit Focus Area page.
+  >
+  > Requires `focus_areas.update`.

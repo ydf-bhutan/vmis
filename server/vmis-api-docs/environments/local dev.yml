@@ -24,3 +24,15 @@ variables:
   - name: resource_category_id
     value: 00000000-0000-0000-0000-000000000000
     description: Run Create Resource Category first; Bruno replaces this runtime variable with the created category ID.
+  - name: audit_log_id
+    value: ""
+    description: Set automatically by Get Audit Logs.
+  - name: focus_area_id
+    value: ""
+    description: Set automatically by Create or Get Focus Areas.
+  - name: gnh_pillar_id
+    value: ""
+    description: Set automatically by Create or Get GNH Pillars.
+  - secret: true
+    name: access_token
+    description: Set automatically by Login.

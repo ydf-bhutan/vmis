@@ -1,0 +1,13 @@
+info:
+  name: Admin | GNH Pillars
+  type: folder
+  seq: 12
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs: |-
+  Run **Auth / Login** first. Requests in this folder require an administrator
+  with the applicable `gnh_pillars.*` permission.

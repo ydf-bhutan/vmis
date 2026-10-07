@@ -7,7 +7,10 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
+from app.modules.audit_logs import models as audit_log_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
+from app.modules.focus_areas import models as focus_area_models  # noqa: F401
+from app.modules.gnh_pillars import models as gnh_pillar_models  # noqa: F401
 from app.modules.lookups import models as lookup_models  # noqa: F401
 from app.modules.permissions import models as permission_models  # noqa: F401
 from app.modules.resources import models as resource_models  # noqa: F401

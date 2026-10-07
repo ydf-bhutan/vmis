@@ -1,0 +1,13 @@
+info:
+  name: Admin | Audit Logs
+  type: folder
+  seq: 4
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs: |-
+  Run **Auth / Login** first. Requests in this folder require an administrator
+  whose role includes `audit_logs.read`.

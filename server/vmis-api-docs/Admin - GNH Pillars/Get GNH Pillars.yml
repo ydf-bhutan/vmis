@@ -1,0 +1,54 @@
+info:
+  name: Get GNH Pillars
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{base_url}}/gnh-pillars?page=1&page_size=20"
+  params:
+    - name: search
+      value: Environmental
+      type: query
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+    - name: page_size
+      value: "20"
+      type: query
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        const pillarId = body?.data?.[0]?.id;
+
+        if (res.getStatus() === 200 && typeof pillarId === "string") {
+          bru.setVar("gnh_pillar_id", pillarId);
+        } else {
+          bru.deleteVar("gnh_pillar_id");
+          console.warn("No GNH pillar was returned; gnh_pillar_id was cleared.");
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Get GNH Pillars — Overview
+
+  > Retrieves paginated GNH pillar reference data for authorized administrators. Supports optional search using `search` and pagination using `page` and `page_size`.
+  >
+  > Frontend use: connect this endpoint to the GNH Pillars table and search field.
+  >
+  > The first returned record is saved as `gnh_pillar_id` for detail and update requests.
+  >
+  > Requires `gnh_pillars.read`.

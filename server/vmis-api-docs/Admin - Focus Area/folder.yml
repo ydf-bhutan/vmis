@@ -1,0 +1,13 @@
+info:
+  name: Admin | Focus Area
+  type: folder
+  seq: 1
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs: |-
+  Run **Auth / Login** first. Requests in this folder require an administrator
+  with the applicable `focus_areas.*` permission.

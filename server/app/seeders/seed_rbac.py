@@ -57,6 +57,10 @@ PERMISSIONS = {
     "hours.read": ("Read service hours", "View verified service hours."),
     "hours.verify": ("Verify service hours", "Verify submitted service hours."),
     "reports.read": ("Read reports", "View operational reports."),
+    "audit_logs.read": (
+        "Read audit logs",
+        "Search, review, and export administrative audit logs.",
+    ),
     "settings.read": ("Read settings", "View system settings."),
     "settings.update": ("Update settings", "Update system settings."),
     "profile.read": ("Read own profile", "View own volunteer profile."),
@@ -92,6 +96,14 @@ PERMISSIONS = {
         "Activate or deactivate resource categories",
         "Change resource-category availability.",
     ),
+    "focus_areas.read": ("Read focus areas", "View available focus areas."),
+    "focus_areas.create": ("Create focus areas", "Create new focus areas."),
+    "focus_areas.update": ("Update focus areas", "Update existing focus areas."),
+    "focus_areas.delete": ("Delete focus areas", "Delete existing focus areas."),
+    "gnh_pillars.read": ("Read GNH pillars", "View available GNH pillars."),
+    "gnh_pillars.create": ("Create GNH pillars", "Create new GNH pillars."),
+    "gnh_pillars.update": ("Update GNH pillars", "Update existing GNH pillars."),
+    "gnh_pillars.delete": ("Delete GNH pillars", "Delete existing GNH pillars."),
 }
 
 ADMIN_ROLE = "ADMIN"
@@ -162,6 +174,9 @@ PERMISSION_CATEGORIES = {
     "permissions": "User Management",
     "settings": "Organization & Administration",
     "reports": "Organization & Administration",
+    "audit_logs": "Organization & Administration",
+    "focus_areas": "Categories & Frameworks",
+    "gnh_pillars": "Categories & Frameworks",
     "activities": "Event Management",
     "registrations": "Event Management",
     "checkins": "Event Management",

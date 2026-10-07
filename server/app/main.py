@@ -7,7 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.db.session import check_database_connection, close_database_connection
+from app.modules.audit_logs.routers import router as audit_logs_router
 from app.modules.auth.routers.auth import router as auth_router
+from app.modules.focus_areas.routers import router as focus_areas_router
+from app.modules.gnh_pillars.routers import router as gnh_pillars_router
 from app.modules.lookups.routers import router as lookups_router
 from app.modules.permissions.routers import router as permissions_router
 from app.modules.resources.routers import (
@@ -58,6 +61,9 @@ app.include_router(users_router)
 app.include_router(lookups_router)
 app.include_router(volunteer_terms_router)
 app.include_router(resource_categories_router)
+app.include_router(audit_logs_router)
+app.include_router(focus_areas_router)
+app.include_router(gnh_pillars_router)
 
 
 @app.get("/")
