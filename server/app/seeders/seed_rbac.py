@@ -92,6 +92,14 @@ PERMISSIONS = {
         "Activate or deactivate resource categories",
         "Change resource-category availability.",
     ),
+    "sdgs.read": ("Read SDGs", "View Sustainable Development Goals."),
+    "sdgs.create": ("Create SDGs", "Create Sustainable Development Goals."),
+    "sdgs.update": ("Update SDGs", "Edit Sustainable Development Goals."),
+    "sdgs.delete": ("Delete SDGs", "Delete unused Sustainable Development Goals."),
+    "sdgs.deactivate": (
+        "Activate or deactivate SDGs",
+        "Change Sustainable Development Goal availability.",
+    ),
 }
 
 ADMIN_ROLE = "ADMIN"
@@ -162,6 +170,9 @@ PERMISSION_CATEGORIES = {
     "permissions": "User Management",
     "settings": "Organization & Administration",
     "reports": "Organization & Administration",
+    "volunteer_terms": "Categories & Frameworks",
+    "resource_categories": "Categories & Frameworks",
+    "sdgs": "Categories & Frameworks",
     "activities": "Event Management",
     "registrations": "Event Management",
     "checkins": "Event Management",

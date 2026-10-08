@@ -31,6 +31,9 @@ This guide documents the implemented API under `/api/v1`. Protected requests use
 | Manage resource categories | WORKING | `GET/POST /resource-categories`, `GET/PUT /resource-categories/{category_id}` | `resource_categories.read/create/update` | See Bruno folder |
 | Change resource category status | WORKING | `PATCH /resource-categories/{category_id}/status` | `resource_categories.deactivate` | `{"is_active":true}` |
 | Delete resource category | WORKING | `DELETE /resource-categories/{category_id}` | `resource_categories.delete` | None |
+| Manage SDGs | WORKING | `GET/POST /sdgs`, `GET/PUT /sdgs/{sdg_id}` | `sdgs.read/create/update` | See Bruno folder |
+| Change SDG status | WORKING | `PATCH /sdgs/{sdg_id}/status` | `sdgs.deactivate` | `{"is_active":true}` |
+| Delete SDG | WORKING | `DELETE /sdgs/{sdg_id}` | `sdgs.delete` | None |
 
 Activation, deactivation, invitation resend, and recovery use distinct endpoints
 so each operation can enforce its own permission.
@@ -605,6 +608,29 @@ BODY: {"name":"Updated Policies & Guidelines","description":"Updated policies an
 EXPECTED STATUS: 200
 
 PATCH {{base_url}}/resource-categories/{{resource_category_id}}/status
+BODY: {"is_active":false}
+EXPECTED STATUS: 200
+```
+
+### 12. SDGs
+
+Run the requests in the `sdgs` Bruno folder in sequence. `Create SDG` stores
+`data.id` as `sdg_id` automatically. If `number` is omitted, the API assigns the
+next available positive SDG number.
+
+```text
+POST {{base_url}}/sdgs
+BODY: {"name":"Affordable and Clean Energy","description":"Ensure access to affordable, reliable, sustainable, and modern energy for all."}
+EXPECTED STATUS: 201
+
+GET {{base_url}}/sdgs?page=1&page_size=20&search=Energy&is_active=true&sort_by=number&sort_order=asc
+EXPECTED STATUS: 200
+
+PUT {{base_url}}/sdgs/{{sdg_id}}
+BODY: {"name":"Affordable and Clean Energy","description":"Ensure access to affordable, reliable, sustainable, and modern energy for everyone.","is_active":true}
+EXPECTED STATUS: 200
+
+PATCH {{base_url}}/sdgs/{{sdg_id}}/status
 BODY: {"is_active":false}
 EXPECTED STATUS: 200
 ```

@@ -15,6 +15,7 @@ from app.modules.resources.routers import (
     volunteer_terms_router,
 )
 from app.modules.roles.routers import router as roles_router
+from app.modules.sdgs.routers import router as sdgs_router
 from app.modules.users.routers.management import router as users_router
 from app.modules.users.routers.volunteers import router as volunteers_router
 from app.shared import ApiResponse
@@ -58,6 +59,7 @@ app.include_router(users_router)
 app.include_router(lookups_router)
 app.include_router(volunteer_terms_router)
 app.include_router(resource_categories_router)
+app.include_router(sdgs_router)
 
 
 @app.get("/")

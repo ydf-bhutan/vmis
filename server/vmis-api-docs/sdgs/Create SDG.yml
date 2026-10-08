@@ -1,0 +1,38 @@
+info:
+  name: Create SDG
+  type: http
+  seq: 2
+  description: Create an active SDG reference record. Requires sdgs.create.
+
+http:
+  method: POST
+  url: "{{base_url}}/sdgs"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Affordable and Clean Energy",
+        "description": "Ensure access to affordable, reliable, sustainable, and modern energy for all."
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() === 201 && body?.data?.id) {
+          bru.setVar("sdg_id", body.data.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -12,6 +12,7 @@ from app.modules.lookups import models as lookup_models  # noqa: F401
 from app.modules.permissions import models as permission_models  # noqa: F401
 from app.modules.resources import models as resource_models  # noqa: F401
 from app.modules.roles import models as role_models  # noqa: F401
+from app.modules.sdgs import models as sdg_models  # noqa: F401
 from app.modules.users import models as user_models  # noqa: F401
 
 config = context.config

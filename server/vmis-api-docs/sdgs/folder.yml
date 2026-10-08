@@ -1,0 +1,28 @@
+info:
+  name: SDGs
+  type: folder
+  seq: 6
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs: |-
+  Sustainable Development Goal catalog requests. SDG numbers are positive,
+  auto-assigned when omitted, and both SDG number and name must be unique.
+
+  Before testing, run migrations from server/:
+
+      .\.venv\Scripts\python.exe -m alembic upgrade head
+
+  The SDG migration creates the table and grants sdgs.read, sdgs.create,
+  sdgs.update, sdgs.delete, and sdgs.deactivate to the ADMIN role.
+  Log in using an account with that role and use {{access_token}}.
+
+  If a request returns 403 "Insufficient permissions: requires sdgs.read",
+  run Auth > Me and check data.permissions for sdgs.read. Permission checks
+  read current database assignments on every request. If the permission is
+  absent after upgrading, confirm the account has an active, unexpired ADMIN
+  assignment, or have an administrator grant the required SDG permissions
+  to its role using the role-permission API.

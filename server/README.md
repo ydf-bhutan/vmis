@@ -265,6 +265,7 @@ server/
 |   |   |-- roles/              # Role models, APIs, repositories, and services
 |   |   |-- permissions/        # Permission models, APIs, repositories, and checks
 |   |   |-- resources/          # Volunteer-term and resource-category catalogs
+|   |   |-- sdgs/               # Sustainable Development Goal management
 |   |   `-- auth/
 |   |       |-- models/         # Refresh-session database model
 |   |       |-- schemas/        # Login and token contracts
