@@ -21,6 +21,11 @@ docs: |
   validation, response envelopes, errors, setup, and draft-ERD decisions. Run Create
   before the detail/mutation requests; it captures the record ID automatically.
 
+  **GNH Pillars**, **SDGs**, and **Focus Areas** provide authenticated management
+  APIs for the opportunity catalogs shown in the client. SDG goal numbers are
+  assigned by the database; GNH and Focus Areas use codes. See
+  `../docs/gnh-sdg-api.md` for the shared contract.
+
   **Account Settings** documents the authenticated own-account summary, personal/volunteer profile edits and private avatar upload/display/removal. **auth / Change Password** requires the current password and signs the account out on all devices. **auth / Me** returns split/full names and nullable avatar_file_id for navigation.
 
   **Emails** provides Admin delivery queue inspection/retry/cancel requests.

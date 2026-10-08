@@ -18,7 +18,7 @@ from app.modules.auth.services.account_link_tokens import token_for
 from app.modules.auth.services.security import hash_password, hash_refresh_token
 from app.modules.emails.schemas import EmailEnqueue
 from app.modules.emails.services import EmailService
-from app.modules.lookups.repositories import validate_profile_lookups
+from app.modules.users.repositories.profile_lookups import validate_profile_lookups
 from app.modules.roles.models import UserRole
 from app.modules.roles.repositories.roles import get_role
 from app.modules.users.models import MaritalStatusCode, User, UserProfile, UserStatus

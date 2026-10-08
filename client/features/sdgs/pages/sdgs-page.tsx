@@ -1,245 +1,62 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
-import {
-  ChevronDown,
-  Globe,
-  ListFilter,
-  MoreHorizontal,
-  Plus,
-  Search,
-} from "lucide-react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { ChevronDown, Globe, ListFilter, MoreHorizontal, Plus, Search } from "lucide-react"
+import { toast } from "sonner"
 
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { DataTablePagination } from "@/components/ui/data-table-pagination"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { useDemoSdgs } from "@/features/sdgs/hooks/use-demo-sdgs"
+import { Switch } from "@/components/ui/switch"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { opportunityCatalogKeys, setOpportunityCatalogStatus, type OpportunityCatalogFilters } from "@/features/opportunity-catalogs/api/catalog-api"
+import { useOpportunityCatalog, useDebouncedCatalogSearch } from "@/features/opportunity-catalogs/hooks/use-opportunity-catalog"
 
-type Sort = "NUMBER" | "NAME"
-
-export function SdgsPage() {
-  const sdgs = useDemoSdgs()
+function Content() {
+  const access = usePermissions()
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState("")
-  const [sort, setSort] = useState<Sort>("NUMBER")
-  const [range, setRange] = useState("ALL")
+  const [status, setStatus] = useState<OpportunityCatalogFilters["status"]>("all")
+  const [sortBy, setSortBy] = useState<OpportunityCatalogFilters["sort_by"]>("name")
   const [page, setPage] = useState(1)
-  const filtered = useMemo(
-    () =>
-      (sdgs ?? [])
-        .filter((sdg) => {
-          return (
-            `${sdg.number} ${sdg.name} ${sdg.description}`
-              .toLowerCase()
-              .includes(search.trim().toLowerCase()) &&
-            (range === "ALL" ||
-              (range === "FIRST" ? sdg.number <= 6 : sdg.number > 6))
-          )
-        })
-        .sort((a, b) =>
-          sort === "NAME" ? a.name.localeCompare(b.name) : a.number - b.number
-        ),
-    [sdgs, search, sort, range]
-  )
-  const pageSize = 10
-  const currentPage = Math.min(
-    page,
-    Math.max(1, Math.ceil(filtered.length / pageSize))
-  )
-  const visible = filtered.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
-  )
+  const debouncedSearch = useDebouncedCatalogSearch(search)
+  const query = useOpportunityCatalog("sdgs", { page, search: debouncedSearch, status, sort_by: sortBy, sort_order: "asc" })
+  const statusMutation = useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) => setOpportunityCatalogStatus("sdgs", id, active),
+    onSuccess: async (record) => {
+      toast.success(`SDG ${record.is_active ? "activated" : "deactivated"}.`)
+      await queryClient.invalidateQueries({ queryKey: opportunityCatalogKeys.all("sdgs") })
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  const totalPages = Math.max(1, query.data?.meta.total_pages ?? 1)
+  useEffect(() => { if (page > totalPages) setPage(totalPages) }, [page, totalPages])
 
   return (
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
-      <div className="flex flex-wrap justify-between mb-6">
+      <div className="mb-6 flex flex-wrap justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
-            <Globe className="size-5" />
-            SDG
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage the Sustainable Development Goals used for volunteer
-            opportunities.
-          </p>
+          <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight"><Globe className="size-5" />SDGs</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Manage the Sustainable Development Goals used for volunteer opportunities.</p>
         </div>
-        <div>
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/sdgs/new" />}
-
-            className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-          >
-            <Plus className="size-4" />
-            Add SDG
-          </Button>
-        </div>
+        {access.can("sdgs.create") && <Button nativeButton={false} render={<Link href="/dashboard/sdgs/new" />} className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"><Plus className="size-4" />Add SDG</Button>}
       </div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-          <div className="relative w-full sm:w-[280px]">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(1)
-              }}
-              placeholder="Search SDGs by name or description..."
-              aria-label="Search SDGs"
-              className="h-9 bg-card pl-9"
-            />
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button variant="outline" className="h-9 gap-2 bg-card">
-                  <ListFilter className="size-4" />
-                  Filters{range !== "ALL" ? " (1)" : ""}
-                  <ChevronDown className="size-4" />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="start" className="w-48">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>SDG number</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={range}
-                  onValueChange={(value) => {
-                    setRange(value)
-                    setPage(1)
-                  }}
-                >
-                  <DropdownMenuRadioItem value="ALL">
-                    All SDGs
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="FIRST">
-                    SDGs 1–6
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="OTHER">
-                    SDGs 7 and above
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={sort}
-                  onValueChange={(value) => {
-                    setSort(value as Sort)
-                    setPage(1)
-                  }}
-                >
-                  <DropdownMenuRadioItem value="NUMBER">
-                    SDG number
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="NAME">
-                    Name (A–Z)
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="relative w-full sm:w-[280px]"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} maxLength={255} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search SDGs by name or description..." aria-label="Search SDGs" className="h-9 bg-card pl-9" /></div>
+        <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" className="h-9 gap-2 bg-card" />}><ListFilter className="size-4" />{status === "all" ? "All statuses" : status === "active" ? "Active" : "Inactive"}<ChevronDown className="size-4" /></DropdownMenuTrigger><DropdownMenuContent align="start" className="w-48"><DropdownMenuGroup><DropdownMenuLabel>Status</DropdownMenuLabel><DropdownMenuRadioGroup value={status} onValueChange={(value) => { setStatus(value as OpportunityCatalogFilters["status"]); setPage(1) }}><DropdownMenuRadioItem value="all">All statuses</DropdownMenuRadioItem><DropdownMenuRadioItem value="active">Active</DropdownMenuRadioItem><DropdownMenuRadioItem value="inactive">Inactive</DropdownMenuRadioItem></DropdownMenuRadioGroup></DropdownMenuGroup><DropdownMenuGroup><DropdownMenuLabel>Sort by</DropdownMenuLabel><DropdownMenuRadioGroup value={sortBy} onValueChange={(value) => { setSortBy(value as OpportunityCatalogFilters["sort_by"]); setPage(1) }}><DropdownMenuRadioItem value="name">Name (A–Z)</DropdownMenuRadioItem></DropdownMenuRadioGroup></DropdownMenuGroup></DropdownMenuContent></DropdownMenu>
       </div>
-      {sdgs === null ? (
-        <div
-          role="status"
-          aria-label="Loading SDGs"
-          className="space-y-3 rounded-lg border border-border bg-card p-4"
-        >
-          {Array.from({ length: 7 }, (_, index) => (
-            <Skeleton key={index} className="h-7 w-full" />
-          ))}
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
-          <div className="overflow-x-auto">
-            <Table className="w-full min-w-[800px] border-collapse text-left text-sm">
-              <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
-                <TableRow>
-                  <TableHead className="w-20 px-3 py-2">SDG No</TableHead>
-                  <TableHead className="w-[25%] px-3 py-2">SDG Name</TableHead>
-                  <TableHead className="px-3 py-2">SDG Description</TableHead>
-                  <TableHead className="w-20 px-3 py-2">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="divide-y divide-border">
-                {visible.map((sdg) => (
-                  <TableRow key={sdg.id} className="hover:bg-muted">
-                    <TableCell className="px-3 py-2">{sdg.number}</TableCell>
-                    <TableCell className="px-3 py-2">
-                      <Link
-                        href={`/dashboard/sdgs/${sdg.id}/edit`}
-                        className="hover:underline"
-                      >
-                        {sdg.name}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="px-3 py-2 text-sm">
-                      {sdg.description}
-                    </TableCell>
-                    <TableCell className="px-3 py-2">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        nativeButton={false}
-                        render={
-                          <Link href={`/dashboard/sdgs/${sdg.id}/edit`} />
-                        }
-                        aria-label={`Edit ${sdg.name}`}
-                        title="Edit SDG"
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {filtered.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={4}
-                      className="px-4 py-12 text-center text-muted-foreground"
-                    >
-                      No SDGs match your search or filters.
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </TableBody>
-            </Table>
-          </div>
-          {filtered.length > pageSize ? (
-            <DataTablePagination
-              page={currentPage}
-              pageSize={pageSize}
-              totalItems={filtered.length}
-              onPageChange={setPage}
-            />
-          ) : null}
-        </div>
-      )}
-      <p className="mt-3 text-xs text-muted-foreground">
-        Demo records · Changes are saved in this browser.
-      </p>
+      {query.isError ? <div role="alert" className="rounded-lg border bg-card p-5"><p>{query.error.message || "Could not load SDGs."}</p><Button variant="outline" className="mt-3" onClick={() => void query.refetch()}>Retry</Button></div> : query.isPending ? <div role="status" aria-label="Loading SDGs" className="space-y-3 rounded-lg border bg-card p-4">{Array.from({ length: 7 }, (_, index) => <Skeleton key={index} className="h-7 w-full" />)}</div> : <div className="overflow-hidden rounded-lg border border-border bg-card"><div className="overflow-x-auto"><Table className="w-full min-w-[900px] border-collapse text-left text-sm"><TableHeader><TableRow><TableHead className="w-[25%] px-3 py-2">SDG Name</TableHead><TableHead className="px-3 py-2">SDG Description</TableHead><TableHead className="w-36 px-3 py-2">Status</TableHead><TableHead className="w-20 px-3 py-2">Action</TableHead></TableRow></TableHeader><TableBody>{query.data.data.map((sdg) => <TableRow key={sdg.id}><TableCell className="px-3 py-2 font-medium"><Link href={`/dashboard/sdgs/${sdg.id}/edit`} className="hover:underline">{sdg.name}</Link></TableCell><TableCell className="px-3 py-2">{sdg.description || <span className="italic text-muted-foreground">No description</span>}</TableCell><TableCell className="px-3 py-2"><div className="flex items-center gap-2"><Switch checked={sdg.is_active} disabled={!access.can("sdgs.deactivate") || statusMutation.isPending} onCheckedChange={(active) => statusMutation.mutate({ id: sdg.id, active })} aria-label={`${sdg.is_active ? "Deactivate" : "Activate"} ${sdg.name}`} /><Badge variant="outline">{sdg.is_active ? "Active" : "Inactive"}</Badge></div></TableCell><TableCell className="px-3 py-2"><div className="flex items-center gap-1">{access.can("sdgs.update") && <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/dashboard/sdgs/${sdg.id}/edit`} />} aria-label={`Edit ${sdg.name}`} title="Edit SDG"><MoreHorizontal className="size-4" /></Button>}</div></TableCell></TableRow>)}{query.data.data.length === 0 && <TableRow><TableCell colSpan={4} className="py-14 text-center"><Globe className="mx-auto mb-3 size-8 text-muted-foreground" /><p className="font-medium">No SDGs found</p><p className="mt-1 text-muted-foreground">{search || status !== "all" ? "Try a different search or filter." : "Add an SDG to get started."}</p></TableCell></TableRow>}</TableBody></Table></div><DataTablePagination page={Math.min(page, totalPages)} pageSize={query.data.meta.page_size} totalItems={query.data.meta.total_items} onPageChange={setPage} /></div>}
     </main>
   )
+}
+
+export function SdgsPage() {
+  return <PermissionGate permissions="sdgs.read"><Content /></PermissionGate>
 }

@@ -70,7 +70,7 @@ async def test_current_user_returns_split_names_and_account_is_only_own(workflow
 
 async def test_summary_resolves_location_membership_and_volunteer_term(workflow):
     w = workflow
-    from app.modules.resources.models import VolunteerTerm
+    from app.modules.volunteer_terms.models import VolunteerTerm
 
     term = VolunteerTerm(name="Account test availability", duration_years=1)
     w["db"].add(term)

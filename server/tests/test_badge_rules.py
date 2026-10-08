@@ -7,7 +7,7 @@ from PIL import Image
 from pydantic import ValidationError
 
 from app.modules.files.services.badge_artwork import validate_badge_artwork
-from app.modules.resources.schemas.badge_rule import BadgeRuleCreate
+from app.modules.badge_rules.schemas.badge_rule import BadgeRuleCreate
 
 
 def payload(**values):

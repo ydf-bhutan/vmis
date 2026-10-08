@@ -1,9 +1,7 @@
-export type Sdg = {
-  id: string
-  number: number
-  name: string
-  description: string
-  descriptionHtml: string
-}
+import type {
+  OpportunityCatalogInput,
+  OpportunityCatalogRecord,
+} from "@/features/opportunity-catalogs/api/catalog-api"
 
-export type SdgInput = Pick<Sdg, "name" | "description" | "descriptionHtml">
+export type Sdg = OpportunityCatalogRecord
+export type SdgInput = OpportunityCatalogInput

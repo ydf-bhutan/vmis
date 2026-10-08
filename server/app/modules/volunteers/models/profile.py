@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.modules.resources.models import VolunteerTerm
+from app.modules.volunteer_terms.models.volunteer_term import VolunteerTerm
 from app.shared.workflow_models import IdentityTimestamps
 
 

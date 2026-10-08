@@ -21,6 +21,7 @@ from app.seeders.file_permissions import FILE_PERMISSIONS, OWN_FILE_PERMISSIONS
 from app.seeders.location_permissions import LOCATION_PERMISSIONS
 from app.seeders.notification_permissions import NOTIFICATION_PERMISSIONS
 from app.seeders.occupation_permissions import OCCUPATION_PERMISSIONS
+from app.seeders.opportunity_catalog_permissions import OPPORTUNITY_CATALOG_PERMISSIONS
 from app.seeders.onboarding_permissions import (
     ONBOARDING_PERMISSIONS,
     SCOPED_CONSENT_PERMISSIONS,
@@ -116,6 +117,7 @@ PERMISSIONS.update(EVENT_SKILL_PERMISSIONS)
 PERMISSIONS.update(BADGE_PERMISSIONS)
 PERMISSIONS.update(NOTIFICATION_PERMISSIONS)
 PERMISSIONS.update(OCCUPATION_PERMISSIONS)
+PERMISSIONS.update(OPPORTUNITY_CATALOG_PERMISSIONS)
 PERMISSIONS.update(LOCATION_PERMISSIONS)
 PERMISSIONS.update(FILE_PERMISSIONS)
 PERMISSIONS.update(ONBOARDING_PERMISSIONS)

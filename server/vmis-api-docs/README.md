@@ -18,6 +18,17 @@ JSON fields, examples, response shape and errors.
 The existing `auth` and `users` folders are preserved. The Postman collection and
 environment in `../postman/` are also retained.
 
+## GNH, SDG, and Focus Areas
+
+The **GNH Pillars**, **SDGs**, and **Focus Areas** folders contain authenticated
+catalog CRUD requests. Lists support search, active-state filtering, pagination,
+and catalog ordering; these APIs do not expose internal codes or SDG goal numbers. See the [shared API contract](../docs/gnh-sdg-api.md)
+and [implementation report](../docs/gnh-sdg-implementation-report.md) for ERD
+fields, permissions, payloads, lifecycle, errors, and migration setup.
+Each folder documents the Login/Me workflow and points to **auth** and **roles and permissions** for granting the required catalog permission codes. The `Focus
+Areas` API backs the existing Focus Areas screen; the ERD does not define a
+separate focus-area-type lookup.
+
 ## Files setup
 
 The **Files** folder adds 47 documented requests for private single/multipart
@@ -67,7 +78,7 @@ environment. Select the same binary files; multipart slices are not JSON/form up
 3. Set `admin_email` and the secret `admin_password` locally to an active account
    with location permissions. Passwords and tokens are intentionally not stored
    in these files.
-4. Send **Locations → 01 Authentication → Admin Login**. It saves the access JWT
+4. Send **Locations â†’ 01 Authentication â†’ Admin Login**. It saves the access JWT
    as the runtime variable `access_token`; subsequent admin requests use it.
 5. Send **Me** to inspect permissions. Bruno's cookie jar stores the opaque
    HttpOnly refresh token; **Refresh using cookie jar** rotates it and replaces
@@ -128,7 +139,7 @@ Interactive server-generated schemas are also available at
 | 02 Public Locations | Countries, types, hierarchy, roots, children, path, search | Country and Bhutan seeds |
 | 03 Admin Countries | List/create/get/PATCH/deactivate/activate a synthetic `ZZ` / `ZZZ` country | Administrator token |
 | 04 Admin Location Types | List, create REGION and LOCALITY, get/PATCH/deactivate/activate | `country_id` |
-| 05 Parent Rules | List, create, remove unused rule, restore REGION → LOCALITY | Both type IDs; no QA nodes yet |
+| 05 Parent Rules | List, create, remove unused rule, restore REGION â†’ LOCALITY | Both type IDs; no QA nodes yet |
 | 06 Admin Locations | List, create two roots and a child, get/PATCH, move to the alternate root and back, children/tree/descendants, leaf lifecycle | QA country, types and restored rule |
 | 07 Validation and Authorization | Expected 401, 403, 409 and 422 cases | Active QA nodes; unprivileged token for the 403 case |
 | 08 Cleanup | Cascade-deactivate the QA subtree, deactivate alternate root and country, logout | QA IDs and administrator token |
@@ -323,7 +334,7 @@ throughout the mutation workflow.
 ## Onboarding requests
 
 Select **onboarding local** and open **Onboarding** for the API reference and
-scenarios A–G. Set account credentials locally; login requests capture separate
+scenarios Aâ€“G. Set account credentials locally; login requests capture separate
 Volunteer, applicant, Admin and Cluster Coordinator bearer variables. Select
 organization type/location UUIDs from public discovery and upload documents through
 the existing Files requests with the required domain purpose. Details and policy

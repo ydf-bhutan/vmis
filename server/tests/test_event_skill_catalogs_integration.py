@@ -12,13 +12,15 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.modules.permissions.models import Permission
-from app.modules.resources.models import EventType, Occupation, Skill
-from app.modules.resources.schemas.named_catalog import (
+from app.modules.event_types.models import EventType
+from app.modules.occupations.models import Occupation
+from app.modules.skills.models import Skill
+from app.modules.event_types.schemas.named_catalog import (
     EventTypeCreate,
     OccupationCreate,
     SkillCreate,
 )
-from app.modules.resources.services import named_catalogs as service
+from app.shared import named_catalog_service as service
 from app.modules.roles.models import Role, RolePermission
 from app.seeders.event_skill_permissions import EVENT_SKILL_PERMISSIONS
 from app.seeders.occupation_permissions import OCCUPATION_PERMISSIONS

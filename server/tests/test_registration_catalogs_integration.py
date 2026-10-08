@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.permissions.models import Permission
-from app.modules.resources.models import VolunteerTerm
+from app.modules.volunteer_terms.models import VolunteerTerm
 from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import UserProfile
 
