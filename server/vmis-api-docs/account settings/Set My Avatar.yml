@@ -1,0 +1,37 @@
+info:
+  name: Set My Avatar
+  type: http
+  seq: 5
+http:
+  method: PATCH
+  url: "{{base_url}}/me/avatar"
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+  body:
+    type: json
+    data: |-
+      {
+        "file_id": "{{avatar_file_id}}"
+      }
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+docs: |-
+  # Upload and attach my avatar
+
+  `PATCH /api/v1/me/avatar` requires profile.update and access to the owned file (files.view_own or files.view_all). The only accepted field is `file_id`, a UUID. Set the Bruno variable avatar_file_id to the completed upload's file ID.
+
+  Upload workflow:
+
+  1. POST /api/v1/files/uploads with filename (jpg/jpeg/png), matching content_type (image/jpeg or image/png), exact size_bytes, purpose USER_AVATAR, and optionally checksum_sha256 (64 hex digits; browser submits it). Requires files.upload.
+  2. The server returns a SINGLE upload, file_id, upload_session_id, upload_url, required_headers and expiry. PUT the original binary bytes to upload_url with all required_headers. Do not send the VMIS bearer token/cookies to object storage. The configured storage CORS policy must permit the frontend origin, PUT/GET and signed headers, including content-type and x-amz-meta-file-id.
+  3. POST /api/v1/files/uploads/{upload_session_id}/complete with the VMIS bearer token. The server checks size, MIME signature, checksum when supplied, identity metadata and pinned object integrity. It also fully verifies and decodes a static JPEG/PNG before publishing verified bytes to private storage. Require READY before attachment.
+  4. PATCH /api/v1/me/avatar with the completed file_id. Refresh identity/account, then GET /me/avatar for the expiring display URL.
+
+  USER_AVATAR allows JPEG/PNG only, at most 5 MiB (5,242,880 bytes), also capped by configured global/image limits, and dimensions from 1 to 4096 pixels per side. Animated PNG, SVG, GIF, malformed/truncated images and multipart uploads are rejected. Images remain private. Image validation does not remove metadata. Existing scanner configuration continues to apply; NOT_CONFIGURED does not mean malware-scanned.
+
+  200 returns `data: {avatar_file_id: UUID}` and Cache-Control: no-store. Attachment atomically promotes the owned temporary READY upload, sets the profile's foreign-key reference, records AVATAR_UPDATED, and retires the previous owned USER_AVATAR for the normal file cleanup worker. Reattaching the current file is idempotent. Missing personal-profile rows are created without inventing names. Unattached/abandoned uploads retain their normal expiry.
+
+  Errors: 401 authentication/inactive account; 403 missing profile.update or applicable own-file permission; 404 unknown/foreign/deleted file (ownership is not disclosed); 409 pending/expired file, database conflict; 422 extra fields, invalid UUID, wrong purpose or missing server image validation. Upload initiation additionally returns 413 for oversize files. On failure the existing avatar is retained. If attachment fails transiently, retry the same completed file rather than uploading again.

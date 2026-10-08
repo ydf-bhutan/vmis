@@ -34,24 +34,10 @@ export const maritalStatuses = [
   "Other",
   "Prefer not to say",
 ]
-export const qualifications = [
-  "Primary education",
-  "Lower secondary education",
-  "Middle secondary education",
-  "Higher secondary education",
-  "Certificate or diploma",
-  "Bachelor's degree",
-  "Postgraduate degree",
-  "Other",
-]
-export const volunteerTerms = [
-  "Up to 6 months",
-  "6–12 months",
-  "More than 1 year",
-]
 
 export const initialDraft: RegistrationDraft = {
   firstName: "",
+  middleName: "",
   lastName: "",
   username: "",
   gender: "",
@@ -59,8 +45,11 @@ export const initialDraft: RegistrationDraft = {
   phone: "",
   maritalStatus: "",
   qualification: "",
-  country: "Bhutan",
+  country: "",
+  countryCode: "",
   dzongkhag: "",
+  gewog: "",
+  chiwog: "",
   organizationId: "",
   organizationName: "",
   organizationType: "",

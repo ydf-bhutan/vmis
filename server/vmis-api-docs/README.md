@@ -1,8 +1,16 @@
 # VMIS API documentation for Bruno
 
+## Notifications and Celery
+
+[Notifications API](notifications/README.md) contains own-inbox/read/dismiss/preferences/SSE and authorized admin sending for in-app only, email only or both, with separate email copy when needed. Existing **Emails** admin requests remain compatible. See [Celery/Redis setup and architecture](../docs/notifications.md) for managed API startup, standalone workers/Beat, templates, retention and migration prerequisites.
+
+## Account settings
+
+The **Account Settings** folder documents the authenticated own-account summary, personal/volunteer profile updates and private avatar upload/display/removal used by `/dashboard/settings`. The **auth / Change Password** request documents current-password verification, lockout, atomic audit and credential revocation used by the Security tab. **auth / Me** includes split/full names and nullable avatar_file_id for account navigation. See [Account settings API](account%20settings/README.md) for the endpoint map, permissions and avatar migration/deployment prerequisites.
+
 Open this directory as a collection in Bruno. The collection uses native
 OpenCollection YAML, matching the existing requests. The **Locations** folder
-contains 55 runnable requests covering all 33 location operations, plus login,
+contains 58 runnable requests covering all 36 location operations, plus login,
 current-user, refresh and logout helpers. Every request has Markdown documentation
 in its **Docs** tab: purpose, permissions, prerequisites, all supported parameters,
 JSON fields, examples, response shape and errors.
@@ -105,8 +113,9 @@ Use the same administrator credentials in Bruno. The RBAC seed assigns the
 location permissions to ADMIN; it preserves an existing administrator password.
 The public examples discover Bhutan by ISO2 `BT` and Thimphu by name, so UUIDs
 do not need to be copied from a database. The supplied geography contains the
-20 Dzongkhags and Bhutan type/rule configuration; lower-level nodes are not
-seeded. An empty Thimphu children response is valid.
+20 Dzongkhags, 205 Gewogs and 1,044 Chiwogs with Dzongkhag -> Gewog -> Chiwog
+relationships. Thimphu has 8 seeded Gewogs. Thromdes are excluded. Use
+`uv run python -m app.seeders.seed_bhutan_locations --dry-run` before applying.
 
 Interactive server-generated schemas are also available at
 `http://localhost:8000/docs` and `http://localhost:8000/openapi.json`.
@@ -325,3 +334,17 @@ defaults are in [onboarding.md](../docs/onboarding.md).
 The **Emails** folder has Admin queue statistics, job inspection, failed-job retry
 and queued-job cancellation. Use **onboarding local** and its Admin login. Configure
 Google SMTP and choose API-managed or separate delivery using [email.md](../docs/email.md).
+
+## Geography deletion
+
+Locations / **99 Manual Deletion** documents country, location type and location DELETE APIs. Exclude that manual folder from normal QA runs. Deletion requires separate delete permissions, blocks all active and historical references with HTTP 409, and retains an atomic audit snapshot. Bhutan uses only Dzongkhag -> Gewog -> Chiwog; run the explicit seeder to remove unused legacy Village/Thromde configuration safely.
+
+## Badge and Milestone Rules
+
+[Badge Rules API](<badge rules/README.md>) documents recognition definitions/rules, measurement and recipient constraints, dates, status permissions, and private PNG/SVG artwork. The native Bruno folder contains eight management requests and two optional artwork-upload requests. Apply migration `20261008_0020` and install the updated server dependencies. This module configures rules; it does not issue awards or certificates automatically.
+
+## Event Type, Skill, and Occupation Management
+
+Authenticated catalog APIs are documented in [Event Types](<event types/README.md>) and [Skills](skills/README.md), with six runnable Bruno requests per catalog: list, create, get, update, status, and delete. Apply migration `20261008_0018` before using these endpoints. Each action has a separate permission; existing ADMIN roles receive the grants in the migration.
+
+[Occupations](occupations/README.md) provides the same six operations with its own read/create/update/deactivate/delete permissions. Migration `20261008_0019` adds the occupation catalog and grants those permissions to the existing ADMIN role. The folder contains full contracts and runnable Bruno requests using the shared bearer token.

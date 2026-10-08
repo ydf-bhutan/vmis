@@ -30,7 +30,7 @@ docs: |-
   - `GET /lookups/organizations`
   - `GET /dzongkhags`
   - `GET /gewogs?dzongkhag_id=<uuid>`
-  - `GET /villages?gewog_id=<uuid>`
+  - `GET /chiwogs?gewog_id=<uuid>`
 
   Country, organization and geography adapters require `users.read`. Volunteer terms require `volunteer_terms.read`.
   They read the same authoritative catalogs used by registration. `GET /organizations` remains the public paginated organization API.

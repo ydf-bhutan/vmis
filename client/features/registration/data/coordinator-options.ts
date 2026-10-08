@@ -84,6 +84,7 @@ export function applicationSteps(kind: CoordinatorKind): {
 
 export const initialCoordinatorDraft: CoordinatorDraft = {
   firstName: "",
+  middleName: "",
   lastName: "",
   username: "",
   email: "",
@@ -96,6 +97,10 @@ export const initialCoordinatorDraft: CoordinatorDraft = {
   qualification: "",
   designation: "",
   dzongkhag: "",
+  country: "",
+  countryCode: "",
+  gewog: "",
+  chiwog: "",
   organizationId: "",
   organizationName: "",
   organizationType: "",

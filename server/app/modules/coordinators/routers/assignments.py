@@ -69,7 +69,7 @@ async def list_coordinators(
             else or_(exists(org), exists(area))
         )
     )
-    stmt = select(User).where(condition)
+    stmt = select(User).where(User.deleted_at.is_(None), condition)
     if search:
         stmt = stmt.where(
             or_(

@@ -40,6 +40,9 @@ class EmailJob(IdentityTimestamps, Base):
     )
     lease_owner: Mapped[uuid.UUID | None] = mapped_column()
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    priority: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    broker_token: Mapped[uuid.UUID | None] = mapped_column()
+    broker_lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error_code: Mapped[str | None] = mapped_column(String(50))
     __table_args__ = (
@@ -67,5 +70,7 @@ class EmailJob(IdentityTimestamps, Base):
             postgresql_where=text("status = 'PROCESSING'"),
         ),
         Index("ix_email_jobs_event", "workflow_event_id"),
+        Index("ix_email_jobs_broker_due", text("priority DESC"), "available_at", "id", postgresql_where=text("status='PENDING'")),
+        Index("ix_email_jobs_broker_inflight", "broker_lease_until", postgresql_where=text("broker_lease_until IS NOT NULL")),
         Index("ix_email_jobs_status_created", "status", "created_at"),
     )

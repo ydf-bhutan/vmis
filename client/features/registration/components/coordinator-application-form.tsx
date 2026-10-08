@@ -21,7 +21,6 @@ import {
 import {
   genders,
   maritalStatuses,
-  qualifications,
 } from "@/features/registration/data/registration-options"
 import { validateCoordinatorStep } from "@/features/registration/lib/coordinator-validation"
 import { todayDate } from "@/features/registration/lib/validation"
@@ -40,6 +39,11 @@ import {
 } from "@/features/registration/api/registration-api"
 import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
 import { useRegistrationAccount } from "@/features/registration/hooks/use-registration-account"
+import { changeLocation } from "../lib/location-draft"
+import {
+  getLocationPath,
+  getCountryTypes,
+} from "@/features/locations/api/locations-api"
 import type {
   AccountMode,
   ApplicationDocuments,
@@ -95,13 +99,9 @@ export function CoordinatorApplicationForm({
     shouldFocus.current = false
   }, [index, review])
   function update(name: keyof CoordinatorDraft, value: string) {
-    setDraft((previous) => ({
-      ...previous,
-      [name]: value,
-      ...(name === "dzongkhag"
-        ? { organizationId: "", organizationName: "" }
-        : {}),
-    }))
+    setDraft((previous) =>
+      changeLocation(previous, name, value, directory.data?.countries ?? [])
+    )
     setErrors((previous) => ({ ...previous, [name]: undefined }))
   }
   function goToStep(next: number) {
@@ -174,7 +174,8 @@ export function CoordinatorApplicationForm({
             username: draft.username,
             password: draft.password,
             first_name: draft.firstName.trim(),
-            last_name: draft.lastName.trim(),
+            middle_name: draft.middleName.trim() || null,
+            last_name: draft.lastName.trim() || null,
           },
           () =>
             setDraft((previous) => ({
@@ -183,9 +184,29 @@ export function CoordinatorApplicationForm({
               confirmPassword: "",
             }))
         )
+        const path = result.profile.location_id
+          ? await getLocationPath(result.profile.location_id).catch(() => null)
+          : null
+        const countryId = result.profile.country_id ?? path?.country.id ?? ""
+        const locationTypes = path
+          ? await getCountryTypes(path.country.id).catch(() => [])
+          : []
+        const locationFor = (code: string) =>
+          path?.locations.find(
+            (row) =>
+              locationTypes.find((type) => type.id === row.location_type_id)
+                ?.code === code
+          )?.id ?? ""
         setDraft((previous) => ({
           ...previous,
           ...profileDraft(result.profile),
+          country: countryId,
+          countryCode:
+            directory.data.countries.find((row) => row.id === countryId)
+              ?.iso2 ?? "",
+          dzongkhag: locationFor("DZONGKHAG"),
+          gewog: locationFor("GEWOG"),
+          chiwog: locationFor("CHIWOG"),
           email: result.account.email,
           password: "",
           confirmPassword: "",
@@ -253,11 +274,7 @@ export function CoordinatorApplicationForm({
     setBusy(true)
     setMessage(null)
     try {
-      await registrationRequest(
-        "/me/profile",
-        "PATCH",
-        personalPayload(draft, draft.dzongkhag)
-      )
+      await registrationRequest("/me/profile", "PATCH", personalPayload(draft))
       let target: Record<string, string>
       if (kind === "dzongkhag")
         target = { administrative_area_id: draft.dzongkhag }
@@ -424,6 +441,15 @@ export function CoordinatorApplicationForm({
             documents={documents}
             requestOrganization={requestOrganization}
             districtName={districtName}
+            countryName={
+              directory.data?.countries.find((row) => row.id === draft.country)
+                ?.name ?? ""
+            }
+            qualificationName={
+              directory.data?.qualifications.find(
+                (row) => row.id === draft.qualification
+              )?.name ?? ""
+            }
             organizationTypeName={
               directory.data?.organizationTypes.find(
                 (row) => row.id === draft.organizationType
@@ -504,14 +530,17 @@ export function CoordinatorApplicationForm({
               ))}
             {current.id === "details" && (
               <>
-                <div className="grid gap-5 sm:grid-cols-2">
+                <div className="grid gap-5 sm:grid-cols-3">
                   {field("firstName", "First name", {
                     required: true,
                     maxLength: 100,
                     autoComplete: "given-name",
                   })}
+                  {field("middleName", "Middle name", {
+                    maxLength: 100,
+                    autoComplete: "additional-name",
+                  })}
                   {field("lastName", "Last name", {
-                    required: true,
                     maxLength: 100,
                     autoComplete: "family-name",
                   })}
@@ -542,7 +571,11 @@ export function CoordinatorApplicationForm({
                   options: maritalStatuses,
                 })}
                 {field("qualification", "Highest qualification", {
-                  options: qualifications,
+                  options:
+                    directory.data?.qualifications.map((row) => ({
+                      label: row.name,
+                      value: row.id,
+                    })) ?? [],
                 })}
               </>
             )}
@@ -569,6 +602,8 @@ export function CoordinatorApplicationForm({
                 }
                 field={field}
                 districts={directory.data.districts}
+                countries={directory.data.countries}
+                onLocationChange={update}
                 organizationTypes={directory.data.organizationTypes}
                 disabled={busy}
               />

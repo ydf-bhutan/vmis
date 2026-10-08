@@ -28,7 +28,10 @@ class WorkflowEvent(Base):
         String(20), default="PENDING", server_default="PENDING"
     )
     dispatch_error_code: Mapped[str | None] = mapped_column(String(50))
+    notification_cursor: Mapped[uuid.UUID | None] = mapped_column()
+    notification_recipient_count: Mapped[int] = mapped_column(default=0, server_default="0")
     __table_args__ = (
+        Index("ix_workflow_events_retention", "created_at", postgresql_where=text("processed_at IS NOT NULL")),
         Index(
             "ix_workflow_events_dispatch",
             "created_at",

@@ -37,6 +37,7 @@ class OrganizationTypeResponse(Read):
 
 
 class OrganizationFields(Input):
+    country_id: uuid.UUID | None = None
     organization_type_id: uuid.UUID
     registration_number: (
         Annotated[str, StringConstraints(min_length=1, max_length=100)] | None
@@ -60,6 +61,7 @@ class OrganizationUpdate(PatchInput):
             "email",
             "phone",
             "location_id",
+            "country_id",
             "address_text",
             "latitude",
             "longitude",
@@ -71,12 +73,14 @@ class OrganizationUpdate(PatchInput):
     email: EmailStr | None = Field(None, max_length=255)
     phone: str | None = Field(None, min_length=1, max_length=30)
     location_id: uuid.UUID | None = None
+    country_id: uuid.UUID | None = None
     address_text: str | None = Field(None, min_length=1, max_length=2000)
     latitude: Latitude | None = None
     longitude: Longitude | None = None
 
 
 class OrganizationSummary(Read):
+    country_id: uuid.UUID | None
     organization_type_id: uuid.UUID
     name: str
     registration_number: str | None
@@ -108,6 +112,7 @@ class OrganizationRequestUpdate(PatchInput):
             "email",
             "phone",
             "location_id",
+            "country_id",
             "address_text",
             "supporting_file_id",
         }
@@ -118,11 +123,13 @@ class OrganizationRequestUpdate(PatchInput):
     email: EmailStr | None = Field(None, max_length=255)
     phone: str | None = Field(None, min_length=1, max_length=30)
     location_id: uuid.UUID | None = None
+    country_id: uuid.UUID | None = None
     address_text: str | None = Field(None, min_length=1, max_length=2000)
     supporting_file_id: uuid.UUID | None = None
 
 
 class OrganizationRequestResponse(Read):
+    country_id: uuid.UUID | None
     applicant_user_id: uuid.UUID | None
     organization_name: str
     organization_type_id: uuid.UUID

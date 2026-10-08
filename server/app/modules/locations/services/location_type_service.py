@@ -49,6 +49,8 @@ async def validate_edge(
 async def create(session: AsyncSession, data: LocationTypeCreate) -> LocationType:
     async with mutation(session):
         country = await lock_country(session, data.country_id)
+        if country.iso2 == "BT" and data.code not in {"DZONGKHAG", "GEWOG", "CHIWOG"}:
+            conflict("Bhutan supports only Dzongkhag, Gewog and Chiwog location types")
         if data.is_active and not country.is_active:
             conflict("Cannot create an active type in an inactive country")
         if await repo.get_by_code(session, data.country_id, data.code):
@@ -64,8 +66,14 @@ async def update(
 ) -> LocationType:
     async with mutation(session):
         country_id = (await get(session, type_id)).country_id
-        await lock_country(session, country_id)
+        country = await lock_country(session, country_id)
         row = await get(session, type_id)
+        if country.iso2 == "BT" and (data.code or row.code) not in {
+            "DZONGKHAG",
+            "GEWOG",
+            "CHIWOG",
+        }:
+            conflict("Bhutan supports only Dzongkhag, Gewog and Chiwog location types")
         if data.code:
             duplicate = await repo.get_by_code(session, country_id, data.code)
             if duplicate and duplicate.id != row.id:
@@ -106,11 +114,16 @@ async def create_rule(
     session: AsyncSession, data: ParentRuleCreate
 ) -> LocationTypeParentRule:
     async with mutation(session):
-        await lock_country(
+        country = await lock_country(
             session, (await get(session, data.parent_type_id)).country_id
         )
         parent = await get(session, data.parent_type_id)
         child = await get(session, data.child_type_id)
+        if country.iso2 == "BT" and (parent.code, child.code) not in {
+            ("DZONGKHAG", "GEWOG"),
+            ("GEWOG", "CHIWOG"),
+        }:
+            conflict("Bhutan hierarchy must be Dzongkhag -> Gewog -> Chiwog")
         await validate_edge(session, parent, child, configured_rules=set())
         if await session.get(LocationTypeParentRule, (parent.id, child.id)):
             conflict("Parent rule already exists")

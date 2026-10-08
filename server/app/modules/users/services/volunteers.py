@@ -51,7 +51,7 @@ async def _register_account(
     user.profile = UserProfile(
         first_name=data.first_name.strip(),
         middle_name=data.middle_name,
-        last_name=data.last_name.strip(),
+        last_name=data.last_name,
         date_of_birth=data.date_of_birth,
         gender=data.gender,
         phone=data.phone,
@@ -72,5 +72,5 @@ async def _register_account(
         status=user.status,
         first_name=user.profile.first_name or "",
         middle_name=user.profile.middle_name,
-        last_name=user.profile.last_name or "",
+        last_name=user.profile.last_name,
     )

@@ -1,0 +1,21 @@
+info:
+  name: Notifications
+  type: folder
+  seq: 15
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs:
+  content: |
+    # Shared Notifications
+
+    Login as the intended user for own-inbox actions. Admin sending requires
+    notifications.send, and queue inspection requires notifications.manage.
+    Set notification_recipient_id to an active system user's UUID. Send examples
+    are manual actions: edit recipients/content/keys before running them.
+    List captures the first notification_id; the ID belongs to that account only.
+    Redis/Celery setup, templates and channel semantics are documented in README.md.
+  type: text/markdown

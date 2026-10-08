@@ -442,12 +442,25 @@ class FileService:
             ttl = min(ttl, int((file.expires_at - now).total_seconds()))
         if ttl < 1:
             raise HTTPException(409, "Temporary file has expired")
+        inline = self.policies.get(file.purpose).download_disposition == "inline"
+        inline_types = {"image/png", "image/svg+xml"} if file.purpose == "BADGE_ARTWORK" else {"image/jpeg", "image/png"}
+        validation_key = "badge_artwork_validated" if file.purpose == "BADGE_ARTWORK" else "avatar_validated"
+        if inline and (file.detected_mime_type not in inline_types or not file.attributes or file.attributes.get(validation_key) is not True):
+            raise HTTPException(409, "Image has not been verified for inline display")
         url = await self.storage.generate_presigned_get_url(
             file.bucket,
             file.object_key,
-            content_disposition(file.original_filename),
+            content_disposition(
+                file.original_filename,
+                inline=inline,
+            ),
             ttl,
             version_id=file.version_id,
+            response_content_type=(
+                file.detected_mime_type or "application/octet-stream"
+            )
+            if inline
+            else "application/octet-stream",
         )
         return DownloadResponse(
             file_id=file.id, download_url=url, expires_at=now + timedelta(seconds=ttl)

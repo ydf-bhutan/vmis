@@ -21,10 +21,30 @@ async def active_name_exists(session: AsyncSession, model, name: str) -> bool:
 
 
 def profile_location_statement(
-    country: str, dzongkhag: str, gewog: str, village: str | None
+    country: str, dzongkhag: str, gewog: str, chiwog: str | None
 ):
     district, block = aliased(Location), aliased(Location)
     district_type, block_type = aliased(LocationType), aliased(LocationType)
+    if not chiwog:
+        return (
+            select(Location)
+            .join(LocationType, Location.location_type_id == LocationType.id)
+            .join(district, Location.parent_id == district.id)
+            .join(district_type, district.location_type_id == district_type.id)
+            .join(Country, Location.country_id == Country.id)
+            .where(
+                Country.is_active.is_(True),
+                func.lower(Country.name) == country.strip().lower(),
+                Location.is_active.is_(True),
+                LocationType.is_active.is_(True),
+                LocationType.code == "GEWOG",
+                func.lower(Location.name) == gewog.strip().lower(),
+                district.is_active.is_(True),
+                district_type.is_active.is_(True),
+                district_type.code == "DZONGKHAG",
+                func.lower(district.name) == dzongkhag.strip().lower(),
+            )
+        )
     statement = (
         select(Location)
         .join(LocationType, Location.location_type_id == LocationType.id)
@@ -46,13 +66,11 @@ def profile_location_statement(
             func.lower(block.name) == gewog.strip().lower(),
             Location.is_active.is_(True),
             LocationType.is_active.is_(True),
-            LocationType.code == "VILLAGE",
+            LocationType.code == "CHIWOG",
         )
     )
-    if village is not None:
-        statement = statement.where(
-            func.lower(Location.name) == village.strip().lower()
-        )
+    if chiwog is not None:
+        statement = statement.where(func.lower(Location.name) == chiwog.strip().lower())
     return statement
 
 
@@ -64,7 +82,7 @@ async def validate_profile_lookups(
     organization: str | None,
     dzongkhag: str,
     gewog: str,
-    village: str,
+    chiwog: str | None = None,
 ) -> str | None:
     for model, name, label in [
         (Country, country, "Country"),
@@ -103,8 +121,8 @@ async def validate_profile_lookups(
     )
     if not block_valid:
         return "Gewog does not exist or does not belong to the selected Dzongkhag"
-    if not await session.scalar(
-        select(exists(profile_location_statement(country, dzongkhag, gewog, village)))
+    if chiwog and not await session.scalar(
+        select(exists(profile_location_statement(country, dzongkhag, gewog, chiwog)))
     ):
-        return "Village does not exist or does not belong to the selected Gewog"
+        return "Chiwog does not exist or does not belong to the selected Gewog"
     return None

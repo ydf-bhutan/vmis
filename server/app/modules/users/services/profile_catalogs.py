@@ -8,13 +8,14 @@ from sqlalchemy import func, select, text
 from app.modules.lookups.repositories import profile_location_statement
 from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.resources.models import VolunteerTerm
+from app.modules.resources.repositories import qualifications
 from app.modules.volunteers.models import VolunteerProfile
 
 
 async def synchronize_profile(db, user, data, *, actor=None, role=None, target=None):
     location = await db.scalar(
         profile_location_statement(
-            data.country, data.dzongkhag, data.gewog, data.village
+            data.country, data.dzongkhag, data.gewog, data.chiwog
         )
     )
     if location is None:
@@ -25,6 +26,13 @@ async def synchronize_profile(db, user, data, *, actor=None, role=None, target=N
         await require_write(db, actor, role, location.id, target)
     user.profile.location_id = location.id
     user.profile.country_id = location.country_id
+    if data.qualification:
+        qualification = await qualifications.by_name(db, data.qualification)
+        user.profile.qualification_record = qualification
+        user.profile.qualification_id = qualification.id if qualification else None
+    else:
+        user.profile.qualification_record = None
+        user.profile.qualification_id = None
     volunteer = await db.scalar(
         select(VolunteerProfile).where(VolunteerProfile.user_id == user.id)
     )
@@ -110,12 +118,12 @@ async def project_profiles(db, users, serialize):
         SELECT a.user_id,max(c.name) AS country,
         max(a.name) FILTER(WHERE t.code='DZONGKHAG') AS dzongkhag,
         max(a.name) FILTER(WHERE t.code='GEWOG') AS gewog,
-        max(a.name) FILTER(WHERE t.code='VILLAGE') AS village
+        max(a.name) FILTER(WHERE t.code='CHIWOG') AS chiwog
         FROM ancestry a JOIN location_types t ON t.id=a.location_type_id JOIN countries c ON c.id=a.country_id GROUP BY a.user_id
     ) SELECT p.user_id,coalesce(l.country,c.name,p.country) AS country,
         CASE WHEN p.location_id IS NULL THEN p.dzongkhag ELSE l.dzongkhag END AS dzongkhag,
         CASE WHEN p.location_id IS NULL THEN p.gewog ELSE l.gewog END AS gewog,
-        CASE WHEN p.location_id IS NULL THEN p.village ELSE l.village END AS village,
+        l.chiwog AS chiwog,
         coalesce(t.name,v.volunteer_term,p.volunteer_term) AS volunteer_term,
         CASE WHEN m.id IS NOT NULL THEN o.name WHEN EXISTS(SELECT 1 FROM organization_memberships h WHERE h.user_id=p.user_id) THEN NULL ELSE p.organization END AS organization
         FROM user_profiles p LEFT JOIN labels l ON l.user_id=p.user_id LEFT JOIN countries c ON c.id=p.country_id

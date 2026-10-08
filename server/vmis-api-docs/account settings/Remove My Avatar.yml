@@ -1,0 +1,22 @@
+info:
+  name: Remove My Avatar
+  type: http
+  seq: 6
+http:
+  method: DELETE
+  url: "{{base_url}}/me/avatar"
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+docs: |-
+  # Remove my avatar
+
+  `DELETE /api/v1/me/avatar` requires an ACTIVE authenticated account with profile.update. No body, user ID, file ID or general files.delete permission is required. Only the current account's profile image is cleared.
+
+  200 returns `data: {avatar_file_id: null}`. Repeating the request is harmless. A change atomically records AVATAR_REMOVED, clears the profile reference and retires the previous owned USER_AVATAR for the regular file cleanup worker. Other documents are preserved. Cleanup is asynchronous; ensure the existing file cleanup worker is scheduled. Refresh identity/account to show initials immediately.
+
+  Errors: 401 authentication/inactive account; 403 missing profile.update; 409 database conflict. Failures retain the existing image reference. Responses use Cache-Control: no-store. No storage credentials, signed URLs or image bytes are included in audit metadata.

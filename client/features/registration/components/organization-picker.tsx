@@ -16,12 +16,14 @@ import type { Organization } from "@/features/registration/types/api"
 
 export function OrganizationPicker({
   locationId,
+  countryId,
   selected,
   onSelect,
   onRequest,
   error,
 }: {
   locationId: string
+  countryId: string
   selected: string
   onSelect: (organization: Organization) => void
   onRequest: () => void
@@ -30,15 +32,29 @@ export function OrganizationPicker({
   const [search, setSearch] = useState("")
   const [debounced, setDebounced] = useState("")
   const [page, setPage] = useState(1)
+  const [localOnly, setLocalOnly] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search.trim()), 250)
     return () => clearTimeout(timer)
   }, [search])
   const results = useQuery({
-    queryKey: ["registration", "organizations", locationId, debounced, page],
+    queryKey: [
+      "registration",
+      "organizations",
+      countryId,
+      localOnly ? locationId : "",
+      debounced,
+      page,
+    ],
     queryFn: ({ signal }) =>
-      findOrganizations(locationId, debounced, page, signal),
-    enabled: Boolean(locationId),
+      findOrganizations(
+        localOnly ? locationId : "",
+        debounced,
+        page,
+        signal,
+        countryId
+      ),
+    enabled: Boolean(countryId),
   })
   return (
     <Field data-invalid={Boolean(error)}>
@@ -54,13 +70,29 @@ export function OrganizationPicker({
         }}
         placeholder="Search approved organizations"
         maxLength={255}
-        disabled={!locationId}
+        disabled={!countryId}
         aria-invalid={Boolean(error)}
       />
       <FieldDescription>
-        Choose an approved organization in the selected Dzongkhag.
+        Search approved organizations in your selected country. Organizations
+        without a recorded location are included.
       </FieldDescription>
-      {results.isPending && locationId && (
+      {locationId && (
+        <Button
+          type="button"
+          variant="outline"
+          aria-pressed={localOnly}
+          onClick={() => {
+            setLocalOnly((value) => !value)
+            setPage(1)
+          }}
+        >
+          {localOnly
+            ? "Search across the country"
+            : "Limit to selected Dzongkhag"}
+        </Button>
+      )}
+      {results.isPending && countryId && (
         <p role="status" className="text-sm text-muted-foreground">
           Loading organizations…
         </p>

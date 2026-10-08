@@ -6,7 +6,8 @@ import { usePathname } from "next/navigation"
 import {
   Archive,
   BadgeCheck,
-  BookOpenCheck,
+  Bell,
+  Trophy,
   BriefcaseBusiness,
   CalendarDays,
   ClipboardList,
@@ -18,7 +19,6 @@ import {
   MapPinned,
   Network,
   NotebookTabs,
-  Settings,
   ShieldCheck,
   Shapes,
   UserRound,
@@ -26,8 +26,6 @@ import {
   Waves,
 } from "lucide-react"
 
-import { useCurrentUser } from "@/features/users/hooks/use-current-user"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   Sidebar,
   SidebarContent,
@@ -40,12 +38,40 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
+import { NavUser } from "./nav-user"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
+
+const managementPermissions: Record<string, string[]> = {
+  "/dashboard/badge-rules": ["badge_rules.read"],
+  "/dashboard/event-types": ["event_types.read"],
+  "/dashboard/skills": ["skills.read"],
+  "/dashboard/occupations": ["occupations.read"],
+  "/dashboard/audit-logs": ["audit_logs.read"],
+  "/dashboard/qualifications": ["qualifications.read"],
+  "/dashboard/organizations": ["organizations.read"],
+  "/dashboard/organization-requests": [
+    "organizations.requests.read_all",
+    "organizations.requests.read_scoped",
+  ],
+  "/dashboard/coordinator-applications": ["coordinators.applications.read_all"],
+  "/dashboard/coordinators": ["coordinators.assignments.read"],
+  "/dashboard/volunteer-consents": [
+    "volunteers.consents.read_all",
+    "volunteers.consents.read_scoped",
+  ],
+  "/dashboard/organization-memberships": [
+    "organizations.memberships.read_scoped",
+  ],
+  "/dashboard/volunteers": ["volunteers.read_all", "volunteers.read_scoped"],
+}
 
 const sections = [
   {
     label: "Overview",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
       { label: "Portfolio Directory", href: "#", icon: UsersRound },
     ],
   },
@@ -68,14 +94,31 @@ const sections = [
       { label: "SDGs", href: "/dashboard/sdgs", icon: Waves },
       { label: "GNH Pillars", href: "/dashboard/gnh-pillars", icon: Heart },
       { label: "Focus Areas", href: "/dashboard/focus-areas", icon: MapPinned },
-      { label: "Event Types", href: "#", icon: Shapes },
-      { label: "Skills", href: "#", icon: BadgeCheck },
-      { label: "Qualifications", href: "#", icon: GraduationCap },
-      { label: "Occupations", href: "#", icon: BriefcaseBusiness },
-      { label: "Volunteer Terms", href: "/dashboard/volunteer-terms", icon: NotebookTabs },
-      { label: "Resource Categories", href: "/dashboard/resource-categories", icon: FolderKanban },
-      { label: "Badge & Milestone Rules", href: "#", icon: BookOpenCheck },
-      { label: "Organization/Institution Type", href: "/dashboard/organization-types", icon: Network },
+      { label: "Locations", href: "/dashboard/locations", icon: MapPinned },
+      { label: "Event Types", href: "/dashboard/event-types", icon: Shapes },
+      { label: "Skills", href: "/dashboard/skills", icon: BadgeCheck },
+      {
+        label: "Qualifications",
+        href: "/dashboard/qualifications",
+        icon: GraduationCap,
+      },
+      { label: "Occupations", href: "/dashboard/occupations", icon: BriefcaseBusiness },
+      {
+        label: "Volunteer Terms",
+        href: "/dashboard/volunteer-terms",
+        icon: NotebookTabs,
+      },
+      {
+        label: "Resource Categories",
+        href: "/dashboard/resource-categories",
+        icon: FolderKanban,
+      },
+      { label: "Badge & Milestone Rules", href: "/dashboard/badge-rules", icon: Trophy },
+      {
+        label: "Organization/Institution Type",
+        href: "/dashboard/organization-types",
+        icon: Network,
+      },
     ],
   },
   {
@@ -85,25 +128,61 @@ const sections = [
   {
     label: "Programme Structure",
     items: [
-      { label: "Organization/Institution", href: "#", icon: ClipboardList },
+      {
+        label: "Organization/Institution",
+        href: "/dashboard/organizations",
+        icon: ClipboardList,
+      },
+      {
+        label: "Organization Requests",
+        href: "/dashboard/organization-requests",
+        icon: FileClock,
+      },
+      {
+        label: "Coordinator Applications",
+        href: "/dashboard/coordinator-applications",
+        icon: ClipboardList,
+      },
+      {
+        label: "Coordinators",
+        href: "/dashboard/coordinators",
+        icon: UsersRound,
+      },
+      { label: "Volunteers", href: "/dashboard/volunteers", icon: UserRound },
+      {
+        label: "Consent Verification",
+        href: "/dashboard/volunteer-consents",
+        icon: BadgeCheck,
+      },
+      {
+        label: "Membership Requests",
+        href: "/dashboard/organization-memberships",
+        icon: UsersRound,
+      },
     ],
   },
 ]
 
 export function AppSidebar() {
   const pathname = usePathname()
-  const { data: user } = useCurrentUser()
-  const name = user?.username ?? "VMIS Administrator"
-  const initials = name
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("")
+  const access = usePermissions()
+  const directory = useRegistrationDirectory()
+  const visibleSections = sections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter(
+        (item) =>
+          (!managementPermissions[item.href] ||
+            access.can(managementPermissions[item.href], "any")) &&
+          (item.href !== "/dashboard/organization-memberships" ||
+            directory.data?.policies.membership_requires_verification === true)
+      ),
+    }))
+    .filter((section) => section.items.length > 0)
 
   return (
     <Sidebar collapsible="icon" className="border-r border-border bg-card">
-      <SidebarHeader className="h-[72px] justify-center border-b border-border px-4">
+      <SidebarHeader className="h-14 justify-center border-b border-border px-4">
         <Link
           href="/dashboard"
           className="flex items-center gap-3 overflow-hidden"
@@ -119,14 +198,14 @@ export function AppSidebar() {
             <span className="block text-sm font-semibold text-foreground">
               VMIS
             </span>
-            <span className="block whitespace-nowrap text-[11px] tracking-tight text-muted-foreground">
+            <span className="block text-[11px] tracking-tight whitespace-nowrap text-muted-foreground">
               Bhutan Youth Development Fund
             </span>
           </span>
         </Link>
       </SidebarHeader>
       <SidebarContent className="gap-0 px-2 py-3">
-        {sections.map((section) => (
+        {visibleSections.map((section) => (
           <SidebarGroup key={section.label} className="px-1 py-2">
             <SidebarGroupLabel className="px-2 text-[11px] font-medium text-muted-foreground">
               {section.label}
@@ -135,7 +214,10 @@ export function AppSidebar() {
               {section.items.map((item) => {
                 const Icon = item.icon
                 const active =
-                  item.href === "/dashboard/roles-permissions" || item.href === "/dashboard/users" || item.href === "/dashboard/resource-categories" || item.href === "/dashboard/volunteer-terms"
+                  item.href === "/dashboard/roles-permissions" ||
+                  item.href === "/dashboard/users" ||
+                  item.href === "/dashboard/resource-categories" ||
+                  item.href === "/dashboard/volunteer-terms"
                     ? pathname.startsWith(item.href)
                     : item.href !== "#" && pathname === item.href
                 return (
@@ -156,21 +238,9 @@ export function AppSidebar() {
           </SidebarGroup>
         ))}
       </SidebarContent>
+
       <SidebarFooter className="border-t border-border p-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Avatar className="size-8 shrink-0">
-            <AvatarFallback className="bg-orange-100 text-xs font-semibold text-orange-800 dark:bg-orange-950 dark:text-orange-100">
-              {initials || "VM"}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium">{name}</p>
-            <p className="truncate text-[11px] text-muted-foreground">
-              {user?.email ?? "Administrator"}
-            </p>
-          </div>
-          <Settings className="size-4 shrink-0 text-muted-foreground" />
-        </div>
+        <NavUser />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

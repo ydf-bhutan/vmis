@@ -35,7 +35,11 @@ def authorized(actor: WorkflowActor):
         if "volunteers.read_all" in actor.permissions
         else "volunteers.read_scoped"
     )
-    return select(User).where(role_exists(User.id, "VOLUNTEER"), volunteer_scope(actor))
+    return select(User).where(
+        User.deleted_at.is_(None),
+        role_exists(User.id, "VOLUNTEER"),
+        volunteer_scope(actor),
+    )
 
 
 @router.get(
@@ -61,8 +65,11 @@ async def directory(
         statement = statement.where(
             or_(
                 User.username.icontains(search, autoescape=True),
-                func.concat(
-                    UserProfile.first_name, " ", UserProfile.last_name
+                func.concat_ws(
+                    " ",
+                    UserProfile.first_name,
+                    UserProfile.middle_name,
+                    UserProfile.last_name,
                 ).icontains(search, autoescape=True),
             )
         )
@@ -82,6 +89,7 @@ async def directory(
                 user_id=u.id,
                 username=u.username,
                 first_name=profiles[u.id].first_name if u.id in profiles else None,
+                middle_name=profiles[u.id].middle_name if u.id in profiles else None,
                 last_name=profiles[u.id].last_name if u.id in profiles else None,
                 account_status=u.status.value,
             )
@@ -126,6 +134,7 @@ async def detail(
             user_id=user.id,
             username=user.username,
             first_name=profile.first_name if profile else None,
+            middle_name=profile.middle_name if profile else None,
             last_name=profile.last_name if profile else None,
             account_status=user.status.value,
             profile=PersonalProfileResponse.model_validate(profile)

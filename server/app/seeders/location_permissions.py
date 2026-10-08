@@ -9,7 +9,7 @@ LOCATION_PERMISSIONS = {
             f"{action.title()} location {resource}.",
         )
         for resource in ("countries", "types", "areas")
-        for action in ("create", "update", "activate", "deactivate")
+        for action in ("create", "update", "activate", "deactivate", "delete")
     },
     "locations.parent_rules.manage": (
         "Manage parent rules",

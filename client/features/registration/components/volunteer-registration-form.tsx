@@ -16,9 +16,7 @@ import {
   genders,
   initialDraft,
   maritalStatuses,
-  qualifications,
   steps,
-  volunteerTerms,
 } from "@/features/registration/data/registration-options"
 import {
   consentRequired,
@@ -39,6 +37,8 @@ import {
 } from "@/features/registration/api/registration-api"
 import { useRegistrationAccount } from "@/features/registration/hooks/use-registration-account"
 import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
+import { RegistrationLocationFields } from "./registration-location-fields"
+import { changeLocation } from "../lib/location-draft"
 import { ApiError } from "@/lib/api/http"
 import { phoneForApi } from "@/features/registration/lib/phone"
 import type {
@@ -98,13 +98,9 @@ export function VolunteerRegistrationForm() {
     shouldFocus.current = false
   }, [step, review])
   function update(name: keyof RegistrationDraft, value: string) {
-    setDraft((current) => ({
-      ...current,
-      [name]: value,
-      ...(name === "dzongkhag"
-        ? { organizationId: "", organizationName: "" }
-        : {}),
-    }))
+    setDraft((current) =>
+      changeLocation(current, name, value, directory.data?.countries ?? [])
+    )
     setErrors((current) => ({ ...current, [name]: undefined }))
   }
   function goToStep(next: number) {
@@ -187,7 +183,8 @@ export function VolunteerRegistrationForm() {
           username: draft.username,
           password: draft.password,
           first_name: draft.firstName.trim(),
-          last_name: draft.lastName.trim(),
+          middle_name: draft.middleName.trim() || null,
+          last_name: draft.lastName.trim() || null,
         },
         () =>
           setDraft((current) => ({
@@ -199,13 +196,16 @@ export function VolunteerRegistrationForm() {
       if (!authenticated.account.verified) return
       const ownerId = authenticated.account.id
       await registrationRequest("/me/profile", "PATCH", {
-        ...personalPayload(draft, draft.dzongkhag),
+        ...personalPayload(draft),
         address_text: draft.address.trim() || null,
       })
       await registrationRequest("/me/volunteer-profile", "PATCH", {
-        education_details: draft.qualification || null,
+        education_details:
+          directory.data.qualifications.find(
+            (row) => row.id === draft.qualification
+          )?.name ?? null,
         motivation: draft.motivation.trim() || null,
-        volunteer_term: draft.volunteerTerm,
+        volunteer_term_id: draft.volunteerTerm,
       })
       let organization: OrganizationRequest | null = null
       let membership: Membership | null = null
@@ -312,7 +312,7 @@ export function VolunteerRegistrationForm() {
       <RegistrationField
         key={name}
         {...props}
-        disabled={busy}
+        disabled={busy || props.disabled}
         name={name}
         label={label}
         value={draft[name]}
@@ -415,16 +415,38 @@ export function VolunteerRegistrationForm() {
               </h2>
               <dl className="mt-6 grid gap-4 text-sm">
                 {[
-                  ["Name", draft.firstName + " " + draft.lastName],
+                  [
+                    "Name",
+                    [draft.firstName, draft.middleName, draft.lastName]
+                      .map((name) => name.trim())
+                      .filter(Boolean)
+                      .join(" "),
+                  ],
                   ["Gender", draft.gender],
                   ["Date of birth", draft.dateOfBirth],
                   ["Phone", draft.phone],
                   ["Marital status", draft.maritalStatus],
-                  ["Qualification", draft.qualification],
+                  [
+                    "Qualification",
+                    directory.data?.qualifications.find(
+                      (row) => row.id === draft.qualification
+                    )?.name,
+                  ],
+                  [
+                    "Country",
+                    directory.data?.countries.find(
+                      (row) => row.id === draft.country
+                    )?.name,
+                  ],
                   ["Dzongkhag", districtName],
                   ["Organization", draft.organizationName],
                   ["Current address", draft.address],
-                  ["Volunteer term", draft.volunteerTerm],
+                  [
+                    "Volunteer term",
+                    directory.data?.volunteerTerms.find(
+                      (row) => row.id === draft.volunteerTerm
+                    )?.name,
+                  ],
                   ["Motivation", draft.motivation],
                   ["Consent form", consent?.name],
                   ["Parent or guardian", draft.guardianName],
@@ -520,14 +542,17 @@ export function VolunteerRegistrationForm() {
           <FieldGroup>
             {step === 0 && (
               <>
-                <div className="grid gap-5 sm:grid-cols-2">
+                <div className="grid gap-5 sm:grid-cols-3">
                   {field("firstName", "First name", {
                     required: true,
                     maxLength: 100,
                     autoComplete: "given-name",
                   })}
+                  {field("middleName", "Middle name", {
+                    maxLength: 100,
+                    autoComplete: "additional-name",
+                  })}
                   {field("lastName", "Last name", {
-                    required: true,
                     maxLength: 100,
                     autoComplete: "family-name",
                   })}
@@ -553,7 +578,12 @@ export function VolunteerRegistrationForm() {
                   options: maritalStatuses,
                 })}
                 {field("qualification", "Highest qualification", {
-                  options: qualifications,
+                  options:
+                    directory.data?.qualifications.map((row) => ({
+                      label: row.name,
+                      value: row.id,
+                    })) ?? [],
+                  disabled: busy || directory.isPending,
                 })}
               </>
             )}
@@ -571,13 +601,14 @@ export function VolunteerRegistrationForm() {
                   </Button>
                 )}
                 {independent ? (
-                  field("dzongkhag", "Your Dzongkhag", {
-                    required: true,
-                    options: directory.data.districts.map((row) => ({
-                      label: row.name,
-                      value: row.id,
-                    })),
-                  })
+                  <RegistrationLocationFields
+                    draft={draft}
+                    countries={directory.data.countries}
+                    districts={directory.data.districts}
+                    onChange={update}
+                    errors={errors}
+                    disabled={busy}
+                  />
                 ) : (
                   <CoordinatorScope
                     kind="cluster"
@@ -593,6 +624,8 @@ export function VolunteerRegistrationForm() {
                     onSupportingChange={setOrganizationDocument}
                     field={field}
                     districts={directory.data.districts}
+                    countries={directory.data.countries}
+                    onLocationChange={update}
                     organizationTypes={directory.data.organizationTypes}
                     disabled={busy}
                   />
@@ -607,7 +640,15 @@ export function VolunteerRegistrationForm() {
               <>
                 {field("volunteerTerm", "Volunteer term", {
                   required: true,
-                  options: volunteerTerms,
+                  options:
+                    directory.data?.volunteerTerms.map((row) => ({
+                      label: row.name,
+                      value: row.id,
+                    })) ?? [],
+                  description:
+                    directory.data && !directory.data.volunteerTerms.length
+                      ? "No active volunteer terms are available. Please contact support."
+                      : undefined,
                 })}
                 {field("motivation", "Why would you like to join Y-VIA?", {
                   type: "textarea",

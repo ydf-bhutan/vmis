@@ -51,6 +51,9 @@ async def organizations(
     organization_type_id: uuid.UUID | None = None,
     organization_type_code: str | None = Query(None, max_length=50),
     location_id: uuid.UUID | None = None,
+    country_id: uuid.UUID | None = None,
+    include_descendants: bool = False,
+    include_unlocated: bool = False,
     pagination: PaginationParams = Depends(pagination_params),
     db: AsyncSession = Depends(get_db),
 ):
@@ -62,6 +65,9 @@ async def organizations(
         type_id=organization_type_id,
         type_code=organization_type_code,
         location_id=location_id,
+        country_id=country_id,
+        include_descendants=include_descendants,
+        include_unlocated=include_unlocated,
     )
     return {"data": rows, "meta": meta}
 

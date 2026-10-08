@@ -1,0 +1,47 @@
+info:
+  name: Update My Profile
+  type: http
+  seq: 2
+http:
+  method: PATCH
+  url: "{{base_url}}/me/profile"
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+  body:
+    type: json
+    data: |-
+      {
+        "first_name": "Tshering",
+        "middle_name": null,
+        "last_name": "Yangden",
+        "phone": "+97517882330"
+      }
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+docs: |-
+  # Edit my personal profile
+
+  `PATCH /api/v1/me/profile` requires an ACTIVE authenticated account with `profile.update`. Uses the existing own-profile API for all permitted roles. The API takes ownership from the bearer identity and accepts only the fields below. Omit fields to preserve their current values.
+
+  | Field | Rules |
+  | --- | --- |
+  | `first_name` | 1–100 characters; whitespace trimmed; cannot be null. Required when creating a missing profile. |
+  | `middle_name`, `last_name` | Optional, up to 100 characters after trimming. Null, empty or whitespace-only values clear the field; omitting a field preserves its value. |
+  | `date_of_birth` | ISO YYYY-MM-DD, strictly in the past in Asia/Thimphu; cannot be null when supplied. |
+  | `gender` | MALE, FEMALE, OTHER, PREFER_NOT_TO_SAY, or null. |
+  | `marital_status` | Single, Married, Divorced, Widowed, Separated, Other, Prefer not to say, or null. |
+  | `phone` | 1–30 characters or null. |
+  | `qualification_id` | Active qualification UUID from GET /api/v1/public/qualifications; null clears. |
+  | `qualification` | Compatibility field: a configured active qualification name or null. When supplied with its ID, they must match. Prefer qualification_id. |
+  | `country_id` | Active country UUID from GET /api/v1/locations/countries; null clears. |
+  | `location_id` | Active location UUID or null, belonging to country_id. Omitting country_id infers it from the location. Changing only country_id clears the old location. |
+  | `address_text` | Up to 2,000 characters or null. |
+
+  200 returns the PersonalProfileResponse in the standard success envelope. Split-name edits update the cached full name. Updates are audited using changed-field names; personal values are not copied into audit metadata.
+
+  Profile edits do not change sign-in email, username, roles, organization membership, account status, or password. Organization changes remain in the established membership workflow. The frontend shows Bhutan's configured location hierarchy when Bhutan is selected; other countries use the permanent-address field.
+
+  Errors: 401 authentication; 403 missing profile.update; 409 database/reference conflict; 422 invalid/null required fields, future birth date, inactive or mismatched catalog/location references, unknown fields, or missing first name when creating a profile. Existing values remain unchanged on failure.

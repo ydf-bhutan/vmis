@@ -65,6 +65,7 @@ class EmailWorker:
                 return
             job.status, job.last_error_code = status, error
             job.lease_owner = job.lease_expires_at = None
+            job.broker_token = job.broker_lease_until = None
             job.sent_at = now() if status == "SENT" else None
             if available_at:
                 job.available_at = available_at
@@ -81,7 +82,11 @@ class EmailWorker:
                 )
                 await db.execute(
                     update(WorkflowEvent)
-                    .where(WorkflowEvent.id == event_id, ~unfinished)
+                    .where(
+                        WorkflowEvent.id == event_id,
+                        WorkflowEvent.processed_at.is_not(None),
+                        ~unfinished,
+                    )
                     .values(delivered_at=now())
                 )
             await db.commit()

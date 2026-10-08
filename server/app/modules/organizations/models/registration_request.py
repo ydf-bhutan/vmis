@@ -1,6 +1,15 @@
 import uuid
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Text, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -22,6 +31,9 @@ class OrganizationRegistrationRequest(IdentityTimestamps, ReviewFields, Base):
     location_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("locations.id", ondelete="RESTRICT")
     )
+    country_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("countries.id", ondelete="RESTRICT"), index=True
+    )
     address_text: Mapped[str | None] = mapped_column(Text)
     supporting_file_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("files.id", ondelete="RESTRICT")
@@ -33,6 +45,12 @@ class OrganizationRegistrationRequest(IdentityTimestamps, ReviewFields, Base):
         ForeignKey("organizations.id", ondelete="RESTRICT")
     )
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["location_id", "country_id"],
+            ["locations.id", "locations.country_id"],
+            name="fk_org_requests_location_country",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint(
             "status IN ('PENDING','APPROVED','REJECTED','REVISION_REQUIRED','CANCELLED')",
             name="ck_org_requests_status",
@@ -45,6 +63,7 @@ class OrganizationRegistrationRequest(IdentityTimestamps, ReviewFields, Base):
             "uq_org_requests_active",
             "applicant_user_id",
             "organization_type_id",
+            "country_id",
             "location_id",
             func.lower(func.btrim(organization_name)),
             unique=True,

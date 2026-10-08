@@ -1,0 +1,36 @@
+info:
+  name: Notification Stream
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{base_url}}/me/notifications/stream"
+  headers:
+    - name: Accept
+      value: text/event-stream
+    - name: Content-Type
+      value: application/json
+  auth: inherit
+
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+
+docs: |
+  # Notification Stream
+
+  `GET /api/v1/me/notifications/stream`. Success: 200.
+
+  Bearer-authenticated text/event-stream: connected, notifications.changed and session-expired events, plus heartbeat comments. IDs/content are retrieved through REST. Keep the stream open; API authentication releases the database connection before streaming. Maximum streams per account is configurable (default 5); exceeding it returns 429.
+
+  Use auth/Login and the inherited access_token. All own-inbox APIs require an
+  active account, and all queries derive the recipient from authentication.
+  Errors use {detail}: 401 invalid session; 403 insufficient admin permissions;
+  404 unavailable/foreign receipt; 409 idempotency content conflict; 422 invalid
+  cursor, fields, relative link or category; 429 excessive SSE streams.
+
+  Read README.md for channel semantics, batching, preferences, templates, delivery
+  guarantees, Celery/Redis deployment, retention, and full request/response fields.

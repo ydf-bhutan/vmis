@@ -134,7 +134,7 @@ necessarily appear in signed part URLs.
 | `filename` | Required, 1..500 characters; sanitized and kept as metadata |
 | `content_type` | Required; normalized lowercase and checked against the purpose policy |
 | `size_bytes` | Required strict integer >0; schema ceiling 5 GiB, actual configured policy maximum applies |
-| `purpose` | Required registered policy; currently GENERAL_PRIVATE_DOCUMENT or GENERAL_PRIVATE_IMAGE |
+| `purpose` | Required registered policy: GENERAL_PRIVATE_DOCUMENT, GENERAL_PRIVATE_IMAGE, USER_AVATAR, GUARDIAN_CONSENT, ORGANIZATION_DOCUMENT or COORDINATOR_DOCUMENT. USER_AVATAR permits only fully decoded static JPEG/PNG up to 5 MiB and 4096 pixels per side, without multipart. See account settings / Set My Avatar. |
 | `GENERAL_PRIVATE_DOCUMENT` | PDF/JPEG/PNG; default maximum 1 GiB; multipart permitted |
 | `GENERAL_PRIVATE_IMAGE` | JPEG/PNG; default maximum 10 MiB; multipart rejected |
 | `checksum_sha256` | Optional 64-character hex digest; default verification limit 64 MiB |
@@ -170,7 +170,7 @@ idempotent where documented. Finalizing a missing object does not manufacture RE
 
 Direct RustFS PUT/GET responses have their own HTTP headers and binary/empty
 bodies, not VMIS JSON. Multipart scripts retain the storage ETag header. GET uses
-an attachment disposition and an octet-stream response override.
+an attachment disposition and an octet-stream response override for general files. Verified USER_AVATAR images instead use inline disposition and the detected JPEG/PNG response MIME; see Account Settings for upload, attachment, display and removal.
 
 ## Validation and cleanup
 

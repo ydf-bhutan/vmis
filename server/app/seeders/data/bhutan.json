@@ -1,42 +1,7864 @@
 {
+  "schema_version": 2,
   "country_iso2": "BT",
-  "source": "https://tech.gov.bt/wp-content/uploads/2024/09/data_standards.pdf",
-  "types": [
-    {"code": "DZONGKHAG", "name": "Dzongkhag", "category": "ADMINISTRATIVE", "level_order": 10, "is_required": true},
-    {"code": "GEWOG", "name": "Gewog", "category": "ADMINISTRATIVE", "level_order": 20, "is_required": false},
-    {"code": "THROMDE", "name": "Thromde", "category": "URBAN", "level_order": 20, "is_required": false},
-    {"code": "CHIWOG", "name": "Chiwog", "category": "ELECTORAL", "level_order": 30, "is_required": false},
-    {"code": "VILLAGE", "name": "Village", "category": "LOCALITY", "level_order": 40, "is_required": false}
-  ],
-  "parent_rules": [
-    ["DZONGKHAG", "GEWOG"], ["DZONGKHAG", "THROMDE"],
-    ["GEWOG", "CHIWOG"], ["GEWOG", "VILLAGE"],
-    ["CHIWOG", "VILLAGE"], ["THROMDE", "VILLAGE"]
-  ],
+  "source": {
+    "workbook": "Bhutan_Dzongkhag_Gewog_Thromde_Chiwog_Reference.xlsx",
+    "sha256": "622f18dbc59716c94331c1484f7144997c72582bc36701fa0eeba6d14b0a2b62",
+    "sheets": [
+      "Summary",
+      "Gewogs",
+      "Gewog_Chiwog"
+    ],
+    "prepared_on": "2026-10-08",
+    "reference_urls": [
+      "https://www.ecb.bt/namesofDemkhongs/NamesOfVillagesUnder1044Chiwogs.pdf"
+    ]
+  },
   "dzongkhags": [
-    {"code": "01", "name": "Bumthang"},
-    {"code": "02", "name": "Chhukha"},
-    {"code": "03", "name": "Dagana"},
-    {"code": "04", "name": "Gasa"},
-    {"code": "05", "name": "Haa"},
-    {"code": "06", "name": "Lhuentse"},
-    {"code": "07", "name": "Mongar"},
-    {"code": "08", "name": "Paro"},
-    {"code": "09", "name": "Pema Gatshel"},
-    {"code": "10", "name": "Punakha"},
-    {"code": "11", "name": "Samdrup Jongkhar"},
-    {"code": "12", "name": "Samtse"},
-    {"code": "13", "name": "Sarpang"},
-    {"code": "14", "name": "Thimphu"},
-    {"code": "15", "name": "Trashigang"},
-    {"code": "16", "name": "Trashiyangtse"},
-    {"code": "17", "name": "Trongsa"},
-    {"code": "18", "name": "Tsirang"},
-    {"code": "19", "name": "Wangdue Phodrang"},
-    {"code": "20", "name": "Zhemgang"}
+    {
+      "code": "01",
+      "name": "Bumthang",
+      "aliases": [],
+      "gewog_count": 4,
+      "chiwog_count": 20
+    },
+    {
+      "code": "02",
+      "name": "Chhukha",
+      "aliases": [],
+      "gewog_count": 11,
+      "chiwog_count": 58
+    },
+    {
+      "code": "03",
+      "name": "Dagana",
+      "aliases": [],
+      "gewog_count": 14,
+      "chiwog_count": 70
+    },
+    {
+      "code": "04",
+      "name": "Gasa",
+      "aliases": [],
+      "gewog_count": 4,
+      "chiwog_count": 20
+    },
+    {
+      "code": "05",
+      "name": "Haa",
+      "aliases": [],
+      "gewog_count": 6,
+      "chiwog_count": 30
+    },
+    {
+      "code": "06",
+      "name": "Lhuentse",
+      "aliases": [],
+      "gewog_count": 8,
+      "chiwog_count": 40
+    },
+    {
+      "code": "07",
+      "name": "Mongar",
+      "aliases": [],
+      "gewog_count": 17,
+      "chiwog_count": 88
+    },
+    {
+      "code": "08",
+      "name": "Paro",
+      "aliases": [],
+      "gewog_count": 10,
+      "chiwog_count": 50
+    },
+    {
+      "code": "09",
+      "name": "Pema Gatshel",
+      "aliases": [],
+      "gewog_count": 11,
+      "chiwog_count": 56
+    },
+    {
+      "code": "10",
+      "name": "Punakha",
+      "aliases": [],
+      "gewog_count": 11,
+      "chiwog_count": 55
+    },
+    {
+      "code": "11",
+      "name": "Samdrup Jongkhar",
+      "aliases": [],
+      "gewog_count": 11,
+      "chiwog_count": 58
+    },
+    {
+      "code": "12",
+      "name": "Samtse",
+      "aliases": [],
+      "gewog_count": 15,
+      "chiwog_count": 77
+    },
+    {
+      "code": "13",
+      "name": "Sarpang",
+      "aliases": [],
+      "gewog_count": 12,
+      "chiwog_count": 61
+    },
+    {
+      "code": "14",
+      "name": "Thimphu",
+      "aliases": [],
+      "gewog_count": 8,
+      "chiwog_count": 40
+    },
+    {
+      "code": "15",
+      "name": "Trashigang",
+      "aliases": [],
+      "gewog_count": 15,
+      "chiwog_count": 78
+    },
+    {
+      "code": "16",
+      "name": "Trashi Yangtse",
+      "aliases": [
+        "Trashiyangtse"
+      ],
+      "gewog_count": 8,
+      "chiwog_count": 41
+    },
+    {
+      "code": "17",
+      "name": "Trongsa",
+      "aliases": [],
+      "gewog_count": 5,
+      "chiwog_count": 25
+    },
+    {
+      "code": "18",
+      "name": "Tsirang",
+      "aliases": [],
+      "gewog_count": 12,
+      "chiwog_count": 60
+    },
+    {
+      "code": "19",
+      "name": "Wangdue Phodrang",
+      "aliases": [],
+      "gewog_count": 15,
+      "chiwog_count": 77
+    },
+    {
+      "code": "20",
+      "name": "Zhemgang",
+      "aliases": [],
+      "gewog_count": 8,
+      "chiwog_count": 40
+    }
   ],
-  "gewogs": [],
-  "villages": [],
-  "gewog_dataset_complete": false,
-  "village_dataset_complete": false
+  "gewogs": [
+    {
+      "code": "BT-G-01-001",
+      "name": "Chhoekhor",
+      "aliases": [],
+      "parent_code": "01",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-01-002",
+      "name": "Chhume",
+      "aliases": [],
+      "parent_code": "01",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-01-003",
+      "name": "Tang",
+      "aliases": [],
+      "parent_code": "01",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-01-004",
+      "name": "Ura",
+      "aliases": [],
+      "parent_code": "01",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-02-001",
+      "name": "Bjagchhog",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-02-002",
+      "name": "Bongo",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-02-003",
+      "name": "Chapchha",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-02-004",
+      "name": "Darla",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-02-005",
+      "name": "Doongna",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-02-006",
+      "name": "Geling",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-02-007",
+      "name": "Getana",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-02-008",
+      "name": "Loggchina",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-02-009",
+      "name": "Maedtabkha",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-02-010",
+      "name": "Phuentshogling",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-02-011",
+      "name": "Samphelling",
+      "aliases": [],
+      "parent_code": "02",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-001",
+      "name": "Dorona",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-002",
+      "name": "Drujegang",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-003",
+      "name": "Gesarling",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-004",
+      "name": "Goshi",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-005",
+      "name": "Kana",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-006",
+      "name": "Karmaling",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-007",
+      "name": "Khebisa",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-008",
+      "name": "Lagyab",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-009",
+      "name": "Lhamoi Zingkha",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-010",
+      "name": "Nichula",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-011",
+      "name": "Trashiding",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-012",
+      "name": "Tsangkha",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-013",
+      "name": "Tsendagang",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-03-014",
+      "name": "Tseza",
+      "aliases": [],
+      "parent_code": "03",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-04-001",
+      "name": "Khamaed",
+      "aliases": [],
+      "parent_code": "04",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-04-002",
+      "name": "Khatoed",
+      "aliases": [],
+      "parent_code": "04",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-04-003",
+      "name": "Laya",
+      "aliases": [],
+      "parent_code": "04",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-04-004",
+      "name": "Lunana",
+      "aliases": [],
+      "parent_code": "04",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-05-001",
+      "name": "Bji",
+      "aliases": [],
+      "parent_code": "05",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-05-002",
+      "name": "Gakiling",
+      "aliases": [],
+      "parent_code": "05",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-05-003",
+      "name": "Katsho",
+      "aliases": [],
+      "parent_code": "05",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-05-004",
+      "name": "Samar",
+      "aliases": [],
+      "parent_code": "05",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-05-005",
+      "name": "Sangbay",
+      "aliases": [],
+      "parent_code": "05",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-05-006",
+      "name": "Uesu",
+      "aliases": [],
+      "parent_code": "05",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-06-001",
+      "name": "Gangzur",
+      "aliases": [],
+      "parent_code": "06",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-06-002",
+      "name": "Khoma",
+      "aliases": [],
+      "parent_code": "06",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-06-003",
+      "name": "Jarey",
+      "aliases": [],
+      "parent_code": "06",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-06-004",
+      "name": "Kurtoed",
+      "aliases": [],
+      "parent_code": "06",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-06-005",
+      "name": "Menbi",
+      "aliases": [],
+      "parent_code": "06",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-06-006",
+      "name": "Metsho",
+      "aliases": [],
+      "parent_code": "06",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-06-007",
+      "name": "Minjay",
+      "aliases": [],
+      "parent_code": "06",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-06-008",
+      "name": "Tsenkhar",
+      "aliases": [],
+      "parent_code": "06",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-001",
+      "name": "Balam",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-002",
+      "name": "Chaling",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-003",
+      "name": "Chaskhar",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-004",
+      "name": "Drametse",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-005",
+      "name": "Drepong",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-006",
+      "name": "Gongdue",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-007",
+      "name": "Jurmey",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-008",
+      "name": "Kengkhar",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-07-009",
+      "name": "Mongar",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-07-010",
+      "name": "Narang",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-011",
+      "name": "Ngatshang",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-012",
+      "name": "Saling",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-07-013",
+      "name": "Shermuhoong",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-014",
+      "name": "Silambi",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-015",
+      "name": "Thangrong",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-016",
+      "name": "Tsakaling",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-07-017",
+      "name": "Tsamang",
+      "aliases": [],
+      "parent_code": "07",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-08-001",
+      "name": "Dokar",
+      "aliases": [],
+      "parent_code": "08",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-08-002",
+      "name": "Dopshari",
+      "aliases": [],
+      "parent_code": "08",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-08-003",
+      "name": "Doteng",
+      "aliases": [],
+      "parent_code": "08",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-08-004",
+      "name": "Hungrel",
+      "aliases": [],
+      "parent_code": "08",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-08-005",
+      "name": "Lamgong",
+      "aliases": [],
+      "parent_code": "08",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-08-006",
+      "name": "Lungnyi",
+      "aliases": [],
+      "parent_code": "08",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-08-007",
+      "name": "Naja",
+      "aliases": [],
+      "parent_code": "08",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-08-008",
+      "name": "Shapa",
+      "aliases": [],
+      "parent_code": "08",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-08-009",
+      "name": "Tsento",
+      "aliases": [],
+      "parent_code": "08",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-08-010",
+      "name": "Wangchang",
+      "aliases": [],
+      "parent_code": "08",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-09-001",
+      "name": "Chhimoong",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-09-002",
+      "name": "Chhoekhorling",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-09-003",
+      "name": "Chongshing",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-09-004",
+      "name": "Dechhenling",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-09-005",
+      "name": "Dungmaed",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-09-006",
+      "name": "Khar",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-09-007",
+      "name": "Nanong",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-09-008",
+      "name": "Norbugang",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-09-009",
+      "name": "Shumar",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-09-010",
+      "name": "Yurung",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-09-011",
+      "name": "Zobel",
+      "aliases": [],
+      "parent_code": "09",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-001",
+      "name": "Barp",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-002",
+      "name": "Chhubug",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-003",
+      "name": "Dzomi",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-004",
+      "name": "Goenshari",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-005",
+      "name": "Guma",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-006",
+      "name": "Kabisa",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-007",
+      "name": "Lingmukha",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-008",
+      "name": "Shelnga Bjemi",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-009",
+      "name": "Talog",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-010",
+      "name": "Toepaisa",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-10-011",
+      "name": "Toewang",
+      "aliases": [],
+      "parent_code": "10",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-11-001",
+      "name": "Dewathang",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-11-002",
+      "name": "Gomdar",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-11-003",
+      "name": "Langchenphu",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-11-004",
+      "name": "Lauri",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-11-005",
+      "name": "Martshala",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-11-006",
+      "name": "Orong",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-11-007",
+      "name": "Pemathang",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-11-008",
+      "name": "Phuntshothang",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-11-009",
+      "name": "Samrang",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-11-010",
+      "name": "Serthi",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-11-011",
+      "name": "Wangphu",
+      "aliases": [],
+      "parent_code": "11",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-001",
+      "name": "Dungtoe",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-002",
+      "name": "Dophoogchen",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-12-003",
+      "name": "Duenchukha",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-004",
+      "name": "Namgaychhoeling",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-005",
+      "name": "Norbugang",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-006",
+      "name": "Norgaygang",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-12-007",
+      "name": "Pemaling",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-008",
+      "name": "Phuentshogpelri",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-009",
+      "name": "Sangngagchhoeling",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-010",
+      "name": "Samtse",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-011",
+      "name": "Tading",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-012",
+      "name": "Tashicholing",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-013",
+      "name": "Tendruk",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-014",
+      "name": "Ugentse",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-12-015",
+      "name": "Yoeseltse",
+      "aliases": [],
+      "parent_code": "12",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-001",
+      "name": "Chhuzagang",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-002",
+      "name": "Chhudzom",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-003",
+      "name": "Dekiling",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-004",
+      "name": "Gakiling",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-005",
+      "name": "Gelephu",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-006",
+      "name": "Jigmechholing",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-13-007",
+      "name": "Samtenling",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-008",
+      "name": "Senggey",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-009",
+      "name": "Sherzhong",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-010",
+      "name": "Shompangkha",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-011",
+      "name": "Tareythang",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-13-012",
+      "name": "Umling",
+      "aliases": [],
+      "parent_code": "13",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-14-001",
+      "name": "Chang",
+      "aliases": [],
+      "parent_code": "14",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-14-002",
+      "name": "Dagala",
+      "aliases": [],
+      "parent_code": "14",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-14-003",
+      "name": "Genekha",
+      "aliases": [],
+      "parent_code": "14",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-14-004",
+      "name": "Kawang",
+      "aliases": [],
+      "parent_code": "14",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-14-005",
+      "name": "Lingzhi",
+      "aliases": [],
+      "parent_code": "14",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-14-006",
+      "name": "Mewang",
+      "aliases": [],
+      "parent_code": "14",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-14-007",
+      "name": "Naro",
+      "aliases": [],
+      "parent_code": "14",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-14-008",
+      "name": "Soe",
+      "aliases": [],
+      "parent_code": "14",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-001",
+      "name": "Bartsham",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-002",
+      "name": "Bidung",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-003",
+      "name": "Kanglung",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-004",
+      "name": "Kangpar",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-005",
+      "name": "Khaling",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-15-006",
+      "name": "Lumang",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-15-007",
+      "name": "Merag",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-008",
+      "name": "Phongmed",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-009",
+      "name": "Radi",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-010",
+      "name": "Sagteng",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-011",
+      "name": "Samkhar",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-15-012",
+      "name": "Shongphoog",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-013",
+      "name": "Thrimshing",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-014",
+      "name": "Uzorong",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-15-015",
+      "name": "Yangnyer",
+      "aliases": [],
+      "parent_code": "15",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-16-001",
+      "name": "Bumdeling",
+      "aliases": [],
+      "parent_code": "16",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-16-002",
+      "name": "Jamkhar",
+      "aliases": [],
+      "parent_code": "16",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-16-003",
+      "name": "Khamdang",
+      "aliases": [],
+      "parent_code": "16",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-16-004",
+      "name": "Ramjar",
+      "aliases": [],
+      "parent_code": "16",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-16-005",
+      "name": "Toetsho",
+      "aliases": [],
+      "parent_code": "16",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-16-006",
+      "name": "Tongmizhangsa",
+      "aliases": [],
+      "parent_code": "16",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-16-007",
+      "name": "Yalang",
+      "aliases": [],
+      "parent_code": "16",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-16-008",
+      "name": "Yangtse",
+      "aliases": [],
+      "parent_code": "16",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-17-001",
+      "name": "Dragteng",
+      "aliases": [],
+      "parent_code": "17",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-17-002",
+      "name": "Korphoog",
+      "aliases": [],
+      "parent_code": "17",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-17-003",
+      "name": "Langthil",
+      "aliases": [],
+      "parent_code": "17",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-17-004",
+      "name": "Nubi",
+      "aliases": [],
+      "parent_code": "17",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-17-005",
+      "name": "Tangsibji",
+      "aliases": [],
+      "parent_code": "17",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-001",
+      "name": "Barshong",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-002",
+      "name": "Dunglagang",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-003",
+      "name": "Gosarling",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-004",
+      "name": "Kilkhorthang",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-005",
+      "name": "Mendrelgang",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-006",
+      "name": "Patshaling",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-007",
+      "name": "Phuntenchhu",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-008",
+      "name": "Rangthangling",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-009",
+      "name": "Semjong",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-010",
+      "name": "Sergithang",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-011",
+      "name": "Tsholingkhar",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-18-012",
+      "name": "Tsirang Toed",
+      "aliases": [],
+      "parent_code": "18",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-001",
+      "name": "Athang",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-002",
+      "name": "Bjendag",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-003",
+      "name": "Darkar",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-004",
+      "name": "Dangchu",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-005",
+      "name": "Gangteng",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-006",
+      "name": "Gasetsho Gom",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-007",
+      "name": "Gasetsho Wom",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-008",
+      "name": "Kazhi",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-009",
+      "name": "Nahi",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-010",
+      "name": "Nyisho",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-19-011",
+      "name": "Phangyul",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-012",
+      "name": "Phobji",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-013",
+      "name": "Ruepisa",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 6
+    },
+    {
+      "code": "BT-G-19-014",
+      "name": "Sephu",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-19-015",
+      "name": "Thedtsho",
+      "aliases": [],
+      "parent_code": "19",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-20-001",
+      "name": "Bardo",
+      "aliases": [],
+      "parent_code": "20",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-20-002",
+      "name": "Bjoka",
+      "aliases": [],
+      "parent_code": "20",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-20-003",
+      "name": "Goshing",
+      "aliases": [],
+      "parent_code": "20",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-20-004",
+      "name": "Nangkor",
+      "aliases": [],
+      "parent_code": "20",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-20-005",
+      "name": "Ngangla",
+      "aliases": [],
+      "parent_code": "20",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-20-006",
+      "name": "Phangkhar",
+      "aliases": [],
+      "parent_code": "20",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-20-007",
+      "name": "Shingkhar",
+      "aliases": [],
+      "parent_code": "20",
+      "chiwog_count": 5
+    },
+    {
+      "code": "BT-G-20-008",
+      "name": "Trong",
+      "aliases": [],
+      "parent_code": "20",
+      "chiwog_count": 5
+    }
+  ],
+  "chiwogs": [
+    {
+      "code": "BT-C-01-001-001",
+      "name": "Nangisphel Zangling Zhabjethang",
+      "aliases": [],
+      "parent_code": "BT-G-01-001"
+    },
+    {
+      "code": "BT-C-01-001-002",
+      "name": "Dhur Lusibee",
+      "aliases": [],
+      "parent_code": "BT-G-01-001"
+    },
+    {
+      "code": "BT-C-01-001-003",
+      "name": "Kharsa Thangbi",
+      "aliases": [],
+      "parent_code": "BT-G-01-001"
+    },
+    {
+      "code": "BT-C-01-001-004",
+      "name": "Dawathang Dorjibi Kashingtsawa",
+      "aliases": [],
+      "parent_code": "BT-G-01-001"
+    },
+    {
+      "code": "BT-C-01-001-005",
+      "name": "Pedtsheling Tamshing",
+      "aliases": [],
+      "parent_code": "BT-G-01-001"
+    },
+    {
+      "code": "BT-C-01-002-001",
+      "name": "Gyaltsa",
+      "aliases": [],
+      "parent_code": "BT-G-01-002"
+    },
+    {
+      "code": "BT-C-01-002-002",
+      "name": "Domkhar",
+      "aliases": [],
+      "parent_code": "BT-G-01-002"
+    },
+    {
+      "code": "BT-C-01-002-003",
+      "name": "Phurjoen",
+      "aliases": [],
+      "parent_code": "BT-G-01-002"
+    },
+    {
+      "code": "BT-C-01-002-004",
+      "name": "Zungngae",
+      "aliases": [],
+      "parent_code": "BT-G-01-002"
+    },
+    {
+      "code": "BT-C-01-002-005",
+      "name": "Choongphel",
+      "aliases": [],
+      "parent_code": "BT-G-01-002"
+    },
+    {
+      "code": "BT-C-01-003-001",
+      "name": "Tadingang",
+      "aliases": [],
+      "parent_code": "BT-G-01-003"
+    },
+    {
+      "code": "BT-C-01-003-002",
+      "name": "Khangrab",
+      "aliases": [],
+      "parent_code": "BT-G-01-003"
+    },
+    {
+      "code": "BT-C-01-003-003",
+      "name": "Kidzom Nyimalung",
+      "aliases": [],
+      "parent_code": "BT-G-01-003"
+    },
+    {
+      "code": "BT-C-01-003-004",
+      "name": "Dazur",
+      "aliases": [],
+      "parent_code": "BT-G-01-003"
+    },
+    {
+      "code": "BT-C-01-003-005",
+      "name": "Bezur Kuenzargdrag",
+      "aliases": [],
+      "parent_code": "BT-G-01-003"
+    },
+    {
+      "code": "BT-C-01-004-001",
+      "name": "Beteng Pangkhar Soomthrang",
+      "aliases": [],
+      "parent_code": "BT-G-01-004"
+    },
+    {
+      "code": "BT-C-01-004-002",
+      "name": "Tangsibi",
+      "aliases": [],
+      "parent_code": "BT-G-01-004"
+    },
+    {
+      "code": "BT-C-01-004-003",
+      "name": "Shing-Nyer",
+      "aliases": [],
+      "parent_code": "BT-G-01-004"
+    },
+    {
+      "code": "BT-C-01-004-004",
+      "name": "Ura-Dozhi",
+      "aliases": [],
+      "parent_code": "BT-G-01-004"
+    },
+    {
+      "code": "BT-C-01-004-005",
+      "name": "Singkhar",
+      "aliases": [],
+      "parent_code": "BT-G-01-004"
+    },
+    {
+      "code": "BT-C-02-001-001",
+      "name": "Bjagchhog",
+      "aliases": [],
+      "parent_code": "BT-G-02-001"
+    },
+    {
+      "code": "BT-C-02-001-002",
+      "name": "Tsimalakha Tsimasham",
+      "aliases": [],
+      "parent_code": "BT-G-02-001"
+    },
+    {
+      "code": "BT-C-02-001-003",
+      "name": "Mebisa",
+      "aliases": [],
+      "parent_code": "BT-G-02-001"
+    },
+    {
+      "code": "BT-C-02-001-004",
+      "name": "Tashi Gatshel",
+      "aliases": [],
+      "parent_code": "BT-G-02-001"
+    },
+    {
+      "code": "BT-C-02-001-005",
+      "name": "Wangkha",
+      "aliases": [],
+      "parent_code": "BT-G-02-001"
+    },
+    {
+      "code": "BT-C-02-002-001",
+      "name": "Togtokha Togtogongm",
+      "aliases": [],
+      "parent_code": "BT-G-02-002"
+    },
+    {
+      "code": "BT-C-02-002-002",
+      "name": "Choongkha Chhasilakha",
+      "aliases": [],
+      "parent_code": "BT-G-02-002"
+    },
+    {
+      "code": "BT-C-02-002-003",
+      "name": "Gedu Miritsemo",
+      "aliases": [],
+      "parent_code": "BT-G-02-002"
+    },
+    {
+      "code": "BT-C-02-002-004",
+      "name": "Ketogkha",
+      "aliases": [],
+      "parent_code": "BT-G-02-002"
+    },
+    {
+      "code": "BT-C-02-002-005",
+      "name": "Bongo Phasooma",
+      "aliases": [],
+      "parent_code": "BT-G-02-002"
+    },
+    {
+      "code": "BT-C-02-002-006",
+      "name": "Baeyuel Kunzang",
+      "aliases": [],
+      "parent_code": "BT-G-02-002"
+    },
+    {
+      "code": "BT-C-02-003-001",
+      "name": "Pagga",
+      "aliases": [],
+      "parent_code": "BT-G-02-003"
+    },
+    {
+      "code": "BT-C-02-003-002",
+      "name": "Tshamdrag",
+      "aliases": [],
+      "parent_code": "BT-G-02-003"
+    },
+    {
+      "code": "BT-C-02-003-003",
+      "name": "Gangkha Shelyuel",
+      "aliases": [],
+      "parent_code": "BT-G-02-003"
+    },
+    {
+      "code": "BT-C-02-003-004",
+      "name": "Dokharchhu Rimtekha",
+      "aliases": [],
+      "parent_code": "BT-G-02-003"
+    },
+    {
+      "code": "BT-C-02-003-005",
+      "name": "Lang Nyelsa",
+      "aliases": [],
+      "parent_code": "BT-G-02-003"
+    },
+    {
+      "code": "BT-C-02-003-006",
+      "name": "Bunakha",
+      "aliases": [],
+      "parent_code": "BT-G-02-003"
+    },
+    {
+      "code": "BT-C-02-004-001",
+      "name": "Tagp-thang-boog",
+      "aliases": [],
+      "parent_code": "BT-G-02-004"
+    },
+    {
+      "code": "BT-C-02-004-002",
+      "name": "Nyimgang Tabji",
+      "aliases": [],
+      "parent_code": "BT-G-02-004"
+    },
+    {
+      "code": "BT-C-02-004-003",
+      "name": "Gengu Yagang",
+      "aliases": [],
+      "parent_code": "BT-G-02-004"
+    },
+    {
+      "code": "BT-C-02-004-004",
+      "name": "Samarchen Sinchula",
+      "aliases": [],
+      "parent_code": "BT-G-02-004"
+    },
+    {
+      "code": "BT-C-02-004-005",
+      "name": "Gamanang Kalzangri",
+      "aliases": [],
+      "parent_code": "BT-G-02-004"
+    },
+    {
+      "code": "BT-C-02-004-006",
+      "name": "Sharphug",
+      "aliases": [],
+      "parent_code": "BT-G-02-004"
+    },
+    {
+      "code": "BT-C-02-005-001",
+      "name": "Babana Papaling",
+      "aliases": [],
+      "parent_code": "BT-G-02-005"
+    },
+    {
+      "code": "BT-C-02-005-002",
+      "name": "Chhulakha Mangdokha",
+      "aliases": [],
+      "parent_code": "BT-G-02-005"
+    },
+    {
+      "code": "BT-C-02-005-003",
+      "name": "Doongna Pagsellhakha",
+      "aliases": [],
+      "parent_code": "BT-G-02-005"
+    },
+    {
+      "code": "BT-C-02-005-004",
+      "name": "Drukdingsa Khori",
+      "aliases": [],
+      "parent_code": "BT-G-02-005"
+    },
+    {
+      "code": "BT-C-02-005-005",
+      "name": "Damchekha Uezhi",
+      "aliases": [],
+      "parent_code": "BT-G-02-005"
+    },
+    {
+      "code": "BT-C-02-006-001",
+      "name": "Gelingkha Tsanglina",
+      "aliases": [],
+      "parent_code": "BT-G-02-006"
+    },
+    {
+      "code": "BT-C-02-006-002",
+      "name": "Dagpa Sorchhen",
+      "aliases": [],
+      "parent_code": "BT-G-02-006"
+    },
+    {
+      "code": "BT-C-02-006-003",
+      "name": "Geling Geygoen",
+      "aliases": [],
+      "parent_code": "BT-G-02-006"
+    },
+    {
+      "code": "BT-C-02-006-004",
+      "name": "Kamji Nayekha",
+      "aliases": [],
+      "parent_code": "BT-G-02-006"
+    },
+    {
+      "code": "BT-C-02-006-005",
+      "name": "Dilibkha Lamjokha",
+      "aliases": [],
+      "parent_code": "BT-G-02-006"
+    },
+    {
+      "code": "BT-C-02-007-001",
+      "name": "Darga Tshebji",
+      "aliases": [],
+      "parent_code": "BT-G-02-007"
+    },
+    {
+      "code": "BT-C-02-007-002",
+      "name": "Tashigang",
+      "aliases": [],
+      "parent_code": "BT-G-02-007"
+    },
+    {
+      "code": "BT-C-02-007-003",
+      "name": "Janamo Phootsha",
+      "aliases": [],
+      "parent_code": "BT-G-02-007"
+    },
+    {
+      "code": "BT-C-02-007-004",
+      "name": "Bachhu Getana",
+      "aliases": [],
+      "parent_code": "BT-G-02-007"
+    },
+    {
+      "code": "BT-C-02-007-005",
+      "name": "Chiyuel Getag",
+      "aliases": [],
+      "parent_code": "BT-G-02-007"
+    },
+    {
+      "code": "BT-C-02-008-001",
+      "name": "Chagdokha Damchekha",
+      "aliases": [],
+      "parent_code": "BT-G-02-008"
+    },
+    {
+      "code": "BT-C-02-008-002",
+      "name": "Dolepchen Bjagchhu",
+      "aliases": [],
+      "parent_code": "BT-G-02-008"
+    },
+    {
+      "code": "BT-C-02-008-003",
+      "name": "Aamleg Dofam",
+      "aliases": [],
+      "parent_code": "BT-G-02-008"
+    },
+    {
+      "code": "BT-C-02-008-004",
+      "name": "Dzedokha",
+      "aliases": [],
+      "parent_code": "BT-G-02-008"
+    },
+    {
+      "code": "BT-C-02-008-005",
+      "name": "Mongna Lhasarp",
+      "aliases": [],
+      "parent_code": "BT-G-02-008"
+    },
+    {
+      "code": "BT-C-02-009-001",
+      "name": "Pangu",
+      "aliases": [],
+      "parent_code": "BT-G-02-009"
+    },
+    {
+      "code": "BT-C-02-009-002",
+      "name": "Jozhingkha Maedtab Toed",
+      "aliases": [],
+      "parent_code": "BT-G-02-009"
+    },
+    {
+      "code": "BT-C-02-009-003",
+      "name": "Maedtab Maed",
+      "aliases": [],
+      "parent_code": "BT-G-02-009"
+    },
+    {
+      "code": "BT-C-02-009-004",
+      "name": "Uekha",
+      "aliases": [],
+      "parent_code": "BT-G-02-009"
+    },
+    {
+      "code": "BT-C-02-009-005",
+      "name": "Gumina Tenchhukha",
+      "aliases": [],
+      "parent_code": "BT-G-02-009"
+    },
+    {
+      "code": "BT-C-02-010-001",
+      "name": "Lingdaen",
+      "aliases": [],
+      "parent_code": "BT-G-02-010"
+    },
+    {
+      "code": "BT-C-02-010-002",
+      "name": "Pachhu",
+      "aliases": [],
+      "parent_code": "BT-G-02-010"
+    },
+    {
+      "code": "BT-C-02-010-003",
+      "name": "Dophugchen Wangduegatshel",
+      "aliases": [],
+      "parent_code": "BT-G-02-010"
+    },
+    {
+      "code": "BT-C-02-010-004",
+      "name": "Deling Marpji",
+      "aliases": [],
+      "parent_code": "BT-G-02-010"
+    },
+    {
+      "code": "BT-C-02-010-005",
+      "name": "Chonggeykha Dophulakha",
+      "aliases": [],
+      "parent_code": "BT-G-02-010"
+    },
+    {
+      "code": "BT-C-02-011-001",
+      "name": "Pekarling Rigzingling",
+      "aliases": [],
+      "parent_code": "BT-G-02-011"
+    },
+    {
+      "code": "BT-C-02-011-002",
+      "name": "Sengyagang Tshochhoongna",
+      "aliases": [],
+      "parent_code": "BT-G-02-011"
+    },
+    {
+      "code": "BT-C-02-011-003",
+      "name": "Khenpaithang Soramthang",
+      "aliases": [],
+      "parent_code": "BT-G-02-011"
+    },
+    {
+      "code": "BT-C-02-011-004",
+      "name": "Gorgboogang Pangna",
+      "aliases": [],
+      "parent_code": "BT-G-02-011"
+    },
+    {
+      "code": "BT-C-02-011-005",
+      "name": "Pedtshelnang",
+      "aliases": [],
+      "parent_code": "BT-G-02-011"
+    },
+    {
+      "code": "BT-C-03-001-001",
+      "name": "Maamedthang",
+      "aliases": [],
+      "parent_code": "BT-G-03-001"
+    },
+    {
+      "code": "BT-C-03-001-002",
+      "name": "Nyimtola",
+      "aliases": [],
+      "parent_code": "BT-G-03-001"
+    },
+    {
+      "code": "BT-C-03-001-003",
+      "name": "Dorona Chhongwa",
+      "aliases": [],
+      "parent_code": "BT-G-03-001"
+    },
+    {
+      "code": "BT-C-03-001-004",
+      "name": "Dorona Chhewa",
+      "aliases": [],
+      "parent_code": "BT-G-03-001"
+    },
+    {
+      "code": "BT-C-03-001-005",
+      "name": "Tshalamji",
+      "aliases": [],
+      "parent_code": "BT-G-03-001"
+    },
+    {
+      "code": "BT-C-03-002-001",
+      "name": "Pangna Patala",
+      "aliases": [],
+      "parent_code": "BT-G-03-002"
+    },
+    {
+      "code": "BT-C-03-002-002",
+      "name": "Thangna",
+      "aliases": [],
+      "parent_code": "BT-G-03-002"
+    },
+    {
+      "code": "BT-C-03-002-003",
+      "name": "Budepang Pangna",
+      "aliases": [],
+      "parent_code": "BT-G-03-002"
+    },
+    {
+      "code": "BT-C-03-002-004",
+      "name": "Ambithang Pangserpo",
+      "aliases": [],
+      "parent_code": "BT-G-03-002"
+    },
+    {
+      "code": "BT-C-03-002-005",
+      "name": "Pangserpo",
+      "aliases": [],
+      "parent_code": "BT-G-03-002"
+    },
+    {
+      "code": "BT-C-03-003-001",
+      "name": "Tajoog",
+      "aliases": [],
+      "parent_code": "BT-G-03-003"
+    },
+    {
+      "code": "BT-C-03-003-002",
+      "name": "Samtengang",
+      "aliases": [],
+      "parent_code": "BT-G-03-003"
+    },
+    {
+      "code": "BT-C-03-003-003",
+      "name": "Gesarling",
+      "aliases": [],
+      "parent_code": "BT-G-03-003"
+    },
+    {
+      "code": "BT-C-03-003-004",
+      "name": "Phuensoomgang",
+      "aliases": [],
+      "parent_code": "BT-G-03-003"
+    },
+    {
+      "code": "BT-C-03-003-005",
+      "name": "Tashithang",
+      "aliases": [],
+      "parent_code": "BT-G-03-003"
+    },
+    {
+      "code": "BT-C-03-004-001",
+      "name": "Baleggang",
+      "aliases": [],
+      "parent_code": "BT-G-03-004"
+    },
+    {
+      "code": "BT-C-03-004-002",
+      "name": "Dogaag",
+      "aliases": [],
+      "parent_code": "BT-G-03-004"
+    },
+    {
+      "code": "BT-C-03-004-003",
+      "name": "Gozhi",
+      "aliases": [],
+      "parent_code": "BT-G-03-004"
+    },
+    {
+      "code": "BT-C-03-004-004",
+      "name": "Gozhi Maed",
+      "aliases": [],
+      "parent_code": "BT-G-03-004"
+    },
+    {
+      "code": "BT-C-03-004-005",
+      "name": "Gozhi Toed",
+      "aliases": [],
+      "parent_code": "BT-G-03-004"
+    },
+    {
+      "code": "BT-C-03-005-001",
+      "name": "Lhaling",
+      "aliases": [],
+      "parent_code": "BT-G-03-005"
+    },
+    {
+      "code": "BT-C-03-005-002",
+      "name": "Purgzhi",
+      "aliases": [],
+      "parent_code": "BT-G-03-005"
+    },
+    {
+      "code": "BT-C-03-005-003",
+      "name": "Dalithang Gangjab Khagochen",
+      "aliases": [],
+      "parent_code": "BT-G-03-005"
+    },
+    {
+      "code": "BT-C-03-005-004",
+      "name": "Bartsha Namgyalgang",
+      "aliases": [],
+      "parent_code": "BT-G-03-005"
+    },
+    {
+      "code": "BT-C-03-005-005",
+      "name": "Jurugang",
+      "aliases": [],
+      "parent_code": "BT-G-03-005"
+    },
+    {
+      "code": "BT-C-03-006-001",
+      "name": "Karmaling",
+      "aliases": [],
+      "parent_code": "BT-G-03-006"
+    },
+    {
+      "code": "BT-C-03-006-002",
+      "name": "Omchhu",
+      "aliases": [],
+      "parent_code": "BT-G-03-006"
+    },
+    {
+      "code": "BT-C-03-006-003",
+      "name": "Labtsakha",
+      "aliases": [],
+      "parent_code": "BT-G-03-006"
+    },
+    {
+      "code": "BT-C-03-006-004",
+      "name": "Senchumthang",
+      "aliases": [],
+      "parent_code": "BT-G-03-006"
+    },
+    {
+      "code": "BT-C-03-006-005",
+      "name": "Jemathang",
+      "aliases": [],
+      "parent_code": "BT-G-03-006"
+    },
+    {
+      "code": "BT-C-03-007-001",
+      "name": "Pogtog",
+      "aliases": [],
+      "parent_code": "BT-G-03-007"
+    },
+    {
+      "code": "BT-C-03-007-002",
+      "name": "Pagser",
+      "aliases": [],
+      "parent_code": "BT-G-03-007"
+    },
+    {
+      "code": "BT-C-03-007-003",
+      "name": "Akhochen",
+      "aliases": [],
+      "parent_code": "BT-G-03-007"
+    },
+    {
+      "code": "BT-C-03-007-004",
+      "name": "Thomgang",
+      "aliases": [],
+      "parent_code": "BT-G-03-007"
+    },
+    {
+      "code": "BT-C-03-007-005",
+      "name": "Gibsa",
+      "aliases": [],
+      "parent_code": "BT-G-03-007"
+    },
+    {
+      "code": "BT-C-03-008-001",
+      "name": "Baloong",
+      "aliases": [],
+      "parent_code": "BT-G-03-008"
+    },
+    {
+      "code": "BT-C-03-008-002",
+      "name": "Thasa",
+      "aliases": [],
+      "parent_code": "BT-G-03-008"
+    },
+    {
+      "code": "BT-C-03-008-003",
+      "name": "Kompa",
+      "aliases": [],
+      "parent_code": "BT-G-03-008"
+    },
+    {
+      "code": "BT-C-03-008-004",
+      "name": "Barna",
+      "aliases": [],
+      "parent_code": "BT-G-03-008"
+    },
+    {
+      "code": "BT-C-03-008-005",
+      "name": "Sidpa",
+      "aliases": [],
+      "parent_code": "BT-G-03-008"
+    },
+    {
+      "code": "BT-C-03-009-001",
+      "name": "Tshaemzhigosa",
+      "aliases": [],
+      "parent_code": "BT-G-03-009"
+    },
+    {
+      "code": "BT-C-03-009-002",
+      "name": "Chongsamling",
+      "aliases": [],
+      "parent_code": "BT-G-03-009"
+    },
+    {
+      "code": "BT-C-03-009-003",
+      "name": "Lhamoidzingkha",
+      "aliases": [],
+      "parent_code": "BT-G-03-009"
+    },
+    {
+      "code": "BT-C-03-009-004",
+      "name": "Loongilsa",
+      "aliases": [],
+      "parent_code": "BT-G-03-009"
+    },
+    {
+      "code": "BT-C-03-009-005",
+      "name": "Kuendrelthang",
+      "aliases": [],
+      "parent_code": "BT-G-03-009"
+    },
+    {
+      "code": "BT-C-03-010-001",
+      "name": "Dramzekesa",
+      "aliases": [],
+      "parent_code": "BT-G-03-010"
+    },
+    {
+      "code": "BT-C-03-010-002",
+      "name": "Yarpheling",
+      "aliases": [],
+      "parent_code": "BT-G-03-010"
+    },
+    {
+      "code": "BT-C-03-010-003",
+      "name": "Damchhunang",
+      "aliases": [],
+      "parent_code": "BT-G-03-010"
+    },
+    {
+      "code": "BT-C-03-010-004",
+      "name": "Dangreyboog",
+      "aliases": [],
+      "parent_code": "BT-G-03-010"
+    },
+    {
+      "code": "BT-C-03-010-005",
+      "name": "Gangtogkha",
+      "aliases": [],
+      "parent_code": "BT-G-03-010"
+    },
+    {
+      "code": "BT-C-03-011-001",
+      "name": "Shamdolay",
+      "aliases": [],
+      "parent_code": "BT-G-03-011"
+    },
+    {
+      "code": "BT-C-03-011-002",
+      "name": "Tashiding",
+      "aliases": [],
+      "parent_code": "BT-G-03-011"
+    },
+    {
+      "code": "BT-C-03-011-003",
+      "name": "Namchagla",
+      "aliases": [],
+      "parent_code": "BT-G-03-011"
+    },
+    {
+      "code": "BT-C-03-011-004",
+      "name": "Norbuling",
+      "aliases": [],
+      "parent_code": "BT-G-03-011"
+    },
+    {
+      "code": "BT-C-03-011-005",
+      "name": "Gangyab",
+      "aliases": [],
+      "parent_code": "BT-G-03-011"
+    },
+    {
+      "code": "BT-C-03-012-001",
+      "name": "Gelegchhu",
+      "aliases": [],
+      "parent_code": "BT-G-03-012"
+    },
+    {
+      "code": "BT-C-03-012-002",
+      "name": "Tsangkha",
+      "aliases": [],
+      "parent_code": "BT-G-03-012"
+    },
+    {
+      "code": "BT-C-03-012-003",
+      "name": "Zinchila",
+      "aliases": [],
+      "parent_code": "BT-G-03-012"
+    },
+    {
+      "code": "BT-C-03-012-004",
+      "name": "Goongpa Soomchu",
+      "aliases": [],
+      "parent_code": "BT-G-03-012"
+    },
+    {
+      "code": "BT-C-03-012-005",
+      "name": "Pateykha",
+      "aliases": [],
+      "parent_code": "BT-G-03-012"
+    },
+    {
+      "code": "BT-C-03-013-001",
+      "name": "Tsendagang",
+      "aliases": [],
+      "parent_code": "BT-G-03-013"
+    },
+    {
+      "code": "BT-C-03-013-002",
+      "name": "Gangzur Maed",
+      "aliases": [],
+      "parent_code": "BT-G-03-013"
+    },
+    {
+      "code": "BT-C-03-013-003",
+      "name": "Gangzur Toed",
+      "aliases": [],
+      "parent_code": "BT-G-03-013"
+    },
+    {
+      "code": "BT-C-03-013-004",
+      "name": "Norbuzingkha",
+      "aliases": [],
+      "parent_code": "BT-G-03-013"
+    },
+    {
+      "code": "BT-C-03-013-005",
+      "name": "Samarchu",
+      "aliases": [],
+      "parent_code": "BT-G-03-013"
+    },
+    {
+      "code": "BT-C-03-014-001",
+      "name": "Pelling",
+      "aliases": [],
+      "parent_code": "BT-G-03-014"
+    },
+    {
+      "code": "BT-C-03-014-002",
+      "name": "Tashigang",
+      "aliases": [],
+      "parent_code": "BT-G-03-014"
+    },
+    {
+      "code": "BT-C-03-014-003",
+      "name": "Samaed",
+      "aliases": [],
+      "parent_code": "BT-G-03-014"
+    },
+    {
+      "code": "BT-C-03-014-004",
+      "name": "Karlingzingkha",
+      "aliases": [],
+      "parent_code": "BT-G-03-014"
+    },
+    {
+      "code": "BT-C-03-014-005",
+      "name": "Tsangleykha",
+      "aliases": [],
+      "parent_code": "BT-G-03-014"
+    },
+    {
+      "code": "BT-C-04-001-001",
+      "name": "Gayza Zomina",
+      "aliases": [],
+      "parent_code": "BT-G-04-001"
+    },
+    {
+      "code": "BT-C-04-001-002",
+      "name": "Jabisa",
+      "aliases": [],
+      "parent_code": "BT-G-04-001"
+    },
+    {
+      "code": "BT-C-04-001-003",
+      "name": "Damji",
+      "aliases": [],
+      "parent_code": "BT-G-04-001"
+    },
+    {
+      "code": "BT-C-04-001-004",
+      "name": "Barsha Panikong",
+      "aliases": [],
+      "parent_code": "BT-G-04-001"
+    },
+    {
+      "code": "BT-C-04-001-005",
+      "name": "Khailog Tashithang",
+      "aliases": [],
+      "parent_code": "BT-G-04-001"
+    },
+    {
+      "code": "BT-C-04-002-001",
+      "name": "Chhogley Phulakha",
+      "aliases": [],
+      "parent_code": "BT-G-04-002"
+    },
+    {
+      "code": "BT-C-04-002-002",
+      "name": "Mani",
+      "aliases": [],
+      "parent_code": "BT-G-04-002"
+    },
+    {
+      "code": "BT-C-04-002-003",
+      "name": "Baychhu Tshedpgang",
+      "aliases": [],
+      "parent_code": "BT-G-04-002"
+    },
+    {
+      "code": "BT-C-04-002-004",
+      "name": "Tsheringkha",
+      "aliases": [],
+      "parent_code": "BT-G-04-002"
+    },
+    {
+      "code": "BT-C-04-002-005",
+      "name": "Rimi",
+      "aliases": [],
+      "parent_code": "BT-G-04-002"
+    },
+    {
+      "code": "BT-C-04-003-001",
+      "name": "Gayza Lunggo",
+      "aliases": [],
+      "parent_code": "BT-G-04-003"
+    },
+    {
+      "code": "BT-C-04-003-002",
+      "name": "Chongra Loobcha",
+      "aliases": [],
+      "parent_code": "BT-G-04-003"
+    },
+    {
+      "code": "BT-C-04-003-003",
+      "name": "Neylug",
+      "aliases": [],
+      "parent_code": "BT-G-04-003"
+    },
+    {
+      "code": "BT-C-04-003-004",
+      "name": "Pazhi",
+      "aliases": [],
+      "parent_code": "BT-G-04-003"
+    },
+    {
+      "code": "BT-C-04-003-005",
+      "name": "Toedkor",
+      "aliases": [],
+      "parent_code": "BT-G-04-003"
+    },
+    {
+      "code": "BT-C-04-004-001",
+      "name": "Raminang Uesana",
+      "aliases": [],
+      "parent_code": "BT-G-04-004"
+    },
+    {
+      "code": "BT-C-04-004-002",
+      "name": "Shang Threlga Wachey",
+      "aliases": [],
+      "parent_code": "BT-G-04-004"
+    },
+    {
+      "code": "BT-C-04-004-003",
+      "name": "Lhedi",
+      "aliases": [],
+      "parent_code": "BT-G-04-004"
+    },
+    {
+      "code": "BT-C-04-004-004",
+      "name": "Tshozhong",
+      "aliases": [],
+      "parent_code": "BT-G-04-004"
+    },
+    {
+      "code": "BT-C-04-004-005",
+      "name": "Thangza Toenchoe",
+      "aliases": [],
+      "parent_code": "BT-G-04-004"
+    },
+    {
+      "code": "BT-C-05-001-001",
+      "name": "Choompa Jamgoen",
+      "aliases": [],
+      "parent_code": "BT-G-05-001"
+    },
+    {
+      "code": "BT-C-05-001-002",
+      "name": "Gyensa Tokey",
+      "aliases": [],
+      "parent_code": "BT-G-05-001"
+    },
+    {
+      "code": "BT-C-05-001-003",
+      "name": "Chenpa Geychhukha",
+      "aliases": [],
+      "parent_code": "BT-G-05-001"
+    },
+    {
+      "code": "BT-C-05-001-004",
+      "name": "Tsenka Taloong",
+      "aliases": [],
+      "parent_code": "BT-G-05-001"
+    },
+    {
+      "code": "BT-C-05-001-005",
+      "name": "Yangthang",
+      "aliases": [],
+      "parent_code": "BT-G-05-001"
+    },
+    {
+      "code": "BT-C-05-002-001",
+      "name": "Dorithasa Kowkha Yangtse",
+      "aliases": [],
+      "parent_code": "BT-G-05-002"
+    },
+    {
+      "code": "BT-C-05-002-002",
+      "name": "Rangtse Tanga Yokha",
+      "aliases": [],
+      "parent_code": "BT-G-05-002"
+    },
+    {
+      "code": "BT-C-05-002-003",
+      "name": "Saidzong Thangdokha",
+      "aliases": [],
+      "parent_code": "BT-G-05-002"
+    },
+    {
+      "code": "BT-C-05-002-004",
+      "name": "Phootsena Ngatse",
+      "aliases": [],
+      "parent_code": "BT-G-05-002"
+    },
+    {
+      "code": "BT-C-05-002-005",
+      "name": "Fentena Sertena",
+      "aliases": [],
+      "parent_code": "BT-G-05-002"
+    },
+    {
+      "code": "BT-C-05-003-001",
+      "name": "Bali Mombitshokha",
+      "aliases": [],
+      "parent_code": "BT-G-05-003"
+    },
+    {
+      "code": "BT-C-05-003-002",
+      "name": "Kargoen Hatam",
+      "aliases": [],
+      "parent_code": "BT-G-05-003"
+    },
+    {
+      "code": "BT-C-05-003-003",
+      "name": "Dragding Karjena",
+      "aliases": [],
+      "parent_code": "BT-G-05-003"
+    },
+    {
+      "code": "BT-C-05-003-004",
+      "name": "Ingo Pharikha",
+      "aliases": [],
+      "parent_code": "BT-G-05-003"
+    },
+    {
+      "code": "BT-C-05-003-005",
+      "name": "Wangtsa",
+      "aliases": [],
+      "parent_code": "BT-G-05-003"
+    },
+    {
+      "code": "BT-C-05-004-001",
+      "name": "Dorikha Langjogang",
+      "aliases": [],
+      "parent_code": "BT-G-05-004"
+    },
+    {
+      "code": "BT-C-05-004-002",
+      "name": "Langpa Norbugang",
+      "aliases": [],
+      "parent_code": "BT-G-05-004"
+    },
+    {
+      "code": "BT-C-05-004-003",
+      "name": "Balamnang",
+      "aliases": [],
+      "parent_code": "BT-G-05-004"
+    },
+    {
+      "code": "BT-C-05-004-004",
+      "name": "Jenkanang Pudunang",
+      "aliases": [],
+      "parent_code": "BT-G-05-004"
+    },
+    {
+      "code": "BT-C-05-004-005",
+      "name": "Sharri",
+      "aliases": [],
+      "parent_code": "BT-G-05-004"
+    },
+    {
+      "code": "BT-C-05-005-001",
+      "name": "Mochhu",
+      "aliases": [],
+      "parent_code": "BT-G-05-005"
+    },
+    {
+      "code": "BT-C-05-005-002",
+      "name": "Nakha Tashigang",
+      "aliases": [],
+      "parent_code": "BT-G-05-005"
+    },
+    {
+      "code": "BT-C-05-005-003",
+      "name": "Anakha Shepji",
+      "aliases": [],
+      "parent_code": "BT-G-05-005"
+    },
+    {
+      "code": "BT-C-05-005-004",
+      "name": "Shema Yaba",
+      "aliases": [],
+      "parent_code": "BT-G-05-005"
+    },
+    {
+      "code": "BT-C-05-005-005",
+      "name": "Sangbay Ama",
+      "aliases": [],
+      "parent_code": "BT-G-05-005"
+    },
+    {
+      "code": "BT-C-05-006-001",
+      "name": "Betso Doomchhog",
+      "aliases": [],
+      "parent_code": "BT-G-05-006"
+    },
+    {
+      "code": "BT-C-05-006-002",
+      "name": "Geyruna Karnag",
+      "aliases": [],
+      "parent_code": "BT-G-05-006"
+    },
+    {
+      "code": "BT-C-05-006-003",
+      "name": "Pajekha Sangkiri",
+      "aliases": [],
+      "parent_code": "BT-G-05-006"
+    },
+    {
+      "code": "BT-C-05-006-004",
+      "name": "Kipri Tagchhu",
+      "aliases": [],
+      "parent_code": "BT-G-05-006"
+    },
+    {
+      "code": "BT-C-05-006-005",
+      "name": "Tshaphel Tsiloongkha",
+      "aliases": [],
+      "parent_code": "BT-G-05-006"
+    },
+    {
+      "code": "BT-C-06-001-001",
+      "name": "Ney",
+      "aliases": [],
+      "parent_code": "BT-G-06-001"
+    },
+    {
+      "code": "BT-C-06-001-002",
+      "name": "Kyidloong Somshing",
+      "aliases": [],
+      "parent_code": "BT-G-06-001"
+    },
+    {
+      "code": "BT-C-06-001-003",
+      "name": "Thrima Shawa Zhamling",
+      "aliases": [],
+      "parent_code": "BT-G-06-001"
+    },
+    {
+      "code": "BT-C-06-001-004",
+      "name": "Nyimzhong Tongling",
+      "aliases": [],
+      "parent_code": "BT-G-06-001"
+    },
+    {
+      "code": "BT-C-06-001-005",
+      "name": "Jang Ngar",
+      "aliases": [],
+      "parent_code": "BT-G-06-001"
+    },
+    {
+      "code": "BT-C-06-002-001",
+      "name": "Rolmateng Tsangngo",
+      "aliases": [],
+      "parent_code": "BT-G-06-002"
+    },
+    {
+      "code": "BT-C-06-002-002",
+      "name": "Berpa Khoma",
+      "aliases": [],
+      "parent_code": "BT-G-06-002"
+    },
+    {
+      "code": "BT-C-06-002-003",
+      "name": "Babtong Dragteng",
+      "aliases": [],
+      "parent_code": "BT-G-06-002"
+    },
+    {
+      "code": "BT-C-06-002-004",
+      "name": "Gangla Kholma",
+      "aliases": [],
+      "parent_code": "BT-G-06-002"
+    },
+    {
+      "code": "BT-C-06-002-005",
+      "name": "Pangkhar",
+      "aliases": [],
+      "parent_code": "BT-G-06-002"
+    },
+    {
+      "code": "BT-C-06-003-001",
+      "name": "Yumchhe",
+      "aliases": [],
+      "parent_code": "BT-G-06-003"
+    },
+    {
+      "code": "BT-C-06-003-002",
+      "name": "Kharchung",
+      "aliases": [],
+      "parent_code": "BT-G-06-003"
+    },
+    {
+      "code": "BT-C-06-003-003",
+      "name": "Ladrong",
+      "aliases": [],
+      "parent_code": "BT-G-06-003"
+    },
+    {
+      "code": "BT-C-06-003-004",
+      "name": "Artobi Ngangngae",
+      "aliases": [],
+      "parent_code": "BT-G-06-003"
+    },
+    {
+      "code": "BT-C-06-003-005",
+      "name": "Yabi Zangkhar",
+      "aliases": [],
+      "parent_code": "BT-G-06-003"
+    },
+    {
+      "code": "BT-C-06-004-001",
+      "name": "Jasabi Ugyenphoog",
+      "aliases": [],
+      "parent_code": "BT-G-06-004"
+    },
+    {
+      "code": "BT-C-06-004-002",
+      "name": "Chagdzom Chhusa",
+      "aliases": [],
+      "parent_code": "BT-G-06-004"
+    },
+    {
+      "code": "BT-C-06-004-003",
+      "name": "Tangroong Wawel",
+      "aliases": [],
+      "parent_code": "BT-G-06-004"
+    },
+    {
+      "code": "BT-C-06-004-004",
+      "name": "Dungkar",
+      "aliases": [],
+      "parent_code": "BT-G-06-004"
+    },
+    {
+      "code": "BT-C-06-004-005",
+      "name": "Tabi",
+      "aliases": [],
+      "parent_code": "BT-G-06-004"
+    },
+    {
+      "code": "BT-C-06-005-001",
+      "name": "Nyaibi Zhungkhar",
+      "aliases": [],
+      "parent_code": "BT-G-06-005"
+    },
+    {
+      "code": "BT-C-06-005-002",
+      "name": "Maenjabi",
+      "aliases": [],
+      "parent_code": "BT-G-06-005"
+    },
+    {
+      "code": "BT-C-06-005-003",
+      "name": "Tagmochhu Gorgan",
+      "aliases": [],
+      "parent_code": "BT-G-06-005"
+    },
+    {
+      "code": "BT-C-06-005-004",
+      "name": "Phagidoong",
+      "aliases": [],
+      "parent_code": "BT-G-06-005"
+    },
+    {
+      "code": "BT-C-06-005-005",
+      "name": "Kamdhar Moormo",
+      "aliases": [],
+      "parent_code": "BT-G-06-005"
+    },
+    {
+      "code": "BT-C-06-006-001",
+      "name": "Oonggar",
+      "aliases": [],
+      "parent_code": "BT-G-06-006"
+    },
+    {
+      "code": "BT-C-06-006-002",
+      "name": "Zhongmaed",
+      "aliases": [],
+      "parent_code": "BT-G-06-006"
+    },
+    {
+      "code": "BT-C-06-006-003",
+      "name": "Bamdhir Yurung",
+      "aliases": [],
+      "parent_code": "BT-G-06-006"
+    },
+    {
+      "code": "BT-C-06-006-004",
+      "name": "Gortshom Tshangthromaed",
+      "aliases": [],
+      "parent_code": "BT-G-06-006"
+    },
+    {
+      "code": "BT-C-06-006-005",
+      "name": "Obi Tongthrong",
+      "aliases": [],
+      "parent_code": "BT-G-06-006"
+    },
+    {
+      "code": "BT-C-06-007-001",
+      "name": "Amdrangchhu Zham",
+      "aliases": [],
+      "parent_code": "BT-G-06-007"
+    },
+    {
+      "code": "BT-C-06-007-002",
+      "name": "Chusa Legshogang",
+      "aliases": [],
+      "parent_code": "BT-G-06-007"
+    },
+    {
+      "code": "BT-C-06-007-003",
+      "name": "Draaggong Jalang",
+      "aliases": [],
+      "parent_code": "BT-G-06-007"
+    },
+    {
+      "code": "BT-C-06-007-004",
+      "name": "Boodur Kupinyalsa",
+      "aliases": [],
+      "parent_code": "BT-G-06-007"
+    },
+    {
+      "code": "BT-C-06-007-005",
+      "name": "Minjey Wangzhing",
+      "aliases": [],
+      "parent_code": "BT-G-06-007"
+    },
+    {
+      "code": "BT-C-06-008-001",
+      "name": "Gonyid Wambur",
+      "aliases": [],
+      "parent_code": "BT-G-06-008"
+    },
+    {
+      "code": "BT-C-06-008-002",
+      "name": "Domkhar Umling",
+      "aliases": [],
+      "parent_code": "BT-G-06-008"
+    },
+    {
+      "code": "BT-C-06-008-003",
+      "name": "Dekaling Tshochhen",
+      "aliases": [],
+      "parent_code": "BT-G-06-008"
+    },
+    {
+      "code": "BT-C-06-008-004",
+      "name": "Autsho Chharbi",
+      "aliases": [],
+      "parent_code": "BT-G-06-008"
+    },
+    {
+      "code": "BT-C-06-008-005",
+      "name": "Artobadeb Guendrang",
+      "aliases": [],
+      "parent_code": "BT-G-06-008"
+    },
+    {
+      "code": "BT-C-07-001-001",
+      "name": "Khebishing",
+      "aliases": [],
+      "parent_code": "BT-G-07-001"
+    },
+    {
+      "code": "BT-C-07-001-002",
+      "name": "Balam Morphu",
+      "aliases": [],
+      "parent_code": "BT-G-07-001"
+    },
+    {
+      "code": "BT-C-07-001-003",
+      "name": "Bahkaphai",
+      "aliases": [],
+      "parent_code": "BT-G-07-001"
+    },
+    {
+      "code": "BT-C-07-001-004",
+      "name": "Doongmanma Selkhar",
+      "aliases": [],
+      "parent_code": "BT-G-07-001"
+    },
+    {
+      "code": "BT-C-07-001-005",
+      "name": "Jadoong Yangbari",
+      "aliases": [],
+      "parent_code": "BT-G-07-001"
+    },
+    {
+      "code": "BT-C-07-002-001",
+      "name": "Chhaling Dopang",
+      "aliases": [],
+      "parent_code": "BT-G-07-002"
+    },
+    {
+      "code": "BT-C-07-002-002",
+      "name": "Chulabi",
+      "aliases": [],
+      "parent_code": "BT-G-07-002"
+    },
+    {
+      "code": "BT-C-07-002-003",
+      "name": "Shebchi Yangthang",
+      "aliases": [],
+      "parent_code": "BT-G-07-002"
+    },
+    {
+      "code": "BT-C-07-002-004",
+      "name": "Pangthang Thempang",
+      "aliases": [],
+      "parent_code": "BT-G-07-002"
+    },
+    {
+      "code": "BT-C-07-002-005",
+      "name": "Wangmakhar Khalangji",
+      "aliases": [],
+      "parent_code": "BT-G-07-002"
+    },
+    {
+      "code": "BT-C-07-003-001",
+      "name": "Yangrapoongshing",
+      "aliases": [],
+      "parent_code": "BT-G-07-003"
+    },
+    {
+      "code": "BT-C-07-003-002",
+      "name": "Kharnang Kheshingra",
+      "aliases": [],
+      "parent_code": "BT-G-07-003"
+    },
+    {
+      "code": "BT-C-07-003-003",
+      "name": "Doongsingma Pam",
+      "aliases": [],
+      "parent_code": "BT-G-07-003"
+    },
+    {
+      "code": "BT-C-07-003-004",
+      "name": "Borphai Chagsakhar",
+      "aliases": [],
+      "parent_code": "BT-G-07-003"
+    },
+    {
+      "code": "BT-C-07-003-005",
+      "name": "Yetong Jarshingpogtor",
+      "aliases": [],
+      "parent_code": "BT-G-07-003"
+    },
+    {
+      "code": "BT-C-07-004-001",
+      "name": "Serkhagphoog Yengkhartshing",
+      "aliases": [],
+      "parent_code": "BT-G-07-004"
+    },
+    {
+      "code": "BT-C-07-004-002",
+      "name": "Dramedtse Shaphangma",
+      "aliases": [],
+      "parent_code": "BT-G-07-004"
+    },
+    {
+      "code": "BT-C-07-004-003",
+      "name": "Baging Shadang",
+      "aliases": [],
+      "parent_code": "BT-G-07-004"
+    },
+    {
+      "code": "BT-C-07-004-004",
+      "name": "Zangkhar",
+      "aliases": [],
+      "parent_code": "BT-G-07-004"
+    },
+    {
+      "code": "BT-C-07-004-005",
+      "name": "Bikhar Thoongdari",
+      "aliases": [],
+      "parent_code": "BT-G-07-004"
+    },
+    {
+      "code": "BT-C-07-005-001",
+      "name": "Boompazor Drepoong",
+      "aliases": [],
+      "parent_code": "BT-G-07-005"
+    },
+    {
+      "code": "BT-C-07-005-002",
+      "name": "Labtsa Shinggar",
+      "aliases": [],
+      "parent_code": "BT-G-07-005"
+    },
+    {
+      "code": "BT-C-07-005-003",
+      "name": "Bainangri Nyamla",
+      "aliases": [],
+      "parent_code": "BT-G-07-005"
+    },
+    {
+      "code": "BT-C-07-005-004",
+      "name": "Chhagsuzor Tsangkhar",
+      "aliases": [],
+      "parent_code": "BT-G-07-005"
+    },
+    {
+      "code": "BT-C-07-005-005",
+      "name": "Zunglen",
+      "aliases": [],
+      "parent_code": "BT-G-07-005"
+    },
+    {
+      "code": "BT-C-07-006-001",
+      "name": "Damkhar Weringla",
+      "aliases": [],
+      "parent_code": "BT-G-07-006"
+    },
+    {
+      "code": "BT-C-07-006-002",
+      "name": "Phadzong",
+      "aliases": [],
+      "parent_code": "BT-G-07-006"
+    },
+    {
+      "code": "BT-C-07-006-003",
+      "name": "Daagsa Kumadzong",
+      "aliases": [],
+      "parent_code": "BT-G-07-006"
+    },
+    {
+      "code": "BT-C-07-006-004",
+      "name": "Pikari Yangbari",
+      "aliases": [],
+      "parent_code": "BT-G-07-006"
+    },
+    {
+      "code": "BT-C-07-006-005",
+      "name": "Baagla Dengkaling",
+      "aliases": [],
+      "parent_code": "BT-G-07-006"
+    },
+    {
+      "code": "BT-C-07-007-001",
+      "name": "Ngamphoog Sangkama",
+      "aliases": [],
+      "parent_code": "BT-G-07-007"
+    },
+    {
+      "code": "BT-C-07-007-002",
+      "name": "Bilam Dangkila",
+      "aliases": [],
+      "parent_code": "BT-G-07-007"
+    },
+    {
+      "code": "BT-C-07-007-003",
+      "name": "Moogtangkhar Tsangkhazor",
+      "aliases": [],
+      "parent_code": "BT-G-07-007"
+    },
+    {
+      "code": "BT-C-07-007-004",
+      "name": "Moodoongkhar Tselam",
+      "aliases": [],
+      "parent_code": "BT-G-07-007"
+    },
+    {
+      "code": "BT-C-07-007-005",
+      "name": "Kognala Yaragla",
+      "aliases": [],
+      "parent_code": "BT-G-07-007"
+    },
+    {
+      "code": "BT-C-07-008-001",
+      "name": "Tongla Zitsibi",
+      "aliases": [],
+      "parent_code": "BT-G-07-008"
+    },
+    {
+      "code": "BT-C-07-008-002",
+      "name": "Dogtang Mooroong",
+      "aliases": [],
+      "parent_code": "BT-G-07-008"
+    },
+    {
+      "code": "BT-C-07-008-003",
+      "name": "Kyidpari Yuldarig",
+      "aliases": [],
+      "parent_code": "BT-G-07-008"
+    },
+    {
+      "code": "BT-C-07-008-004",
+      "name": "Neykolog Warongborang",
+      "aliases": [],
+      "parent_code": "BT-G-07-008"
+    },
+    {
+      "code": "BT-C-07-008-005",
+      "name": "Olokid Tsalabi",
+      "aliases": [],
+      "parent_code": "BT-G-07-008"
+    },
+    {
+      "code": "BT-C-07-008-006",
+      "name": "Phosothong Shingchongri",
+      "aliases": [],
+      "parent_code": "BT-G-07-008"
+    },
+    {
+      "code": "BT-C-07-009-001",
+      "name": "Themnangbi Kentongri",
+      "aliases": [],
+      "parent_code": "BT-G-07-009"
+    },
+    {
+      "code": "BT-C-07-009-002",
+      "name": "Koenbar Tagchhu",
+      "aliases": [],
+      "parent_code": "BT-G-07-009"
+    },
+    {
+      "code": "BT-C-07-009-003",
+      "name": "Wengkhar Yagpoogang",
+      "aliases": [],
+      "parent_code": "BT-G-07-009"
+    },
+    {
+      "code": "BT-C-07-009-004",
+      "name": "Kidekhar",
+      "aliases": [],
+      "parent_code": "BT-G-07-009"
+    },
+    {
+      "code": "BT-C-07-009-005",
+      "name": "Phosorong",
+      "aliases": [],
+      "parent_code": "BT-G-07-009"
+    },
+    {
+      "code": "BT-C-07-009-006",
+      "name": "Gyalpoizhing Wangling",
+      "aliases": [],
+      "parent_code": "BT-G-07-009"
+    },
+    {
+      "code": "BT-C-07-010-001",
+      "name": "Khalong",
+      "aliases": [],
+      "parent_code": "BT-G-07-010"
+    },
+    {
+      "code": "BT-C-07-010-002",
+      "name": "Thrinangphu",
+      "aliases": [],
+      "parent_code": "BT-G-07-010"
+    },
+    {
+      "code": "BT-C-07-010-003",
+      "name": "Gomchhu",
+      "aliases": [],
+      "parent_code": "BT-G-07-010"
+    },
+    {
+      "code": "BT-C-07-010-004",
+      "name": "Narang Pangthang",
+      "aliases": [],
+      "parent_code": "BT-G-07-010"
+    },
+    {
+      "code": "BT-C-07-010-005",
+      "name": "Dongshoom Pangkhang",
+      "aliases": [],
+      "parent_code": "BT-G-07-010"
+    },
+    {
+      "code": "BT-C-07-011-001",
+      "name": "Ngatshaang",
+      "aliases": [],
+      "parent_code": "BT-G-07-011"
+    },
+    {
+      "code": "BT-C-07-011-002",
+      "name": "Nyingala Phanasi",
+      "aliases": [],
+      "parent_code": "BT-G-07-011"
+    },
+    {
+      "code": "BT-C-07-011-003",
+      "name": "Thoombari Zangdari",
+      "aliases": [],
+      "parent_code": "BT-G-07-011"
+    },
+    {
+      "code": "BT-C-07-011-004",
+      "name": "Phelshoob",
+      "aliases": [],
+      "parent_code": "BT-G-07-011"
+    },
+    {
+      "code": "BT-C-07-011-005",
+      "name": "Yadi Yekhar",
+      "aliases": [],
+      "parent_code": "BT-G-07-011"
+    },
+    {
+      "code": "BT-C-07-012-001",
+      "name": "Senggor",
+      "aliases": [],
+      "parent_code": "BT-G-07-012"
+    },
+    {
+      "code": "BT-C-07-012-002",
+      "name": "Saling",
+      "aliases": [],
+      "parent_code": "BT-G-07-012"
+    },
+    {
+      "code": "BT-C-07-012-003",
+      "name": "Thridangbi",
+      "aliases": [],
+      "parent_code": "BT-G-07-012"
+    },
+    {
+      "code": "BT-C-07-012-004",
+      "name": "Tsenzabi Masangdaza",
+      "aliases": [],
+      "parent_code": "BT-G-07-012"
+    },
+    {
+      "code": "BT-C-07-012-005",
+      "name": "Drogsar",
+      "aliases": [],
+      "parent_code": "BT-G-07-012"
+    },
+    {
+      "code": "BT-C-07-012-006",
+      "name": "Kalapang Resa",
+      "aliases": [],
+      "parent_code": "BT-G-07-012"
+    },
+    {
+      "code": "BT-C-07-013-001",
+      "name": "Soenakhar Yarab",
+      "aliases": [],
+      "parent_code": "BT-G-07-013"
+    },
+    {
+      "code": "BT-C-07-013-002",
+      "name": "Jabang Thueling",
+      "aliases": [],
+      "parent_code": "BT-G-07-013"
+    },
+    {
+      "code": "BT-C-07-013-003",
+      "name": "Malang Serzhong",
+      "aliases": [],
+      "parent_code": "BT-G-07-013"
+    },
+    {
+      "code": "BT-C-07-013-004",
+      "name": "Muhoong Shiling",
+      "aliases": [],
+      "parent_code": "BT-G-07-013"
+    },
+    {
+      "code": "BT-C-07-013-005",
+      "name": "Gangmoong",
+      "aliases": [],
+      "parent_code": "BT-G-07-013"
+    },
+    {
+      "code": "BT-C-07-014-001",
+      "name": "Wama",
+      "aliases": [],
+      "parent_code": "BT-G-07-014"
+    },
+    {
+      "code": "BT-C-07-014-002",
+      "name": "Daag",
+      "aliases": [],
+      "parent_code": "BT-G-07-014"
+    },
+    {
+      "code": "BT-C-07-014-003",
+      "name": "Kadag Silambi",
+      "aliases": [],
+      "parent_code": "BT-G-07-014"
+    },
+    {
+      "code": "BT-C-07-014-004",
+      "name": "Gyalong",
+      "aliases": [],
+      "parent_code": "BT-G-07-014"
+    },
+    {
+      "code": "BT-C-07-014-005",
+      "name": "Pang Nagor",
+      "aliases": [],
+      "parent_code": "BT-G-07-014"
+    },
+    {
+      "code": "BT-C-07-015-001",
+      "name": "Changshing",
+      "aliases": [],
+      "parent_code": "BT-G-07-015"
+    },
+    {
+      "code": "BT-C-07-015-002",
+      "name": "Bauchhoeling Panglen",
+      "aliases": [],
+      "parent_code": "BT-G-07-015"
+    },
+    {
+      "code": "BT-C-07-015-003",
+      "name": "Atola",
+      "aliases": [],
+      "parent_code": "BT-G-07-015"
+    },
+    {
+      "code": "BT-C-07-015-004",
+      "name": "Lingkhar",
+      "aliases": [],
+      "parent_code": "BT-G-07-015"
+    },
+    {
+      "code": "BT-C-07-015-005",
+      "name": "Ngaru Pongtang",
+      "aliases": [],
+      "parent_code": "BT-G-07-015"
+    },
+    {
+      "code": "BT-C-07-016-001",
+      "name": "Tagkhambi",
+      "aliases": [],
+      "parent_code": "BT-G-07-016"
+    },
+    {
+      "code": "BT-C-07-016-002",
+      "name": "Kaling Thoomling",
+      "aliases": [],
+      "parent_code": "BT-G-07-016"
+    },
+    {
+      "code": "BT-C-07-016-003",
+      "name": "Nyartsi Tsakaling",
+      "aliases": [],
+      "parent_code": "BT-G-07-016"
+    },
+    {
+      "code": "BT-C-07-016-004",
+      "name": "Drengling Horong",
+      "aliases": [],
+      "parent_code": "BT-G-07-016"
+    },
+    {
+      "code": "BT-C-07-016-005",
+      "name": "Drongtoed Tormazhong",
+      "aliases": [],
+      "parent_code": "BT-G-07-016"
+    },
+    {
+      "code": "BT-C-07-017-001",
+      "name": "Ganglapong Maed",
+      "aliases": [],
+      "parent_code": "BT-G-07-017"
+    },
+    {
+      "code": "BT-C-07-017-002",
+      "name": "Ganglapong Toed",
+      "aliases": [],
+      "parent_code": "BT-G-07-017"
+    },
+    {
+      "code": "BT-C-07-017-003",
+      "name": "Baanjar",
+      "aliases": [],
+      "parent_code": "BT-G-07-017"
+    },
+    {
+      "code": "BT-C-07-017-004",
+      "name": "Thuenmong Tokari",
+      "aliases": [],
+      "parent_code": "BT-G-07-017"
+    },
+    {
+      "code": "BT-C-07-017-005",
+      "name": "Drangmaling Nanggor",
+      "aliases": [],
+      "parent_code": "BT-G-07-017"
+    },
+    {
+      "code": "BT-C-08-001-001",
+      "name": "Tenchhekha Tsiphoog",
+      "aliases": [],
+      "parent_code": "BT-G-08-001"
+    },
+    {
+      "code": "BT-C-08-001-002",
+      "name": "Goensakha Phuchhekha",
+      "aliases": [],
+      "parent_code": "BT-G-08-001"
+    },
+    {
+      "code": "BT-C-08-001-003",
+      "name": "Mendrel Uesuna",
+      "aliases": [],
+      "parent_code": "BT-G-08-001"
+    },
+    {
+      "code": "BT-C-08-001-004",
+      "name": "Dawakha Tshongkha",
+      "aliases": [],
+      "parent_code": "BT-G-08-001"
+    },
+    {
+      "code": "BT-C-08-001-005",
+      "name": "Khamdraag Sali",
+      "aliases": [],
+      "parent_code": "BT-G-08-001"
+    },
+    {
+      "code": "BT-C-08-002-001",
+      "name": "Duezhi Jipa",
+      "aliases": [],
+      "parent_code": "BT-G-08-002"
+    },
+    {
+      "code": "BT-C-08-002-002",
+      "name": "Rinchhending Sharri",
+      "aliases": [],
+      "parent_code": "BT-G-08-002"
+    },
+    {
+      "code": "BT-C-08-002-003",
+      "name": "Kempa Kuduphoog",
+      "aliases": [],
+      "parent_code": "BT-G-08-002"
+    },
+    {
+      "code": "BT-C-08-002-004",
+      "name": "Jangsa Jooka",
+      "aliases": [],
+      "parent_code": "BT-G-08-002"
+    },
+    {
+      "code": "BT-C-08-002-005",
+      "name": "Jizhigang",
+      "aliases": [],
+      "parent_code": "BT-G-08-002"
+    },
+    {
+      "code": "BT-C-08-003-001",
+      "name": "Phooshar",
+      "aliases": [],
+      "parent_code": "BT-G-08-003"
+    },
+    {
+      "code": "BT-C-08-003-002",
+      "name": "Aatsho Phunoob",
+      "aliases": [],
+      "parent_code": "BT-G-08-003"
+    },
+    {
+      "code": "BT-C-08-003-003",
+      "name": "Chhubar",
+      "aliases": [],
+      "parent_code": "BT-G-08-003"
+    },
+    {
+      "code": "BT-C-08-003-004",
+      "name": "Jabji Loogchhoed",
+      "aliases": [],
+      "parent_code": "BT-G-08-003"
+    },
+    {
+      "code": "BT-C-08-003-005",
+      "name": "Joogar Pachhu",
+      "aliases": [],
+      "parent_code": "BT-G-08-003"
+    },
+    {
+      "code": "BT-C-08-004-001",
+      "name": "Gaupel",
+      "aliases": [],
+      "parent_code": "BT-G-08-004"
+    },
+    {
+      "code": "BT-C-08-004-002",
+      "name": "Hoongrelkha Jangsarbu",
+      "aliases": [],
+      "parent_code": "BT-G-08-004"
+    },
+    {
+      "code": "BT-C-08-004-003",
+      "name": "Loongchhungna",
+      "aliases": [],
+      "parent_code": "BT-G-08-004"
+    },
+    {
+      "code": "BT-C-08-004-004",
+      "name": "Chhubjagkha",
+      "aliases": [],
+      "parent_code": "BT-G-08-004"
+    },
+    {
+      "code": "BT-C-08-004-005",
+      "name": "Goenkha",
+      "aliases": [],
+      "parent_code": "BT-G-08-004"
+    },
+    {
+      "code": "BT-C-08-005-001",
+      "name": "Chhukha",
+      "aliases": [],
+      "parent_code": "BT-G-08-005"
+    },
+    {
+      "code": "BT-C-08-005-002",
+      "name": "Tsendonang",
+      "aliases": [],
+      "parent_code": "BT-G-08-005"
+    },
+    {
+      "code": "BT-C-08-005-003",
+      "name": "Jagarthang",
+      "aliases": [],
+      "parent_code": "BT-G-08-005"
+    },
+    {
+      "code": "BT-C-08-005-004",
+      "name": "Gangjoog Kyidchhu",
+      "aliases": [],
+      "parent_code": "BT-G-08-005"
+    },
+    {
+      "code": "BT-C-08-005-005",
+      "name": "Ngopa Shomo",
+      "aliases": [],
+      "parent_code": "BT-G-08-005"
+    },
+    {
+      "code": "BT-C-08-006-001",
+      "name": "Naemjog",
+      "aliases": [],
+      "parent_code": "BT-G-08-006"
+    },
+    {
+      "code": "BT-C-08-006-002",
+      "name": "Jieu Woochhu",
+      "aliases": [],
+      "parent_code": "BT-G-08-006"
+    },
+    {
+      "code": "BT-C-08-006-003",
+      "name": "Dzongdraag Gadraag",
+      "aliases": [],
+      "parent_code": "BT-G-08-006"
+    },
+    {
+      "code": "BT-C-08-006-004",
+      "name": "Baangdey",
+      "aliases": [],
+      "parent_code": "BT-G-08-006"
+    },
+    {
+      "code": "BT-C-08-006-005",
+      "name": "Pangbisa",
+      "aliases": [],
+      "parent_code": "BT-G-08-006"
+    },
+    {
+      "code": "BT-C-08-007-001",
+      "name": "Bemphu Lingzhi Nagu",
+      "aliases": [],
+      "parent_code": "BT-G-08-007"
+    },
+    {
+      "code": "BT-C-08-007-002",
+      "name": "Bueltikha Jagoen",
+      "aliases": [],
+      "parent_code": "BT-G-08-007"
+    },
+    {
+      "code": "BT-C-08-007-003",
+      "name": "Rangzhingang Tshebji",
+      "aliases": [],
+      "parent_code": "BT-G-08-007"
+    },
+    {
+      "code": "BT-C-08-007-004",
+      "name": "Wanakha Zursuna",
+      "aliases": [],
+      "parent_code": "BT-G-08-007"
+    },
+    {
+      "code": "BT-C-08-007-005",
+      "name": "Jazhina Tsuengoen",
+      "aliases": [],
+      "parent_code": "BT-G-08-007"
+    },
+    {
+      "code": "BT-C-08-008-001",
+      "name": "Dochhoeten Neyphu",
+      "aliases": [],
+      "parent_code": "BT-G-08-008"
+    },
+    {
+      "code": "BT-C-08-008-002",
+      "name": "Drugyaldingkha Zhelngo",
+      "aliases": [],
+      "parent_code": "BT-G-08-008"
+    },
+    {
+      "code": "BT-C-08-008-003",
+      "name": "Bara Zhunggar",
+      "aliases": [],
+      "parent_code": "BT-G-08-008"
+    },
+    {
+      "code": "BT-C-08-008-004",
+      "name": "Bjizhikha Phubarna",
+      "aliases": [],
+      "parent_code": "BT-G-08-008"
+    },
+    {
+      "code": "BT-C-08-008-005",
+      "name": "Chhukha Gangjoogkha",
+      "aliases": [],
+      "parent_code": "BT-G-08-008"
+    },
+    {
+      "code": "BT-C-08-009-001",
+      "name": "Soe Yagsa",
+      "aliases": [],
+      "parent_code": "BT-G-08-009"
+    },
+    {
+      "code": "BT-C-08-009-002",
+      "name": "Mitshig Shana",
+      "aliases": [],
+      "parent_code": "BT-G-08-009"
+    },
+    {
+      "code": "BT-C-08-009-003",
+      "name": "Chhungjey Zamsar",
+      "aliases": [],
+      "parent_code": "BT-G-08-009"
+    },
+    {
+      "code": "BT-C-08-009-004",
+      "name": "Nyamjey Phangdo",
+      "aliases": [],
+      "parent_code": "BT-G-08-009"
+    },
+    {
+      "code": "BT-C-08-009-005",
+      "name": "Nyechhu Shari",
+      "aliases": [],
+      "parent_code": "BT-G-08-009"
+    },
+    {
+      "code": "BT-C-08-010-001",
+      "name": "Gebtoed Olathang Tajoog",
+      "aliases": [],
+      "parent_code": "BT-G-08-010"
+    },
+    {
+      "code": "BT-C-08-010-002",
+      "name": "Changmedthangka Khangkhu",
+      "aliases": [],
+      "parent_code": "BT-G-08-010"
+    },
+    {
+      "code": "BT-C-08-010-003",
+      "name": "Dungkhar Namkhar",
+      "aliases": [],
+      "parent_code": "BT-G-08-010"
+    },
+    {
+      "code": "BT-C-08-010-004",
+      "name": "Mendrel Nakha",
+      "aliases": [],
+      "parent_code": "BT-G-08-010"
+    },
+    {
+      "code": "BT-C-08-010-005",
+      "name": "Changkhar Jangteyina",
+      "aliases": [],
+      "parent_code": "BT-G-08-010"
+    },
+    {
+      "code": "BT-C-09-001-001",
+      "name": "Chhimoong",
+      "aliases": [],
+      "parent_code": "BT-G-09-001"
+    },
+    {
+      "code": "BT-C-09-001-002",
+      "name": "Pangthang Redingla",
+      "aliases": [],
+      "parent_code": "BT-G-09-001"
+    },
+    {
+      "code": "BT-C-09-001-003",
+      "name": "Loongkholom",
+      "aliases": [],
+      "parent_code": "BT-G-09-001"
+    },
+    {
+      "code": "BT-C-09-001-004",
+      "name": "Nyasikhar",
+      "aliases": [],
+      "parent_code": "BT-G-09-001"
+    },
+    {
+      "code": "BT-C-09-001-005",
+      "name": "Chhiphoong",
+      "aliases": [],
+      "parent_code": "BT-G-09-001"
+    },
+    {
+      "code": "BT-C-09-002-001",
+      "name": "Kerong",
+      "aliases": [],
+      "parent_code": "BT-G-09-002"
+    },
+    {
+      "code": "BT-C-09-002-002",
+      "name": "Dizama Shoguri",
+      "aliases": [],
+      "parent_code": "BT-G-09-002"
+    },
+    {
+      "code": "BT-C-09-002-003",
+      "name": "Yargyewoong",
+      "aliases": [],
+      "parent_code": "BT-G-09-002"
+    },
+    {
+      "code": "BT-C-09-002-004",
+      "name": "Chhoekhorling Gazawong",
+      "aliases": [],
+      "parent_code": "BT-G-09-002"
+    },
+    {
+      "code": "BT-C-09-002-005",
+      "name": "Arden",
+      "aliases": [],
+      "parent_code": "BT-G-09-002"
+    },
+    {
+      "code": "BT-C-09-003-001",
+      "name": "Guyoom Lanangzor",
+      "aliases": [],
+      "parent_code": "BT-G-09-003"
+    },
+    {
+      "code": "BT-C-09-003-002",
+      "name": "Thongsa",
+      "aliases": [],
+      "parent_code": "BT-G-09-003"
+    },
+    {
+      "code": "BT-C-09-003-003",
+      "name": "Maendi",
+      "aliases": [],
+      "parent_code": "BT-G-09-003"
+    },
+    {
+      "code": "BT-C-09-003-004",
+      "name": "Chongshing Jorphoong",
+      "aliases": [],
+      "parent_code": "BT-G-09-003"
+    },
+    {
+      "code": "BT-C-09-003-005",
+      "name": "Kamri Yomzor",
+      "aliases": [],
+      "parent_code": "BT-G-09-003"
+    },
+    {
+      "code": "BT-C-09-004-001",
+      "name": "Doongchhilo Kholomri",
+      "aliases": [],
+      "parent_code": "BT-G-09-004"
+    },
+    {
+      "code": "BT-C-09-004-002",
+      "name": "Doongphu Shingchongri",
+      "aliases": [],
+      "parent_code": "BT-G-09-004"
+    },
+    {
+      "code": "BT-C-09-004-003",
+      "name": "Namdagling",
+      "aliases": [],
+      "parent_code": "BT-G-09-004"
+    },
+    {
+      "code": "BT-C-09-004-004",
+      "name": "Dechhenling Goenpawoong",
+      "aliases": [],
+      "parent_code": "BT-G-09-004"
+    },
+    {
+      "code": "BT-C-09-004-005",
+      "name": "Goishing Ridzommo",
+      "aliases": [],
+      "parent_code": "BT-G-09-004"
+    },
+    {
+      "code": "BT-C-09-004-006",
+      "name": "Bidoongri Yangmalashing",
+      "aliases": [],
+      "parent_code": "BT-G-09-004"
+    },
+    {
+      "code": "BT-C-09-005-001",
+      "name": "Serduwa",
+      "aliases": [],
+      "parent_code": "BT-G-09-005"
+    },
+    {
+      "code": "BT-C-09-005-002",
+      "name": "Bangyuel",
+      "aliases": [],
+      "parent_code": "BT-G-09-005"
+    },
+    {
+      "code": "BT-C-09-005-003",
+      "name": "Lanyiri Thrumchoong",
+      "aliases": [],
+      "parent_code": "BT-G-09-005"
+    },
+    {
+      "code": "BT-C-09-005-004",
+      "name": "Dungmaed Zimzor",
+      "aliases": [],
+      "parent_code": "BT-G-09-005"
+    },
+    {
+      "code": "BT-C-09-005-005",
+      "name": "Woongborang",
+      "aliases": [],
+      "parent_code": "BT-G-09-005"
+    },
+    {
+      "code": "BT-C-09-006-001",
+      "name": "Khar Yagyur",
+      "aliases": [],
+      "parent_code": "BT-G-09-006"
+    },
+    {
+      "code": "BT-C-09-006-002",
+      "name": "Bongmaan",
+      "aliases": [],
+      "parent_code": "BT-G-09-006"
+    },
+    {
+      "code": "BT-C-09-006-003",
+      "name": "Shinangri",
+      "aliases": [],
+      "parent_code": "BT-G-09-006"
+    },
+    {
+      "code": "BT-C-09-006-004",
+      "name": "Nagtseri Shemshem Tsebar",
+      "aliases": [],
+      "parent_code": "BT-G-09-006"
+    },
+    {
+      "code": "BT-C-09-006-005",
+      "name": "Khengzor Labar",
+      "aliases": [],
+      "parent_code": "BT-G-09-006"
+    },
+    {
+      "code": "BT-C-09-007-001",
+      "name": "Gashigkhar Tshatshi",
+      "aliases": [],
+      "parent_code": "BT-G-09-007"
+    },
+    {
+      "code": "BT-C-09-007-002",
+      "name": "Nanong",
+      "aliases": [],
+      "parent_code": "BT-G-09-007"
+    },
+    {
+      "code": "BT-C-09-007-003",
+      "name": "Raling",
+      "aliases": [],
+      "parent_code": "BT-G-09-007"
+    },
+    {
+      "code": "BT-C-09-007-004",
+      "name": "Tokari",
+      "aliases": [],
+      "parent_code": "BT-G-09-007"
+    },
+    {
+      "code": "BT-C-09-007-005",
+      "name": "Terphug Woongchhiloo",
+      "aliases": [],
+      "parent_code": "BT-G-09-007"
+    },
+    {
+      "code": "BT-C-09-008-001",
+      "name": "Norboogang Rinchhenzor",
+      "aliases": [],
+      "parent_code": "BT-G-09-008"
+    },
+    {
+      "code": "BT-C-09-008-002",
+      "name": "Nyingshingborang",
+      "aliases": [],
+      "parent_code": "BT-G-09-008"
+    },
+    {
+      "code": "BT-C-09-008-003",
+      "name": "Tshaelshingzor",
+      "aliases": [],
+      "parent_code": "BT-G-09-008"
+    },
+    {
+      "code": "BT-C-09-008-004",
+      "name": "Gashari",
+      "aliases": [],
+      "parent_code": "BT-G-09-008"
+    },
+    {
+      "code": "BT-C-09-008-005",
+      "name": "Maenchhu Nganglam",
+      "aliases": [],
+      "parent_code": "BT-G-09-008"
+    },
+    {
+      "code": "BT-C-09-009-001",
+      "name": "Chongmashing Dagor",
+      "aliases": [],
+      "parent_code": "BT-G-09-009"
+    },
+    {
+      "code": "BT-C-09-009-002",
+      "name": "Goenpoong Shali",
+      "aliases": [],
+      "parent_code": "BT-G-09-009"
+    },
+    {
+      "code": "BT-C-09-009-003",
+      "name": "Nangkor",
+      "aliases": [],
+      "parent_code": "BT-G-09-009"
+    },
+    {
+      "code": "BT-C-09-009-004",
+      "name": "Bartseri",
+      "aliases": [],
+      "parent_code": "BT-G-09-009"
+    },
+    {
+      "code": "BT-C-09-009-005",
+      "name": "Khothagpa Yalang",
+      "aliases": [],
+      "parent_code": "BT-G-09-009"
+    },
+    {
+      "code": "BT-C-09-010-001",
+      "name": "Khangma",
+      "aliases": [],
+      "parent_code": "BT-G-09-010"
+    },
+    {
+      "code": "BT-C-09-010-002",
+      "name": "Bangdala",
+      "aliases": [],
+      "parent_code": "BT-G-09-010"
+    },
+    {
+      "code": "BT-C-09-010-003",
+      "name": "Wanglakho Thoonggo",
+      "aliases": [],
+      "parent_code": "BT-G-09-010"
+    },
+    {
+      "code": "BT-C-09-010-004",
+      "name": "Doongsingma Thoongkhar",
+      "aliases": [],
+      "parent_code": "BT-G-09-010"
+    },
+    {
+      "code": "BT-C-09-010-005",
+      "name": "Khominang Yangkhar",
+      "aliases": [],
+      "parent_code": "BT-G-09-010"
+    },
+    {
+      "code": "BT-C-09-011-001",
+      "name": "Choongkhar Pangthangdaza",
+      "aliases": [],
+      "parent_code": "BT-G-09-011"
+    },
+    {
+      "code": "BT-C-09-011-002",
+      "name": "Zobel",
+      "aliases": [],
+      "parent_code": "BT-G-09-011"
+    },
+    {
+      "code": "BT-C-09-011-003",
+      "name": "Ngangmalang Zorjoog",
+      "aliases": [],
+      "parent_code": "BT-G-09-011"
+    },
+    {
+      "code": "BT-C-09-011-004",
+      "name": "Raysinang",
+      "aliases": [],
+      "parent_code": "BT-G-09-011"
+    },
+    {
+      "code": "BT-C-09-011-005",
+      "name": "Maan Tshelinggor",
+      "aliases": [],
+      "parent_code": "BT-G-09-011"
+    },
+    {
+      "code": "BT-C-10-001-001",
+      "name": "Chagsa",
+      "aliases": [],
+      "parent_code": "BT-G-10-001"
+    },
+    {
+      "code": "BT-C-10-001-002",
+      "name": "Sobsokha Yuwakha Zhikha",
+      "aliases": [],
+      "parent_code": "BT-G-10-001"
+    },
+    {
+      "code": "BT-C-10-001-003",
+      "name": "Usakha",
+      "aliases": [],
+      "parent_code": "BT-G-10-001"
+    },
+    {
+      "code": "BT-C-10-001-004",
+      "name": "Tshogkorna",
+      "aliases": [],
+      "parent_code": "BT-G-10-001"
+    },
+    {
+      "code": "BT-C-10-001-005",
+      "name": "Gamakha Sebtokha",
+      "aliases": [],
+      "parent_code": "BT-G-10-001"
+    },
+    {
+      "code": "BT-C-10-002-001",
+      "name": "Ngoedroobchhu",
+      "aliases": [],
+      "parent_code": "BT-G-10-002"
+    },
+    {
+      "code": "BT-C-10-002-002",
+      "name": "Bumtakha Tenpakha",
+      "aliases": [],
+      "parent_code": "BT-G-10-002"
+    },
+    {
+      "code": "BT-C-10-002-003",
+      "name": "Jangwakha Sewala",
+      "aliases": [],
+      "parent_code": "BT-G-10-002"
+    },
+    {
+      "code": "BT-C-10-002-004",
+      "name": "Bali",
+      "aliases": [],
+      "parent_code": "BT-G-10-002"
+    },
+    {
+      "code": "BT-C-10-002-005",
+      "name": "Yebisa",
+      "aliases": [],
+      "parent_code": "BT-G-10-002"
+    },
+    {
+      "code": "BT-C-10-003-001",
+      "name": "Gubji Tseykakha",
+      "aliases": [],
+      "parent_code": "BT-G-10-003"
+    },
+    {
+      "code": "BT-C-10-003-002",
+      "name": "Khilikhar Loongkha",
+      "aliases": [],
+      "parent_code": "BT-G-10-003"
+    },
+    {
+      "code": "BT-C-10-003-003",
+      "name": "Tanag Uesa",
+      "aliases": [],
+      "parent_code": "BT-G-10-003"
+    },
+    {
+      "code": "BT-C-10-003-004",
+      "name": "Dzomisa Mendagang",
+      "aliases": [],
+      "parent_code": "BT-G-10-003"
+    },
+    {
+      "code": "BT-C-10-003-005",
+      "name": "Jimithang",
+      "aliases": [],
+      "parent_code": "BT-G-10-003"
+    },
+    {
+      "code": "BT-C-10-004-001",
+      "name": "Goomgang",
+      "aliases": [],
+      "parent_code": "BT-G-10-004"
+    },
+    {
+      "code": "BT-C-10-004-002",
+      "name": "Yorbo",
+      "aliases": [],
+      "parent_code": "BT-G-10-004"
+    },
+    {
+      "code": "BT-C-10-004-003",
+      "name": "Draagchhukha",
+      "aliases": [],
+      "parent_code": "BT-G-10-004"
+    },
+    {
+      "code": "BT-C-10-004-004",
+      "name": "Sechaednang",
+      "aliases": [],
+      "parent_code": "BT-G-10-004"
+    },
+    {
+      "code": "BT-C-10-004-005",
+      "name": "Zhelngoesa",
+      "aliases": [],
+      "parent_code": "BT-G-10-004"
+    },
+    {
+      "code": "BT-C-10-005-001",
+      "name": "Dochhukha Dzomlingthang Ritsa",
+      "aliases": [],
+      "parent_code": "BT-G-10-005"
+    },
+    {
+      "code": "BT-C-10-005-002",
+      "name": "Lakhu Tshowogm",
+      "aliases": [],
+      "parent_code": "BT-G-10-005"
+    },
+    {
+      "code": "BT-C-10-005-003",
+      "name": "Baymenang Phulingsoom Wangwakha",
+      "aliases": [],
+      "parent_code": "BT-G-10-005"
+    },
+    {
+      "code": "BT-C-10-005-004",
+      "name": "Changyuel Loongsilgang Tashijong",
+      "aliases": [],
+      "parent_code": "BT-G-10-005"
+    },
+    {
+      "code": "BT-C-10-005-005",
+      "name": "Guma Wolakha",
+      "aliases": [],
+      "parent_code": "BT-G-10-005"
+    },
+    {
+      "code": "BT-C-10-006-001",
+      "name": "Chhoetennyingpo Uesarkha",
+      "aliases": [],
+      "parent_code": "BT-G-10-006"
+    },
+    {
+      "code": "BT-C-10-006-002",
+      "name": "Heyloog Tongzhoognang",
+      "aliases": [],
+      "parent_code": "BT-G-10-006"
+    },
+    {
+      "code": "BT-C-10-006-003",
+      "name": "Agonang Zarbisa",
+      "aliases": [],
+      "parent_code": "BT-G-10-006"
+    },
+    {
+      "code": "BT-C-10-006-004",
+      "name": "Peltari",
+      "aliases": [],
+      "parent_code": "BT-G-10-006"
+    },
+    {
+      "code": "BT-C-10-006-005",
+      "name": "Sirang Wakoodamchhi",
+      "aliases": [],
+      "parent_code": "BT-G-10-006"
+    },
+    {
+      "code": "BT-C-10-007-001",
+      "name": "Lingmukha",
+      "aliases": [],
+      "parent_code": "BT-G-10-007"
+    },
+    {
+      "code": "BT-C-10-007-002",
+      "name": "Nabchhed",
+      "aliases": [],
+      "parent_code": "BT-G-10-007"
+    },
+    {
+      "code": "BT-C-10-007-003",
+      "name": "Dompala",
+      "aliases": [],
+      "parent_code": "BT-G-10-007"
+    },
+    {
+      "code": "BT-C-10-007-004",
+      "name": "Goomkarmo",
+      "aliases": [],
+      "parent_code": "BT-G-10-007"
+    },
+    {
+      "code": "BT-C-10-007-005",
+      "name": "Oomtekha",
+      "aliases": [],
+      "parent_code": "BT-G-10-007"
+    },
+    {
+      "code": "BT-C-10-008-001",
+      "name": "Datong",
+      "aliases": [],
+      "parent_code": "BT-G-10-008"
+    },
+    {
+      "code": "BT-C-10-008-002",
+      "name": "Thongbji",
+      "aliases": [],
+      "parent_code": "BT-G-10-008"
+    },
+    {
+      "code": "BT-C-10-008-003",
+      "name": "Gangkha",
+      "aliases": [],
+      "parent_code": "BT-G-10-008"
+    },
+    {
+      "code": "BT-C-10-008-004",
+      "name": "Khubji Tshosa",
+      "aliases": [],
+      "parent_code": "BT-G-10-008"
+    },
+    {
+      "code": "BT-C-10-008-005",
+      "name": "Chongzhi Jarigang Jazhikha",
+      "aliases": [],
+      "parent_code": "BT-G-10-008"
+    },
+    {
+      "code": "BT-C-10-009-001",
+      "name": "Loongnangkha",
+      "aliases": [],
+      "parent_code": "BT-G-10-009"
+    },
+    {
+      "code": "BT-C-10-009-002",
+      "name": "Dongkokhar Yonggu",
+      "aliases": [],
+      "parent_code": "BT-G-10-009"
+    },
+    {
+      "code": "BT-C-10-009-003",
+      "name": "Norbugang",
+      "aliases": [],
+      "parent_code": "BT-G-10-009"
+    },
+    {
+      "code": "BT-C-10-009-004",
+      "name": "Talog",
+      "aliases": [],
+      "parent_code": "BT-G-10-009"
+    },
+    {
+      "code": "BT-C-10-009-005",
+      "name": "Gangthramo Labtsakha Soelwadrangsa",
+      "aliases": [],
+      "parent_code": "BT-G-10-009"
+    },
+    {
+      "code": "BT-C-10-010-001",
+      "name": "Bichhekha Yuelhamo",
+      "aliases": [],
+      "parent_code": "BT-G-10-010"
+    },
+    {
+      "code": "BT-C-10-010-002",
+      "name": "Damkhyi Rinakha",
+      "aliases": [],
+      "parent_code": "BT-G-10-010"
+    },
+    {
+      "code": "BT-C-10-010-003",
+      "name": "Dochogla Maenchhuna",
+      "aliases": [],
+      "parent_code": "BT-G-10-010"
+    },
+    {
+      "code": "BT-C-10-010-004",
+      "name": "Lemjakha Thinleygang",
+      "aliases": [],
+      "parent_code": "BT-G-10-010"
+    },
+    {
+      "code": "BT-C-10-010-005",
+      "name": "Goenmkha Mendrelgang",
+      "aliases": [],
+      "parent_code": "BT-G-10-010"
+    },
+    {
+      "code": "BT-C-10-011-001",
+      "name": "Kewanang Tsachhuphu",
+      "aliases": [],
+      "parent_code": "BT-G-10-011"
+    },
+    {
+      "code": "BT-C-10-011-002",
+      "name": "Tamigdamchhu Thangbji",
+      "aliases": [],
+      "parent_code": "BT-G-10-011"
+    },
+    {
+      "code": "BT-C-10-011-003",
+      "name": "Dawakha",
+      "aliases": [],
+      "parent_code": "BT-G-10-011"
+    },
+    {
+      "code": "BT-C-10-011-004",
+      "name": "Jibjo Yuesakha",
+      "aliases": [],
+      "parent_code": "BT-G-10-011"
+    },
+    {
+      "code": "BT-C-10-011-005",
+      "name": "Tsephug Khawakha",
+      "aliases": [],
+      "parent_code": "BT-G-10-011"
+    },
+    {
+      "code": "BT-C-11-001-001",
+      "name": "Martang",
+      "aliases": [],
+      "parent_code": "BT-G-11-001"
+    },
+    {
+      "code": "BT-C-11-001-002",
+      "name": "Domphoog Dungkharchhoeling",
+      "aliases": [],
+      "parent_code": "BT-G-11-001"
+    },
+    {
+      "code": "BT-C-11-001-003",
+      "name": "Bangtsho",
+      "aliases": [],
+      "parent_code": "BT-G-11-001"
+    },
+    {
+      "code": "BT-C-11-001-004",
+      "name": "Chhenangri Rishor",
+      "aliases": [],
+      "parent_code": "BT-G-11-001"
+    },
+    {
+      "code": "BT-C-11-001-005",
+      "name": "Rikhey",
+      "aliases": [],
+      "parent_code": "BT-G-11-001"
+    },
+    {
+      "code": "BT-C-11-002-001",
+      "name": "Narphoong",
+      "aliases": [],
+      "parent_code": "BT-G-11-002"
+    },
+    {
+      "code": "BT-C-11-002-002",
+      "name": "Gomdar Richhanglu",
+      "aliases": [],
+      "parent_code": "BT-G-11-002"
+    },
+    {
+      "code": "BT-C-11-002-003",
+      "name": "Khoyarpangthang Palroong",
+      "aliases": [],
+      "parent_code": "BT-G-11-002"
+    },
+    {
+      "code": "BT-C-11-002-004",
+      "name": "Denchhi",
+      "aliases": [],
+      "parent_code": "BT-G-11-002"
+    },
+    {
+      "code": "BT-C-11-002-005",
+      "name": "Broomi Chidoongkhar",
+      "aliases": [],
+      "parent_code": "BT-G-11-002"
+    },
+    {
+      "code": "BT-C-11-003-001",
+      "name": "Rongchhuthang",
+      "aliases": [],
+      "parent_code": "BT-G-11-003"
+    },
+    {
+      "code": "BT-C-11-003-002",
+      "name": "Agoorthang",
+      "aliases": [],
+      "parent_code": "BT-G-11-003"
+    },
+    {
+      "code": "BT-C-11-003-003",
+      "name": "Jampani",
+      "aliases": [],
+      "parent_code": "BT-G-11-003"
+    },
+    {
+      "code": "BT-C-11-003-004",
+      "name": "Langchenphu",
+      "aliases": [],
+      "parent_code": "BT-G-11-003"
+    },
+    {
+      "code": "BT-C-11-003-005",
+      "name": "Jangsa",
+      "aliases": [],
+      "parent_code": "BT-G-11-003"
+    },
+    {
+      "code": "BT-C-11-004-001",
+      "name": "Momring Rolnang",
+      "aliases": [],
+      "parent_code": "BT-G-11-004"
+    },
+    {
+      "code": "BT-C-11-004-002",
+      "name": "Lauri",
+      "aliases": [],
+      "parent_code": "BT-G-11-004"
+    },
+    {
+      "code": "BT-C-11-004-003",
+      "name": "Betseling Doongmanma",
+      "aliases": [],
+      "parent_code": "BT-G-11-004"
+    },
+    {
+      "code": "BT-C-11-004-004",
+      "name": "Gonong Zangthig",
+      "aliases": [],
+      "parent_code": "BT-G-11-004"
+    },
+    {
+      "code": "BT-C-11-004-005",
+      "name": "Tshothang",
+      "aliases": [],
+      "parent_code": "BT-G-11-004"
+    },
+    {
+      "code": "BT-C-11-005-001",
+      "name": "Chhoedoong Kakani",
+      "aliases": [],
+      "parent_code": "BT-G-11-005"
+    },
+    {
+      "code": "BT-C-11-005-002",
+      "name": "Sarjoong",
+      "aliases": [],
+      "parent_code": "BT-G-11-005"
+    },
+    {
+      "code": "BT-C-11-005-003",
+      "name": "Martshala",
+      "aliases": [],
+      "parent_code": "BT-G-11-005"
+    },
+    {
+      "code": "BT-C-11-005-004",
+      "name": "Galingkhar Wangphoog",
+      "aliases": [],
+      "parent_code": "BT-G-11-005"
+    },
+    {
+      "code": "BT-C-11-005-005",
+      "name": "Kaeptang Tsholingkhar",
+      "aliases": [],
+      "parent_code": "BT-G-11-005"
+    },
+    {
+      "code": "BT-C-11-005-006",
+      "name": "Suzor Tshotsalu",
+      "aliases": [],
+      "parent_code": "BT-G-11-005"
+    },
+    {
+      "code": "BT-C-11-006-001",
+      "name": "Rimoong",
+      "aliases": [],
+      "parent_code": "BT-G-11-006"
+    },
+    {
+      "code": "BT-C-11-006-002",
+      "name": "Jangchhubling",
+      "aliases": [],
+      "parent_code": "BT-G-11-006"
+    },
+    {
+      "code": "BT-C-11-006-003",
+      "name": "Nabar Philooma",
+      "aliases": [],
+      "parent_code": "BT-G-11-006"
+    },
+    {
+      "code": "BT-C-11-006-004",
+      "name": "Bilam Orong Suzoong",
+      "aliases": [],
+      "parent_code": "BT-G-11-006"
+    },
+    {
+      "code": "BT-C-11-006-005",
+      "name": "Nagzor Wooling",
+      "aliases": [],
+      "parent_code": "BT-G-11-006"
+    },
+    {
+      "code": "BT-C-11-006-006",
+      "name": "Morong",
+      "aliases": [],
+      "parent_code": "BT-G-11-006"
+    },
+    {
+      "code": "BT-C-11-007-001",
+      "name": "Uesarna Warong",
+      "aliases": [],
+      "parent_code": "BT-G-11-007"
+    },
+    {
+      "code": "BT-C-11-007-002",
+      "name": "Raling",
+      "aliases": [],
+      "parent_code": "BT-G-11-007"
+    },
+    {
+      "code": "BT-C-11-007-003",
+      "name": "Pemathang",
+      "aliases": [],
+      "parent_code": "BT-G-11-007"
+    },
+    {
+      "code": "BT-C-11-007-004",
+      "name": "Chirtshosa Loongminang",
+      "aliases": [],
+      "parent_code": "BT-G-11-007"
+    },
+    {
+      "code": "BT-C-11-007-005",
+      "name": "Kathoobdrang Shilinggye",
+      "aliases": [],
+      "parent_code": "BT-G-11-007"
+    },
+    {
+      "code": "BT-C-11-008-001",
+      "name": "Minjigang",
+      "aliases": [],
+      "parent_code": "BT-G-11-008"
+    },
+    {
+      "code": "BT-C-11-008-002",
+      "name": "Samdrupchhoeling",
+      "aliases": [],
+      "parent_code": "BT-G-11-008"
+    },
+    {
+      "code": "BT-C-11-008-003",
+      "name": "Phuentshogthang",
+      "aliases": [],
+      "parent_code": "BT-G-11-008"
+    },
+    {
+      "code": "BT-C-11-008-004",
+      "name": "Baylamsharang",
+      "aliases": [],
+      "parent_code": "BT-G-11-008"
+    },
+    {
+      "code": "BT-C-11-008-005",
+      "name": "Khamaedthang",
+      "aliases": [],
+      "parent_code": "BT-G-11-008"
+    },
+    {
+      "code": "BT-C-11-008-006",
+      "name": "Doongkarling",
+      "aliases": [],
+      "parent_code": "BT-G-11-008"
+    },
+    {
+      "code": "BT-C-11-009-001",
+      "name": "Ngangtshothang Toed",
+      "aliases": [],
+      "parent_code": "BT-G-11-009"
+    },
+    {
+      "code": "BT-C-11-009-002",
+      "name": "Ngangtshothang Maed",
+      "aliases": [],
+      "parent_code": "BT-G-11-009"
+    },
+    {
+      "code": "BT-C-11-009-003",
+      "name": "Damsagang Toed",
+      "aliases": [],
+      "parent_code": "BT-G-11-009"
+    },
+    {
+      "code": "BT-C-11-009-004",
+      "name": "Damsagang Maed",
+      "aliases": [],
+      "parent_code": "BT-G-11-009"
+    },
+    {
+      "code": "BT-C-11-009-005",
+      "name": "Tshoduen",
+      "aliases": [],
+      "parent_code": "BT-G-11-009"
+    },
+    {
+      "code": "BT-C-11-010-001",
+      "name": "Khandophoog Maenjiwoong",
+      "aliases": [],
+      "parent_code": "BT-G-11-010"
+    },
+    {
+      "code": "BT-C-11-010-002",
+      "name": "Drenphoog",
+      "aliases": [],
+      "parent_code": "BT-G-11-010"
+    },
+    {
+      "code": "BT-C-11-010-003",
+      "name": "Phagchhog Suskar",
+      "aliases": [],
+      "parent_code": "BT-G-11-010"
+    },
+    {
+      "code": "BT-C-11-010-004",
+      "name": "Dangtsho Serthig",
+      "aliases": [],
+      "parent_code": "BT-G-11-010"
+    },
+    {
+      "code": "BT-C-11-010-005",
+      "name": "Monmola Tashithanggyed",
+      "aliases": [],
+      "parent_code": "BT-G-11-010"
+    },
+    {
+      "code": "BT-C-11-011-001",
+      "name": "Sacchilo",
+      "aliases": [],
+      "parent_code": "BT-G-11-011"
+    },
+    {
+      "code": "BT-C-11-011-002",
+      "name": "Bayuel Pangthang",
+      "aliases": [],
+      "parent_code": "BT-G-11-011"
+    },
+    {
+      "code": "BT-C-11-011-003",
+      "name": "Shogshi",
+      "aliases": [],
+      "parent_code": "BT-G-11-011"
+    },
+    {
+      "code": "BT-C-11-011-004",
+      "name": "Serchhenmo Wangphoog",
+      "aliases": [],
+      "parent_code": "BT-G-11-011"
+    },
+    {
+      "code": "BT-C-11-011-005",
+      "name": "Benporong Yarphoog",
+      "aliases": [],
+      "parent_code": "BT-G-11-011"
+    },
+    {
+      "code": "BT-C-12-001-001",
+      "name": "Doongtoed Chhewa",
+      "aliases": [],
+      "parent_code": "BT-G-12-001"
+    },
+    {
+      "code": "BT-C-12-001-002",
+      "name": "Doongtoed Chhungwa Jarikha",
+      "aliases": [],
+      "parent_code": "BT-G-12-001"
+    },
+    {
+      "code": "BT-C-12-001-003",
+      "name": "Maedgang",
+      "aliases": [],
+      "parent_code": "BT-G-12-001"
+    },
+    {
+      "code": "BT-C-12-001-004",
+      "name": "Doongtoed Khaling",
+      "aliases": [],
+      "parent_code": "BT-G-12-001"
+    },
+    {
+      "code": "BT-C-12-001-005",
+      "name": "Gebji Kuzhuggang",
+      "aliases": [],
+      "parent_code": "BT-G-12-001"
+    },
+    {
+      "code": "BT-C-12-002-001",
+      "name": "Aringgang Midzomsa",
+      "aliases": [],
+      "parent_code": "BT-G-12-002"
+    },
+    {
+      "code": "BT-C-12-002-002",
+      "name": "Dangreyboog Ngagang",
+      "aliases": [],
+      "parent_code": "BT-G-12-002"
+    },
+    {
+      "code": "BT-C-12-002-003",
+      "name": "Manigang Thingyersa",
+      "aliases": [],
+      "parent_code": "BT-G-12-002"
+    },
+    {
+      "code": "BT-C-12-002-004",
+      "name": "Melonggang Thuloonggang",
+      "aliases": [],
+      "parent_code": "BT-G-12-002"
+    },
+    {
+      "code": "BT-C-12-002-005",
+      "name": "Sangloong Senteng",
+      "aliases": [],
+      "parent_code": "BT-G-12-002"
+    },
+    {
+      "code": "BT-C-12-002-006",
+      "name": "Singye",
+      "aliases": [],
+      "parent_code": "BT-G-12-002"
+    },
+    {
+      "code": "BT-C-12-003-001",
+      "name": "Biloong Pongthra",
+      "aliases": [],
+      "parent_code": "BT-G-12-003"
+    },
+    {
+      "code": "BT-C-12-003-002",
+      "name": "Gesarling Yomdeling",
+      "aliases": [],
+      "parent_code": "BT-G-12-003"
+    },
+    {
+      "code": "BT-C-12-003-003",
+      "name": "Dhuenchhukha Gabji",
+      "aliases": [],
+      "parent_code": "BT-G-12-003"
+    },
+    {
+      "code": "BT-C-12-003-004",
+      "name": "Domchhukha Shitakha",
+      "aliases": [],
+      "parent_code": "BT-G-12-003"
+    },
+    {
+      "code": "BT-C-12-003-005",
+      "name": "Gawaling Karzhing",
+      "aliases": [],
+      "parent_code": "BT-G-12-003"
+    },
+    {
+      "code": "BT-C-12-004-001",
+      "name": "Gyalposhing Satsangsa",
+      "aliases": [],
+      "parent_code": "BT-G-12-004"
+    },
+    {
+      "code": "BT-C-12-004-002",
+      "name": "Sernyagang Tsholingkhar",
+      "aliases": [],
+      "parent_code": "BT-G-12-004"
+    },
+    {
+      "code": "BT-C-12-004-003",
+      "name": "Chhunaggang Chhoedleling",
+      "aliases": [],
+      "parent_code": "BT-G-12-004"
+    },
+    {
+      "code": "BT-C-12-004-004",
+      "name": "Pagshingkha Tshachhugang",
+      "aliases": [],
+      "parent_code": "BT-G-12-004"
+    },
+    {
+      "code": "BT-C-12-004-005",
+      "name": "Namgaychhoeling",
+      "aliases": [],
+      "parent_code": "BT-G-12-004"
+    },
+    {
+      "code": "BT-C-12-005-001",
+      "name": "Lambi Lamjosa",
+      "aliases": [],
+      "parent_code": "BT-G-12-005"
+    },
+    {
+      "code": "BT-C-12-005-002",
+      "name": "Dramzedgang Maedgang",
+      "aliases": [],
+      "parent_code": "BT-G-12-005"
+    },
+    {
+      "code": "BT-C-12-005-003",
+      "name": "Khangduzhi Kyidsa",
+      "aliases": [],
+      "parent_code": "BT-G-12-005"
+    },
+    {
+      "code": "BT-C-12-005-004",
+      "name": "Dawaling Yangphelthang",
+      "aliases": [],
+      "parent_code": "BT-G-12-005"
+    },
+    {
+      "code": "BT-C-12-005-005",
+      "name": "Damzhagsa Tsaphelthang",
+      "aliases": [],
+      "parent_code": "BT-G-12-005"
+    },
+    {
+      "code": "BT-C-12-006-001",
+      "name": "Chongzhu Tshachhu",
+      "aliases": [],
+      "parent_code": "BT-G-12-006"
+    },
+    {
+      "code": "BT-C-12-006-002",
+      "name": "Chhugoo Phendegang",
+      "aliases": [],
+      "parent_code": "BT-G-12-006"
+    },
+    {
+      "code": "BT-C-12-006-003",
+      "name": "Khabaabgang Noryog",
+      "aliases": [],
+      "parent_code": "BT-G-12-006"
+    },
+    {
+      "code": "BT-C-12-006-004",
+      "name": "Joenpang Lingarnang",
+      "aliases": [],
+      "parent_code": "BT-G-12-006"
+    },
+    {
+      "code": "BT-C-12-006-005",
+      "name": "Dangreyboog Patshaling",
+      "aliases": [],
+      "parent_code": "BT-G-12-006"
+    },
+    {
+      "code": "BT-C-12-006-006",
+      "name": "Miphelgang Samphelgang",
+      "aliases": [],
+      "parent_code": "BT-G-12-006"
+    },
+    {
+      "code": "BT-C-12-007-001",
+      "name": "Thangchhennang Damtshangna",
+      "aliases": [],
+      "parent_code": "BT-G-12-007"
+    },
+    {
+      "code": "BT-C-12-007-002",
+      "name": "Chhusilgang Dramedsa",
+      "aliases": [],
+      "parent_code": "BT-G-12-007"
+    },
+    {
+      "code": "BT-C-12-007-003",
+      "name": "Norgeyling Singdregang",
+      "aliases": [],
+      "parent_code": "BT-G-12-007"
+    },
+    {
+      "code": "BT-C-12-007-004",
+      "name": "Dizanggang Nakeyling",
+      "aliases": [],
+      "parent_code": "BT-G-12-007"
+    },
+    {
+      "code": "BT-C-12-007-005",
+      "name": "Manigang Tashithang",
+      "aliases": [],
+      "parent_code": "BT-G-12-007"
+    },
+    {
+      "code": "BT-C-12-008-001",
+      "name": "Gashingma Ketshaelgang Thongjabi",
+      "aliases": [],
+      "parent_code": "BT-G-12-008"
+    },
+    {
+      "code": "BT-C-12-008-002",
+      "name": "Tashilakha Uelgyalling",
+      "aliases": [],
+      "parent_code": "BT-G-12-008"
+    },
+    {
+      "code": "BT-C-12-008-003",
+      "name": "Jangchhogling Lachhungthang",
+      "aliases": [],
+      "parent_code": "BT-G-12-008"
+    },
+    {
+      "code": "BT-C-12-008-004",
+      "name": "Chhunag Doomshinggang",
+      "aliases": [],
+      "parent_code": "BT-G-12-008"
+    },
+    {
+      "code": "BT-C-12-008-005",
+      "name": "Nyoenpaling Tingtingma",
+      "aliases": [],
+      "parent_code": "BT-G-12-008"
+    },
+    {
+      "code": "BT-C-12-009-001",
+      "name": "Ngoedroobling",
+      "aliases": [],
+      "parent_code": "BT-G-12-009"
+    },
+    {
+      "code": "BT-C-12-009-002",
+      "name": "Chhuchhungsa Karseling",
+      "aliases": [],
+      "parent_code": "BT-G-12-009"
+    },
+    {
+      "code": "BT-C-12-009-003",
+      "name": "Joenlegsa Sangngangchhoeling",
+      "aliases": [],
+      "parent_code": "BT-G-12-009"
+    },
+    {
+      "code": "BT-C-12-009-004",
+      "name": "Dephellingtoed Namseling",
+      "aliases": [],
+      "parent_code": "BT-G-12-009"
+    },
+    {
+      "code": "BT-C-12-009-005",
+      "name": "Dephellingmaed Khangzangling",
+      "aliases": [],
+      "parent_code": "BT-G-12-009"
+    },
+    {
+      "code": "BT-C-12-010-001",
+      "name": "Dewathang Lamaithang",
+      "aliases": [],
+      "parent_code": "BT-G-12-010"
+    },
+    {
+      "code": "BT-C-12-010-002",
+      "name": "Nyimaling Chhirlogsa",
+      "aliases": [],
+      "parent_code": "BT-G-12-010"
+    },
+    {
+      "code": "BT-C-12-010-003",
+      "name": "Damtshangma Khandothang",
+      "aliases": [],
+      "parent_code": "BT-G-12-010"
+    },
+    {
+      "code": "BT-C-12-010-004",
+      "name": "Satshamchhu Tshongdzonm",
+      "aliases": [],
+      "parent_code": "BT-G-12-010"
+    },
+    {
+      "code": "BT-C-12-010-005",
+      "name": "Lingmaithang Taserpo",
+      "aliases": [],
+      "parent_code": "BT-G-12-010"
+    },
+    {
+      "code": "BT-C-12-011-001",
+      "name": "Dangreyboong Nyindooglakha",
+      "aliases": [],
+      "parent_code": "BT-G-12-011"
+    },
+    {
+      "code": "BT-C-12-011-002",
+      "name": "Khempagang Panzhing",
+      "aliases": [],
+      "parent_code": "BT-G-12-011"
+    },
+    {
+      "code": "BT-C-12-011-003",
+      "name": "Thongsa Tobchhenthang",
+      "aliases": [],
+      "parent_code": "BT-G-12-011"
+    },
+    {
+      "code": "BT-C-12-011-004",
+      "name": "Norjangsa Zochhaling",
+      "aliases": [],
+      "parent_code": "BT-G-12-011"
+    },
+    {
+      "code": "BT-C-12-011-005",
+      "name": "Tading Tenpaling",
+      "aliases": [],
+      "parent_code": "BT-G-12-011"
+    },
+    {
+      "code": "BT-C-12-012-001",
+      "name": "Daaling Gangjoog",
+      "aliases": [],
+      "parent_code": "BT-G-12-012"
+    },
+    {
+      "code": "BT-C-12-012-002",
+      "name": "Dewachen Zhiwaling",
+      "aliases": [],
+      "parent_code": "BT-G-12-012"
+    },
+    {
+      "code": "BT-C-12-012-003",
+      "name": "Baepoteng Kangdoongphug",
+      "aliases": [],
+      "parent_code": "BT-G-12-012"
+    },
+    {
+      "code": "BT-C-12-012-004",
+      "name": "Norjangsa Peljorling",
+      "aliases": [],
+      "parent_code": "BT-G-12-012"
+    },
+    {
+      "code": "BT-C-12-012-005",
+      "name": "Tashichhoeling",
+      "aliases": [],
+      "parent_code": "BT-G-12-012"
+    },
+    {
+      "code": "BT-C-12-013-001",
+      "name": "Miglamthang Thagpzosa",
+      "aliases": [],
+      "parent_code": "BT-G-12-013"
+    },
+    {
+      "code": "BT-C-12-013-002",
+      "name": "Khengtong Targothang",
+      "aliases": [],
+      "parent_code": "BT-G-12-013"
+    },
+    {
+      "code": "BT-C-12-013-003",
+      "name": "Nyizergang Tendruk",
+      "aliases": [],
+      "parent_code": "BT-G-12-013"
+    },
+    {
+      "code": "BT-C-12-013-004",
+      "name": "Kachhen Kuchhen",
+      "aliases": [],
+      "parent_code": "BT-G-12-013"
+    },
+    {
+      "code": "BT-C-12-013-005",
+      "name": "Dawathang Kuengaling",
+      "aliases": [],
+      "parent_code": "BT-G-12-013"
+    },
+    {
+      "code": "BT-C-12-014-001",
+      "name": "Nyimalung Tharpaling",
+      "aliases": [],
+      "parent_code": "BT-G-12-014"
+    },
+    {
+      "code": "BT-C-12-014-002",
+      "name": "Dangkarling Dechhengang",
+      "aliases": [],
+      "parent_code": "BT-G-12-014"
+    },
+    {
+      "code": "BT-C-12-014-003",
+      "name": "Kardog",
+      "aliases": [],
+      "parent_code": "BT-G-12-014"
+    },
+    {
+      "code": "BT-C-12-014-004",
+      "name": "Dangreyboog Rigpailing",
+      "aliases": [],
+      "parent_code": "BT-G-12-014"
+    },
+    {
+      "code": "BT-C-12-014-005",
+      "name": "Jarithang",
+      "aliases": [],
+      "parent_code": "BT-G-12-014"
+    },
+    {
+      "code": "BT-C-12-015-001",
+      "name": "Zurigang Jigmedthang",
+      "aliases": [],
+      "parent_code": "BT-G-12-015"
+    },
+    {
+      "code": "BT-C-12-015-002",
+      "name": "Pelkithang Rangjoongling",
+      "aliases": [],
+      "parent_code": "BT-G-12-015"
+    },
+    {
+      "code": "BT-C-12-015-003",
+      "name": "Dungkar",
+      "aliases": [],
+      "parent_code": "BT-G-12-015"
+    },
+    {
+      "code": "BT-C-12-015-004",
+      "name": "Koenchhogling Soenakha",
+      "aliases": [],
+      "parent_code": "BT-G-12-015"
+    },
+    {
+      "code": "BT-C-12-015-005",
+      "name": "Rinchhenphoog Samtenchhu",
+      "aliases": [],
+      "parent_code": "BT-G-12-015"
+    },
+    {
+      "code": "BT-C-13-001-001",
+      "name": "Chagsakhar",
+      "aliases": [],
+      "parent_code": "BT-G-13-001"
+    },
+    {
+      "code": "BT-C-13-001-002",
+      "name": "Pangzor",
+      "aliases": [],
+      "parent_code": "BT-G-13-001"
+    },
+    {
+      "code": "BT-C-13-001-003",
+      "name": "Thongjabi Yueling",
+      "aliases": [],
+      "parent_code": "BT-G-13-001"
+    },
+    {
+      "code": "BT-C-13-001-004",
+      "name": "Nyimaling Shawapong",
+      "aliases": [],
+      "parent_code": "BT-G-13-001"
+    },
+    {
+      "code": "BT-C-13-001-005",
+      "name": "Barthang",
+      "aliases": [],
+      "parent_code": "BT-G-13-001"
+    },
+    {
+      "code": "BT-C-13-002-001",
+      "name": "Sherabling",
+      "aliases": [],
+      "parent_code": "BT-G-13-002"
+    },
+    {
+      "code": "BT-C-13-002-002",
+      "name": "Gaalegthang",
+      "aliases": [],
+      "parent_code": "BT-G-13-002"
+    },
+    {
+      "code": "BT-C-13-002-003",
+      "name": "Jangchhubling",
+      "aliases": [],
+      "parent_code": "BT-G-13-002"
+    },
+    {
+      "code": "BT-C-13-002-004",
+      "name": "Dragchhu",
+      "aliases": [],
+      "parent_code": "BT-G-13-002"
+    },
+    {
+      "code": "BT-C-13-002-005",
+      "name": "Lhayuel",
+      "aliases": [],
+      "parent_code": "BT-G-13-002"
+    },
+    {
+      "code": "BT-C-13-003-001",
+      "name": "Jigmedling",
+      "aliases": [],
+      "parent_code": "BT-G-13-003"
+    },
+    {
+      "code": "BT-C-13-003-002",
+      "name": "Nubgang",
+      "aliases": [],
+      "parent_code": "BT-G-13-003"
+    },
+    {
+      "code": "BT-C-13-003-003",
+      "name": "Dekidling",
+      "aliases": [],
+      "parent_code": "BT-G-13-003"
+    },
+    {
+      "code": "BT-C-13-003-004",
+      "name": "Gawaithang",
+      "aliases": [],
+      "parent_code": "BT-G-13-003"
+    },
+    {
+      "code": "BT-C-13-003-005",
+      "name": "Chhoekhorling",
+      "aliases": [],
+      "parent_code": "BT-G-13-003"
+    },
+    {
+      "code": "BT-C-13-004-001",
+      "name": "Maenchhulam",
+      "aliases": [],
+      "parent_code": "BT-G-13-004"
+    },
+    {
+      "code": "BT-C-13-004-002",
+      "name": "Sangkha",
+      "aliases": [],
+      "parent_code": "BT-G-13-004"
+    },
+    {
+      "code": "BT-C-13-004-003",
+      "name": "Rilangthang",
+      "aliases": [],
+      "parent_code": "BT-G-13-004"
+    },
+    {
+      "code": "BT-C-13-004-004",
+      "name": "Getemkha",
+      "aliases": [],
+      "parent_code": "BT-G-13-004"
+    },
+    {
+      "code": "BT-C-13-004-005",
+      "name": "Gakidling",
+      "aliases": [],
+      "parent_code": "BT-G-13-004"
+    },
+    {
+      "code": "BT-C-13-005-001",
+      "name": "Pelrithangkha Toed",
+      "aliases": [],
+      "parent_code": "BT-G-13-005"
+    },
+    {
+      "code": "BT-C-13-005-002",
+      "name": "Pelrithangkha Maed",
+      "aliases": [],
+      "parent_code": "BT-G-13-005"
+    },
+    {
+      "code": "BT-C-13-005-003",
+      "name": "Dzamlingthang",
+      "aliases": [],
+      "parent_code": "BT-G-13-005"
+    },
+    {
+      "code": "BT-C-13-005-004",
+      "name": "Pemathang",
+      "aliases": [],
+      "parent_code": "BT-G-13-005"
+    },
+    {
+      "code": "BT-C-13-005-005",
+      "name": "Lekidthang",
+      "aliases": [],
+      "parent_code": "BT-G-13-005"
+    },
+    {
+      "code": "BT-C-13-006-001",
+      "name": "Gongtsekha",
+      "aliases": [],
+      "parent_code": "BT-G-13-006"
+    },
+    {
+      "code": "BT-C-13-006-002",
+      "name": "Gongduegang",
+      "aliases": [],
+      "parent_code": "BT-G-13-006"
+    },
+    {
+      "code": "BT-C-13-006-003",
+      "name": "Chhoetenkhar",
+      "aliases": [],
+      "parent_code": "BT-G-13-006"
+    },
+    {
+      "code": "BT-C-13-006-004",
+      "name": "Khamaed",
+      "aliases": [],
+      "parent_code": "BT-G-13-006"
+    },
+    {
+      "code": "BT-C-13-006-005",
+      "name": "Khatoed",
+      "aliases": [],
+      "parent_code": "BT-G-13-006"
+    },
+    {
+      "code": "BT-C-13-006-006",
+      "name": "Samkhar",
+      "aliases": [],
+      "parent_code": "BT-G-13-006"
+    },
+    {
+      "code": "BT-C-13-007-001",
+      "name": "Samteling",
+      "aliases": [],
+      "parent_code": "BT-G-13-007"
+    },
+    {
+      "code": "BT-C-13-007-002",
+      "name": "Khenpagang",
+      "aliases": [],
+      "parent_code": "BT-G-13-007"
+    },
+    {
+      "code": "BT-C-13-007-003",
+      "name": "Samthenthang",
+      "aliases": [],
+      "parent_code": "BT-G-13-007"
+    },
+    {
+      "code": "BT-C-13-007-004",
+      "name": "Dechhenpelri",
+      "aliases": [],
+      "parent_code": "BT-G-13-007"
+    },
+    {
+      "code": "BT-C-13-007-005",
+      "name": "Chhoekhorling Dechhenpelri",
+      "aliases": [],
+      "parent_code": "BT-G-13-007"
+    },
+    {
+      "code": "BT-C-13-008-001",
+      "name": "Rishong",
+      "aliases": [],
+      "parent_code": "BT-G-13-008"
+    },
+    {
+      "code": "BT-C-13-008-002",
+      "name": "Nyenyul",
+      "aliases": [],
+      "parent_code": "BT-G-13-008"
+    },
+    {
+      "code": "BT-C-13-008-003",
+      "name": "Labtsakha",
+      "aliases": [],
+      "parent_code": "BT-G-13-008"
+    },
+    {
+      "code": "BT-C-13-008-004",
+      "name": "Yarpheling",
+      "aliases": [],
+      "parent_code": "BT-G-13-008"
+    },
+    {
+      "code": "BT-C-13-008-005",
+      "name": "Sangyethang",
+      "aliases": [],
+      "parent_code": "BT-G-13-008"
+    },
+    {
+      "code": "BT-C-13-009-001",
+      "name": "Sherzhong",
+      "aliases": [],
+      "parent_code": "BT-G-13-009"
+    },
+    {
+      "code": "BT-C-13-009-002",
+      "name": "Barshong",
+      "aliases": [],
+      "parent_code": "BT-G-13-009"
+    },
+    {
+      "code": "BT-C-13-009-003",
+      "name": "Pemayoedling",
+      "aliases": [],
+      "parent_code": "BT-G-13-009"
+    },
+    {
+      "code": "BT-C-13-009-004",
+      "name": "Norbuling",
+      "aliases": [],
+      "parent_code": "BT-G-13-009"
+    },
+    {
+      "code": "BT-C-13-009-005",
+      "name": "Tashiphoog",
+      "aliases": [],
+      "parent_code": "BT-G-13-009"
+    },
+    {
+      "code": "BT-C-13-010-001",
+      "name": "Shompangkha",
+      "aliases": [],
+      "parent_code": "BT-G-13-010"
+    },
+    {
+      "code": "BT-C-13-010-002",
+      "name": "Dargyethang",
+      "aliases": [],
+      "parent_code": "BT-G-13-010"
+    },
+    {
+      "code": "BT-C-13-010-003",
+      "name": "Koenchhogling",
+      "aliases": [],
+      "parent_code": "BT-G-13-010"
+    },
+    {
+      "code": "BT-C-13-010-004",
+      "name": "Gomchola",
+      "aliases": [],
+      "parent_code": "BT-G-13-010"
+    },
+    {
+      "code": "BT-C-13-010-005",
+      "name": "Risoomgang",
+      "aliases": [],
+      "parent_code": "BT-G-13-010"
+    },
+    {
+      "code": "BT-C-13-011-001",
+      "name": "Tashichhoeling",
+      "aliases": [],
+      "parent_code": "BT-G-13-011"
+    },
+    {
+      "code": "BT-C-13-011-002",
+      "name": "Yoedzergang",
+      "aliases": [],
+      "parent_code": "BT-G-13-011"
+    },
+    {
+      "code": "BT-C-13-011-003",
+      "name": "Pemahhoeling",
+      "aliases": [],
+      "parent_code": "BT-G-13-011"
+    },
+    {
+      "code": "BT-C-13-011-004",
+      "name": "Dorjitse",
+      "aliases": [],
+      "parent_code": "BT-G-13-011"
+    },
+    {
+      "code": "BT-C-13-011-005",
+      "name": "Woongchhiloo",
+      "aliases": [],
+      "parent_code": "BT-G-13-011"
+    },
+    {
+      "code": "BT-C-13-012-001",
+      "name": "Tashithang",
+      "aliases": [],
+      "parent_code": "BT-G-13-012"
+    },
+    {
+      "code": "BT-C-13-012-002",
+      "name": "Daangling",
+      "aliases": [],
+      "parent_code": "BT-G-13-012"
+    },
+    {
+      "code": "BT-C-13-012-003",
+      "name": "Doongmin",
+      "aliases": [],
+      "parent_code": "BT-G-13-012"
+    },
+    {
+      "code": "BT-C-13-012-004",
+      "name": "Rijoog",
+      "aliases": [],
+      "parent_code": "BT-G-13-012"
+    },
+    {
+      "code": "BT-C-13-012-005",
+      "name": "Gaden",
+      "aliases": [],
+      "parent_code": "BT-G-13-012"
+    },
+    {
+      "code": "BT-C-14-001-001",
+      "name": "Lhoongtsho Tashigang",
+      "aliases": [],
+      "parent_code": "BT-G-14-001"
+    },
+    {
+      "code": "BT-C-14-001-002",
+      "name": "Yoedselpang",
+      "aliases": [],
+      "parent_code": "BT-G-14-001"
+    },
+    {
+      "code": "BT-C-14-001-003",
+      "name": "Changyokha Debsid",
+      "aliases": [],
+      "parent_code": "BT-G-14-001"
+    },
+    {
+      "code": "BT-C-14-001-004",
+      "name": "Ramtogtog Tsangrina",
+      "aliases": [],
+      "parent_code": "BT-G-14-001"
+    },
+    {
+      "code": "BT-C-14-001-005",
+      "name": "Gangchhe Talakha",
+      "aliases": [],
+      "parent_code": "BT-G-14-001"
+    },
+    {
+      "code": "BT-C-14-002-001",
+      "name": "Chamgang Maed",
+      "aliases": [],
+      "parent_code": "BT-G-14-002"
+    },
+    {
+      "code": "BT-C-14-002-002",
+      "name": "Chamgang Toed",
+      "aliases": [],
+      "parent_code": "BT-G-14-002"
+    },
+    {
+      "code": "BT-C-14-002-003",
+      "name": "Doongdrog",
+      "aliases": [],
+      "parent_code": "BT-G-14-002"
+    },
+    {
+      "code": "BT-C-14-002-004",
+      "name": "Wangdrog",
+      "aliases": [],
+      "parent_code": "BT-G-14-002"
+    },
+    {
+      "code": "BT-C-14-002-005",
+      "name": "Gyaltala",
+      "aliases": [],
+      "parent_code": "BT-G-14-002"
+    },
+    {
+      "code": "BT-C-14-003-001",
+      "name": "Wangbama",
+      "aliases": [],
+      "parent_code": "BT-G-14-003"
+    },
+    {
+      "code": "BT-C-14-003-002",
+      "name": "Chizhi",
+      "aliases": [],
+      "parent_code": "BT-G-14-003"
+    },
+    {
+      "code": "BT-C-14-003-003",
+      "name": "Zhanglegkha",
+      "aliases": [],
+      "parent_code": "BT-G-14-003"
+    },
+    {
+      "code": "BT-C-14-003-004",
+      "name": "Genyenkha",
+      "aliases": [],
+      "parent_code": "BT-G-14-003"
+    },
+    {
+      "code": "BT-C-14-003-005",
+      "name": "Tshochhenkha Zamtog",
+      "aliases": [],
+      "parent_code": "BT-G-14-003"
+    },
+    {
+      "code": "BT-C-14-004-001",
+      "name": "Boegarna Dodennang",
+      "aliases": [],
+      "parent_code": "BT-G-14-004"
+    },
+    {
+      "code": "BT-C-14-004-002",
+      "name": "Kuzhugchen",
+      "aliases": [],
+      "parent_code": "BT-G-14-004"
+    },
+    {
+      "code": "BT-C-14-004-003",
+      "name": "Chhandagang Chhoekortse Phajoding",
+      "aliases": [],
+      "parent_code": "BT-G-14-004"
+    },
+    {
+      "code": "BT-C-14-004-004",
+      "name": "Chhagminang Chhoekhor",
+      "aliases": [],
+      "parent_code": "BT-G-14-004"
+    },
+    {
+      "code": "BT-C-14-004-005",
+      "name": "Dashi Zhoshuel",
+      "aliases": [],
+      "parent_code": "BT-G-14-004"
+    },
+    {
+      "code": "BT-C-14-005-001",
+      "name": "Chhuzarkha",
+      "aliases": [],
+      "parent_code": "BT-G-14-005"
+    },
+    {
+      "code": "BT-C-14-005-002",
+      "name": "Khangkidyuel",
+      "aliases": [],
+      "parent_code": "BT-G-14-005"
+    },
+    {
+      "code": "BT-C-14-005-003",
+      "name": "Gangyuel",
+      "aliases": [],
+      "parent_code": "BT-G-14-005"
+    },
+    {
+      "code": "BT-C-14-005-004",
+      "name": "Shayuel",
+      "aliases": [],
+      "parent_code": "BT-G-14-005"
+    },
+    {
+      "code": "BT-C-14-005-005",
+      "name": "Chagphu",
+      "aliases": [],
+      "parent_code": "BT-G-14-005"
+    },
+    {
+      "code": "BT-C-14-006-001",
+      "name": "Tshaloongna",
+      "aliases": [],
+      "parent_code": "BT-G-14-006"
+    },
+    {
+      "code": "BT-C-14-006-002",
+      "name": "Jiminang",
+      "aliases": [],
+      "parent_code": "BT-G-14-006"
+    },
+    {
+      "code": "BT-C-14-006-003",
+      "name": "Danglo Namsaeling",
+      "aliases": [],
+      "parent_code": "BT-G-14-006"
+    },
+    {
+      "code": "BT-C-14-006-004",
+      "name": "Khasdrapchu",
+      "aliases": [],
+      "parent_code": "BT-G-14-006"
+    },
+    {
+      "code": "BT-C-14-006-005",
+      "name": "Sisinang",
+      "aliases": [],
+      "parent_code": "BT-G-14-006"
+    },
+    {
+      "code": "BT-C-14-007-001",
+      "name": "Moentsiphoog",
+      "aliases": [],
+      "parent_code": "BT-G-14-007"
+    },
+    {
+      "code": "BT-C-14-007-002",
+      "name": "Barshong Nango",
+      "aliases": [],
+      "parent_code": "BT-G-14-007"
+    },
+    {
+      "code": "BT-C-14-007-003",
+      "name": "Zhomthang",
+      "aliases": [],
+      "parent_code": "BT-G-14-007"
+    },
+    {
+      "code": "BT-C-14-007-004",
+      "name": "Pagoed",
+      "aliases": [],
+      "parent_code": "BT-G-14-007"
+    },
+    {
+      "code": "BT-C-14-007-005",
+      "name": "Tagsidthang",
+      "aliases": [],
+      "parent_code": "BT-G-14-007"
+    },
+    {
+      "code": "BT-C-14-008-001",
+      "name": "Jangothang",
+      "aliases": [],
+      "parent_code": "BT-G-14-008"
+    },
+    {
+      "code": "BT-C-14-008-002",
+      "name": "Damgochong",
+      "aliases": [],
+      "parent_code": "BT-G-14-008"
+    },
+    {
+      "code": "BT-C-14-008-003",
+      "name": "Dotaapaithang",
+      "aliases": [],
+      "parent_code": "BT-G-14-008"
+    },
+    {
+      "code": "BT-C-14-008-004",
+      "name": "Tozotoen",
+      "aliases": [],
+      "parent_code": "BT-G-14-008"
+    },
+    {
+      "code": "BT-C-14-008-005",
+      "name": "Jomphu",
+      "aliases": [],
+      "parent_code": "BT-G-14-008"
+    },
+    {
+      "code": "BT-C-15-001-001",
+      "name": "Trashang",
+      "aliases": [],
+      "parent_code": "BT-G-15-001"
+    },
+    {
+      "code": "BT-C-15-001-002",
+      "name": "Bainangkhar Nangkhar",
+      "aliases": [],
+      "parent_code": "BT-G-15-001"
+    },
+    {
+      "code": "BT-C-15-001-003",
+      "name": "Jamoong Kumoong",
+      "aliases": [],
+      "parent_code": "BT-G-15-001"
+    },
+    {
+      "code": "BT-C-15-001-004",
+      "name": "Dzongthong Menchhari",
+      "aliases": [],
+      "parent_code": "BT-G-15-001"
+    },
+    {
+      "code": "BT-C-15-001-005",
+      "name": "Moogtangkhar",
+      "aliases": [],
+      "parent_code": "BT-G-15-001"
+    },
+    {
+      "code": "BT-C-15-002-001",
+      "name": "Khairi Saling",
+      "aliases": [],
+      "parent_code": "BT-G-15-002"
+    },
+    {
+      "code": "BT-C-15-002-002",
+      "name": "Lemphang",
+      "aliases": [],
+      "parent_code": "BT-G-15-002"
+    },
+    {
+      "code": "BT-C-15-002-003",
+      "name": "Tsigtoom",
+      "aliases": [],
+      "parent_code": "BT-G-15-002"
+    },
+    {
+      "code": "BT-C-15-002-004",
+      "name": "Tsekhar",
+      "aliases": [],
+      "parent_code": "BT-G-15-002"
+    },
+    {
+      "code": "BT-C-15-002-005",
+      "name": "Kakaniwog",
+      "aliases": [],
+      "parent_code": "BT-G-15-002"
+    },
+    {
+      "code": "BT-C-15-003-001",
+      "name": "Pangthang Ritsangdoong",
+      "aliases": [],
+      "parent_code": "BT-G-15-003"
+    },
+    {
+      "code": "BT-C-15-003-002",
+      "name": "Maanthong",
+      "aliases": [],
+      "parent_code": "BT-G-15-003"
+    },
+    {
+      "code": "BT-C-15-003-003",
+      "name": "Mertsham Thragom",
+      "aliases": [],
+      "parent_code": "BT-G-15-003"
+    },
+    {
+      "code": "BT-C-15-003-004",
+      "name": "Yonphoogla",
+      "aliases": [],
+      "parent_code": "BT-G-15-003"
+    },
+    {
+      "code": "BT-C-15-003-005",
+      "name": "Rongthoong Shingchen",
+      "aliases": [],
+      "parent_code": "BT-G-15-003"
+    },
+    {
+      "code": "BT-C-15-004-001",
+      "name": "Kangpar Lamyong",
+      "aliases": [],
+      "parent_code": "BT-G-15-004"
+    },
+    {
+      "code": "BT-C-15-004-002",
+      "name": "Passaphoog Peydoong",
+      "aliases": [],
+      "parent_code": "BT-G-15-004"
+    },
+    {
+      "code": "BT-C-15-004-003",
+      "name": "Zordoong",
+      "aliases": [],
+      "parent_code": "BT-G-15-004"
+    },
+    {
+      "code": "BT-C-15-004-004",
+      "name": "Threlphoog",
+      "aliases": [],
+      "parent_code": "BT-G-15-004"
+    },
+    {
+      "code": "BT-C-15-004-005",
+      "name": "Bedengphoog Merdag",
+      "aliases": [],
+      "parent_code": "BT-G-15-004"
+    },
+    {
+      "code": "BT-C-15-005-001",
+      "name": "Khaling",
+      "aliases": [],
+      "parent_code": "BT-G-15-005"
+    },
+    {
+      "code": "BT-C-15-005-002",
+      "name": "Brekha Meringzor",
+      "aliases": [],
+      "parent_code": "BT-G-15-005"
+    },
+    {
+      "code": "BT-C-15-005-003",
+      "name": "Bayphoog Togkaphu",
+      "aliases": [],
+      "parent_code": "BT-G-15-005"
+    },
+    {
+      "code": "BT-C-15-005-004",
+      "name": "Gomchhu Kholdoong",
+      "aliases": [],
+      "parent_code": "BT-G-15-005"
+    },
+    {
+      "code": "BT-C-15-005-005",
+      "name": "Barshong",
+      "aliases": [],
+      "parent_code": "BT-G-15-005"
+    },
+    {
+      "code": "BT-C-15-005-006",
+      "name": "Jiri Lemi",
+      "aliases": [],
+      "parent_code": "BT-G-15-005"
+    },
+    {
+      "code": "BT-C-15-006-001",
+      "name": "Drubkhang Lumang",
+      "aliases": [],
+      "parent_code": "BT-G-15-006"
+    },
+    {
+      "code": "BT-C-15-006-002",
+      "name": "Chhengri Doongmanma",
+      "aliases": [],
+      "parent_code": "BT-G-15-006"
+    },
+    {
+      "code": "BT-C-15-006-003",
+      "name": "Kharphoog Kurchhilo",
+      "aliases": [],
+      "parent_code": "BT-G-15-006"
+    },
+    {
+      "code": "BT-C-15-006-004",
+      "name": "Riserboo Tsangpo",
+      "aliases": [],
+      "parent_code": "BT-G-15-006"
+    },
+    {
+      "code": "BT-C-15-006-005",
+      "name": "Moochhu Wakhar",
+      "aliases": [],
+      "parent_code": "BT-G-15-006"
+    },
+    {
+      "code": "BT-C-15-006-006",
+      "name": "Tshogoenpa",
+      "aliases": [],
+      "parent_code": "BT-G-15-006"
+    },
+    {
+      "code": "BT-C-15-007-001",
+      "name": "Merag Toed",
+      "aliases": [],
+      "parent_code": "BT-G-15-007"
+    },
+    {
+      "code": "BT-C-15-007-002",
+      "name": "Merag Maed",
+      "aliases": [],
+      "parent_code": "BT-G-15-007"
+    },
+    {
+      "code": "BT-C-15-007-003",
+      "name": "Gyengo",
+      "aliases": [],
+      "parent_code": "BT-G-15-007"
+    },
+    {
+      "code": "BT-C-15-007-004",
+      "name": "Khashateng",
+      "aliases": [],
+      "parent_code": "BT-G-15-007"
+    },
+    {
+      "code": "BT-C-15-007-005",
+      "name": "Khiliphoo",
+      "aliases": [],
+      "parent_code": "BT-G-15-007"
+    },
+    {
+      "code": "BT-C-15-008-001",
+      "name": "Phongmed",
+      "aliases": [],
+      "parent_code": "BT-G-15-008"
+    },
+    {
+      "code": "BT-C-15-008-002",
+      "name": "Thongrong",
+      "aliases": [],
+      "parent_code": "BT-G-15-008"
+    },
+    {
+      "code": "BT-C-15-008-003",
+      "name": "Lem",
+      "aliases": [],
+      "parent_code": "BT-G-15-008"
+    },
+    {
+      "code": "BT-C-15-008-004",
+      "name": "Yabrang",
+      "aliases": [],
+      "parent_code": "BT-G-15-008"
+    },
+    {
+      "code": "BT-C-15-008-005",
+      "name": "Phimshong",
+      "aliases": [],
+      "parent_code": "BT-G-15-008"
+    },
+    {
+      "code": "BT-C-15-009-001",
+      "name": "Pakaling",
+      "aliases": [],
+      "parent_code": "BT-G-15-009"
+    },
+    {
+      "code": "BT-C-15-009-002",
+      "name": "Dekidling Tsenkhar",
+      "aliases": [],
+      "parent_code": "BT-G-15-009"
+    },
+    {
+      "code": "BT-C-15-009-003",
+      "name": "Tonglingpam",
+      "aliases": [],
+      "parent_code": "BT-G-15-009"
+    },
+    {
+      "code": "BT-C-15-009-004",
+      "name": "Kadam",
+      "aliases": [],
+      "parent_code": "BT-G-15-009"
+    },
+    {
+      "code": "BT-C-15-009-005",
+      "name": "Nagtshang Togshingmang",
+      "aliases": [],
+      "parent_code": "BT-G-15-009"
+    },
+    {
+      "code": "BT-C-15-010-001",
+      "name": "Sagteng",
+      "aliases": [],
+      "parent_code": "BT-G-15-010"
+    },
+    {
+      "code": "BT-C-15-010-002",
+      "name": "Joenkhar Moorbi",
+      "aliases": [],
+      "parent_code": "BT-G-15-010"
+    },
+    {
+      "code": "BT-C-15-010-003",
+      "name": "Thagthri",
+      "aliases": [],
+      "parent_code": "BT-G-15-010"
+    },
+    {
+      "code": "BT-C-15-010-004",
+      "name": "Borangmang Borangtse",
+      "aliases": [],
+      "parent_code": "BT-G-15-010"
+    },
+    {
+      "code": "BT-C-15-010-005",
+      "name": "Pusa Tenmang",
+      "aliases": [],
+      "parent_code": "BT-G-15-010"
+    },
+    {
+      "code": "BT-C-15-011-001",
+      "name": "Maelphel Samkhar",
+      "aliases": [],
+      "parent_code": "BT-G-15-011"
+    },
+    {
+      "code": "BT-C-15-011-002",
+      "name": "Khabti Lungtenzampa",
+      "aliases": [],
+      "parent_code": "BT-G-15-011"
+    },
+    {
+      "code": "BT-C-15-011-003",
+      "name": "Bikhar Domkhar",
+      "aliases": [],
+      "parent_code": "BT-G-15-011"
+    },
+    {
+      "code": "BT-C-15-011-004",
+      "name": "Kapang Yenangdrangsa",
+      "aliases": [],
+      "parent_code": "BT-G-15-011"
+    },
+    {
+      "code": "BT-C-15-011-005",
+      "name": "Rangzhikhar Serdrang",
+      "aliases": [],
+      "parent_code": "BT-G-15-011"
+    },
+    {
+      "code": "BT-C-15-011-006",
+      "name": "Chagzam Pam",
+      "aliases": [],
+      "parent_code": "BT-G-15-011"
+    },
+    {
+      "code": "BT-C-15-012-001",
+      "name": "Dramin Shongphoog",
+      "aliases": [],
+      "parent_code": "BT-G-15-012"
+    },
+    {
+      "code": "BT-C-15-012-002",
+      "name": "Chhangmi Rangjoong",
+      "aliases": [],
+      "parent_code": "BT-G-15-012"
+    },
+    {
+      "code": "BT-C-15-012-003",
+      "name": "Galing",
+      "aliases": [],
+      "parent_code": "BT-G-15-012"
+    },
+    {
+      "code": "BT-C-15-012-004",
+      "name": "Gongtsephangma Yobinang",
+      "aliases": [],
+      "parent_code": "BT-G-15-012"
+    },
+    {
+      "code": "BT-C-15-012-005",
+      "name": "Chaling",
+      "aliases": [],
+      "parent_code": "BT-G-15-012"
+    },
+    {
+      "code": "BT-C-15-013-001",
+      "name": "Thrimshing",
+      "aliases": [],
+      "parent_code": "BT-G-15-013"
+    },
+    {
+      "code": "BT-C-15-013-002",
+      "name": "Doongsingma Tsangpo",
+      "aliases": [],
+      "parent_code": "BT-G-15-013"
+    },
+    {
+      "code": "BT-C-15-013-003",
+      "name": "Bongzor Phegpari",
+      "aliases": [],
+      "parent_code": "BT-G-15-013"
+    },
+    {
+      "code": "BT-C-15-013-004",
+      "name": "Ramchongma Yemkhar",
+      "aliases": [],
+      "parent_code": "BT-G-15-013"
+    },
+    {
+      "code": "BT-C-15-013-005",
+      "name": "Berdoongma Thoongkhar",
+      "aliases": [],
+      "parent_code": "BT-G-15-013"
+    },
+    {
+      "code": "BT-C-15-014-001",
+      "name": "Benshingmo Jomtsang",
+      "aliases": [],
+      "parent_code": "BT-G-15-014"
+    },
+    {
+      "code": "BT-C-15-014-002",
+      "name": "Chhiya",
+      "aliases": [],
+      "parent_code": "BT-G-15-014"
+    },
+    {
+      "code": "BT-C-15-014-003",
+      "name": "Rizor Yerchhilo",
+      "aliases": [],
+      "parent_code": "BT-G-15-014"
+    },
+    {
+      "code": "BT-C-15-014-004",
+      "name": "Barkazor Maenkhar",
+      "aliases": [],
+      "parent_code": "BT-G-15-014"
+    },
+    {
+      "code": "BT-C-15-014-005",
+      "name": "Baepam",
+      "aliases": [],
+      "parent_code": "BT-G-15-014"
+    },
+    {
+      "code": "BT-C-15-015-001",
+      "name": "Daliphang Ragshigo",
+      "aliases": [],
+      "parent_code": "BT-G-15-015"
+    },
+    {
+      "code": "BT-C-15-015-002",
+      "name": "Duroong Ngambinlang",
+      "aliases": [],
+      "parent_code": "BT-G-15-015"
+    },
+    {
+      "code": "BT-C-15-015-003",
+      "name": "Khardza Leyphoog",
+      "aliases": [],
+      "parent_code": "BT-G-15-015"
+    },
+    {
+      "code": "BT-C-15-015-004",
+      "name": "Shokang Tagtagpa",
+      "aliases": [],
+      "parent_code": "BT-G-15-015"
+    },
+    {
+      "code": "BT-C-15-015-005",
+      "name": "Dargyeling Kharthoong",
+      "aliases": [],
+      "parent_code": "BT-G-15-015"
+    },
+    {
+      "code": "BT-C-16-001-001",
+      "name": "Pangkhar Taphel",
+      "aliases": [],
+      "parent_code": "BT-G-16-001"
+    },
+    {
+      "code": "BT-C-16-001-002",
+      "name": "Bomdir Wogmanang",
+      "aliases": [],
+      "parent_code": "BT-G-16-001"
+    },
+    {
+      "code": "BT-C-16-001-003",
+      "name": "Betsamang",
+      "aliases": [],
+      "parent_code": "BT-G-16-001"
+    },
+    {
+      "code": "BT-C-16-001-004",
+      "name": "Ngalimang Phanteng",
+      "aliases": [],
+      "parent_code": "BT-G-16-001"
+    },
+    {
+      "code": "BT-C-16-001-005",
+      "name": "Gangkhardoong Tshaling",
+      "aliases": [],
+      "parent_code": "BT-G-16-001"
+    },
+    {
+      "code": "BT-C-16-002-001",
+      "name": "Laishoom Largyab",
+      "aliases": [],
+      "parent_code": "BT-G-16-002"
+    },
+    {
+      "code": "BT-C-16-002-002",
+      "name": "Chhema Tagchhema",
+      "aliases": [],
+      "parent_code": "BT-G-16-002"
+    },
+    {
+      "code": "BT-C-16-002-003",
+      "name": "Neydrag Pachhu",
+      "aliases": [],
+      "parent_code": "BT-G-16-002"
+    },
+    {
+      "code": "BT-C-16-002-004",
+      "name": "Shingkhar Tongla",
+      "aliases": [],
+      "parent_code": "BT-G-16-002"
+    },
+    {
+      "code": "BT-C-16-002-005",
+      "name": "Rijoong Yoob",
+      "aliases": [],
+      "parent_code": "BT-G-16-002"
+    },
+    {
+      "code": "BT-C-16-003-001",
+      "name": "Dungtse Lengkhar",
+      "aliases": [],
+      "parent_code": "BT-G-16-003"
+    },
+    {
+      "code": "BT-C-16-003-002",
+      "name": "Domtshang Karmazom",
+      "aliases": [],
+      "parent_code": "BT-G-16-003"
+    },
+    {
+      "code": "BT-C-16-003-003",
+      "name": "Serpang Shalli",
+      "aliases": [],
+      "parent_code": "BT-G-16-003"
+    },
+    {
+      "code": "BT-C-16-003-004",
+      "name": "Nombaring Shazam",
+      "aliases": [],
+      "parent_code": "BT-G-16-003"
+    },
+    {
+      "code": "BT-C-16-003-005",
+      "name": "Khamdang Manla",
+      "aliases": [],
+      "parent_code": "BT-G-16-003"
+    },
+    {
+      "code": "BT-C-16-004-001",
+      "name": "Domtshang Doongmaen",
+      "aliases": [],
+      "parent_code": "BT-G-16-004"
+    },
+    {
+      "code": "BT-C-16-004-002",
+      "name": "Bawoong",
+      "aliases": [],
+      "parent_code": "BT-G-16-004"
+    },
+    {
+      "code": "BT-C-16-004-003",
+      "name": "Khalapangthang Tsangrong",
+      "aliases": [],
+      "parent_code": "BT-G-16-004"
+    },
+    {
+      "code": "BT-C-16-004-004",
+      "name": "Lengbartang Woongkhar",
+      "aliases": [],
+      "parent_code": "BT-G-16-004"
+    },
+    {
+      "code": "BT-C-16-004-005",
+      "name": "Bainangreb Romang",
+      "aliases": [],
+      "parent_code": "BT-G-16-004"
+    },
+    {
+      "code": "BT-C-16-005-001",
+      "name": "Nangkhar Seb",
+      "aliases": [],
+      "parent_code": "BT-G-16-005"
+    },
+    {
+      "code": "BT-C-16-005-002",
+      "name": "Jangphoogtse Thangdoong",
+      "aliases": [],
+      "parent_code": "BT-G-16-005"
+    },
+    {
+      "code": "BT-C-16-005-003",
+      "name": "Maeldoong",
+      "aliases": [],
+      "parent_code": "BT-G-16-005"
+    },
+    {
+      "code": "BT-C-16-005-004",
+      "name": "Sertsho",
+      "aliases": [],
+      "parent_code": "BT-G-16-005"
+    },
+    {
+      "code": "BT-C-16-005-005",
+      "name": "Khinyel Togshing",
+      "aliases": [],
+      "parent_code": "BT-G-16-005"
+    },
+    {
+      "code": "BT-C-16-005-006",
+      "name": "Chhemkhar Manam",
+      "aliases": [],
+      "parent_code": "BT-G-16-005"
+    },
+    {
+      "code": "BT-C-16-006-001",
+      "name": "Maenchu Tsangdoong",
+      "aliases": [],
+      "parent_code": "BT-G-16-006"
+    },
+    {
+      "code": "BT-C-16-006-002",
+      "name": "Pang Lhauzhing",
+      "aliases": [],
+      "parent_code": "BT-G-16-006"
+    },
+    {
+      "code": "BT-C-16-006-003",
+      "name": "Changmadoong Shoganang",
+      "aliases": [],
+      "parent_code": "BT-G-16-006"
+    },
+    {
+      "code": "BT-C-16-006-004",
+      "name": "Bagpa Kuenzangling",
+      "aliases": [],
+      "parent_code": "BT-G-16-006"
+    },
+    {
+      "code": "BT-C-16-006-005",
+      "name": "Bainangkhar Gomkor",
+      "aliases": [],
+      "parent_code": "BT-G-16-006"
+    },
+    {
+      "code": "BT-C-16-007-001",
+      "name": "Doogti Gashing",
+      "aliases": [],
+      "parent_code": "BT-G-16-007"
+    },
+    {
+      "code": "BT-C-16-007-002",
+      "name": "Chhema Melongkhar",
+      "aliases": [],
+      "parent_code": "BT-G-16-007"
+    },
+    {
+      "code": "BT-C-16-007-003",
+      "name": "Namthi Yarphel",
+      "aliases": [],
+      "parent_code": "BT-G-16-007"
+    },
+    {
+      "code": "BT-C-16-007-004",
+      "name": "Rolam Thragom",
+      "aliases": [],
+      "parent_code": "BT-G-16-007"
+    },
+    {
+      "code": "BT-C-16-007-005",
+      "name": "Phugyang Yalang",
+      "aliases": [],
+      "parent_code": "BT-G-16-007"
+    },
+    {
+      "code": "BT-C-16-008-001",
+      "name": "Bayling",
+      "aliases": [],
+      "parent_code": "BT-G-16-008"
+    },
+    {
+      "code": "BT-C-16-008-002",
+      "name": "Lichen",
+      "aliases": [],
+      "parent_code": "BT-G-16-008"
+    },
+    {
+      "code": "BT-C-16-008-003",
+      "name": "Baney Bimkhar",
+      "aliases": [],
+      "parent_code": "BT-G-16-008"
+    },
+    {
+      "code": "BT-C-16-008-004",
+      "name": "Gangkhar",
+      "aliases": [],
+      "parent_code": "BT-G-16-008"
+    },
+    {
+      "code": "BT-C-16-008-005",
+      "name": "Rabti",
+      "aliases": [],
+      "parent_code": "BT-G-16-008"
+    },
+    {
+      "code": "BT-C-17-001-001",
+      "name": "Tagtse Tashidingkha",
+      "aliases": [],
+      "parent_code": "BT-G-17-001"
+    },
+    {
+      "code": "BT-C-17-001-002",
+      "name": "Uesar",
+      "aliases": [],
+      "parent_code": "BT-G-17-001"
+    },
+    {
+      "code": "BT-C-17-001-003",
+      "name": "Kuenga Rabten",
+      "aliases": [],
+      "parent_code": "BT-G-17-001"
+    },
+    {
+      "code": "BT-C-17-001-004",
+      "name": "Samlingkha Toed",
+      "aliases": [],
+      "parent_code": "BT-G-17-001"
+    },
+    {
+      "code": "BT-C-17-001-005",
+      "name": "Samlingkha Maed",
+      "aliases": [],
+      "parent_code": "BT-G-17-001"
+    },
+    {
+      "code": "BT-C-17-002-001",
+      "name": "Nabi",
+      "aliases": [],
+      "parent_code": "BT-G-17-002"
+    },
+    {
+      "code": "BT-C-17-002-002",
+      "name": "Korphoog Toed",
+      "aliases": [],
+      "parent_code": "BT-G-17-002"
+    },
+    {
+      "code": "BT-C-17-002-003",
+      "name": "Korphoog Maed",
+      "aliases": [],
+      "parent_code": "BT-G-17-002"
+    },
+    {
+      "code": "BT-C-17-002-004",
+      "name": "Nyimzhong Toed",
+      "aliases": [],
+      "parent_code": "BT-G-17-002"
+    },
+    {
+      "code": "BT-C-17-002-005",
+      "name": "Nyimzhong Maed",
+      "aliases": [],
+      "parent_code": "BT-G-17-002"
+    },
+    {
+      "code": "BT-C-17-003-001",
+      "name": "Langthil",
+      "aliases": [],
+      "parent_code": "BT-G-17-003"
+    },
+    {
+      "code": "BT-C-17-003-002",
+      "name": "Dangdoong",
+      "aliases": [],
+      "parent_code": "BT-G-17-003"
+    },
+    {
+      "code": "BT-C-17-003-003",
+      "name": "Baling",
+      "aliases": [],
+      "parent_code": "BT-G-17-003"
+    },
+    {
+      "code": "BT-C-17-003-004",
+      "name": "Jangbi",
+      "aliases": [],
+      "parent_code": "BT-G-17-003"
+    },
+    {
+      "code": "BT-C-17-003-005",
+      "name": "Yuendroongchhoeling",
+      "aliases": [],
+      "parent_code": "BT-G-17-003"
+    },
+    {
+      "code": "BT-C-17-004-001",
+      "name": "Gagar Karzhong",
+      "aliases": [],
+      "parent_code": "BT-G-17-004"
+    },
+    {
+      "code": "BT-C-17-004-002",
+      "name": "Darbab Sinphoog",
+      "aliases": [],
+      "parent_code": "BT-G-17-004"
+    },
+    {
+      "code": "BT-C-17-004-003",
+      "name": "Bemji Chela",
+      "aliases": [],
+      "parent_code": "BT-G-17-004"
+    },
+    {
+      "code": "BT-C-17-004-004",
+      "name": "Bji Saengbji",
+      "aliases": [],
+      "parent_code": "BT-G-17-004"
+    },
+    {
+      "code": "BT-C-17-004-005",
+      "name": "Bagochen Boolingpang Ueling",
+      "aliases": [],
+      "parent_code": "BT-G-17-004"
+    },
+    {
+      "code": "BT-C-17-005-001",
+      "name": "Chendenbji",
+      "aliases": [],
+      "parent_code": "BT-G-17-005"
+    },
+    {
+      "code": "BT-C-17-005-002",
+      "name": "Nyala Drangla",
+      "aliases": [],
+      "parent_code": "BT-G-17-005"
+    },
+    {
+      "code": "BT-C-17-005-003",
+      "name": "Tangsbji",
+      "aliases": [],
+      "parent_code": "BT-G-17-005"
+    },
+    {
+      "code": "BT-C-17-005-004",
+      "name": "Tshangkha",
+      "aliases": [],
+      "parent_code": "BT-G-17-005"
+    },
+    {
+      "code": "BT-C-17-005-005",
+      "name": "Kela",
+      "aliases": [],
+      "parent_code": "BT-G-17-005"
+    },
+    {
+      "code": "BT-C-18-001-001",
+      "name": "Barshong Maed",
+      "aliases": [],
+      "parent_code": "BT-G-18-001"
+    },
+    {
+      "code": "BT-C-18-001-002",
+      "name": "Barshong Toed",
+      "aliases": [],
+      "parent_code": "BT-G-18-001"
+    },
+    {
+      "code": "BT-C-18-001-003",
+      "name": "Chunyikhang",
+      "aliases": [],
+      "parent_code": "BT-G-18-001"
+    },
+    {
+      "code": "BT-C-18-001-004",
+      "name": "Gangtogkha",
+      "aliases": [],
+      "parent_code": "BT-G-18-001"
+    },
+    {
+      "code": "BT-C-18-001-005",
+      "name": "Toedsang",
+      "aliases": [],
+      "parent_code": "BT-G-18-001"
+    },
+    {
+      "code": "BT-C-18-002-001",
+      "name": "Norjangsa",
+      "aliases": [],
+      "parent_code": "BT-G-18-002"
+    },
+    {
+      "code": "BT-C-18-002-002",
+      "name": "Dingrigang Lhamoiloongm",
+      "aliases": [],
+      "parent_code": "BT-G-18-002"
+    },
+    {
+      "code": "BT-C-18-002-003",
+      "name": "Khirithang",
+      "aliases": [],
+      "parent_code": "BT-G-18-002"
+    },
+    {
+      "code": "BT-C-18-002-004",
+      "name": "Dangreyboog Maed",
+      "aliases": [],
+      "parent_code": "BT-G-18-002"
+    },
+    {
+      "code": "BT-C-18-002-005",
+      "name": "Dangreyboog Toed",
+      "aliases": [],
+      "parent_code": "BT-G-18-002"
+    },
+    {
+      "code": "BT-C-18-003-001",
+      "name": "Phuensoomgang",
+      "aliases": [],
+      "parent_code": "BT-G-18-003"
+    },
+    {
+      "code": "BT-C-18-003-002",
+      "name": "Dzamlingzor",
+      "aliases": [],
+      "parent_code": "BT-G-18-003"
+    },
+    {
+      "code": "BT-C-18-003-003",
+      "name": "Pemathang",
+      "aliases": [],
+      "parent_code": "BT-G-18-003"
+    },
+    {
+      "code": "BT-C-18-003-004",
+      "name": "Pelrithang",
+      "aliases": [],
+      "parent_code": "BT-G-18-003"
+    },
+    {
+      "code": "BT-C-18-003-005",
+      "name": "Dzamlingthang",
+      "aliases": [],
+      "parent_code": "BT-G-18-003"
+    },
+    {
+      "code": "BT-C-18-004-001",
+      "name": "Tashiyangjong",
+      "aliases": [],
+      "parent_code": "BT-G-18-004"
+    },
+    {
+      "code": "BT-C-18-004-002",
+      "name": "Nyizergang",
+      "aliases": [],
+      "parent_code": "BT-G-18-004"
+    },
+    {
+      "code": "BT-C-18-004-003",
+      "name": "Satsangma",
+      "aliases": [],
+      "parent_code": "BT-G-18-004"
+    },
+    {
+      "code": "BT-C-18-004-004",
+      "name": "Dekidling",
+      "aliases": [],
+      "parent_code": "BT-G-18-004"
+    },
+    {
+      "code": "BT-C-18-004-005",
+      "name": "Maenchhana",
+      "aliases": [],
+      "parent_code": "BT-G-18-004"
+    },
+    {
+      "code": "BT-C-18-005-001",
+      "name": "Mendrelgang",
+      "aliases": [],
+      "parent_code": "BT-G-18-005"
+    },
+    {
+      "code": "BT-C-18-005-002",
+      "name": "Dzamlingzor",
+      "aliases": [],
+      "parent_code": "BT-G-18-005"
+    },
+    {
+      "code": "BT-C-18-005-003",
+      "name": "Pemashong Samshinggaden",
+      "aliases": [],
+      "parent_code": "BT-G-18-005"
+    },
+    {
+      "code": "BT-C-18-005-004",
+      "name": "Tashipang",
+      "aliases": [],
+      "parent_code": "BT-G-18-005"
+    },
+    {
+      "code": "BT-C-18-005-005",
+      "name": "Riserboo",
+      "aliases": [],
+      "parent_code": "BT-G-18-005"
+    },
+    {
+      "code": "BT-C-18-006-001",
+      "name": "Pantshaling Toed",
+      "aliases": [],
+      "parent_code": "BT-G-18-006"
+    },
+    {
+      "code": "BT-C-18-006-002",
+      "name": "Pantshaling Maed Tsakaling",
+      "aliases": [],
+      "parent_code": "BT-G-18-006"
+    },
+    {
+      "code": "BT-C-18-006-003",
+      "name": "Thakorling",
+      "aliases": [],
+      "parent_code": "BT-G-18-006"
+    },
+    {
+      "code": "BT-C-18-006-004",
+      "name": "Chhuzomsa",
+      "aliases": [],
+      "parent_code": "BT-G-18-006"
+    },
+    {
+      "code": "BT-C-18-006-005",
+      "name": "Pangthang",
+      "aliases": [],
+      "parent_code": "BT-G-18-006"
+    },
+    {
+      "code": "BT-C-18-007-001",
+      "name": "Serzhong",
+      "aliases": [],
+      "parent_code": "BT-G-18-007"
+    },
+    {
+      "code": "BT-C-18-007-002",
+      "name": "Norboothang",
+      "aliases": [],
+      "parent_code": "BT-G-18-007"
+    },
+    {
+      "code": "BT-C-18-007-003",
+      "name": "Tashichhoeling",
+      "aliases": [],
+      "parent_code": "BT-G-18-007"
+    },
+    {
+      "code": "BT-C-18-007-004",
+      "name": "Peljorling",
+      "aliases": [],
+      "parent_code": "BT-G-18-007"
+    },
+    {
+      "code": "BT-C-18-007-005",
+      "name": "Goentegkha Tongshinggang",
+      "aliases": [],
+      "parent_code": "BT-G-18-007"
+    },
+    {
+      "code": "BT-C-18-008-001",
+      "name": "Chringma Rangthangling",
+      "aliases": [],
+      "parent_code": "BT-G-18-008"
+    },
+    {
+      "code": "BT-C-18-008-002",
+      "name": "Neymedsa",
+      "aliases": [],
+      "parent_code": "BT-G-18-008"
+    },
+    {
+      "code": "BT-C-18-008-003",
+      "name": "Darchhargang",
+      "aliases": [],
+      "parent_code": "BT-G-18-008"
+    },
+    {
+      "code": "BT-C-18-008-004",
+      "name": "Gagaling Nyimazor",
+      "aliases": [],
+      "parent_code": "BT-G-18-008"
+    },
+    {
+      "code": "BT-C-18-008-005",
+      "name": "Soonkosh",
+      "aliases": [],
+      "parent_code": "BT-G-18-008"
+    },
+    {
+      "code": "BT-C-18-009-001",
+      "name": "Dekidling",
+      "aliases": [],
+      "parent_code": "BT-G-18-009"
+    },
+    {
+      "code": "BT-C-18-009-002",
+      "name": "Dangreygang",
+      "aliases": [],
+      "parent_code": "BT-G-18-009"
+    },
+    {
+      "code": "BT-C-18-009-003",
+      "name": "Dzomling",
+      "aliases": [],
+      "parent_code": "BT-G-18-009"
+    },
+    {
+      "code": "BT-C-18-009-004",
+      "name": "Tashiling Maed",
+      "aliases": [],
+      "parent_code": "BT-G-18-009"
+    },
+    {
+      "code": "BT-C-18-009-005",
+      "name": "Tashiling Toed",
+      "aliases": [],
+      "parent_code": "BT-G-18-009"
+    },
+    {
+      "code": "BT-C-18-010-001",
+      "name": "Sergithang Toed",
+      "aliases": [],
+      "parent_code": "BT-G-18-010"
+    },
+    {
+      "code": "BT-C-18-010-002",
+      "name": "Sergithang Maed",
+      "aliases": [],
+      "parent_code": "BT-G-18-010"
+    },
+    {
+      "code": "BT-C-18-010-003",
+      "name": "Norboogang",
+      "aliases": [],
+      "parent_code": "BT-G-18-010"
+    },
+    {
+      "code": "BT-C-18-010-004",
+      "name": "Tashithang",
+      "aliases": [],
+      "parent_code": "BT-G-18-010"
+    },
+    {
+      "code": "BT-C-18-010-005",
+      "name": "Semdenjong",
+      "aliases": [],
+      "parent_code": "BT-G-18-010"
+    },
+    {
+      "code": "BT-C-18-011-001",
+      "name": "Tsholingkhar Maed",
+      "aliases": [],
+      "parent_code": "BT-G-18-011"
+    },
+    {
+      "code": "BT-C-18-011-002",
+      "name": "Tsholingkhar Toed",
+      "aliases": [],
+      "parent_code": "BT-G-18-011"
+    },
+    {
+      "code": "BT-C-18-011-003",
+      "name": "Droobchhugang",
+      "aliases": [],
+      "parent_code": "BT-G-18-011"
+    },
+    {
+      "code": "BT-C-18-011-004",
+      "name": "Kapazhing",
+      "aliases": [],
+      "parent_code": "BT-G-18-011"
+    },
+    {
+      "code": "BT-C-18-011-005",
+      "name": "Gomsoom",
+      "aliases": [],
+      "parent_code": "BT-G-18-011"
+    },
+    {
+      "code": "BT-C-18-012-001",
+      "name": "Tsirang Toed",
+      "aliases": [],
+      "parent_code": "BT-G-18-012"
+    },
+    {
+      "code": "BT-C-18-012-002",
+      "name": "Kabelzhing",
+      "aliases": [],
+      "parent_code": "BT-G-18-012"
+    },
+    {
+      "code": "BT-C-18-012-003",
+      "name": "Tongshingnang",
+      "aliases": [],
+      "parent_code": "BT-G-18-012"
+    },
+    {
+      "code": "BT-C-18-012-004",
+      "name": "Soentabsa",
+      "aliases": [],
+      "parent_code": "BT-G-18-012"
+    },
+    {
+      "code": "BT-C-18-012-005",
+      "name": "Tagthang Wangphoo",
+      "aliases": [],
+      "parent_code": "BT-G-18-012"
+    },
+    {
+      "code": "BT-C-19-001-001",
+      "name": "Lomtshokha",
+      "aliases": [],
+      "parent_code": "BT-G-19-001"
+    },
+    {
+      "code": "BT-C-19-001-002",
+      "name": "Jaroggang Dzawa",
+      "aliases": [],
+      "parent_code": "BT-G-19-001"
+    },
+    {
+      "code": "BT-C-19-001-003",
+      "name": "Lophokha Pagtakha",
+      "aliases": [],
+      "parent_code": "BT-G-19-001"
+    },
+    {
+      "code": "BT-C-19-001-004",
+      "name": "Rookha",
+      "aliases": [],
+      "parent_code": "BT-G-19-001"
+    },
+    {
+      "code": "BT-C-19-001-005",
+      "name": "Lawa Lamga",
+      "aliases": [],
+      "parent_code": "BT-G-19-001"
+    },
+    {
+      "code": "BT-C-19-002-001",
+      "name": "Bjednagloongpa Thingmakha",
+      "aliases": [],
+      "parent_code": "BT-G-19-002"
+    },
+    {
+      "code": "BT-C-19-002-002",
+      "name": "Tashitokha",
+      "aliases": [],
+      "parent_code": "BT-G-19-002"
+    },
+    {
+      "code": "BT-C-19-002-003",
+      "name": "Wachhey",
+      "aliases": [],
+      "parent_code": "BT-G-19-002"
+    },
+    {
+      "code": "BT-C-19-002-004",
+      "name": "Garzhikha Omchheygang",
+      "aliases": [],
+      "parent_code": "BT-G-19-002"
+    },
+    {
+      "code": "BT-C-19-002-005",
+      "name": "Ngawang Tongchennang",
+      "aliases": [],
+      "parent_code": "BT-G-19-002"
+    },
+    {
+      "code": "BT-C-19-003-001",
+      "name": "Umakha Toed",
+      "aliases": [],
+      "parent_code": "BT-G-19-003"
+    },
+    {
+      "code": "BT-C-19-003-002",
+      "name": "Kamichhu Umakha Maed",
+      "aliases": [],
+      "parent_code": "BT-G-19-003"
+    },
+    {
+      "code": "BT-C-19-003-003",
+      "name": "Kamina Wogyal",
+      "aliases": [],
+      "parent_code": "BT-G-19-003"
+    },
+    {
+      "code": "BT-C-19-003-004",
+      "name": "Gyapakha",
+      "aliases": [],
+      "parent_code": "BT-G-19-003"
+    },
+    {
+      "code": "BT-C-19-003-005",
+      "name": "Sili Taagsha",
+      "aliases": [],
+      "parent_code": "BT-G-19-003"
+    },
+    {
+      "code": "BT-C-19-004-001",
+      "name": "Godraang Taagsar",
+      "aliases": [],
+      "parent_code": "BT-G-19-004"
+    },
+    {
+      "code": "BT-C-19-004-002",
+      "name": "Tokaling Tomla",
+      "aliases": [],
+      "parent_code": "BT-G-19-004"
+    },
+    {
+      "code": "BT-C-19-004-003",
+      "name": "Tashidingkha Zimi",
+      "aliases": [],
+      "parent_code": "BT-G-19-004"
+    },
+    {
+      "code": "BT-C-19-004-004",
+      "name": "Uesagang",
+      "aliases": [],
+      "parent_code": "BT-G-19-004"
+    },
+    {
+      "code": "BT-C-19-004-005",
+      "name": "Doongdoongnyelsa Norbooding",
+      "aliases": [],
+      "parent_code": "BT-G-19-004"
+    },
+    {
+      "code": "BT-C-19-005-001",
+      "name": "Jangchen Koomboo",
+      "aliases": [],
+      "parent_code": "BT-G-19-005"
+    },
+    {
+      "code": "BT-C-19-005-002",
+      "name": "Gangteng",
+      "aliases": [],
+      "parent_code": "BT-G-19-005"
+    },
+    {
+      "code": "BT-C-19-005-003",
+      "name": "Yaekorwog",
+      "aliases": [],
+      "parent_code": "BT-G-19-005"
+    },
+    {
+      "code": "BT-C-19-005-004",
+      "name": "Tapaiteng Uega",
+      "aliases": [],
+      "parent_code": "BT-G-19-005"
+    },
+    {
+      "code": "BT-C-19-005-005",
+      "name": "Gorgoen",
+      "aliases": [],
+      "parent_code": "BT-G-19-005"
+    },
+    {
+      "code": "BT-C-19-006-001",
+      "name": "Changche Matshigpogto",
+      "aliases": [],
+      "parent_code": "BT-G-19-006"
+    },
+    {
+      "code": "BT-C-19-006-002",
+      "name": "Khamaedna",
+      "aliases": [],
+      "parent_code": "BT-G-19-006"
+    },
+    {
+      "code": "BT-C-19-006-003",
+      "name": "Khatoedkha",
+      "aliases": [],
+      "parent_code": "BT-G-19-006"
+    },
+    {
+      "code": "BT-C-19-006-004",
+      "name": "Changkha",
+      "aliases": [],
+      "parent_code": "BT-G-19-006"
+    },
+    {
+      "code": "BT-C-19-006-005",
+      "name": "Dabchhaykha Matshigkha",
+      "aliases": [],
+      "parent_code": "BT-G-19-006"
+    },
+    {
+      "code": "BT-C-19-007-001",
+      "name": "Shingkheykha Toed",
+      "aliases": [],
+      "parent_code": "BT-G-19-007"
+    },
+    {
+      "code": "BT-C-19-007-002",
+      "name": "Singkheykha Maed",
+      "aliases": [],
+      "parent_code": "BT-G-19-007"
+    },
+    {
+      "code": "BT-C-19-007-003",
+      "name": "Medpaisa Taabchhaekha",
+      "aliases": [],
+      "parent_code": "BT-G-19-007"
+    },
+    {
+      "code": "BT-C-19-007-004",
+      "name": "Haetshokha",
+      "aliases": [],
+      "parent_code": "BT-G-19-007"
+    },
+    {
+      "code": "BT-C-19-007-005",
+      "name": "Haebisa",
+      "aliases": [],
+      "parent_code": "BT-G-19-007"
+    },
+    {
+      "code": "BT-C-19-008-001",
+      "name": "Baedrog",
+      "aliases": [],
+      "parent_code": "BT-G-19-008"
+    },
+    {
+      "code": "BT-C-19-008-002",
+      "name": "Lengbi",
+      "aliases": [],
+      "parent_code": "BT-G-19-008"
+    },
+    {
+      "code": "BT-C-19-008-003",
+      "name": "Komathrang",
+      "aliases": [],
+      "parent_code": "BT-G-19-008"
+    },
+    {
+      "code": "BT-C-19-008-004",
+      "name": "Kazhi",
+      "aliases": [],
+      "parent_code": "BT-G-19-008"
+    },
+    {
+      "code": "BT-C-19-008-005",
+      "name": "Chegidp",
+      "aliases": [],
+      "parent_code": "BT-G-19-008"
+    },
+    {
+      "code": "BT-C-19-009-001",
+      "name": "Nagbisa",
+      "aliases": [],
+      "parent_code": "BT-G-19-009"
+    },
+    {
+      "code": "BT-C-19-009-002",
+      "name": "Uesagongm Thabji",
+      "aliases": [],
+      "parent_code": "BT-G-19-009"
+    },
+    {
+      "code": "BT-C-19-009-003",
+      "name": "Haebisa",
+      "aliases": [],
+      "parent_code": "BT-G-19-009"
+    },
+    {
+      "code": "BT-C-19-009-004",
+      "name": "Khoorjoongla Langmizi",
+      "aliases": [],
+      "parent_code": "BT-G-19-009"
+    },
+    {
+      "code": "BT-C-19-009-005",
+      "name": "Halued Uesawogm",
+      "aliases": [],
+      "parent_code": "BT-G-19-009"
+    },
+    {
+      "code": "BT-C-19-010-001",
+      "name": "Goensar Rajawog",
+      "aliases": [],
+      "parent_code": "BT-G-19-010"
+    },
+    {
+      "code": "BT-C-19-010-002",
+      "name": "Gangjab",
+      "aliases": [],
+      "parent_code": "BT-G-19-010"
+    },
+    {
+      "code": "BT-C-19-010-003",
+      "name": "Chitokha Pangkha",
+      "aliases": [],
+      "parent_code": "BT-G-19-010"
+    },
+    {
+      "code": "BT-C-19-010-004",
+      "name": "Samtengang",
+      "aliases": [],
+      "parent_code": "BT-G-19-010"
+    },
+    {
+      "code": "BT-C-19-010-005",
+      "name": "Geylegkha Kuenzangling",
+      "aliases": [],
+      "parent_code": "BT-G-19-010"
+    },
+    {
+      "code": "BT-C-19-010-006",
+      "name": "Chhaebhakha",
+      "aliases": [],
+      "parent_code": "BT-G-19-010"
+    },
+    {
+      "code": "BT-C-19-011-001",
+      "name": "Uesargang Wampoekhar",
+      "aliases": [],
+      "parent_code": "BT-G-19-011"
+    },
+    {
+      "code": "BT-C-19-011-002",
+      "name": "Chhungserkha Domkha",
+      "aliases": [],
+      "parent_code": "BT-G-19-011"
+    },
+    {
+      "code": "BT-C-19-011-003",
+      "name": "Chhunggoen",
+      "aliases": [],
+      "parent_code": "BT-G-19-011"
+    },
+    {
+      "code": "BT-C-19-011-004",
+      "name": "Goenkhar",
+      "aliases": [],
+      "parent_code": "BT-G-19-011"
+    },
+    {
+      "code": "BT-C-19-011-005",
+      "name": "Koomchhi Phangyuel",
+      "aliases": [],
+      "parent_code": "BT-G-19-011"
+    },
+    {
+      "code": "BT-C-19-012-001",
+      "name": "Damchhoe Gangphel",
+      "aliases": [],
+      "parent_code": "BT-G-19-012"
+    },
+    {
+      "code": "BT-C-19-012-002",
+      "name": "Dogsenang Gorphoog",
+      "aliases": [],
+      "parent_code": "BT-G-19-012"
+    },
+    {
+      "code": "BT-C-19-012-003",
+      "name": "Drangpa Pangsar",
+      "aliases": [],
+      "parent_code": "BT-G-19-012"
+    },
+    {
+      "code": "BT-C-19-012-004",
+      "name": "Khemdro Nemphel",
+      "aliases": [],
+      "parent_code": "BT-G-19-012"
+    },
+    {
+      "code": "BT-C-19-012-005",
+      "name": "Talachen Tawa Taphoog",
+      "aliases": [],
+      "parent_code": "BT-G-19-012"
+    },
+    {
+      "code": "BT-C-19-013-001",
+      "name": "Zamding",
+      "aliases": [],
+      "parent_code": "BT-G-19-013"
+    },
+    {
+      "code": "BT-C-19-013-002",
+      "name": "Bangtoedkha",
+      "aliases": [],
+      "parent_code": "BT-G-19-013"
+    },
+    {
+      "code": "BT-C-19-013-003",
+      "name": "Bjagphug",
+      "aliases": [],
+      "parent_code": "BT-G-19-013"
+    },
+    {
+      "code": "BT-C-19-013-004",
+      "name": "Gyala",
+      "aliases": [],
+      "parent_code": "BT-G-19-013"
+    },
+    {
+      "code": "BT-C-19-013-005",
+      "name": "Oola",
+      "aliases": [],
+      "parent_code": "BT-G-19-013"
+    },
+    {
+      "code": "BT-C-19-013-006",
+      "name": "Khothangkha",
+      "aliases": [],
+      "parent_code": "BT-G-19-013"
+    },
+    {
+      "code": "BT-C-19-014-001",
+      "name": "Booso Zeri",
+      "aliases": [],
+      "parent_code": "BT-G-19-014"
+    },
+    {
+      "code": "BT-C-19-014-002",
+      "name": "Longtoed",
+      "aliases": [],
+      "parent_code": "BT-G-19-014"
+    },
+    {
+      "code": "BT-C-19-014-003",
+      "name": "Boommilog",
+      "aliases": [],
+      "parent_code": "BT-G-19-014"
+    },
+    {
+      "code": "BT-C-19-014-004",
+      "name": "Nakha",
+      "aliases": [],
+      "parent_code": "BT-G-19-014"
+    },
+    {
+      "code": "BT-C-19-014-005",
+      "name": "Rukoobji",
+      "aliases": [],
+      "parent_code": "BT-G-19-014"
+    },
+    {
+      "code": "BT-C-19-015-001",
+      "name": "Martaloongchu",
+      "aliases": [],
+      "parent_code": "BT-G-19-015"
+    },
+    {
+      "code": "BT-C-19-015-002",
+      "name": "Thanggoo",
+      "aliases": [],
+      "parent_code": "BT-G-19-015"
+    },
+    {
+      "code": "BT-C-19-015-003",
+      "name": "Wangjokha",
+      "aliases": [],
+      "parent_code": "BT-G-19-015"
+    },
+    {
+      "code": "BT-C-19-015-004",
+      "name": "Jang Rinchhengang",
+      "aliases": [],
+      "parent_code": "BT-G-19-015"
+    },
+    {
+      "code": "BT-C-19-015-005",
+      "name": "Lho Rinchhengang",
+      "aliases": [],
+      "parent_code": "BT-G-19-015"
+    },
+    {
+      "code": "BT-C-20-001-001",
+      "name": "Bardo",
+      "aliases": [],
+      "parent_code": "BT-G-20-001"
+    },
+    {
+      "code": "BT-C-20-001-002",
+      "name": "Khomshar",
+      "aliases": [],
+      "parent_code": "BT-G-20-001"
+    },
+    {
+      "code": "BT-C-20-001-003",
+      "name": "Phulabi",
+      "aliases": [],
+      "parent_code": "BT-G-20-001"
+    },
+    {
+      "code": "BT-C-20-001-004",
+      "name": "Langdorbi",
+      "aliases": [],
+      "parent_code": "BT-G-20-001"
+    },
+    {
+      "code": "BT-C-20-001-005",
+      "name": "Digala",
+      "aliases": [],
+      "parent_code": "BT-G-20-001"
+    },
+    {
+      "code": "BT-C-20-002-001",
+      "name": "Dali",
+      "aliases": [],
+      "parent_code": "BT-G-20-002"
+    },
+    {
+      "code": "BT-C-20-002-002",
+      "name": "Bjokar",
+      "aliases": [],
+      "parent_code": "BT-G-20-002"
+    },
+    {
+      "code": "BT-C-20-002-003",
+      "name": "Kamati",
+      "aliases": [],
+      "parent_code": "BT-G-20-002"
+    },
+    {
+      "code": "BT-C-20-002-004",
+      "name": "Sarpong Namirgang",
+      "aliases": [],
+      "parent_code": "BT-G-20-002"
+    },
+    {
+      "code": "BT-C-20-002-005",
+      "name": "Chabdenba Dzarkabla",
+      "aliases": [],
+      "parent_code": "BT-G-20-002"
+    },
+    {
+      "code": "BT-C-20-003-001",
+      "name": "Mewangang",
+      "aliases": [],
+      "parent_code": "BT-G-20-003"
+    },
+    {
+      "code": "BT-C-20-003-002",
+      "name": "Budhashi",
+      "aliases": [],
+      "parent_code": "BT-G-20-003"
+    },
+    {
+      "code": "BT-C-20-003-003",
+      "name": "Lamthang",
+      "aliases": [],
+      "parent_code": "BT-G-20-003"
+    },
+    {
+      "code": "BT-C-20-003-004",
+      "name": "Lingmapong Samchhoeling",
+      "aliases": [],
+      "parent_code": "BT-G-20-003"
+    },
+    {
+      "code": "BT-C-20-003-005",
+      "name": "Lichibi",
+      "aliases": [],
+      "parent_code": "BT-G-20-003"
+    },
+    {
+      "code": "BT-C-20-004-001",
+      "name": "Dakphel Tali",
+      "aliases": [],
+      "parent_code": "BT-G-20-004"
+    },
+    {
+      "code": "BT-C-20-004-002",
+      "name": "Buli",
+      "aliases": [],
+      "parent_code": "BT-G-20-004"
+    },
+    {
+      "code": "BT-C-20-004-003",
+      "name": "Goleng",
+      "aliases": [],
+      "parent_code": "BT-G-20-004"
+    },
+    {
+      "code": "BT-C-20-004-004",
+      "name": "Nyakha",
+      "aliases": [],
+      "parent_code": "BT-G-20-004"
+    },
+    {
+      "code": "BT-C-20-004-005",
+      "name": "Duenmang",
+      "aliases": [],
+      "parent_code": "BT-G-20-004"
+    },
+    {
+      "code": "BT-C-20-005-001",
+      "name": "Kagtong",
+      "aliases": [],
+      "parent_code": "BT-G-20-005"
+    },
+    {
+      "code": "BT-C-20-005-002",
+      "name": "Ngangla Trong",
+      "aliases": [],
+      "parent_code": "BT-G-20-005"
+    },
+    {
+      "code": "BT-C-20-005-003",
+      "name": "Ribati",
+      "aliases": [],
+      "parent_code": "BT-G-20-005"
+    },
+    {
+      "code": "BT-C-20-005-004",
+      "name": "Marangduet",
+      "aliases": [],
+      "parent_code": "BT-G-20-005"
+    },
+    {
+      "code": "BT-C-20-005-005",
+      "name": "Panbang Sonamthang",
+      "aliases": [],
+      "parent_code": "BT-G-20-005"
+    },
+    {
+      "code": "BT-C-20-006-001",
+      "name": "Rongchola Dadijong",
+      "aliases": [],
+      "parent_code": "BT-G-20-006"
+    },
+    {
+      "code": "BT-C-20-006-002",
+      "name": "Mamong Trong Pantang",
+      "aliases": [],
+      "parent_code": "BT-G-20-006"
+    },
+    {
+      "code": "BT-C-20-006-003",
+      "name": "Panabi",
+      "aliases": [],
+      "parent_code": "BT-G-20-006"
+    },
+    {
+      "code": "BT-C-20-006-004",
+      "name": "Shalingtoed Tashibi",
+      "aliases": [],
+      "parent_code": "BT-G-20-006"
+    },
+    {
+      "code": "BT-C-20-006-005",
+      "name": "Chargngarzam",
+      "aliases": [],
+      "parent_code": "BT-G-20-006"
+    },
+    {
+      "code": "BT-C-20-007-001",
+      "name": "Singkhar",
+      "aliases": [],
+      "parent_code": "BT-G-20-007"
+    },
+    {
+      "code": "BT-C-20-007-002",
+      "name": "Wamling",
+      "aliases": [],
+      "parent_code": "BT-G-20-007"
+    },
+    {
+      "code": "BT-C-20-007-003",
+      "name": "Thrisa",
+      "aliases": [],
+      "parent_code": "BT-G-20-007"
+    },
+    {
+      "code": "BT-C-20-007-004",
+      "name": "Radi",
+      "aliases": [],
+      "parent_code": "BT-G-20-007"
+    },
+    {
+      "code": "BT-C-20-007-005",
+      "name": "Nyimzong Thajong",
+      "aliases": [],
+      "parent_code": "BT-G-20-007"
+    },
+    {
+      "code": "BT-C-20-008-001",
+      "name": "Dangkhar Trong",
+      "aliases": [],
+      "parent_code": "BT-G-20-008"
+    },
+    {
+      "code": "BT-C-20-008-002",
+      "name": "Berti Tagma",
+      "aliases": [],
+      "parent_code": "BT-G-20-008"
+    },
+    {
+      "code": "BT-C-20-008-003",
+      "name": "Tshanglajong Zurphel",
+      "aliases": [],
+      "parent_code": "BT-G-20-008"
+    },
+    {
+      "code": "BT-C-20-008-004",
+      "name": "Soobdrang",
+      "aliases": [],
+      "parent_code": "BT-G-20-008"
+    },
+    {
+      "code": "BT-C-20-008-005",
+      "name": "Gongphu",
+      "aliases": [],
+      "parent_code": "BT-G-20-008"
+    }
+  ]
 }

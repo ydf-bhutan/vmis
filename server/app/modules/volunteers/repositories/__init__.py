@@ -51,8 +51,11 @@ async def consents(
             .where(
                 or_(
                     User.username.icontains(volunteer_search, autoescape=True),
-                    func.concat(
-                        UserProfile.first_name, " ", UserProfile.last_name
+                    func.concat_ws(
+                        " ",
+                        UserProfile.first_name,
+                        UserProfile.middle_name,
+                        UserProfile.last_name,
                     ).icontains(volunteer_search, autoescape=True),
                 )
             )

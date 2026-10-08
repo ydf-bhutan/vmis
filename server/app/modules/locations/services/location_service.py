@@ -38,6 +38,11 @@ async def validate(
     location_type = await location_type_service.get(session, row.location_type_id)
     if location_type.country_id != row.country_id:
         conflict("Location type belongs to another country")
+    if country.iso2 == "BT":
+        if location_type.code not in {"DZONGKHAG", "GEWOG", "CHIWOG"}:
+            conflict("Bhutan supports only Dzongkhag, Gewog and Chiwog locations")
+        if row.parent_id is None and location_type.code != "DZONGKHAG":
+            conflict("Only Dzongkhags can be Bhutan root locations")
     if row.is_active and (not country.is_active or not location_type.is_active):
         conflict("Active locations require an active country and type")
     rules = {
@@ -61,6 +66,11 @@ async def validate(
         if len(path) + height >= repo.MAX_HIERARCHY_DEPTH:
             conflict("Hierarchy exceeds the maximum of 64 nodes per path")
         parent_type = await location_type_service.get(session, parent.location_type_id)
+        if country.iso2 == "BT" and (parent_type.code, location_type.code) not in {
+            ("DZONGKHAG", "GEWOG"),
+            ("GEWOG", "CHIWOG"),
+        }:
+            conflict("Bhutan hierarchy must be Dzongkhag -> Gewog -> Chiwog")
         await location_type_service.validate_edge(
             session, parent_type, location_type, configured_rules=rules
         )

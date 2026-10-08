@@ -18,6 +18,7 @@ def register_models() -> None:
         "coordinators",
         "onboarding",
         "emails",
+        "notifications",
         "resources",
     ):
         import_module(f"app.modules.{domain}.models")

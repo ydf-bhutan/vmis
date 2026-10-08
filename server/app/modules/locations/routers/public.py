@@ -78,6 +78,20 @@ async def roots(
     return {"data": rows, "meta": meta}
 
 
+@router.get("/areas", response_model=PaginatedApiResponse[LocationSummary])
+async def areas(
+    country_id: uuid.UUID,
+    location_type_code: str | None = Query(None, max_length=50),
+    pagination: PaginationParams = Depends(pagination_params),
+    session: AsyncSession = Depends(get_db),
+):
+    await country_service.get(session, country_id, active_only=True)
+    rows, meta = await locations.list_filtered(
+        session, pagination, country_id=country_id, type_code=location_type_code
+    )
+    return {"data": rows, "meta": meta}
+
+
 @router.get("/search", response_model=ApiResponse[list[LocationSummary]])
 async def search(
     q: str = Query(min_length=1, max_length=200),

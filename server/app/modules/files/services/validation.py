@@ -66,11 +66,12 @@ def detect_mime(content: bytes) -> str:
     return str(found.mime)
 
 
-def content_disposition(filename: str) -> str:
+def content_disposition(filename: str, *, inline: bool = False) -> str:
     # ASCII fallback plus RFC 5987 encoding; no controls or quoted-header injection.
     safe = safe_filename(filename)
     ascii_name = re.sub(r"[^A-Za-z0-9._ -]", "_", safe)[:150] or "download"
-    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(safe, safe='')}"
+    disposition = "inline" if inline else "attachment"
+    return f"{disposition}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(safe, safe='')}"
 
 
 def utcnow() -> datetime:

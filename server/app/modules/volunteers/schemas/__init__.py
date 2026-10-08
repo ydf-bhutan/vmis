@@ -18,9 +18,12 @@ class PersonalProfileUpdate(PatchInput):
     nullable_fields: ClassVar[frozenset[str]] = frozenset(
         {
             "middle_name",
+            "last_name",
             "gender",
             "phone",
             "location_id",
+            "country_id",
+            "qualification_id",
             "marital_status",
             "qualification",
             "address_text",
@@ -29,14 +32,14 @@ class PersonalProfileUpdate(PatchInput):
     first_name: (
         Annotated[str, StringConstraints(min_length=1, max_length=100)] | None
     ) = None
-    last_name: (
-        Annotated[str, StringConstraints(min_length=1, max_length=100)] | None
-    ) = None
+    last_name: str | None = Field(None, max_length=100)
     middle_name: str | None = Field(None, max_length=100)
     date_of_birth: date | None = None
     gender: GenderCode | None = None
     phone: str | None = Field(None, min_length=1, max_length=30)
     location_id: uuid.UUID | None = None
+    country_id: uuid.UUID | None = None
+    qualification_id: uuid.UUID | None = None
     marital_status: (
         Literal[
             "Single",
@@ -51,6 +54,11 @@ class PersonalProfileUpdate(PatchInput):
     ) = None
     qualification: str | None = Field(None, max_length=255)
     address_text: str | None = Field(None, max_length=2000)
+
+    @field_validator("middle_name", "last_name", mode="before")
+    @classmethod
+    def normalize_optional_name(cls, value: object) -> object:
+        return (value.strip() or None) if isinstance(value, str) else value
 
     @field_validator("date_of_birth")
     @classmethod
@@ -70,6 +78,8 @@ class PersonalProfileResponse(Input):
     gender: GenderCode | None
     phone: str | None
     location_id: uuid.UUID | None
+    country_id: uuid.UUID | None
+    qualification_id: uuid.UUID | None
     marital_status: str | None
     qualification: str | None
     address_text: str | None
@@ -82,13 +92,14 @@ Skill = Annotated[
 
 class VolunteerProfileUpdate(PatchInput):
     nullable_fields: ClassVar[frozenset[str]] = frozenset(
-        {"education_details", "motivation", "volunteer_term"}
+        {"education_details", "motivation", "volunteer_term", "volunteer_term_id"}
     )
     skills: list[Skill] | None = Field(None, max_length=50)
     interests: list[Skill] | None = Field(None, max_length=50)
     education_details: str | None = Field(None, max_length=2000)
     motivation: str | None = Field(None, max_length=2000)
-    volunteer_term: str | None = Field(None, min_length=1, max_length=50)
+    volunteer_term: str | None = Field(None, min_length=1, max_length=150)
+    volunteer_term_id: uuid.UUID | None = None
 
 
 class VolunteerProfileResponse(Read):
@@ -98,6 +109,7 @@ class VolunteerProfileResponse(Read):
     education_details: str | None
     motivation: str | None
     volunteer_term: str | None
+    volunteer_term_id: uuid.UUID | None
 
 
 class ConsentCreate(Input):
@@ -147,6 +159,7 @@ class VolunteerDirectoryEntry(Input):
     user_id: uuid.UUID
     username: str
     first_name: str | None
+    middle_name: str | None = None
     last_name: str | None
     account_status: str
 

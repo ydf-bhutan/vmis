@@ -28,7 +28,7 @@ http:
         "organization": "GCIT",
         "dzongkhag": "Sarpang",
         "gewog": "Samtenling",
-        "village": "Samtenthang",
+        "chiwog": "Samthenthang",
         "role_id": "{{role_id}}"
       }
   auth:
@@ -64,7 +64,7 @@ docs: |-
 
   | Editable | Read-only / separate endpoint |
   | --- | --- |
-  | Full name, CID, email, DOB, gender, marital status, phone, qualification, country, volunteer term, organization, Dzongkhag, Gewog, village, role | User ID, invitation-link time, email verification time, last login, created/updated timestamps |
+  | Full name, CID, email, DOB, gender, marital status, phone, qualification, country, volunteer term, organization, Dzongkhag, Gewog, chiwog, role | User ID, invitation-link time, email verification time, last login, created/updated timestamps |
 
   Account status is changed separately with **Activate User** or **Deactivate User**.
 
@@ -102,3 +102,8 @@ docs: |-
 
   Dashboard labels resolve to canonical country/location records, volunteer terms and organization memberships. Ambiguous organization names are rejected. Declaring an organization does not bypass affiliation review.
   Dzongkhag coordinators need a current role and a live assignment, can manage users only inside that area, and can assign only VOLUNTEER/APPLICANT. Administrator appointments use the coordinator approval/assignment workflows.
+
+  `chiwog` is optional (maximum 200 characters). Omit it or send null for a
+  Gewog-level selection. If supplied, it must belong to the selected Gewog
+  under the selected Dzongkhag in Bhutan. The backend stores the canonical
+  location UUID and derives its Chiwog label; it does not create a village.

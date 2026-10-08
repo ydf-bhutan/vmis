@@ -28,7 +28,7 @@ http:
         "organization": "GCIT",
         "dzongkhag": "Sarpang",
         "gewog": "Samtenling",
-        "village": "Samtenthang",
+        "chiwog": "Samthenthang",
         "role_id": "{{role_id}}"
       }
   auth:
@@ -82,7 +82,7 @@ docs: |-
   | `volunteer_term` | Yes | Selected active term label from `GET /volunteer-terms`, maximum 100 characters. |
   | `organization` | No | Maximum 200 characters; send `null` when not applicable. |
   | `dzongkhag`, `gewog` | Yes | Selected location labels, maximum 100 characters each. |
-  | `village` | Yes | Selected village label, maximum 150 characters. |
+  | `chiwog` | No | Optional selected Chiwog label, maximum 200 characters. Omit or send null to retain the selected Gewog as the deepest location. |
   | `role_id` | Yes | UUID of an active role from **List Roles**. A role is reusable by any number of users. |
 
   Username and reason for joining are not invitation inputs. The backend creates an internal legacy username automatically.

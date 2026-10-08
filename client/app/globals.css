@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "lenis/dist/lenis.css";
 @source not "../.tmp-coordinators-pdf";
 @source "../features/about";
 @source "../features/coordinators";

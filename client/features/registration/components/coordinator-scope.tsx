@@ -9,6 +9,8 @@ import type {
   Organization,
 } from "@/features/registration/types/api"
 import type { ReactNode } from "react"
+import { RegistrationLocationFields } from "./registration-location-fields"
+import type { RegistrationCountry } from "../types/api"
 
 type FieldRenderer = (
   name: keyof OrganizationDraft,
@@ -29,6 +31,8 @@ export function CoordinatorScope({
   onSupportingChange,
   field,
   districts,
+  countries,
+  onLocationChange,
   organizationTypes,
   disabled = false,
 }: {
@@ -42,26 +46,29 @@ export function CoordinatorScope({
   onSupportingChange: (file: File | null) => void
   field: FieldRenderer
   districts: DirectoryItem[]
+  countries: RegistrationCountry[]
+  onLocationChange: (
+    name: "country" | "dzongkhag" | "gewog" | "chiwog",
+    value: string
+  ) => void
   organizationTypes: DirectoryItem[]
   disabled?: boolean
 }) {
   return (
     <div className="flex flex-col gap-5">
-      {field(
-        "dzongkhag",
-        kind === "cluster"
-          ? "Organization's Dzongkhag"
-          : "Dzongkhag you are applying to coordinate",
-        {
-          required: true,
-          options: districts.map((row) => ({ label: row.name, value: row.id })),
-          placeholder: "Select Dzongkhag",
-        }
-      )}
+      <RegistrationLocationFields
+        draft={draft}
+        countries={countries}
+        districts={districts}
+        onChange={onLocationChange}
+        errors={errors}
+        disabled={disabled}
+      />
       {kind === "dzongkhag" ? (
         <p className="rounded-lg bg-muted/35 px-4 py-3 text-xs leading-6 text-muted-foreground">
-          Your application will be reviewed before any coordinator role or
-          district assignment is granted.
+          Dzongkhag coordination is available in Bhutan. Your application will
+          be reviewed before any coordinator role or district assignment is
+          granted.
         </p>
       ) : requestOrganization ? (
         <>
@@ -122,7 +129,8 @@ export function CoordinatorScope({
         </>
       ) : (
         <OrganizationPicker
-          key={draft.dzongkhag}
+          key={`${draft.country}:${draft.dzongkhag}`}
+          countryId={draft.country}
           locationId={draft.dzongkhag}
           selected={draft.organizationId}
           onSelect={onSelectOrganization}

@@ -48,7 +48,7 @@ const emptyForm: ManagedUserInput = {
   organization: "",
   dzongkhag: "",
   gewog: "",
-  village: "",
+  chiwog: "",
   role: "",
   reasonForJoining: "",
 }
@@ -127,7 +127,7 @@ const userSchema = z.object({
   organization: z.string().trim(),
   dzongkhag: z.string().trim().min(1, "Dzongkhag is required."),
   gewog: z.string().trim().min(1, "Gewog is required."),
-  village: z.string().trim().min(1, "Village is required."),
+  chiwog: z.string().trim(),
   role: z.string().min(1, "Assigned role is required."),
   reasonForJoining: z.string(),
 })
@@ -161,7 +161,7 @@ export function UserForm({
             organization: user.organization,
             dzongkhag: user.dzongkhag,
             gewog: user.gewog,
-            village: user.village,
+            chiwog: user.chiwog,
             role: user.role,
             reasonForJoining: user.reasonForJoining,
           }
@@ -241,7 +241,7 @@ export function UserForm({
       organization: result.data.organization || null,
       dzongkhag: result.data.dzongkhag,
       gewog: result.data.gewog,
-      village: result.data.village,
+      chiwog: result.data.chiwog,
       role_id: role.id,
     })
     if (mode === "create") createMutation.mutate(payload)
@@ -302,6 +302,7 @@ export function UserForm({
         >
           <SelectTrigger
             id={key}
+            className="w-full bg-card data-[size=default]:h-9"
             aria-invalid={Boolean(errors[key])}
             aria-describedby={errors[key] ? `${key}-error` : undefined}
           >
@@ -484,7 +485,7 @@ export function UserForm({
             {textField("gewog", "Gewog", true, "Enter gewog")}
           </div>
           <div className="lg:col-span-6">
-            {textField("village", "Village", true, "Enter village")}
+            {textField("chiwog", "Chiwog", false, "Enter chiwog (optional)")}
           </div>
           <div className="lg:col-span-6">
             {selectField("role", "Assign role", true, "Assign a role")}

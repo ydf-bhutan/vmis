@@ -48,9 +48,11 @@ docs: |
 
   | Field | Required | Type and constraints |
   | --- | --- | --- |
-  | `first_name` | False | string; minLength=1; maxLength=100 or null |
-  | `last_name` | False | string; minLength=1; maxLength=100 or null |
+  | `first_name` | False | string; minLength=1; maxLength=100; cannot be null; required for initial profile creation |
+  | `last_name` | False | string; maxLength=100 or null; blank clears |
   | `middle_name` | False | string; maxLength=100 or null |
+
+  Omitting middle/last name preserves the current value. Explicit null, empty or whitespace-only input clears it. First name remains required and cannot be cleared.
   | `date_of_birth` | False | date or null |
   | `gender` | False | MALE, FEMALE, OTHER, PREFER_NOT_TO_SAY or null |
   | `phone` | False | string; minLength=1; maxLength=30 or null |

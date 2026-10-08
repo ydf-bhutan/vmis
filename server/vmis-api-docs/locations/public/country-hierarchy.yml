@@ -107,19 +107,6 @@ docs: |
           "sort_order": 0
         },
         {
-          "id": "3574f8c4-42c5-45bc-ba07-8146cfcb5165",
-          "created_at": "2026-10-04T17:41:37.618614Z",
-          "updated_at": "2026-10-04T17:41:37.618614Z",
-          "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
-          "code": "THROMDE",
-          "name": "Thromde",
-          "category": "URBAN",
-          "level_order": 20,
-          "is_required": false,
-          "is_active": true,
-          "sort_order": 0
-        },
-        {
           "id": "c5ad89b6-3361-415e-b004-655335d4b3f3",
           "created_at": "2026-10-04T17:41:37.618614Z",
           "updated_at": "2026-10-04T17:41:37.618614Z",
@@ -128,19 +115,6 @@ docs: |
           "name": "Chiwog",
           "category": "ELECTORAL",
           "level_order": 30,
-          "is_required": false,
-          "is_active": true,
-          "sort_order": 0
-        },
-        {
-          "id": "8f52a43a-c8ec-457d-8017-31ef61944b15",
-          "created_at": "2026-10-04T17:41:37.618614Z",
-          "updated_at": "2026-10-04T17:41:37.618614Z",
-          "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
-          "code": "VILLAGE",
-          "name": "Village",
-          "category": "LOCALITY",
-          "level_order": 40,
           "is_required": false,
           "is_active": true,
           "sort_order": 0
@@ -153,28 +127,8 @@ docs: |
           "created_at": "2026-10-04T17:41:37.618614Z"
         },
         {
-          "parent_type_id": "97e989ab-1edd-4af0-b0f4-33a8be5728ce",
-          "child_type_id": "3574f8c4-42c5-45bc-ba07-8146cfcb5165",
-          "created_at": "2026-10-04T17:41:37.618614Z"
-        },
-        {
           "parent_type_id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
           "child_type_id": "c5ad89b6-3361-415e-b004-655335d4b3f3",
-          "created_at": "2026-10-04T17:41:37.618614Z"
-        },
-        {
-          "parent_type_id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
-          "child_type_id": "8f52a43a-c8ec-457d-8017-31ef61944b15",
-          "created_at": "2026-10-04T17:41:37.618614Z"
-        },
-        {
-          "parent_type_id": "3574f8c4-42c5-45bc-ba07-8146cfcb5165",
-          "child_type_id": "8f52a43a-c8ec-457d-8017-31ef61944b15",
-          "created_at": "2026-10-04T17:41:37.618614Z"
-        },
-        {
-          "parent_type_id": "c5ad89b6-3361-415e-b004-655335d4b3f3",
-          "child_type_id": "8f52a43a-c8ec-457d-8017-31ef61944b15",
           "created_at": "2026-10-04T17:41:37.618614Z"
         }
       ]

@@ -14,8 +14,12 @@ Migration: `alembic/versions/20261004_0003_locations.py`, revision
 coordinate/name/code checks and case-insensitive partial unique indexes for roots
 and siblings. No extensions or country-specific database enums are required.
 
-There are no master-data hard-delete APIs. Unused parent-rule configuration can
-be removed. No addresses, organizations, events or frontend changes are included.
+Unused countries, location types and locations have permission-protected DELETE
+APIs. All foreign-key references block deletion, including inactive/historical
+references and parent rules. There is no cascade or automatic detachment. Retain
+referenced records using deactivation. Actor, timestamp and a before snapshot are
+retained atomically in audit logs. Migration `20261008_0017` adds the delete
+permissions and grants them to ADMIN; custom roles need explicit grants.
 
 ## Lifecycle and hierarchy rules
 
@@ -36,6 +40,8 @@ be removed. No addresses, organizations, events or frontend changes are included
 - Every writer, including imports, locks its country with `FOR UPDATE`. This
   serializes concurrent hierarchy mutations within a country. Errors roll back;
   database conflicts return safe 409 responses without exposing stack traces.
+  Deletion also locks the target row: foreign-key key-share locks serialize
+  concurrent references from modules outside the country-lock protocol.
 - Names are trimmed and compared case-insensitively within country/parent/type.
   Duplicate inactive names are also rejected. Internal whitespace is preserved.
 - Maximum path: 64 nodes. Trees/descendants allow depth 1–10, default 3, and at
@@ -52,7 +58,7 @@ access. `Permission` now includes non-null `module`, `is_active`, and `updated_a
 with module and module/activity indexes. Backfill uses existing lower-case resource
 prefixes, falling back to `system`; existing codes are unchanged.
 
-The existing `resource.action` convention is retained. All 17 permissions are
+The existing `resource.action` convention is retained. All 20 permissions are
 assigned to the existing `ADMIN` role; `COORDINATOR`/`VOLUNTEER` receive none:
 
 ```text
@@ -62,16 +68,19 @@ locations.countries.create
 locations.countries.update
 locations.countries.activate
 locations.countries.deactivate
+locations.countries.delete
 locations.types.create
 locations.types.update
 locations.types.activate
 locations.types.deactivate
+locations.types.delete
 locations.parent_rules.manage
 locations.areas.create
 locations.areas.update
 locations.areas.move
 locations.areas.activate
 locations.areas.deactivate
+locations.areas.delete
 locations.areas.bulk_manage
 ```
 
@@ -102,13 +111,13 @@ and root-to-leaf location summaries. Types are ordered by level/sort/name.
 
 | Admin prefix `/api/v1/admin/locations` | Methods |
 | --- | --- |
-| `/countries`, `/countries/{country_id}` | GET/POST, GET/PATCH |
+| `/countries`, `/countries/{country_id}` | GET/POST, GET/PATCH/DELETE |
 | `/countries/{country_id}/activate`, `/deactivate` | POST |
-| `/types`, `/types/{type_id}` | GET/POST, GET/PATCH |
+| `/types`, `/types/{type_id}` | GET/POST, GET/PATCH/DELETE |
 | `/types/{type_id}/activate`, `/deactivate` | POST |
 | `/parent-rules` | GET (country required), POST |
 | `/parent-rules/{parent_type_id}/{child_type_id}` | DELETE |
-| Empty prefix, `/{location_id}` | GET/POST, GET/PATCH |
+| Empty prefix, `/{location_id}` | GET/POST, GET/PATCH/DELETE |
 | `/{location_id}/move` | POST `{ "parent_id": "uuid or null" }` |
 | `/{location_id}/activate`, `/deactivate` | POST; deactivation accepts cascade |
 | `/{location_id}/children`, `/descendants` | GET; inactive/depth options |
@@ -140,11 +149,16 @@ uv run uvicorn app.main:app --reload
 
 Seeds preserve administrator-created/edited records and activation. The matching
 admin password is preserved. Geography seeds commit once per command and roll
-back on invalid records. Summaries include created/updated/skipped; updated is
-intentionally zero under the insert-preserving policy. Expected clean counts:
-249 countries, 5 Bhutan types, 6 rules, 20 Dzongkhags; no Gewog/urban/Chiwog/village
-nodes. Source spellings, dates, conflicts and missing data are documented in
-`app/seeders/data/README.md`.
+back on invalid records. Summaries include created/updated/skipped; updated reports seed codes attached
+to matching uncoded locations. Expected clean counts: 249 countries, 3 Bhutan
+types, 2 rules, 20 Dzongkhags, 205 Gewogs and 1,044 Chiwogs. The rural hierarchy
+is Dzongkhag -> Gewog -> Chiwog, imported from the supplied workbook. No Thromdes
+or villages are imported. The seeder removes unused legacy Village/Thromde nodes, types and unsupported
+parent rules atomically, with system audit entries. If any legacy node is still
+referenced, the entire import fails and rolls back; migrate its references explicitly
+before retrying. Unknown additional Bhutan types require manual review. Use `--dry-run` to validate and roll back before
+applying. Provenance, refresh instructions and conflict behavior are documented
+in `app/seeders/data/README.md`.
 
 ## Disposable verification
 
@@ -179,7 +193,9 @@ For HTTP development, configure REFRESH_COOKIE_SECURE=false. Postman retains
 refresh tokens in its cookie jar; login/refresh save data.access_token.
 
 1. Run Auth, then Public Locations. Scripts discover Bhutan and Thimphu IDs, check
-   20 Dzongkhags and retrieve types/hierarchy/path. Thimphu children are empty.
+   20 Dzongkhags and retrieve types/hierarchy/path. Thimphu has 8 seeded Gewogs.
+   Use paginated children reads for Gewogs/Chiwogs; the complete national tree
+   exceeds the 1,000-node limit, so choose depth 1 or a specific Dzongkhag root.
 2. On a disposable QA DB, run Countries, Types, Rules and Locations in folder order.
    Requests save the country/type/root/child IDs. ZZ/ZZZ is a QA placeholder, not
    seeded geography. All test names start with VMIS TEST.

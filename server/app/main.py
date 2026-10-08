@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -17,20 +19,29 @@ from app.integrations.object_storage.exceptions import (
 from app.modules.auth.routers.auth import router as auth_router
 from app.modules.coordinators.routers import router as coordinators_router
 from app.modules.emails.routers import router as emails_router
-from app.modules.emails.services.runtime import app_email_worker
 from app.modules.files.routers import router as files_router
 from app.modules.files.services.logging import configure_file_logging
 from app.modules.locations.routers.admin import router as admin_locations_router
 from app.modules.locations.routers.public import router as locations_router
 from app.modules.lookups.routers import router as lookups_router
+from app.modules.notifications.routers import router as notifications_router
+from app.modules.notifications.services.runtime import app_notification_workers
 from app.modules.onboarding.routers import router as onboarding_router
+from app.modules.onboarding.routers.audit import router as audit_router
 from app.modules.organizations.routers import router as organizations_router
 from app.modules.permissions.routers import router as permissions_router
 from app.modules.resources.routers import (
     resource_categories_router,
     volunteer_terms_router,
 )
+from app.modules.resources.routers.badge_rules import router as badge_rules_router
+from app.modules.resources.routers.event_types import router as event_types_router
+from app.modules.resources.routers.occupations import router as occupations_router
+from app.modules.resources.routers.public import router as public_catalogs_router
+from app.modules.resources.routers.qualifications import router as qualifications_router
+from app.modules.resources.routers.skills import router as skills_router
 from app.modules.roles.routers import router as roles_router
+from app.modules.users.routers.account import router as account_router
 from app.modules.users.routers.management import router as users_router
 from app.modules.users.routers.volunteers import router as volunteers_router
 from app.modules.volunteers.routers import router as volunteer_onboarding_router
@@ -56,7 +67,7 @@ async def lifespan(application: FastAPI):
                     configured.s3_private_bucket or ""
                 )
     try:
-        async with app_email_worker(configured):
+        async with app_notification_workers(configured):
             yield
     finally:
         await close_database_connection()
@@ -81,22 +92,50 @@ app.add_middleware(
 )
 
 app.include_router(users_router)
+app.include_router(account_router)
 app.include_router(lookups_router)
+app.include_router(event_types_router)
+app.include_router(badge_rules_router)
+app.include_router(skills_router)
+app.include_router(occupations_router)
 app.include_router(resource_categories_router)
 app.include_router(volunteer_terms_router)
+app.include_router(public_catalogs_router)
+app.include_router(qualifications_router)
 app.include_router(auth_router)
 app.include_router(files_router)
 app.include_router(organizations_router)
 app.include_router(volunteer_onboarding_router)
 app.include_router(coordinators_router)
 app.include_router(emails_router)
+app.include_router(notifications_router)
 app.include_router(onboarding_router)
+app.include_router(audit_router)
 app.include_router(health_router)
 app.include_router(volunteers_router)
 app.include_router(roles_router)
 app.include_router(permissions_router)
 app.include_router(locations_router)
 app.include_router(admin_locations_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def credential_validation_error(request: Request, exc: RequestValidationError):
+    if (
+        request.url.path.startswith(("/api/v1/auth", "/api/v1/admin/notifications"))
+        or request.url.path == "/api/v1/volunteers/register"
+    ):
+        # FastAPI's default includes rejected input, which may contain passwords.
+        return JSONResponse(
+            status_code=422,
+            content={
+                "detail": [
+                    {key: error[key] for key in ("type", "loc", "msg")}
+                    for error in exc.errors()
+                ]
+            },
+        )
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.middleware("http")
@@ -107,6 +146,11 @@ async def file_cache_control(request: Request, call_next):
             "/api/v1/files",
             "/api/v1/users",
             "/api/v1/auth",
+            "/api/v1/event-types",
+            "/api/v1/badge-rules",
+            "/api/v1/admin/notifications",
+            "/api/v1/skills",
+            "/api/v1/occupations",
             "/api/v1/roles",
             "/api/v1/permissions",
             "/api/v1/me",

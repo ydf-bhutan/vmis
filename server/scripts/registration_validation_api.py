@@ -146,6 +146,9 @@ async def state(username: str, db: AsyncSession = Depends(get_db)):
     return {
         "user_id": str(user.id),
         "roles": roles,
+        "first_name": profile.first_name,
+        "middle_name": profile.middle_name,
+        "last_name": profile.last_name,
         "email_verified": user.email_verified_at is not None,
         "qualification": profile.qualification,
         "marital_status": profile.marital_status,
@@ -222,6 +225,7 @@ async def prepare():
             name=f"Registration QA school {prefix}",
             organization_type_id=school.id,
             location_id=district.id,
+            country_id=district.country_id,
             status="ACTIVE",
         )
         db.add(row)

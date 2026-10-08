@@ -22,9 +22,11 @@ docs: |
 
   Read the current authenticated account and its effective permissions.
 
+  Identity includes nullable first_name, middle_name and last_name plus full_name for display, and nullable avatar_file_id. Full name joins available names, then falls back to a legacy full name or username. GET /me/avatar provides the expiring private image URL. See the Me request for the complete response contract. Password changes invalidate older bearer credentials.
+
   Method: `GET`. URL: `{{base_url}}/auth/me`. Success: `200`.
   Response: `{ success, message, data }`.
   ## Security
 
   Supply the shared bearer access_token. Permissions are enforced on the server.
-  Errors: 401 for invalid sessions, 403 for missing permission, 404 for missing IDs, 409 for catalog conflicts and 422 for invalid fields.
+  Errors: 401 for missing, invalid, expired, inactive-account, or password-invalidated bearer credentials. No administrator permission is required. Responses are not cached.

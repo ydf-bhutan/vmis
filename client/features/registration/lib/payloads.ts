@@ -10,22 +10,28 @@ const genders: Record<string, string> = {
   Other: "OTHER",
   "Prefer not to say": "PREFER_NOT_TO_SAY",
 }
-export function personalPayload(draft: PersonalDraft, location: string) {
+export function personalPayload(draft: PersonalDraft & OrganizationDraft) {
   return {
     first_name: draft.firstName.trim(),
-    last_name: draft.lastName.trim(),
+    middle_name: draft.middleName.trim() || null,
+    last_name: draft.lastName.trim() || null,
     gender: genders[draft.gender],
     date_of_birth: draft.dateOfBirth,
     phone: phoneForApi(draft.phone),
-    location_id: location,
+    country_id: draft.country,
+    location_id:
+      draft.countryCode === "BT"
+        ? draft.chiwog || draft.gewog || draft.dzongkhag || null
+        : null,
     marital_status: draft.maritalStatus || null,
-    qualification: draft.qualification || null,
+    qualification_id: draft.qualification || null,
   }
 }
 export function profileDraft(profile: PersonalProfile): Partial<PersonalDraft> {
   return {
-    firstName: profile.first_name,
-    lastName: profile.last_name,
+    firstName: profile.first_name ?? "",
+    middleName: profile.middle_name ?? "",
+    lastName: profile.last_name ?? "",
     dateOfBirth: profile.date_of_birth ?? "",
     gender:
       Object.entries(genders).find(
@@ -33,7 +39,7 @@ export function profileDraft(profile: PersonalProfile): Partial<PersonalDraft> {
       )?.[0] ?? "",
     phone: profile.phone ?? "",
     maritalStatus: profile.marital_status ?? "",
-    qualification: profile.qualification ?? "",
+    qualification: profile.qualification_id ?? "",
   }
 }
 export function organizationPayload(
@@ -43,7 +49,11 @@ export function organizationPayload(
   return {
     organization_name: draft.organizationName.trim(),
     organization_type_id: draft.organizationType,
-    location_id: draft.dzongkhag,
+    country_id: draft.country,
+    location_id:
+      draft.countryCode === "BT"
+        ? draft.chiwog || draft.gewog || draft.dzongkhag || null
+        : null,
     address_text: draft.organizationAddress.trim(),
     email: draft.organizationEmail.trim() || null,
     phone: phoneForApi(draft.organizationPhone) || null,

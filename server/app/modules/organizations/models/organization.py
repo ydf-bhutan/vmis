@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     String,
@@ -31,6 +32,9 @@ class Organization(IdentityTimestamps, Base):
     location_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("locations.id", ondelete="RESTRICT")
     )
+    country_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("countries.id", ondelete="RESTRICT"), index=True
+    )
     address_text: Mapped[str | None] = mapped_column(Text)
     latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     longitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
@@ -46,6 +50,12 @@ class Organization(IdentityTimestamps, Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["location_id", "country_id"],
+            ["locations.id", "locations.country_id"],
+            name="fk_organizations_location_country",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint(
             "status IN ('ACTIVE','SUSPENDED','ARCHIVED')",
             name="ck_organizations_status",
@@ -60,6 +70,7 @@ class Organization(IdentityTimestamps, Base):
         Index(
             "uq_organizations_identity",
             "organization_type_id",
+            "country_id",
             "location_id",
             func.lower(func.btrim(name)),
             unique=True,

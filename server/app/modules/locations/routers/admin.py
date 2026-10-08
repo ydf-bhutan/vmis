@@ -31,6 +31,7 @@ from app.modules.locations.schemas.location_type import (
 )
 from app.modules.locations.services import (
     country_service,
+    deletion,
     location_service,
     location_type_service,
 )
@@ -112,6 +113,16 @@ async def update_country(
     return {"data": await country_service.update(session, country_id, data)}
 
 
+@router.delete("/countries/{country_id}", response_model=ApiResponse[None])
+async def delete_country(
+    country_id: uuid.UUID,
+    user: User = Depends(require_permission("locations.countries.delete")),
+    session: AsyncSession = Depends(get_db),
+):
+    await deletion.remove(session, "countries", country_id, user.id)
+    return {"data": None}
+
+
 @router.post(
     "/countries/{country_id}/activate", response_model=ApiResponse[CountryResponse]
 )
@@ -189,6 +200,16 @@ async def update_type(
     session: AsyncSession = Depends(get_db),
 ):
     return {"data": await location_type_service.update(session, type_id, data)}
+
+
+@router.delete("/types/{type_id}", response_model=ApiResponse[None])
+async def delete_type(
+    type_id: uuid.UUID,
+    user: User = Depends(require_permission("locations.types.delete")),
+    session: AsyncSession = Depends(get_db),
+):
+    await deletion.remove(session, "types", type_id, user.id)
+    return {"data": None}
 
 
 @router.post(
@@ -333,6 +354,16 @@ async def update_location(
     session: AsyncSession = Depends(get_db),
 ):
     return {"data": await location_service.update(session, location_id, data)}
+
+
+@router.delete("/{location_id}", response_model=ApiResponse[None])
+async def delete_location(
+    location_id: uuid.UUID,
+    user: User = Depends(require_permission("locations.areas.delete")),
+    session: AsyncSession = Depends(get_db),
+):
+    await deletion.remove(session, "areas", location_id, user.id)
+    return {"data": None}
 
 
 @router.post("/{location_id}/move", response_model=ApiResponse[LocationResponse])

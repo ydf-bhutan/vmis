@@ -1,6 +1,4 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jwt import InvalidTokenError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -11,20 +9,23 @@ from app.modules.auth.schemas import (
     SetPasswordRequest,
     TokenData,
 )
+from app.modules.auth.schemas.auth import ChangePasswordRequest
 from app.modules.auth.services.auth import (
     login,
     revoke_refresh,
     rotate_refresh,
     set_password_from_account_token,
 )
-from app.modules.auth.services.security import REFRESH_COOKIE_NAME, decode_access_token
+from app.modules.auth.services.passwords import change_password
+from app.modules.auth.services.security import REFRESH_COOKIE_NAME
+from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.permissions.repositories import get_user_permission_codes
-from app.modules.users.models import UserStatus
-from app.modules.users.repositories.users import get_user_by_id
+from app.modules.permissions.services.authorization import get_current_user
+from app.modules.users.models import User, UserProfile
+from app.modules.users.services.identity import current_identity
 from app.shared import ApiResponse
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
-bearer = HTTPBearer(auto_error=False)
 
 
 @router.post("/set-password", response_model=ApiResponse[None])
@@ -128,31 +129,42 @@ async def logout_endpoint(
 @router.get("/me", response_model=ApiResponse[CurrentUserRead])
 async def me_endpoint(
     response: Response,
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
 ) -> ApiResponse[CurrentUserRead]:
-    if credentials is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
-    try:
-        user_id = decode_access_token(credentials.credentials, settings)
-    except (InvalidTokenError, ValueError) as exc:
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, detail="Invalid bearer token"
-        ) from exc
-    user = await get_user_by_id(session, user_id)
-    if user is None or user.status != UserStatus.ACTIVE:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid bearer token")
-    permissions = sorted(await get_user_permission_codes(session, user.id))
+    permissions = await get_user_permission_codes(session, user.id)
     response.headers["Cache-Control"] = "no-store"
-    current_user = CurrentUserRead(
-        id=user.id,
-        email=user.email,
-        username=user.username,
-        status=user.status,
-        permissions=permissions,
+    current_user = current_identity(
+        user, await session.get(UserProfile, user.id), permissions
     )
     return ApiResponse[CurrentUserRead](
         message="Current user retrieved successfully",
         data=current_user,
+    )
+
+
+@router.post(
+    "/change-password",
+    response_model=ApiResponse[None],
+    summary="Change my password",
+    description="Requires an active bearer identity and the current password. New password is 12–128 characters and must differ. Password whitespace is preserved. Five incorrect current-password attempts lock password authentication for 15 minutes (shared login lockout). Success atomically records a credential-free audit event and revokes all refresh sessions, older access tokens, and unused invitation/recovery links. Clears the refresh cookie; sign in again. No account permission or target user ID is accepted. Errors: 400 incorrect/same password, 401 inactive/invalid identity, 422 body validation, 429 account lockout.",
+)
+async def change_password_endpoint(
+    data: ChangePasswordRequest,
+    response: Response,
+    actor: WorkflowActor = Depends(get_actor),
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[None]:
+    await change_password(session, actor, data)
+    response.delete_cookie(
+        REFRESH_COOKIE_NAME,
+        path="/api/v1/auth",
+        secure=settings.refresh_cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse[None](
+        message="Password changed. Sign in again on all devices.", data=None
     )

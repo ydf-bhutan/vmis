@@ -24,6 +24,7 @@ def settings(**overrides: object) -> Settings:
         "email_smtp_host": "smtp.gmail.com",
         "email_smtp_username": None,
         "email_smtp_password": None,
+        "email_enabled": False,
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]
@@ -80,8 +81,10 @@ async def test_expired_account_token_is_rejected(
         AsyncMock(return_value=action),
     )
     with pytest.raises(HTTPException) as error:
+        session = AsyncMock()
+        session.scalar.return_value = action
         await set_password_from_account_token(
-            AsyncMock(), "expired-token", "a-long-new-password"
+            session, "expired-token", "a-long-new-password"
         )
     assert error.value.status_code == 400
 
@@ -104,6 +107,7 @@ async def test_recovery_token_is_single_use_and_preserves_status(
         expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
     session = AsyncMock()
+    session.scalar.side_effect = [action, user]
     monkeypatch.setattr(
         "app.modules.auth.services.auth.get_account_action_token_for_update",
         AsyncMock(return_value=action),

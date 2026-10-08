@@ -144,7 +144,7 @@ def main():
                     script='const rows = pm.response.json().data; pm.test("20 Dzongkhags", () => pm.expect(rows.length).to.eql(20)); const root = rows.find(r => r.name === "Thimphu"); if (root) pm.collectionVariables.set("bt_root_id", root.id);',
                 ),
                 request(
-                    "Thimphu Children (may be empty)",
+                    "Thimphu Gewogs",
                     "GET",
                     PUBLIC + "/{{bt_root_id}}/children",
                     public=True,

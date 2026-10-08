@@ -69,6 +69,61 @@ async def test_download_presign_has_safe_disposition_and_version(sdk):
 
 
 @pytest.mark.asyncio
+async def test_avatar_presign_uses_image_mime_and_rejects_active_content(sdk):
+    backend, _ = sdk
+    url = await backend.generate_presigned_get_url(
+        "vmis-private",
+        "avatar",
+        'inline; filename="photo.png"',
+        300,
+        response_content_type="image/png",
+    )
+    query = parse_qs(urlsplit(url).query)
+    assert query["response-content-type"] == ["image/png"]
+    assert query["response-content-disposition"] == ['inline; filename="photo.png"']
+    with pytest.raises(ValueError, match="Unsupported download response type"):
+        await backend.generate_presigned_get_url(
+            "vmis-private", "avatar", "inline", 300, response_content_type="text/html"
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key", ["file-id", "File-Id", "FILE-ID", "fIlE-iD"])
+async def test_head_normalizes_metadata_header_names_without_changing_values(sdk, key):
+    backend, stub = sdk
+    stub.add_response(
+        "head_object",
+        {
+            "ContentLength": 8,
+            "ContentType": "image/png",
+            "ETag": '"abcd"',
+            "Metadata": {key: "Exact-Identity", "Other-Key": "Exact-Value"},
+        },
+        {"Bucket": "vmis-private", "Key": "avatar"},
+    )
+    with stub:
+        info = await backend.head_object("vmis-private", "avatar")
+    assert info.metadata == {"file-id": "Exact-Identity", "other-key": "Exact-Value"}
+
+
+@pytest.mark.asyncio
+async def test_head_rejects_ambiguous_case_colliding_metadata(sdk):
+    backend, stub = sdk
+    stub.add_response(
+        "head_object",
+        {
+            "ContentLength": 8,
+            "ContentType": "image/png",
+            "ETag": '"abcd"',
+            "Metadata": {"file-id": "expected-id", "File-Id": "different-id"},
+        },
+        {"Bucket": "vmis-private", "Key": "avatar"},
+    )
+    with stub, pytest.raises(ObjectChanged, match="ambiguous object metadata"):
+        await backend.head_object("vmis-private", "avatar")
+
+
+@pytest.mark.asyncio
 async def test_head_range_copy_and_delete_exact_s3_operations(sdk):
     backend, stub = sdk
     stub.add_response("head_bucket", {}, {"Bucket": "vmis-private"})

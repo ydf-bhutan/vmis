@@ -5,6 +5,7 @@ import test_onboarding_integration as flows
 from sqlalchemy import func, select
 
 from app.modules.onboarding.services.common import now
+from app.modules.resources.models import VolunteerTerm
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User
 
@@ -59,14 +60,18 @@ async def test_profile_registration_fields_are_saved_and_status_is_protected(wor
     )
     assert profile["qualification"] == "Higher secondary education"
     assert profile["address_text"] == "QA address"
+    term = VolunteerTerm(name="Managed registration test term", duration_years=1)
+    w["db"].add(term)
+    await w["db"].commit()
     volunteer = await flows.call(
         w,
         "PATCH",
         "/me/volunteer-profile",
-        {"volunteer_term": "Up to 6 months"},
+        {"volunteer_term_id": str(term.id)},
         as_user="volunteer",
     )
-    assert volunteer["volunteer_term"] == "Up to 6 months"
+    assert volunteer["volunteer_term"] == term.name
+    assert volunteer["volunteer_term_id"] == str(term.id)
     await flows.call(
         w,
         "PATCH",

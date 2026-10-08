@@ -1,0 +1,71 @@
+from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.session import get_db
+from app.modules.files.routers.dependencies import get_file_service
+from app.modules.files.schemas import DownloadResponse
+from app.modules.files.services.files import FileService
+from app.modules.onboarding.services.common import WorkflowActor, get_actor
+from app.modules.permissions.services.authorization import get_current_user
+from app.modules.users.models import User
+from app.modules.users.schemas.account import AccountSettingsRead
+from app.modules.users.schemas.avatar import AvatarRead, AvatarUpdate
+from app.modules.users.services.account import settings_view
+from app.modules.users.services.avatars import avatar_download, update_avatar
+from app.shared import ApiResponse
+
+router = APIRouter(prefix="/api/v1/me", tags=["Account settings"])
+
+
+@router.get(
+    "/account",
+    response_model=ApiResponse[AccountSettingsRead],
+    summary="Get my account settings",
+    description="Authenticated own-account summary with split/full names, active unexpired roles, security timestamps, and profile.read-gated personal/volunteer information. Country and location labels resolve canonical relationships. Primary organization affiliation retains its ACTIVE/PENDING status. Missing profiles are null. Never returns password hashes or accepts a target user ID. Responses are not cached.",
+)
+async def account_settings(
+    user: User = Depends(get_current_user),
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return ApiResponse[AccountSettingsRead](data=await settings_view(db, user, actor))
+
+
+@router.get(
+    "/avatar",
+    response_model=ApiResponse[DownloadResponse | None],
+    summary="Get my avatar display URL",
+    description="Active bearer identity only. Returns a short-lived private inline image URL for this account's current avatar, or null. Accepts no user/file ID; never grants access to another account's private files. Cache-Control: no-store.",
+)
+async def get_avatar(
+    actor: WorkflowActor = Depends(get_actor),
+    service: FileService = Depends(get_file_service),
+):
+    return {"data": await avatar_download(service, actor)}
+
+
+@router.patch(
+    "/avatar",
+    response_model=ApiResponse[AvatarRead],
+    summary="Set my avatar",
+    description="Requires profile.update and own-file access. Attach an owned READY USER_AVATAR upload verified as a static JPEG/PNG, up to 5 MiB and 4096 pixels per dimension. Atomically promotes the file, replaces the profile reference, audits the change and schedules old avatar cleanup. Extra fields and foreign/pending/expired/wrong-purpose uploads are rejected. Responses are not cached.",
+)
+async def set_avatar(
+    data: AvatarUpdate,
+    actor: WorkflowActor = Depends(get_actor),
+    service: FileService = Depends(get_file_service),
+):
+    return {"data": await update_avatar(service, actor, data)}
+
+
+@router.delete(
+    "/avatar",
+    response_model=ApiResponse[AvatarRead],
+    summary="Remove my avatar",
+    description="Requires profile.update. Idempotently clears only the authenticated account's avatar, records an audit event and schedules retired-image cleanup. No storage URL or arbitrary file ID is accepted.",
+)
+async def remove_avatar(
+    actor: WorkflowActor = Depends(get_actor),
+    service: FileService = Depends(get_file_service),
+):
+    return {"data": await update_avatar(service, actor, None)}

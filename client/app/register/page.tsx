@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { Footer } from "@/components/footer"
 import { InnerPageHero } from "@/components/inner-page-hero"
 import { VolunteerRegistrationForm } from "@/features/registration/components/volunteer-registration-form"
+import { GuestGate } from "@/features/auth/components/guest-gate"
 
 export const metadata: Metadata = {
   title: "Volunteer registration | Y-VIA",
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function RegisterPage() {
   return (
-    <>
+    <GuestGate>
       <main>
         <InnerPageHero
           id="registration-title"
@@ -30,6 +31,6 @@ export default function RegisterPage() {
         </section>
       </main>
       <Footer />
-    </>
+    </GuestGate>
   )
 }

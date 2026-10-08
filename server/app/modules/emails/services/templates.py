@@ -3,10 +3,10 @@ import hmac
 from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import formatdate
-from html import escape
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -20,6 +20,13 @@ from app.modules.emails.schemas import (
     WorkflowContext,
 )
 from app.modules.emails.services.dispatch import reviewers
+from app.modules.notifications.models import (
+    NotificationMessage,
+    NotificationPreference,
+    NotificationReceipt,
+)
+from app.modules.notifications.schemas import NotificationContext
+from app.modules.notifications.services.email_template import email_html
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.services.common import now
 from app.modules.onboarding.services.email_verification import token_for
@@ -31,10 +38,13 @@ class SuppressedEmail(Exception):
 
 
 async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMessage:
+    action_url = settings.frontend_url + "/dashboard"
+    action_label = "Open VMIS"
     if job.recipient_user_id:
         user = await db.get(User, job.recipient_user_id)
         if (
             not user
+            or user.deleted_at is not None
             or (
                 user.status != UserStatus.ACTIVE
                 and not (
@@ -57,8 +67,14 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
             or account_action.user_id != user.id
             or account_action.used_at
             or account_action.expires_at <= now()
-            or (account_action.purpose == "INVITATION" and user.status != UserStatus.PENDING)
-            or (account_action.purpose == "RECOVERY" and user.status != UserStatus.ACTIVE)
+            or (
+                account_action.purpose == "INVITATION"
+                and user.status != UserStatus.PENDING
+            )
+            or (
+                account_action.purpose == "RECOVERY"
+                and user.status != UserStatus.ACTIVE
+            )
         ):
             raise SuppressedEmail("ACCOUNT_LINK_NOT_CURRENT")
         token = account_token_for(account_action.id, settings)
@@ -67,6 +83,12 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
         ):
             raise SuppressedEmail("CHALLENGE_KEY_CHANGED")
         link = settings.frontend_url + "/set-password?" + urlencode({"token": token})
+        action_url, action_label = (
+            link,
+            "Set up account"
+            if account_action.purpose == "INVITATION"
+            else "Reset password",
+        )
         content = TransactionalContent(
             subject="Set up your VMIS account"
             if account_action.purpose == "INVITATION"
@@ -98,6 +120,14 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
         text = f"Verify your email address in VMIS using this token:\n\n{token}\n\nVerification reference: {challenge.id}\nExpires: {expires}\n\nIf you did not request this, you can ignore this email."
         content = TransactionalContent(subject=subject, text=text)
     elif job.template_name == "WORKFLOW_NOTIFICATION":
+        preference = await db.scalar(
+            select(NotificationPreference).where(
+                NotificationPreference.user_id == job.recipient_user_id,
+                NotificationPreference.category == "WORKFLOW",
+            )
+        )
+        if preference and not preference.email:
+            raise SuppressedEmail("PREFERENCE_DISABLED")
         workflow_data = WorkflowContext.model_validate(job.context)
         event = await db.get(WorkflowEvent, workflow_data.event_id)
         if not event:
@@ -108,7 +138,10 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
         ):
             raise SuppressedEmail("NOTIFICATION_OWNER_CHANGED")
         if event.topic.endswith(".REVIEW_REQUIRED") and job.recipient_user_id not in {
-            u.id for u in await reviewers(db, event, settings)
+            u.id
+            for u in await reviewers(
+                db, event, settings, recipient_id=job.recipient_user_id
+            )
         }:
             raise SuppressedEmail("REVIEW_NO_LONGER_AUTHORIZED")
         domain, _, action = event.topic.partition(".")
@@ -125,6 +158,38 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
             if action != "REVIEW_REQUIRED"
             else f"A VMIS {label} is awaiting your review.\n\nSign in to VMIS to review it within your assigned scope.\nReference: {event.payload['entity_id']}",
         )
+    elif job.template_name == "NOTIFICATION":
+        data = NotificationContext.model_validate(job.context)
+        notification = await db.get(NotificationMessage, data.message_id)
+        receipt = await db.scalar(
+            select(NotificationReceipt).where(
+                NotificationReceipt.message_id == data.message_id,
+                NotificationReceipt.user_id == job.recipient_user_id,
+            )
+        )
+        if (
+            not notification
+            or not receipt
+            or (notification.expires_at and notification.expires_at <= now())
+        ):
+            raise SuppressedEmail("NOTIFICATION_UNAVAILABLE")
+        preference = await db.scalar(
+            select(NotificationPreference).where(
+                NotificationPreference.user_id == job.recipient_user_id,
+                NotificationPreference.category == notification.category,
+            )
+        )
+        if notification.category != "SYSTEM" and preference and not preference.email:
+            raise SuppressedEmail("PREFERENCE_DISABLED")
+        content = TransactionalContent(
+            subject=notification.email_subject or notification.title,
+            text=notification.email_body or notification.body,
+        )
+        action_url = (
+            settings.frontend_url + notification.action_path
+            if notification.action_path
+            else None
+        )
     elif job.template_name == "TRANSACTIONAL":
         content = TransactionalContent.model_validate(job.context)
     else:
@@ -139,7 +204,12 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
     message.set_content(content.text)
     message.add_alternative(
         content.html
-        or f"<html><body><pre style='white-space:pre-wrap;font-family:Arial'>{escape(content.text)}</pre></body></html>",
+        or email_html(
+            content.subject,
+            content.text,
+            action_url=action_url,
+            action_label=action_label,
+        ),
         subtype="html",
     )
     return message

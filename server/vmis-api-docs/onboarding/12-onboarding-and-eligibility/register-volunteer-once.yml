@@ -56,12 +56,12 @@ docs: |
   | `password` | True | string; minLength=12; maxLength=128 |
   | `first_name` | True | string; minLength=1; maxLength=100 |
   | `middle_name` | False | string; maxLength=100 or null |
-  | `last_name` | True | string; minLength=1; maxLength=100 |
+  | `last_name` | False | string; maxLength=100 or null |
   | `date_of_birth` | False | date or null |
   | `gender` | False | MALE, FEMALE, OTHER, PREFER_NOT_TO_SAY or null |
   | `phone` | False | string; maxLength=30 or null |
 
-  Unknown fields are rejected. PATCH distinguishes omitted fields from explicit null; required fields cannot be cleared. Workflow status and reviewer fields are server-controlled.
+  First name is required; middle and last names are optional. Optional names are trimmed and empty/whitespace-only values become null. Responses include nullable middle_name and last_name. Participation profile completeness requires first name and date of birth; absence of middle/last name does not block it. Workflow status and reviewer fields are server-controlled.
 
   ```json
   {

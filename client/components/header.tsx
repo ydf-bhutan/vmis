@@ -7,6 +7,9 @@ import { usePathname } from "next/navigation"
 import { ArrowUpRight, Menu } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { UserAccountMenu } from "@/features/users/components/user-account-menu"
 import {
   Sheet,
   SheetContent,
@@ -49,6 +52,8 @@ export function Header({
     getServerScrolled
   )
   const pathname = usePathname()
+  const currentUser = useCurrentUser()
+  const user = currentUser.isError ? undefined : currentUser.data
   const [menuOpen, setMenuOpen] = useState(false)
   const expanded = !scrolled
   const overHero = variant === "hero" && expanded
@@ -124,36 +129,62 @@ export function Header({
           ))}
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            nativeButton={false}
-            render={
-              <Link
-                href="/login"
-                aria-current={showLoginCurrent ? "page" : undefined}
-              />
-            }
-            className={cn(
-              "hidden h-7 rounded-lg px-2.5 text-xs font-normal transition-[color,background-color,border-color,backdrop-filter] duration-500 lg:inline-flex",
-              overHero
-                ? "border-border/80 bg-white/25 text-foreground backdrop-blur-md hover:bg-white/60 hover:text-foreground"
-                : "border-border bg-card/40 text-foreground hover:bg-card"
-            )}
-          >
-            Log in
-          </Button>
-          <Button
-            size="sm"
-            nativeButton={false}
-            render={<Link href="/join" />}
-            className="h-7 rounded-lg bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
-          >
-            <span className="sm:hidden">Join</span>
-            <span className="hidden sm:inline">Join Y-VIA</span>
-            <ArrowUpRight data-icon="inline-end" />
-          </Button>
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          {currentUser.isPending ? (
+            <div
+              role="status"
+              aria-label="Checking your session"
+              className="flex items-center gap-2"
+            >
+              <Skeleton className="h-7 w-24 rounded-lg" />
+              <Skeleton className="size-8 rounded-full" />
+            </div>
+          ) : user ? (
+            <>
+              <Button
+                size="sm"
+                nativeButton={false}
+                render={<Link href="/dashboard" />}
+                className="h-7 rounded-lg bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
+              >
+                Dashboard
+                <ArrowUpRight data-icon="inline-end" />
+              </Button>
+              <UserAccountMenu user={user} />
+            </>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                nativeButton={false}
+                render={
+                  <Link
+                    href="/login"
+                    aria-current={showLoginCurrent ? "page" : undefined}
+                  />
+                }
+                className={cn(
+                  "hidden h-7 rounded-lg px-2.5 text-xs font-normal transition-[color,background-color,border-color,backdrop-filter] duration-500 lg:inline-flex",
+                  overHero
+                    ? "border-border/80 bg-white/25 text-foreground backdrop-blur-md hover:bg-white/60 hover:text-foreground"
+                    : "border-border bg-card/40 text-foreground hover:bg-card"
+                )}
+              >
+                Log in
+              </Button>
+              <Button
+                size="sm"
+                nativeButton={false}
+                render={<Link href="/join" />}
+                className="h-7 rounded-lg bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
+              >
+                <span className="sm:hidden">Join</span>
+                <span className="hidden sm:inline">Join Y-VIA</span>
+                <ArrowUpRight data-icon="inline-end" />
+              </Button>
+            </>
+          )}
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger
               render={
@@ -198,26 +229,63 @@ export function Header({
                 ))}
               </nav>
               <SheetFooter className="border-t border-border/70 px-5 py-5">
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={
-                    <Link href="/login" onClick={() => setMenuOpen(false)} />
-                  }
-                  className="h-11 w-full"
-                >
-                  Log in
-                </Button>
-                <Button
-                  nativeButton={false}
-                  render={
-                    <Link href="/join" onClick={() => setMenuOpen(false)} />
-                  }
-                  className="h-11 w-full"
-                >
-                  Join Y-VIA
-                  <ArrowUpRight data-icon="inline-end" />
-                </Button>
+                {currentUser.isPending ? (
+                  <Skeleton className="h-11 w-full" />
+                ) : user ? (
+                  <>
+                    <Button
+                      nativeButton={false}
+                      render={
+                        <Link
+                          href="/dashboard"
+                          onClick={() => setMenuOpen(false)}
+                        />
+                      }
+                      className="h-11 w-full"
+                    >
+                      Dashboard <ArrowUpRight data-icon="inline-end" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      nativeButton={false}
+                      render={
+                        <Link
+                          href="/dashboard/settings"
+                          onClick={() => setMenuOpen(false)}
+                        />
+                      }
+                      className="h-11 w-full"
+                    >
+                      Account settings
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      variant="outline"
+                      nativeButton={false}
+                      render={
+                        <Link
+                          href="/login"
+                          onClick={() => setMenuOpen(false)}
+                        />
+                      }
+                      className="h-11 w-full"
+                    >
+                      Log in
+                    </Button>
+                    <Button
+                      nativeButton={false}
+                      render={
+                        <Link href="/join" onClick={() => setMenuOpen(false)} />
+                      }
+                      className="h-11 w-full"
+                    >
+                      Join Y-VIA
+                      <ArrowUpRight data-icon="inline-end" />
+                    </Button>
+                  </>
+                )}
               </SheetFooter>
             </SheetContent>
           </Sheet>

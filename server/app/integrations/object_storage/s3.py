@@ -131,11 +131,19 @@ class S3ObjectStorageBackend:
 
     async def head_object(self, bucket: str, key: str) -> ObjectInfo:
         r = await self._call("head", self.internal.head_object, Bucket=bucket, Key=key)
+        # Metadata comes from case-insensitive x-amz-meta-* HTTP headers. RustFS
+        # may title-case their names; the domain contract uses lowercase keys.
+        metadata: dict[str, str] = {}
+        for name, value in r.get("Metadata", {}).items():
+            canonical = name.lower()
+            if canonical in metadata:
+                raise ObjectChanged("Storage returned ambiguous object metadata")
+            metadata[canonical] = value
         return ObjectInfo(
             r["ContentLength"],
             r.get("ContentType", "application/octet-stream"),
             r["ETag"],
-            r.get("Metadata", {}),
+            metadata,
             r.get("VersionId"),
         )
 
@@ -220,12 +228,19 @@ class S3ObjectStorageBackend:
         ttl: int,
         *,
         version_id: str | None = None,
+        response_content_type: str = "application/octet-stream",
     ) -> str:
+        if response_content_type not in {
+            "application/octet-stream",
+            "image/jpeg",
+            "image/png",
+        }:
+            raise ValueError("Unsupported download response type")
         params: dict[str, Any] = {
             "Bucket": bucket,
             "Key": key,
             "ResponseContentDisposition": disposition,
-            "ResponseContentType": "application/octet-stream",
+            "ResponseContentType": response_content_type,
         }
         if version_id:
             params["VersionId"] = version_id

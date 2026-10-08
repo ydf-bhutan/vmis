@@ -88,6 +88,9 @@ export function VolunteerTermFormPage({ termId }: Props) {
         isEdit ? "Volunteer term updated." : "Volunteer term created."
       )
       await queryClient.invalidateQueries({ queryKey: volunteerTermKeys.all })
+      await queryClient.invalidateQueries({
+        queryKey: ["registration", "directory"],
+      })
       router.push("/dashboard/volunteer-terms")
     },
     onError: (error) =>

@@ -1,0 +1,11 @@
+info:
+  name: 07 Manual Expiration
+  type: folder
+  seq: 7
+
+docs:
+  content: |
+    # 99 Manual Expiration
+
+    Run requests in order. All sample objects/records are synthetic test uploads. The Validation folder needs a different-user token; Manual Expiration requires a separate expired session and is excluded from normal runs. Refer to Files folder Docs for setup.
+  type: text/markdown

@@ -66,11 +66,19 @@ def managed_user_loads():
 
 
 async def get_managed_user(
-    session: AsyncSession, user_id: uuid.UUID, *, for_update: bool = False
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    for_update: bool = False,
+    include_deleted: bool = False,
 ) -> User | None:
     statement = select(User).where(User.id == user_id).options(*managed_user_loads())
+    if not include_deleted:
+        statement = statement.where(User.deleted_at.is_(None))
     if for_update:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(
+            populate_existing=True
+        )
     return await session.scalar(statement)
 
 
@@ -87,7 +95,9 @@ async def list_managed_users(
     *,
     scoped_ids: list[uuid.UUID] | None = None,
 ) -> tuple[list[User], PaginationMeta]:
-    statement = select(User).options(*managed_user_loads())
+    statement = (
+        select(User).where(User.deleted_at.is_(None)).options(*managed_user_loads())
+    )
     if scoped_ids is not None:
         statement = statement.where(User.id.in_(scoped_ids))
     if search or dzongkhag is not None or organization is not None:

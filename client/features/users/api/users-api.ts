@@ -40,29 +40,39 @@ export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
     organization: user.organization ?? "",
     dzongkhag: user.dzongkhag ?? "",
     gewog: user.gewog ?? "",
-    village: user.village ?? "",
+    chiwog: user.chiwog ?? "",
     role: user.roles.map((role) => role.name).join(", ") || "Unassigned",
     reasonForJoining: "",
-    status: user.status === "ACTIVE"
-      ? "ACTIVE"
-      : user.status === "PENDING"
-        ? "PENDING"
-        : "INACTIVE",
+    status:
+      user.status === "ACTIVE"
+        ? "ACTIVE"
+        : user.status === "PENDING"
+          ? "PENDING"
+          : "INACTIVE",
     apiStatus: user.status,
+    roleCodes: user.roles.map((role) => role.code),
     activationSent: "Not provided by API",
     lastLogin: formatTimestamp(user.last_login_at),
   }
 }
 
 function formatEnumLabel(value: string | null): string {
-  return value?.toLowerCase().split("_").map((part) => part ? part[0].toUpperCase() + part.slice(1) : "").join(" ") ?? ""
+  return (
+    value
+      ?.toLowerCase()
+      .split("_")
+      .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : ""))
+      .join(" ") ?? ""
+  )
 }
 
 function apiEnumValue(value: string): string {
   return value.trim().toUpperCase().replace(/[ -]+/g, "_")
 }
 
-export async function getManagedUsers(params: ManagedUsersParams = {}): Promise<ManagedUser[]> {
+export async function getManagedUsers(
+  params: ManagedUsersParams = {}
+): Promise<ManagedUser[]> {
   const pageSize = Math.min(params.pageSize ?? 100, 100)
   const users: ApiManagedUser[] = []
   let page = params.page ?? 1
@@ -78,9 +88,9 @@ export async function getManagedUsers(params: ManagedUsersParams = {}): Promise<
     if (params.status) search.set("status", params.status)
     if (params.roleId) search.set("role_id", params.roleId)
 
-    const response = await authenticatedApiRequest<PaginatedApiResponse<ApiManagedUser>>(
-      `/api/v1/users?${search.toString()}`
-    )
+    const response = await authenticatedApiRequest<
+      PaginatedApiResponse<ApiManagedUser>
+    >(`/api/v1/users?${search.toString()}`)
     users.push(...response.data)
     hasNext = response.meta.has_next
     page += 1
@@ -95,15 +105,23 @@ export async function getManagedUser(userId: string): Promise<ManagedUser> {
   return mapApiManagedUser(response.data)
 }
 
-export async function createManagedUser(payload: CreateApiUserInput): Promise<ManagedUser> {
-  const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>("/api/v1/users", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  })
+export async function createManagedUser(
+  payload: CreateApiUserInput
+): Promise<ManagedUser> {
+  const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>(
+    "/api/v1/users",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  )
   return mapApiManagedUser(response.data)
 }
 
-export async function updateManagedUser(userId: string, payload: UpdateApiUserInput): Promise<ManagedUser> {
+export async function updateManagedUser(
+  userId: string,
+  payload: UpdateApiUserInput
+): Promise<ManagedUser> {
   const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>(
     `/api/v1/users/${encodeURIComponent(userId)}`,
     { method: "PUT", body: JSON.stringify(payload) }
@@ -111,7 +129,12 @@ export async function updateManagedUser(userId: string, payload: UpdateApiUserIn
   return mapApiManagedUser(response.data)
 }
 
-export function toApiUserInput(input: Omit<CreateApiUserInput, "gender" | "marital_status"> & { gender: string; marital_status: string }): CreateApiUserInput {
+export function toApiUserInput(
+  input: Omit<CreateApiUserInput, "gender" | "marital_status"> & {
+    gender: string
+    marital_status: string
+  }
+): CreateApiUserInput {
   return {
     ...input,
     gender: apiEnumValue(input.gender),
@@ -119,7 +142,10 @@ export function toApiUserInput(input: Omit<CreateApiUserInput, "gender" | "marit
   }
 }
 
-export async function updateManagedUserStatus(userId: string, active: boolean): Promise<ManagedUser> {
+export async function updateManagedUserStatus(
+  userId: string,
+  active: boolean
+): Promise<ManagedUser> {
   const status: ApiManagedUserStatus = active ? "ACTIVE" : "DEACTIVATED"
   const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>(
     `/api/v1/users/${encodeURIComponent(userId)}/status`,
@@ -142,6 +168,17 @@ export async function resendManagedUserAccessLink(
 }
 
 export async function getCurrentUser(): Promise<User> {
-  const response = await authenticatedApiRequest<ApiResponse<User>>("/api/v1/auth/me")
+  const response =
+    await authenticatedApiRequest<ApiResponse<User>>("/api/v1/auth/me")
   return response.data
+}
+
+export async function deleteManagedUser(
+  userId: string,
+  input: { confirmation_email: string; reason: string }
+): Promise<void> {
+  await authenticatedApiRequest(`/api/v1/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+    body: JSON.stringify(input),
+  })
 }

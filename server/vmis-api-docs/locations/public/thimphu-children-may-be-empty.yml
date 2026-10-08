@@ -1,5 +1,5 @@
 info:
-  name: Thimphu Children (may be empty)
+  name: Thimphu Gewogs
   type: http
   seq: 6
 http:
@@ -60,7 +60,7 @@ settings:
   maxRedirects: 5
   forwardAuthorizationHeader: false
 docs: |
-  # Thimphu Children (may be empty)
+  # Thimphu Gewogs
 
   `GET /api/v1/locations/{location_id}/children`
 
@@ -74,7 +74,7 @@ docs: |
 
   Required variables: `bt_root_id`.
   Earlier public discovery requests supply these UUIDs. No login is required. See the Locations folder Docs for the run order.
-  The supplied geography seed contains Dzongkhags only, so an empty children page is a valid result.
+  The supplied workbook seed includes all 8 Thimphu Gewogs. Use each returned Gewog ID with the same children endpoint to retrieve its Chiwogs; use the path endpoint for the full Dzongkhag -> Gewog -> Chiwog ancestry.
 
   ## Parameters
 
@@ -99,12 +99,133 @@ docs: |
   {
     "success": true,
     "message": null,
-    "data": [],
+    "data": [
+      {
+        "id": "c7a6c724-b75c-573b-839d-6a7d58b784ee",
+        "created_at": "2026-10-08T05:00:00Z",
+        "updated_at": "2026-10-08T05:00:00Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "location_type_id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
+        "parent_id": "1745c8e3-8510-520d-8af2-cfe00191a7d7",
+        "name": "Chang",
+        "local_name": null,
+        "code": "BT-G-14-001",
+        "latitude": null,
+        "longitude": null,
+        "sort_order": 0,
+        "is_active": true
+      },
+      {
+        "id": "bb3e74df-913f-5a67-9b34-8be1b6361319",
+        "created_at": "2026-10-08T05:00:00Z",
+        "updated_at": "2026-10-08T05:00:00Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "location_type_id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
+        "parent_id": "1745c8e3-8510-520d-8af2-cfe00191a7d7",
+        "name": "Dagala",
+        "local_name": null,
+        "code": "BT-G-14-002",
+        "latitude": null,
+        "longitude": null,
+        "sort_order": 0,
+        "is_active": true
+      },
+      {
+        "id": "e63a72b7-4c14-59cb-aaca-7b8d289e98bc",
+        "created_at": "2026-10-08T05:00:00Z",
+        "updated_at": "2026-10-08T05:00:00Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "location_type_id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
+        "parent_id": "1745c8e3-8510-520d-8af2-cfe00191a7d7",
+        "name": "Genekha",
+        "local_name": null,
+        "code": "BT-G-14-003",
+        "latitude": null,
+        "longitude": null,
+        "sort_order": 0,
+        "is_active": true
+      },
+      {
+        "id": "d56faf17-eb17-5145-bb89-21d8eef55071",
+        "created_at": "2026-10-08T05:00:00Z",
+        "updated_at": "2026-10-08T05:00:00Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "location_type_id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
+        "parent_id": "1745c8e3-8510-520d-8af2-cfe00191a7d7",
+        "name": "Kawang",
+        "local_name": null,
+        "code": "BT-G-14-004",
+        "latitude": null,
+        "longitude": null,
+        "sort_order": 0,
+        "is_active": true
+      },
+      {
+        "id": "94bf2c89-8882-5851-98bc-54f8172a0d52",
+        "created_at": "2026-10-08T05:00:00Z",
+        "updated_at": "2026-10-08T05:00:00Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "location_type_id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
+        "parent_id": "1745c8e3-8510-520d-8af2-cfe00191a7d7",
+        "name": "Lingzhi",
+        "local_name": null,
+        "code": "BT-G-14-005",
+        "latitude": null,
+        "longitude": null,
+        "sort_order": 0,
+        "is_active": true
+      },
+      {
+        "id": "0cf52690-d802-5923-a65f-e9c6a45e7c5a",
+        "created_at": "2026-10-08T05:00:00Z",
+        "updated_at": "2026-10-08T05:00:00Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "location_type_id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
+        "parent_id": "1745c8e3-8510-520d-8af2-cfe00191a7d7",
+        "name": "Mewang",
+        "local_name": null,
+        "code": "BT-G-14-006",
+        "latitude": null,
+        "longitude": null,
+        "sort_order": 0,
+        "is_active": true
+      },
+      {
+        "id": "92a66a8b-fb72-5df6-87ad-54566fabec5d",
+        "created_at": "2026-10-08T05:00:00Z",
+        "updated_at": "2026-10-08T05:00:00Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "location_type_id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
+        "parent_id": "1745c8e3-8510-520d-8af2-cfe00191a7d7",
+        "name": "Naro",
+        "local_name": null,
+        "code": "BT-G-14-007",
+        "latitude": null,
+        "longitude": null,
+        "sort_order": 0,
+        "is_active": true
+      },
+      {
+        "id": "d5d17997-b911-5b03-b95b-d05d839a6762",
+        "created_at": "2026-10-08T05:00:00Z",
+        "updated_at": "2026-10-08T05:00:00Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "location_type_id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
+        "parent_id": "1745c8e3-8510-520d-8af2-cfe00191a7d7",
+        "name": "Soe",
+        "local_name": null,
+        "code": "BT-G-14-008",
+        "latitude": null,
+        "longitude": null,
+        "sort_order": 0,
+        "is_active": true
+      }
+    ],
     "meta": {
       "page": 1,
       "page_size": 20,
-      "total_items": 0,
-      "total_pages": 0,
+      "total_items": 8,
+      "total_pages": 1,
       "has_next": false,
       "has_previous": false
     }

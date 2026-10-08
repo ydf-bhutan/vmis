@@ -14,6 +14,9 @@ const password = 'registration-browser-password-123';
 async function main() {
   const info = await (await fetch(api+'/__validation/info')).json();
   assert(info.prefix?.startsWith('registration-qa-'));
+  const terms = (await (await fetch(api+'/api/v1/public/volunteer-terms')).json()).data;
+  assert(terms.length, 'Seed a managed volunteer term in the validation database');
+  const term = terms[0];
   fs.mkdirSync(out,{recursive:true});
   const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless:true});
   const errors = [], results = [];
@@ -49,7 +52,10 @@ async function main() {
   }
   async function fillPersonal(page) {
     await page.locator('#firstName').fill('Registration');
-    await page.locator('#lastName').fill('Tester');
+    await page.locator('#middleName').fill('Integration');
+    await page.locator('#lastName').fill('');
+    assert.equal(await page.locator('#middleName').getAttribute('required'),null);
+    assert.equal(await page.locator('#lastName').getAttribute('required'),null);
     await select(page,'gender','Other');
     await page.locator('#dateOfBirth').fill('2008-10-07');
     await page.locator('#phone').fill('17234567');
@@ -91,10 +97,20 @@ async function main() {
     await page.goto(web+'/register');
     await page.locator('#firstName').waitFor();
     await fillPersonal(page); await noOverflow(page,'volunteer'); await next(page);
+    await select(page,'country','Bhutan');
+    await select(page,'dzongkhag',info.district_name);
+    await page.getByText(info.organization_name,{exact:true}).click();
+    await select(page,'country','India');
+    assert.equal(await page.locator('#dzongkhag').count(),0);
+    assert.equal(await page.locator('#gewog').count(),0);
+    assert.equal(await page.locator('#village').count(),0);
+    await noOverflow(page,'foreign-country');
+    await select(page,'country','Bhutan');
+    assert.match(await page.locator('#dzongkhag').textContent(),/^Select dzongkhag/);
     await select(page,'dzongkhag',info.district_name);
     await page.getByText(info.organization_name,{exact:true}).click();
     await page.locator('#address').fill('Registration QA address'); await next(page);
-    await select(page,'volunteerTerm','Up to 6 months');
+    await select(page,'volunteerTerm',term.name);
     await page.locator('#motivation').fill('Registration integration test');
     await upload(page,'consent');
     await page.locator('#guardianName').fill('QA Guardian');
@@ -103,14 +119,17 @@ async function main() {
     await page.locator('#username').fill(volUser);
     await page.locator('#email').fill(volUser+'@example.com');
     await page.locator('#password').fill(password); await page.locator('#confirmPassword').fill(password);
-    await next(page,'Review registration'); await next(page,'Create account and submit');
+    await next(page,'Review registration');
+    await page.getByText('Registration Integration',{exact:true}).waitFor();
+    await next(page,'Create account and submit');
     await page.getByRole('button',{name:'Send verification email',exact:true}).waitFor();
     await verifyEmail(page); await next(page,'Finish registration');
     await page.getByRole('heading',{name:'Volunteer registration submitted',exact:true}).waitFor({timeout:30000});
     const record=await state(volUser);
     assert(record.email_verified); assert.deepEqual(record.roles,['VOLUNTEER']);
+    assert.equal(record.middle_name,'Integration'); assert.equal(record.last_name,null);
     assert.equal(record.qualification,'Higher secondary education'); assert.equal(record.marital_status,'Single');
-    assert.equal(record.address,'Registration QA address'); assert.equal(record.volunteer_term,'Up to 6 months');
+    assert.equal(record.address,'Registration QA address'); assert.equal(record.volunteer_term,term.name);
     assert.equal(record.consents[0].guardian_name,'QA Guardian'); assert.equal(record.consents[0].status,'PENDING');
     assert.equal(record.memberships[0].status,'PENDING');
     assert(record.files.every(file=>!file.temporary && file.status==='READY'));
@@ -122,7 +141,10 @@ async function main() {
     await page.locator('#email').fill(volUser+'@example.com'); await page.locator('#password').fill(password);
     await next(page,'Sign in and continue');
     await page.getByText('Your email address is verified.',{exact:false}).waitFor(); await next(page);
+    assert.equal(await page.locator('#middleName').inputValue(),'Integration');
+    assert.equal(await page.locator('#lastName').inputValue(),'');
     await page.locator('#designation').fill('QA Teacher'); await next(page);
+    await select(page,'country','Bhutan');
     await select(page,'dzongkhag',info.district_name);
     await page.getByText(info.organization_name,{exact:true}).click(); await next(page);
     await page.locator('#reason').fill('Existing Volunteer applying to coordinate');
@@ -134,29 +156,34 @@ async function main() {
     results.push({scenario:'Existing Volunteer coordinator application preserves account and roles',user_id:upgraded.user_id});
   } finally { await volunteer.ctx.close(); }
 
-  for(const scenario of ['cluster','dzongkhag','missing-organization']) {
+  for(const scenario of ['cluster','dzongkhag','missing-organization','foreign-organization']) {
     const fixture=await context(scenario==='cluster');
     try {
       const {page}=fixture, username=info.prefix+'-'+scenario+'-'+runId;
       await page.goto(web+'/apply/'+(scenario==='dzongkhag'?'dzongkhag':'cluster')+'-coordinator');
-      await page.locator('#firstName').fill('Registration'); await page.locator('#lastName').fill('Coordinator');
+      await page.locator('#firstName').fill('Registration'); await page.locator('#middleName').fill('Integration');
+      assert.equal(await page.locator('#lastName').getAttribute('required'),null);
       await page.locator('#username').fill(username); await page.locator('#email').fill(username+'@example.com');
       await page.locator('#password').fill(password); await page.locator('#confirmPassword').fill(password);
       await next(page,'Create account and continue');
       await page.getByRole('button',{name:'Send verification email',exact:true}).waitFor();
+      const initial=await state(username); assert.equal(initial.middle_name,'Integration'); assert.equal(initial.last_name,null);
       await verifyEmail(page); await page.getByText('Your email address is verified.',{exact:false}).waitFor(); await next(page);
       await fillPersonal(page); await page.locator('#designation').fill('QA Youth Worker'); await next(page);
-      await select(page,'dzongkhag',info.district_name);
-      if(scenario==='missing-organization') {
+      await select(page,'country',scenario==='foreign-organization' ? 'India' : 'Bhutan');
+      if(scenario!=='foreign-organization') await select(page,'dzongkhag',info.district_name);
+      if(scenario==='missing-organization' || scenario==='foreign-organization') {
         await next(page,'Request to add an organization');
-        await page.locator('#organizationName').fill('QA proposed school '+runId);
+        await page.locator('#organizationName').fill('QA proposed '+scenario+' school '+runId);
         await select(page,'organizationType','School');
         await page.locator('#organizationAddress').fill('QA address');
       } else if(scenario==='cluster') await page.getByText(info.organization_name,{exact:true}).click();
       await noOverflow(page,scenario); await next(page);
       await page.locator('#reason').fill('Support local volunteers'); await page.locator('#experience').fill('Synthetic QA experience');
       await upload(page,'expressionOfInterest'); await upload(page,'pseaCertificate',scenario==='cluster');
-      await next(page,'Review application'); await next(page,'Submit application');
+      await next(page,'Review application');
+      await page.getByText('Registration Integration',{exact:true}).waitFor();
+      await next(page,'Submit application');
       if(scenario==='cluster') {
         await page.getByRole('alert').filter({hasText:'Your document could not be uploaded'}).waitFor();
         const before=await state(username); assert.deepEqual(before.roles,['APPLICANT']); assert.equal(before.applications.length,0);
@@ -165,10 +192,18 @@ async function main() {
       await page.getByRole('heading',{name:'Application submitted',exact:true}).waitFor({timeout:30000});
       const record=await state(username);
       assert(record.email_verified); assert.deepEqual(record.roles,['APPLICANT']);
+      assert.equal(record.middle_name,'Integration'); assert.equal(record.last_name,null);
       assert.equal(record.applications.length,1); assert.equal(record.applications[0].status,'PENDING');
       assert(record.applications[0].supporting_file_id && record.applications[0].psea_file_id);
       assert.notEqual(record.applications[0].supporting_file_id,record.applications[0].psea_file_id);
-      if(scenario==='missing-organization') {assert.equal(record.organization_requests.length,1); assert.equal(record.applications[0].request_id,record.organization_requests[0].id);}
+      if(scenario==='missing-organization' || scenario==='foreign-organization') {assert.equal(record.organization_requests.length,1); assert.equal(record.applications[0].request_id,record.organization_requests[0].id);}
+      if(scenario==='foreign-organization') {
+        const login = (await (await fetch(api+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:username+'@example.com',password})})).json()).data;
+        const profile = (await (await fetch(api+'/api/v1/me/profile',{headers:{Authorization:'Bearer '+login.access_token}})).json()).data;
+        assert(profile.country_id); assert.equal(profile.location_id,null);
+        const proposals = (await (await fetch(api+'/api/v1/me/organization-registration-requests',{headers:{Authorization:'Bearer '+login.access_token}})).json()).data;
+        assert.equal(proposals[0].country_id,profile.country_id); assert.equal(proposals[0].location_id,null);
+      }
       results.push({scenario:scenario+(scenario==='cluster'?' plus failed-upload recovery':''),user_id:record.user_id});
     } finally { await fixture.ctx.close(); }
   }

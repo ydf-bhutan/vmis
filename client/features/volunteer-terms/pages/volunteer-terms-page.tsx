@@ -57,6 +57,9 @@ export function VolunteerTermsPage() {
           : "Volunteer term deactivated."
       )
       await queryClient.invalidateQueries({ queryKey: volunteerTermKeys.all })
+      await queryClient.invalidateQueries({
+        queryKey: ["registration", "directory"],
+      })
     },
     onError: (error) =>
       toast.error(

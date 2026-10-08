@@ -54,7 +54,7 @@ def managed_user_create_fields() -> dict[str, object]:
         "organization": None,
         "dzongkhag": "Sarpang",
         "gewog": "Samtenling",
-        "village": "Samtenthang",
+        "chiwog": "Samthenthang",
     }
 
 
@@ -106,7 +106,6 @@ def test_managed_user_uses_full_name_instead_of_split_names() -> None:
         "volunteer_term",
         "dzongkhag",
         "gewog",
-        "village",
         "role_id",
     ],
 )

@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.modules.locations.repositories.location_repository import hierarchy_cte
 from app.modules.organizations.models import (
     Organization,
     OrganizationMembership,
@@ -34,9 +35,11 @@ async def duplicate(
     registration: str | None,
     *,
     exclude: uuid.UUID | None = None,
+    country_id: uuid.UUID | None = None,
 ) -> Organization | None:
     conditions: list[ColumnElement[bool]] = [
         (Organization.organization_type_id == type_id)
+        & (Organization.country_id == country_id)
         & (Organization.location_id == location_id)
         & (func.lower(func.btrim(Organization.name)) == name.strip().lower())
     ]
@@ -61,6 +64,9 @@ async def organization_list(
     type_code: str | None = None,
     location_id: uuid.UUID | None = None,
     status: str | None = None,
+    country_id: uuid.UUID | None = None,
+    include_descendants: bool = False,
+    include_unlocated: bool = False,
 ):
     stmt = select(Organization).join(
         OrganizationType, OrganizationType.id == Organization.organization_type_id
@@ -73,10 +79,19 @@ async def organization_list(
         stmt = stmt.where(Organization.status == status)
     for column, value in [
         (Organization.organization_type_id, type_id),
-        (Organization.location_id, location_id),
     ]:
         if value is not None:
             stmt = stmt.where(column == value)
+    unknown = (Organization.location_id.is_(None)) & (Organization.country_id.is_(None))
+    if country_id is not None:
+        condition = Organization.country_id == country_id
+        stmt = stmt.where(or_(condition, unknown) if include_unlocated else condition)
+    if location_id is not None:
+        condition = Organization.location_id == location_id
+        if include_descendants:
+            tree = hierarchy_cte(location_id)
+            condition = Organization.location_id.in_(select(tree.c.id))
+        stmt = stmt.where(or_(condition, unknown) if include_unlocated else condition)
     if type_code:
         stmt = stmt.where(OrganizationType.code == type_code.upper())
     if search:

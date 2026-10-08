@@ -142,7 +142,7 @@ use the stricter consent-specific review scope.
 
 1. ACTIVE account and verified email.
 2. Effective VOLUNTEER role.
-3. First name, last name and date of birth in the existing personal profile.
+3. First name and date of birth in the existing personal profile. Middle and last names are optional.
 4. ACTIVE primary affiliation to an ACTIVE organization, unless independent Volunteers are enabled.
 5. VERIFIED consent when the configured age/consent policy requires it.
 

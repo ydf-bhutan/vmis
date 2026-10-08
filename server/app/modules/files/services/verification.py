@@ -1,12 +1,15 @@
 from dataclasses import dataclass
 
 from fastapi import HTTPException
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.integrations.object_storage.base import ObjectInfo, ObjectStorageBackend
 from app.modules.files.constants import ScanStatus
 from app.modules.files.models import File, FileUploadSession
 from app.modules.files.policies import UploadPolicy
+from app.modules.files.services.avatar_images import validate_avatar_image
+from app.modules.files.services.badge_artwork import validate_badge_artwork
 from app.modules.files.services.scanning import FileScanner
 from app.modules.files.services.validation import detect_mime
 
@@ -43,9 +46,21 @@ async def verify_object(
     initial = await storage.get_object_range(
         file.bucket, key, min(info.size_bytes, 8192), etag=info.etag
     )
-    detected = detect_mime(initial)
+    detected = "image/svg+xml" if file.purpose == "BADGE_ARTWORK" and mime == "image/svg+xml" else detect_mime(initial)
     if detected != mime or detected not in policy.allowed_mime_types:
         raise HTTPException(422, "Declared and detected file types do not match")
+    if file.purpose == "USER_AVATAR":
+        content = await storage.get_object_range(
+            file.bucket, key, info.size_bytes, etag=info.etag
+        )
+        if len(content) != info.size_bytes:
+            raise HTTPException(422, "Uploaded avatar content is incomplete")
+        file.attributes = await run_in_threadpool(validate_avatar_image, content, mime)
+    if file.purpose == "BADGE_ARTWORK":
+        content = await storage.get_object_range(file.bucket, key, info.size_bytes, etag=info.etag)
+        if len(content) != info.size_bytes:
+            raise HTTPException(422, "Uploaded artwork content is incomplete")
+        file.attributes = await run_in_threadpool(validate_badge_artwork, content, mime)
     checksum = None
     if upload.expected_checksum_sha256:
         checksum = await storage.checksum_sha256(

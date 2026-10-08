@@ -128,4 +128,4 @@ docs: |
 
   Country ownership is immutable. Parent and child must share a country and have increasing type levels. Once rules exist, every edge must be permitted. Active nodes require active ancestors, country and type. A type with an incoming rule cannot be a root.
   Trees/descendants accept depth 1..10 (default 3), counting edges below the root, and at most 1,000 total nodes including roots. Overlarge results return 409; select a narrower root or depth. Maximum stored path is 64 nodes.
-  Master geography has no hard-delete API. DELETE removes only an unused parent rule.
+  Countries, types and locations can be deleted only when completely unused, including inactive/historical references. Referenced records should be deactivated. Unused parent rules can also be removed.

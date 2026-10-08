@@ -12,6 +12,8 @@ export function CoordinatorReview({
   requestOrganization,
   districtName,
   organizationTypeName,
+  countryName,
+  qualificationName,
 }: {
   kind: CoordinatorKind
   draft: CoordinatorDraft
@@ -19,19 +21,28 @@ export function CoordinatorReview({
   requestOrganization: boolean
   districtName: string
   organizationTypeName: string
+  countryName: string
+  qualificationName: string
 }) {
   const rows = [
     [
       "Application",
       kind === "cluster" ? "Cluster Coordinator" : "Dzongkhag Coordinator",
     ],
-    ["Name", draft.firstName + " " + draft.lastName],
+    [
+      "Name",
+      [draft.firstName, draft.middleName, draft.lastName]
+        .map((name) => name.trim())
+        .filter(Boolean)
+        .join(" "),
+    ],
     ["Email", draft.email],
     ["Phone", draft.phone],
     ["Gender", draft.gender],
     ["Date of birth", draft.dateOfBirth],
     ["Marital status", draft.maritalStatus],
-    ["Qualification", draft.qualification],
+    ["Qualification", qualificationName],
+    ["Country", countryName],
     ["Designation", draft.designation],
     ["Dzongkhag", districtName],
     ...(kind === "cluster"

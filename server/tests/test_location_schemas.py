@@ -107,4 +107,7 @@ def test_committed_bhutan_snapshot():
     assert (
         next(t for t in data["types"] if t["code"] == "CHIWOG")["is_required"] is False
     )
-    assert ("GEWOG", "VILLAGE") in [tuple(r) for r in data["parent_rules"]]
+    assert data["parent_rules"] == [("DZONGKHAG", "GEWOG"), ("GEWOG", "CHIWOG")]
+    assert {t["code"] for t in data["types"]} == {"DZONGKHAG", "GEWOG", "CHIWOG"}
+    assert len(data["gewogs"]) == 205
+    assert len(data["chiwogs"]) == 1044

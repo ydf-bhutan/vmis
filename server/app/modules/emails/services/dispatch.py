@@ -13,9 +13,7 @@ from app.modules.coordinators.models import (
 from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.coordinators.services.scope import consent_scope, live_assignment
-from app.modules.emails.schemas import EmailEnqueue
-from app.modules.emails.services.queue import EmailService
-from app.modules.onboarding.models import EmailVerification, WorkflowEvent
+from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, now
 from app.modules.organizations.models import (
     OrganizationMembership,
@@ -53,15 +51,22 @@ def permission_users(code: str):
         .where(
             Role.is_active.is_(True),
             Permission.code == code,
+            Permission.is_active.is_(True),
             or_(UserRole.expires_at.is_(None), UserRole.expires_at > now()),
         )
         .correlate(None)
     )
 
 
-async def reviewers(
-    db: AsyncSession, event: WorkflowEvent, settings: Settings
-) -> list[User]:
+async def reviewer_page(
+    db: AsyncSession,
+    event: WorkflowEvent,
+    settings: Settings,
+    *,
+    after: uuid.UUID | None = None,
+    limit: int | None = None,
+    recipient_id: uuid.UUID | None = None,
+) -> tuple[list[User], uuid.UUID | None, bool]:
     entity_type = event.topic.split(".")[0]
     identifier = uuid.UUID(event.payload["entity_id"])
     entity = cast(
@@ -73,7 +78,7 @@ async def reviewers(
         await db.get(ENTITIES[entity_type], identifier),
     )
     if entity is None or entity.status != "PENDING":
-        return []
+        return [], None, False
     if entity_type == "volunteer_consent":
         candidates = or_(
             User.id.in_(permission_users("volunteers.consents.admin_override")),
@@ -97,6 +102,25 @@ async def reviewers(
         )
     else:
         candidates = User.id.in_(permission_users("coordinators.applications.approve"))
+    candidates_query = (
+        select(User.id)
+        .where(
+            User.status == UserStatus.ACTIVE,
+            User.deleted_at.is_(None),
+            User.created_at <= event.created_at,
+            candidates,
+        )
+        .order_by(User.id)
+    )
+    if after:
+        candidates_query = candidates_query.where(User.id > after)
+    if recipient_id:
+        candidates_query = candidates_query.where(User.id == recipient_id)
+    if limit:
+        candidates_query = candidates_query.limit(limit)
+    candidate_ids = list(await db.scalars(candidates_query))
+    if not candidate_ids:
+        return [], None, False
     rows = await db.execute(
         select(User, Permission.code, Role.code)
         .join(UserRole, UserRole.user_id == User.id)
@@ -106,7 +130,8 @@ async def reviewers(
         .where(
             User.status == UserStatus.ACTIVE,
             Role.is_active.is_(True),
-            candidates,
+            User.id.in_(candidate_ids),
+            Permission.is_active.is_(True),
             or_(UserRole.expires_at.is_(None), UserRole.expires_at > now()),
         )
     )
@@ -158,86 +183,31 @@ async def reviewers(
         }.issubset(actor.permissions):
             continue
         result.append(user)
-    return result
+    return result, candidate_ids[-1], bool(limit and len(candidate_ids) == limit)
+
+
+async def reviewers(
+    db: AsyncSession,
+    event: WorkflowEvent,
+    settings: Settings,
+    *,
+    recipient_id: uuid.UUID | None = None,
+) -> list[User]:
+    users, _, _ = await reviewer_page(db, event, settings, recipient_id=recipient_id)
+    return users
 
 
 async def dispatch_event(
     db: AsyncSession, event: WorkflowEvent, settings: Settings
 ) -> int:
-    service = EmailService(db)
-    if event.topic == "email.VERIFICATION_REQUESTED":
-        challenge = await db.get(
-            EmailVerification, uuid.UUID(event.payload["verification_id"])
-        )
-        user = await db.get(User, challenge.user_id) if challenge else None
-        if (
-            not challenge
-            or not user
-            or user.status != UserStatus.ACTIVE
-            or user.email_verified_at
-            or user.email != challenge.email
-            or challenge.consumed_at
-            or challenge.expires_at <= now()
-        ):
-            return 0
-        await service.enqueue(
-            EmailEnqueue(
-                recipient_email=user.email,
-                recipient_user_id=user.id,
-                workflow_event_id=event.id,
-                template_name="EMAIL_VERIFICATION",
-                context={"verification_id": str(challenge.id), "user_id": str(user.id)},
-                idempotency_key=f"event:{event.id}:user:{user.id}",
-            )
-        )
-        return 1
-    entity_type, _, action = event.topic.partition(".")
-    if entity_type not in ENTITIES or action not in NOTIFY_ACTIONS | {
-        "REVIEW_REQUIRED"
-    }:
-        return 0
-    if action == "REVIEW_REQUIRED":
-        if entity_type == "organization_membership":
-            return 0
-        recipients = await reviewers(db, event, settings)
-    else:
-        user = (
-            await db.get(User, event.recipient_user_id)
-            if event.recipient_user_id
-            else None
-        )
-        recipients = [user] if user and user.status == UserStatus.ACTIVE else []
-    for user in recipients:
-        await service.enqueue(
-            EmailEnqueue(
-                recipient_email=user.email,
-                recipient_user_id=user.id,
-                workflow_event_id=event.id,
-                template_name="WORKFLOW_NOTIFICATION",
-                context={"event_id": str(event.id)},
-                idempotency_key=f"event:{event.id}:user:{user.id}",
-            )
-        )
-    return len(recipients)
+    """Compatibility entry point; Notifications now owns all-channel fanout."""
+    from app.modules.notifications.services.dispatch import dispatch_event as dispatch
+
+    count, _ = await dispatch(db, event, settings)
+    return count
 
 
 async def dispatch_batch(db: AsyncSession, settings: Settings) -> int:
-    events = list(
-        await db.scalars(
-            select(WorkflowEvent)
-            .where(WorkflowEvent.processed_at.is_(None))
-            .order_by(WorkflowEvent.created_at, WorkflowEvent.id)
-            .limit(settings.email_worker_batch_size)
-            .with_for_update(skip_locked=True)
-        )
-    )
-    for event in events:
-        try:
-            async with db.begin_nested():
-                count = await dispatch_event(db, event, settings)
-            event.dispatch_status = "QUEUED" if count else "IGNORED"
-        except (ValueError, KeyError, TypeError):
-            event.dispatch_status, event.dispatch_error_code = "FAILED", "INVALID_EVENT"
-        event.processed_at = now()
-    await db.commit()
-    return len(events)
+    from app.modules.notifications.services.dispatch import dispatch_batch as dispatch
+
+    return await dispatch(db, settings)

@@ -41,7 +41,7 @@ docs: |-
   | Identity | `id`, `email`, `status` |
   | Person | `full_name`, `cid`, `date_of_birth`, `gender`, `marital_status`, `phone` |
   | Programme/profile | `qualification`, `country`, `volunteer_term`, `organization` |
-  | Location | `dzongkhag`, `gewog`, `village` |
+  | Location | `dzongkhag`, `gewog`, `chiwog` |
   | Authorization | `roles[]`, effective inherited `permissions[]`, and `invitation_status` |
   | Read-only audit | `email_verified_at`, `last_login_at`, `created_at`, `updated_at` |
 

@@ -6,10 +6,13 @@ FastAPI backend for the Volunteer Management Information System. Implemented mod
 
 [Location module setup, APIs, seed provenance and Postman flow](docs/locations.md)
 
+[Notifications, Celery/Redis setup and reusable email/in-app delivery](docs/notifications.md)
+
 ## Requirements
 
 - Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
 - PostgreSQL 17 or another supported modern PostgreSQL release, including its `psql` client.
+- Docker Desktop for local Redis, or an existing Redis service configured in `REDIS_URL`.
 - Two terminals: one for PostgreSQL administration and one for the API.
 
 The Windows examples below use PowerShell. Run API commands from `server/` so `.env` is loaded and `app.main` is importable.
@@ -43,6 +46,7 @@ From the repository root:
 cd server
 Copy-Item .env.example .env
 uv sync --locked
+docker compose -f compose.notifications.yml up -d redis
 ```
 
 Edit `server/.env` and set these values:
@@ -57,11 +61,15 @@ Edit `server/.env` and set these values:
 | `REFRESH_TOKEN_DAYS` | Refresh-cookie and session lifetime; default 7, allowed 1–30 |
 | `REFRESH_COOKIE_SECURE` | `false` for plain HTTP localhost only; `true` for HTTPS deployments |
 | `CORS_ORIGINS` | JSON array of exact allowed frontend origins, for example `["http://localhost:3000","http://127.0.0.1:3000"]` |
-| `FROM_EMAIL` | Sender address used for invitations and recovery links |
-| `SMTP_HOST` | SMTP server hostname |
-| `SMTP_PORT` | SMTP port; use 587 for STARTTLS or 465 for implicit TLS |
-| `SMTP_USERNAME` | SMTP account username |
-| `SMTP_PASSWORD` | SMTP account/application password; never commit it |
+| `EMAIL_ENABLED` | Enable SMTP delivery; false keeps email jobs pending while in-app delivery continues |
+| `EMAIL_FROM_ADDRESS` | Sender address used for invitations and recovery links |
+| `EMAIL_SMTP_HOST` | SMTP server hostname |
+| `EMAIL_SMTP_PORT` | SMTP port; use 587 for STARTTLS or 465 for implicit TLS |
+| `EMAIL_SMTP_SECURITY` | STARTTLS or TLS, matching the selected port |
+| `EMAIL_SMTP_USERNAME` | SMTP account username |
+| `EMAIL_SMTP_PASSWORD` | SMTP account/application password; never commit it |
+| `REDIS_URL` | Celery broker and notification update hints; local default redis://127.0.0.1:6379/0 |
+| `NOTIFICATIONS_WORKER_IN_APP` | true starts managed Celery children with the development API; false uses standalone workers and Beat |
 | `FRONTEND_URL` | Frontend origin; account links use its `/set-password` route |
 | `ACCOUNT_ACTION_TOKEN_HOURS` | Invitation/recovery link lifetime; default 24, allowed 1–168 |
 

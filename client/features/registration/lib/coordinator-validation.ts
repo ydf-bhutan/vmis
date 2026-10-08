@@ -3,6 +3,7 @@ import {
   validateOrganization,
   validatePersonal,
   validId,
+  validateGeography,
 } from "@/features/registration/lib/validation"
 import type {
   AccountMode,
@@ -28,9 +29,14 @@ export function validateCoordinatorStep(
   if (step === "scope")
     return kind === "cluster"
       ? validateOrganization(draft, request)
-      : validId(draft.dzongkhag)
-        ? {}
-        : { dzongkhag: "Select an existing Dzongkhag." }
+      : draft.countryCode !== "BT"
+        ? {
+            country:
+              "Dzongkhag coordination is available in Bhutan. Select Bhutan to apply.",
+          }
+        : validId(draft.dzongkhag) && validId(draft.country)
+          ? {}
+          : validateGeography(draft)
   if (step === "application" && !draft.reason.trim())
     return { reason: "Tell us why you would like to apply." }
   return {}

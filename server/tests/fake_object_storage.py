@@ -75,7 +75,14 @@ class FakeObjectStorage:
         )
 
     async def generate_presigned_get_url(
-        self, bucket, key, disposition, ttl, *, version_id=None
+        self,
+        bucket,
+        key,
+        disposition,
+        ttl,
+        *,
+        version_id=None,
+        response_content_type="application/octet-stream",
     ):
         await self.health_check(bucket)
         return (

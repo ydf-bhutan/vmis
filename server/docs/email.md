@@ -1,6 +1,11 @@
 # Reusable email delivery with Google SMTP
 
-VMIS uses a durable PostgreSQL email queue and async workers. API requests
+Delivery runs through the shared Notifications Celery workers and Redis. Existing
+EmailService, job state, SMTP configuration, quotas, templates and Admin APIs remain
+compatible. See [notifications.md](notifications.md) for channel selection, reuse,
+retention, queue recovery and production deployment.
+
+VMIS uses a durable PostgreSQL email outbox and Celery workers. API requests
 record workflow events without waiting for SMTP. Workers atomically dispatch events
 to validated templates, claim jobs with `FOR UPDATE SKIP LOCKED`, and send through
 pooled, certificate-verified Google SMTP connections. SMTP transport is behind the
@@ -25,7 +30,8 @@ Set these values in `server/.env` locally:
 
 ```dotenv
 EMAIL_ENABLED=true
-EMAIL_WORKER_IN_APP=true
+NOTIFICATIONS_WORKER_IN_APP=true
+REDIS_URL=redis://127.0.0.1:6379/0
 EMAIL_SMTP_HOST=smtp.gmail.com
 EMAIL_SMTP_PORT=587
 EMAIL_SMTP_SECURITY=STARTTLS
@@ -44,29 +50,33 @@ From `server/`:
 
 ```powershell
 uv sync
+docker compose -f compose.notifications.yml up -d redis
 uv run alembic upgrade head
 uv run python -m app.seeders.seed_rbac
 uv run uvicorn app.main:app --reload
 ```
 
-With `EMAIL_WORKER_IN_APP=true` (the default), the API starts the email worker as a
-managed background task. **The Uvicorn command is enough for local development**;
-no second terminal is needed. It stops on API shutdown/reload and closes SMTP
-connections. Shutdown waits up to the SMTP timeout plus five seconds, then cancels
-the worker; interrupted jobs remain recoverable through their leases.
+With `NOTIFICATIONS_WORKER_IN_APP=true` (the default in development), the API starts
+managed Celery child processes and schedules reconciliation. With Redis running,
+**the Uvicorn command is enough for local development**. Workers stop on API
+shutdown/reload; database leases recover interrupted deliveries. The former
+`EMAIL_WORKER_IN_APP` setting is retained for configuration compatibility and no
+longer controls startup.
 
-For separate workers in deployment, set `EMAIL_WORKER_IN_APP=false` in the API
-configuration and start this command in a separate supervised process/container:
+For separate workers in deployment, set `NOTIFICATIONS_WORKER_IN_APP=false` and
+start a worker plus one Beat scheduler in supervised processes/containers:
 
 ```powershell
-uv run python -m app.scripts.email_worker
+uv run python -m app.scripts.notification_worker
+uv run python -m app.scripts.notification_worker --beat
 ```
 
-The standalone command exits with an explanatory error if EMAIL_ENABLED=false.
-Its behavior does not depend on EMAIL_WORKER_IN_APP. SIGINT/SIGTERM
-stop polling and let the current bounded batch finish. Allow shutdown time greater
-than the SMTP timeout. `--once` dispatches one outbox batch and attempts at most the
-configured worker concurrency, then exits; it is not a full queue drain.
+`EMAIL_ENABLED=false` pauses SMTP while in-app processing continues. The legacy
+`app.scripts.email_worker` command forwards to the shared worker. `--email-only`
+consumes only email queues and still needs a dispatcher/Beat. `--once` submits one
+reconciliation task and exits; a running worker must consume it. Allow shutdown
+time greater than the SMTP timeout. Windows uses solo workers for development;
+production workers use Linux prefork. Do not run Beat with the managed API scheduler.
 
 ## Verification and workflow integration
 
@@ -202,8 +212,9 @@ token secrecy/current-challenge suppression, scoped reviewer fanout/revalidation
 shared quotas and leases, Admin access, and independent-session concurrency.
 A local certificate-verified TLS SMTP server exercises real authentication/MIME/send
 and connection reuse. Real Google credentials/account delivery, quotas, spam placement,
-and production deployment are not claimed as validated. The configured application
-database and `.env` were not modified; apply the migration/configuration to use it.
+and production deployment are not claimed as validated. The Celery migration also
+has real Redis/HTTP/SSE validation with captured emails; see
+[notifications.md](notifications.md) for current setup and validation boundaries.
 
 ## Dashboard invitations and recovery
 

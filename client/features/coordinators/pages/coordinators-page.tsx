@@ -1,0 +1,511 @@
+"use client"
+import { useRecordRoute } from "@/features/management/hooks/use-record-route"
+import { useState } from "react"
+import { usePathname, useRouter } from "next/navigation"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
+import { Label } from "@/components/ui/label"
+import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
+import type { LocationSummary } from "@/features/locations/types"
+import type { Assignment } from "../types/coordinator"
+import {
+  useCoordinators,
+  useCoordinator,
+  useOrganizationAssignments,
+  useEndAssignment,
+  useAssignCoordinator,
+} from "../hooks/use-coordinators"
+import {
+  ManagementPage,
+  FilterBar,
+  ManagementPagination as DataTablePagination,
+  SearchField,
+  Choice,
+  QueryState,
+  RecordsTable,
+  TableRow,
+  TableCell,
+  ActionMenu,
+  RecordPage,
+  DetailFields,
+  RelatedPerson,
+  Person,
+  ReviewConfirmation,
+} from "@/features/management/components/workflow-ui"
+import {
+  LocationFilter,
+  LocationName,
+  OrganizationChoice,
+  OrganizationName,
+  UserChoice,
+} from "@/features/management/components/management-selectors"
+import { formatDate, workflowLabel } from "@/features/management/lib/workflow"
+export function CoordinatorsPage() {
+  return (
+    <PermissionGate permissions="coordinators.assignments.read">
+      <CoordinatorList />
+    </PermissionGate>
+  )
+}
+function CoordinatorList() {
+  const access = usePermissions(),
+    [search, setSearch] = useState(""),
+    [type, setType] = useState(""),
+    [active, setActive] = useState(true),
+    [organization, setOrganization] = useState<{
+      id: string
+      name: string
+    } | null>(null),
+    [area, setArea] = useState<LocationSummary | null>(null),
+    [page, setPage] = useState(1),
+    [selected, setSelected] = useRecordRoute("/dashboard/coordinators")
+  const assigning = usePathname().endsWith("/new"),
+    router = useRouter()
+  function setAssigning(open: boolean) {
+    router.push(
+      open ? "/dashboard/coordinators/new" : "/dashboard/coordinators"
+    )
+  }
+  const term = useDebouncedValue(search.trim()),
+    query = useCoordinators({
+      search: term,
+      assignment_type: type,
+      active,
+      organization_id: organization?.id,
+      administrative_area_id: area?.id,
+      page,
+      page_size: 20,
+    })
+  function clear() {
+    setSearch("")
+    setType("")
+    setActive(true)
+    setOrganization(null)
+    setArea(null)
+    setPage(1)
+  }
+  if (selected)
+    return (
+      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
+        <CoordinatorDetails id={selected} onClose={() => setSelected("")} />
+      </main>
+    )
+  if (assigning)
+    return (
+      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
+        <PermissionGate
+          permissions={["coordinators.assignments.manage", "users.read"]}
+        >
+          <ManualAssignment onClose={() => setAssigning(false)} />
+        </PermissionGate>
+      </main>
+    )
+  return (
+    <ManagementPage
+      title="Coordinators"
+      description="Find coordinators, review their assignments, and manage appointments."
+      action={
+        access.can(["coordinators.assignments.manage", "users.read"]) && (
+          <Button onClick={() => setAssigning(true)}>Add Coordinator</Button>
+        )
+      }
+    >
+      <FilterBar
+        activeCount={
+          [search.trim(), type, !active, organization?.id, area?.id].filter(
+            Boolean
+          ).length
+        }
+        onClear={clear}
+        onRefresh={() => void query.refetch()}
+        refreshing={query.isFetching}
+        total={query.data?.meta.total_items}
+        noun="coordinators"
+        advanced={
+          type === "ADMINISTRATIVE_AREA" ||
+          (type === "ORGANIZATION" && access.can("organizations.read")) ? (
+            <>
+              {type === "ORGANIZATION" && access.can("organizations.read") && (
+                <OrganizationChoice
+                  value={organization}
+                  onChange={(next) => {
+                    setOrganization(next)
+                    setPage(1)
+                  }}
+                />
+              )}
+              {type === "ADMINISTRATIVE_AREA" && (
+                <LocationFilter
+                  dzongkhag
+                  value={area}
+                  onChange={(next) => {
+                    setArea(next)
+                    setPage(1)
+                  }}
+                />
+              )}
+            </>
+          ) : undefined
+        }
+      >
+        <SearchField
+          label="Search coordinators"
+          value={search}
+          onChange={(next) => {
+            setSearch(next)
+            setPage(1)
+          }}
+        />
+        <Choice
+          label="Coordinator type"
+          value={type || "all"}
+          onChange={(next) => {
+            setType(next === "all" ? "" : next)
+            setOrganization(null)
+            setArea(null)
+            setPage(1)
+          }}
+          options={[
+            { value: "all", label: "All types" },
+            ...["ORGANIZATION", "ADMINISTRATIVE_AREA"].map((value) => ({
+              value,
+              label: workflowLabel(value),
+            })),
+          ]}
+        />
+        <Choice
+          label="Assignment status"
+          value={active ? "active" : "ended"}
+          onChange={(next) => {
+            setActive(next === "active")
+            setPage(1)
+          }}
+          options={[
+            { value: "active", label: "Active assignments" },
+            { value: "ended", label: "Ended assignments" },
+          ]}
+        />
+      </FilterBar>
+      <QueryState
+        loading={query.isPending}
+        error={query.error}
+        retry={() => void query.refetch()}
+        empty={!query.data?.data.length}
+        emptyMessage="No coordinators match the selected filters."
+        emptyAction={
+          <Button variant="outline" onClick={clear}>
+            Clear Filters
+          </Button>
+        }
+      >
+        <RecordsTable
+          headers={["Coordinator", "Email", "Assignments", "Actions"]}
+          footer={
+            <DataTablePagination
+              page={page}
+              pageSize={20}
+              totalItems={query.data?.meta.total_items ?? 0}
+              onPageChange={setPage}
+            />
+          }
+        >
+          {query.data?.data.map((row) => (
+            <TableRow key={row.id}>
+              <TableCell>
+                <Person name={row.username} />
+              </TableCell>
+              <TableCell>{row.email}</TableCell>
+              <TableCell>
+                <Button variant="link" onClick={() => setSelected(row.id)}>
+                  View assignments
+                </Button>
+              </TableCell>
+              <TableCell>
+                <ActionMenu
+                  name={row.username}
+                  actions={[
+                    { label: "View Details", run: () => setSelected(row.id) },
+                  ]}
+                />
+              </TableCell>
+            </TableRow>
+          ))}
+        </RecordsTable>
+      </QueryState>
+    </ManagementPage>
+  )
+}
+function AssignmentRecord({
+  assignment,
+  showTarget = true,
+}: {
+  assignment: Assignment
+  showTarget?: boolean
+}) {
+  const access = usePermissions(),
+    mutation = useEndAssignment(),
+    [confirm, setConfirm] = useState(false)
+  const area = Boolean(assignment.administrative_area_id)
+  return (
+    <div className="space-y-3 rounded-lg border p-4">
+      <DetailFields
+        fields={[
+          [
+            "Role",
+            workflowLabel(area ? "ADMINISTRATIVE_AREA" : "ORGANIZATION"),
+          ],
+          ...(showTarget
+            ? [
+                [
+                  "Assignment",
+                  area ? (
+                    <LocationName
+                      key="area"
+                      id={assignment.administrative_area_id}
+                    />
+                  ) : (
+                    <OrganizationName
+                      key="organization"
+                      id={assignment.organization_id}
+                    />
+                  ),
+                ] as [string, React.ReactNode],
+              ]
+            : []),
+          ["Status", assignment.is_active ? "Active" : "Ended"],
+          ["Started", formatDate(assignment.started_at)],
+          ["Ended", formatDate(assignment.ended_at)],
+          ["Primary", assignment.is_primary ? "Yes" : "No"],
+          ["Source", workflowLabel(assignment.source)],
+          [
+            "Assigned by",
+            assignment.assigned_by_user_id ? (
+              <RelatedPerson
+                key="assigner"
+                id={assignment.assigned_by_user_id}
+              />
+            ) : (
+              "—"
+            ),
+          ],
+        ]}
+      />
+      <div className="flex flex-wrap gap-2">
+        {assignment.is_active &&
+          access.can("coordinators.assignments.manage") && (
+            <Button
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={() => setConfirm(true)}
+            >
+              End Assignment
+            </Button>
+          )}
+        {assignment.source_application_id &&
+          access.can("coordinators.applications.read_all") && (
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={
+                <Link
+                  href={`/dashboard/coordinator-applications/${encodeURIComponent(assignment.source_application_id)}`}
+                />
+              }
+            >
+              View Source Application
+            </Button>
+          )}
+      </div>
+      {confirm && (
+        <ReviewConfirmation
+          withComment={false}
+          title="End Coordinator Assignment"
+          description="This removes the active assignment and preserves historical records. The coordinator loses access supplied by this assignment."
+          confirmLabel="End Assignment"
+          destructive
+          pending={mutation.isPending}
+          onConfirm={() => mutation.mutateAsync({ id: assignment.id, area })}
+          onCancel={() => setConfirm(false)}
+        />
+      )}
+    </div>
+  )
+}
+function CoordinatorDetails({
+  id,
+  onClose,
+}: {
+  id: string
+  onClose: () => void
+}) {
+  const query = useCoordinator(id),
+    row = query.data
+  return (
+    <RecordPage
+      title={row?.user.username ?? "Coordinator Details"}
+      description="Current roles and complete assignment history."
+      onClose={onClose}
+    >
+      <QueryState
+        loading={query.isPending}
+        error={query.error}
+        retry={() => void query.refetch()}
+      >
+        {row && (
+          <div className="space-y-5">
+            <Person name={row.user.username} email={row.user.email} />
+            <DetailFields
+              fields={[["Roles", row.roles.map(workflowLabel).join(", ")]]}
+            />
+            {[
+              ...row.organization_assignments,
+              ...row.administrative_area_assignments,
+            ].map((assignment) => (
+              <AssignmentRecord key={assignment.id} assignment={assignment} />
+            ))}
+            {!row.organization_assignments.length &&
+              !row.administrative_area_assignments.length && (
+                <p className="text-sm text-muted-foreground">
+                  No assignments were returned.
+                </p>
+              )}
+          </div>
+        )}
+      </QueryState>
+    </RecordPage>
+  )
+}
+export function OrganizationAssignments({
+  organizationId,
+}: {
+  organizationId: string
+}) {
+  const [page, setPage] = useState(1),
+    query = useOrganizationAssignments(organizationId, page)
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-medium">Coordinator assignments</h2>
+      <QueryState
+        loading={query.isPending}
+        error={query.error}
+        retry={() => void query.refetch()}
+        empty={!query.data?.data.length}
+        emptyMessage="No coordinator assignments found."
+      >
+        <div className="space-y-3">
+          {query.data?.data.map((assignment) => (
+            <div key={assignment.id} className="space-y-2">
+              <RelatedPerson id={assignment.user_id} />
+              <AssignmentRecord assignment={assignment} showTarget={false} />
+            </div>
+          ))}
+          <DataTablePagination
+            page={page}
+            pageSize={10}
+            totalItems={query.data?.meta.total_items ?? 0}
+            onPageChange={setPage}
+          />
+        </div>
+      </QueryState>
+    </section>
+  )
+}
+function ManualAssignment({ onClose }: { onClose: () => void }) {
+  const access = usePermissions(),
+    mutation = useAssignCoordinator(),
+    [type, setType] = useState(
+      access.can("organizations.read") ? "ORGANIZATION" : "ADMINISTRATIVE_AREA"
+    ),
+    [user, setUser] = useState<{ id: string; name: string } | null>(null),
+    [organization, setOrganization] = useState<{
+      id: string
+      name: string
+    } | null>(null),
+    [area, setArea] = useState<LocationSummary | null>(null),
+    [primary, setPrimary] = useState(true),
+    [confirm, setConfirm] = useState(false)
+  const target = type === "ORGANIZATION" ? organization : area
+  return (
+    <RecordPage
+      title="Add Coordinator"
+      description="Choose an existing user and the organization or Dzongkhag they will coordinate."
+      onClose={onClose}
+      pending={mutation.isPending}
+    >
+      <div className="space-y-4">
+        <Choice
+          label="Coordinator type"
+          value={type}
+          onChange={(next) => {
+            setType(next)
+            setOrganization(null)
+            setArea(null)
+          }}
+          options={[
+            ...(access.can("organizations.read")
+              ? [{ value: "ORGANIZATION", label: "Cluster Coordinator" }]
+              : []),
+            { value: "ADMINISTRATIVE_AREA", label: "Dzongkhag Coordinator" },
+          ]}
+          disabled={mutation.isPending}
+        />
+        <UserChoice
+          value={user}
+          onChange={setUser}
+          disabled={mutation.isPending}
+        />
+        {type === "ORGANIZATION" ? (
+          <OrganizationChoice
+            value={organization}
+            onChange={setOrganization}
+            disabled={mutation.isPending}
+          />
+        ) : (
+          <LocationFilter
+            dzongkhag
+            value={area}
+            onChange={setArea}
+            disabled={mutation.isPending}
+          />
+        )}
+        <div className="flex items-center gap-2">
+          <Switch
+            id="primary-assignment"
+            checked={primary}
+            onCheckedChange={setPrimary}
+            disabled={mutation.isPending}
+          />
+          <Label htmlFor="primary-assignment">Primary assignment</Label>
+        </div>
+        <Button
+          disabled={!user || !target || mutation.isPending}
+          onClick={() => setConfirm(true)}
+        >
+          Review Assignment
+        </Button>
+        {confirm && user && target && (
+          <ReviewConfirmation
+            withComment={false}
+            title="Assign Coordinator"
+            description={`Assign ${user.name} as ${workflowLabel(type)} for ${target.name}? This grants coordinator access for the selected appointment.`}
+            confirmLabel="Assign Coordinator"
+            pending={mutation.isPending}
+            onConfirm={async () => {
+              await mutation.mutateAsync({
+                userId: user.id,
+                targetId: target.id,
+                area: type === "ADMINISTRATIVE_AREA",
+                primary,
+              })
+              onClose()
+            }}
+            onCancel={() => setConfirm(false)}
+          />
+        )}
+      </div>
+    </RecordPage>
+  )
+}

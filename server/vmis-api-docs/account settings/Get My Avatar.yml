@@ -1,0 +1,24 @@
+info:
+  name: Get My Avatar
+  type: http
+  seq: 4
+http:
+  method: GET
+  url: "{{base_url}}/me/avatar"
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+docs: |-
+  # Display my avatar
+
+  `GET /api/v1/me/avatar` requires an ACTIVE authenticated account. It accepts no user/file ID and accesses only the current account's private avatar.
+
+  200 returns `{success: true, message, data}`. `data` is null when no avatar is set; otherwise it has `file_id`, `download_url` and ISO `expires_at`. The signed GET URL displays the verified image inline and expires according to the server's presigned download TTL. Renew it before expiry; do not persist URLs in account records, browser storage, logs or analytics. Responses use `Cache-Control: no-store`.
+
+  `/auth/me` and `/me/account` expose nullable `avatar_file_id` in their identity, never a permanent public URL. Render initials if the image is absent or cannot be loaded. This endpoint does not publish avatars or allow viewing another user's files.
+
+  Errors: 401 authentication/inactive account; 404 missing/deleted image; 409 image is not READY or verified storage integrity changed; 503 storage unavailable. A previously issued signed URL can remain valid until its TTL expires, or until cleanup removes the object.

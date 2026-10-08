@@ -85,7 +85,7 @@ def managed_user_read(user: User) -> ManagedUserRead:
         organization=profile.organization,
         dzongkhag=profile.dzongkhag,
         gewog=profile.gewog,
-        village=profile.village,
+        chiwog=None,
         roles=[
             UserRoleRead(id=item.role.id, code=item.role.code, name=item.role.name)
             for item in user.roles
@@ -218,7 +218,7 @@ async def create_user(
         organization=data.organization,
         dzongkhag=data.dzongkhag,
         gewog=data.gewog,
-        village=data.village,
+        chiwog=data.chiwog,
     )
     if lookup_error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, lookup_error)
@@ -306,7 +306,7 @@ async def update_user(
         organization=data.organization,
         dzongkhag=data.dzongkhag,
         gewog=data.gewog,
-        village=data.village,
+        chiwog=data.chiwog,
     )
     if lookup_error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, lookup_error)

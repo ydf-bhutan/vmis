@@ -1,5 +1,6 @@
 export type PersonalDraft = {
   firstName: string
+  middleName: string
   lastName: string
   gender: string
   dateOfBirth: string
@@ -12,7 +13,11 @@ export type PersonalDraft = {
   confirmPassword: string
 }
 export type OrganizationDraft = {
+  country: string
+  countryCode: string
   dzongkhag: string
+  gewog: string
+  chiwog: string
   organizationId: string
   organizationName: string
   organizationType: string
@@ -23,7 +28,6 @@ export type OrganizationDraft = {
 }
 export type RegistrationDraft = PersonalDraft &
   OrganizationDraft & {
-    country: string
     address: string
     volunteerTerm: string
     motivation: string

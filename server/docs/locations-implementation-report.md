@@ -1,5 +1,10 @@
 # Locations implementation report
 
+Historical verification snapshot from 2026-10-05. The 2026-10-08 workbook import
+replaces the earlier incomplete Bhutan seed: 20 Dzongkhags, 205 Gewogs and
+1,044 Chiwogs, with 3 types/2 rural parent rules on new installations. See
+[the current seed provenance and commands](../app/seeders/data/README.md).
+
 Verified on 2026-10-05 against **local PostgreSQL 17**, database
 `vmis_locations_validation`. The configured application database was not migrated
 or seeded. Existing client work and API-development edits were preserved.

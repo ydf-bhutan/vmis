@@ -1,0 +1,109 @@
+# Shared notifications with Celery and Redis
+
+## Architecture and migration
+
+Notifications owns workflow fanout, in-app receipts, preference policy, real-time hints and Celery execution. The existing `emails` package remains the compatible job/SMTP adapter; old callers, tables, admin endpoints and token/scope checks remain available. Replacing imports throughout authentication/onboarding is unnecessary and would introduce migration risk.
+
+Generic `NotificationService.send` writes common content once, bounded unique receipts and email jobs in the caller's transaction. Workflow events remain a transactional outbox; one dispatcher processes both channels in resumable recipient batches and then marks processing complete. Email verification and invitations/recovery retain their specialized templates and derive private tokens only while rendering.
+
+Celery tasks carry IDs and publication tokens. PostgreSQL remains authoritative for pending jobs, idempotency, attempt/lease ownership, quota reservations and terminal state. A short broker reservation commits before Redis publication; failed/lost publication is retried after its reservation expires. Duplicate or stale Celery messages cannot claim a new publication token. Sender-wide rate/daily limits and current recipient/challenge/reviewer checks happen before SMTP. Network sending holds no database transaction.
+
+SSE uses authenticated fetch streaming and a multiplexed Redis subscription per API process. Inbox records are persistent; Pub/Sub is only an update hint. REST reconciliation recovers missed hints. Queries use account-specific cache keys and keyset pagination; a partial unread index and bounded retention indexes avoid full-history queries. Slow-client hints coalesce, stream counts are capped, preference queries load on demand, and incoming hints refresh inbox/counts without repeatedly loading preferences.
+
+## Local setup: one API command manages Celery
+
+From `server/`:
+
+```powershell
+uv sync
+docker compose -f compose.notifications.yml up -d redis
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload --timeout-graceful-shutdown 10
+```
+
+Redis binds only `127.0.0.1:6379`, uses a persistent named volume, AOF with every-second synchronization, no eviction, and a health check. Do not expose this unauthenticated development service to external networks. Production requires managed/private Redis authentication, appropriate network controls and persistence/availability settings.
+
+The existing `.env` SMTP settings remain in use. New defaults:
+
+```dotenv
+NOTIFICATIONS_ENABLED=true
+NOTIFICATIONS_WORKER_IN_APP=true
+REDIS_URL=redis://127.0.0.1:6379/0
+NOTIFICATION_NAMESPACE=vmis
+NOTIFICATION_BATCH_SIZE=100
+NOTIFICATION_MAX_INFLIGHT=32
+NOTIFICATION_PUBLISH_LEASE_SECONDS=120
+NOTIFICATIONS_POLL_SECONDS=2
+NOTIFICATION_RETENTION_DAYS=180
+NOTIFICATION_MAX_STREAMS_PER_USER=5
+DB_POOL_SIZE=5
+DB_MAX_OVERFLOW=5
+```
+
+These are examples, not exported application credentials. `REDIS_URL` is treated as a secret. The API starts a managed dispatch worker, plus a separate email worker when EMAIL_ENABLED is true, and a bounded reconciliation scheduler. Starting Redis is an explicit setup step; API startup does not provision Docker infrastructure. Stop/reload the API to stop/restart its children. A parent watcher exits orphan workers after a forced parent termination; unfinished database leases remain recoverable.
+
+In-app processing remains enabled when EMAIL_ENABLED is false. Requested email jobs stay durably pending until delivery is enabled, except categories disabled by recipient preferences. EMAIL_ENABLED pauses transport; NOTIFICATIONS_ENABLED pauses reconciliation. Own-inbox history APIs remain readable. No registration/account API waits for SMTP.
+
+The old EMAIL_WORKER_IN_APP setting and old runtime import are legacy compatibility surfaces. Use NOTIFICATIONS_WORKER_IN_APP for the new supervisor. Restart workers/API after changing credentials/settings. Tests skip embedded startup automatically; the isolated test harness uses explicit opt-in for managed-worker validation.
+
+## Separate workers later
+
+Set `NOTIFICATIONS_WORKER_IN_APP=false` in API deployment and supervise these processes separately:
+
+```powershell
+uv run python -m app.scripts.notification_worker
+uv run python -m app.scripts.notification_worker --beat
+```
+
+Only one Beat scheduler should run per namespace. Multiple worker replicas are supported by PostgreSQL reservations/leases and Celery acknowledgements. Use separate `vmis.notifications`, `vmis.email_critical`, and `vmis.email` queues when deployment requires dedicated capacity. The critical queue contains account links and verification; the publisher also selects critical jobs before normal jobs. In-flight publication is bounded across replicas, and broker prefetch is one per worker slot.
+
+Windows uses solo workers as a tested local-development convenience. Celery does not officially support native Windows; supported production uses Linux workers with prefork concurrency. The standalone CLI chooses solo on Windows and prefork on Linux; worker concurrency is configurable. Avoid using thread pools with these tasks: each worker process reuses one async event loop, database pool and SMTP transport. Budget total PostgreSQL connections across API and worker replicas.
+
+`uv run python -m app.scripts.email_worker` forwards to the Celery worker command for compatibility. `--once` now submits one reconciliation task and exits; it does not synchronously send or drain the queue. A worker must be running. Deploy Beat separately when embedded API scheduling is disabled.
+
+## Reuse from any module
+
+```python
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services import NotificationService
+
+await NotificationService(db).send(
+    NotificationSend(
+        type="events.schedule_changed",
+        category="EVENT",
+        title="Event schedule updated",
+        body="The schedule changed. Sign in to view details.",
+        recipient_ids=[volunteer.id],
+        channels=["IN_APP", "EMAIL"],
+        action_path="/dashboard/notifications",
+        idempotency_key=f"event:{event.id}:schedule:{revision}",
+    )
+)
+# Commit the business change and notifications together in the caller.
+```
+
+For email only, select `channels=["EMAIL"]`; for in-app only, select `["IN_APP"]`. `email_subject`/`email_body` optionally provide different email copy. Leave them unset for shared content. Plain text is escaped into the shared minimal professional HTML template, with a plain-text alternative, stable job-based Message-ID, and optional safe application CTA.
+
+Batch calls are limited to 500 recipient IDs. Use `send_many` with an async recipient iterator for bounded chunks and commit/checkpoint chunks according to the domain's transaction needs. Reuse the same key/content across chunks: recipient and email keys remain unique. Avoid materializing entire user directories or passing huge payloads through Redis. Only active, undeleted system users are eligible; arbitrary external email addresses and raw HTML are not accepted by the notification API.
+
+WORKFLOW/EVENT/RECOGNITION preferences default to both enabled. SYSTEM/account/security messages remain mandatory. Existing scoped review notifications recheck access before email delivery; private reasons, guardian contacts and document URLs are excluded. Destination APIs must independently enforce their domain permissions. Saving notification content does not grant access to its linked resource.
+
+## Database, reliability and retention
+
+Migrations 0021/0022 preserve existing email statuses and payloads, add broker tokens/deadlines/priorities, workflow cursor/count progress, shared messages, recipient receipts and preferences. Unique keys protect message/recipient/email insertion. Cursor order is `(created_at,id)`; no deep OFFSET/total-history count is used for inbox pages. Pool size/overflow, fanout batch size, and in-flight broker limits are configurable.
+
+Database receipts, email jobs and workflow processing are committed atomically per batch. Redis loss can delay execution/live updates; the next reconciliation republishes durable pending jobs. Read/dismiss state is recipient-specific and separate from SMTP state. SENT means accepted by SMTP. Exactly-once inbox insertion is enforced by unique keys; exactly-once SMTP recipient delivery cannot be guaranteed across network/commit failure.
+
+Bounded indexed cleanup removes receipts/shared content, terminal email records, and processed unreferenced workflow events after the configured retention. Pending/processing jobs and their source receipts/content remain. Sender quota reservations age out after 48 hours. Idempotency keys are scoped to retained records. Audit logs and account tokens have their own lifecycle and are not deleted by notification retention.
+
+Existing `/admin/emails` retry/cancel remains authoritative for email jobs. Inspect `/admin/notifications/stats` for pending workflow age, unpublished hints and email state counts. Monitor growing queue age, failed jobs, worker loss, DB pool pressure, broker availability, and SMTP quota deferrals. Tune with measured workloads; this implementation has functional/concurrency checks, not a production throughput benchmark.
+
+## Verification
+
+The plan is recorded in [notification-migration-plan.md](notification-migration-plan.md). Native API contracts/examples are in [Notifications API](../vmis-api-docs/notifications/README.md).
+
+Regression tests run against a migrated disposable local PostgreSQL database with Countries/Bhutan fixtures. Coverage includes channel combinations, idempotency/rollback, owner-only APIs, preferences, late suppression, broker claims, workflow fanout, existing invitation/recovery/verification, email concurrency/quota, managed lifecycle, and actual local TLS SMTP.
+
+`python -m scripts.verify_notification_celery` uses real Redis/Celery, an isolated API/database, synthetic recipients and an opt-in capture transport. It verifies both/in-app/email-only, duplicate protection, five rendered email deliveries, account recovery/verification/workflow templates and live authenticated SSE. Captured MIME/preview and process logs are ignored under `server/tmp/notification-celery/`; no real mail is sent.
+
+Frontend: `pnpm typecheck`, focused lint/format, production build, and `node scripts/verify-notifications.cjs` with existing local Playwright/Chrome. Browser fixtures cover bell/inbox/preferences at 320/768/1440, overflow, safe text rendering, cursor loading, read/unread/dismiss, mutation failure recovery, category preferences and empty state. Authentication/API data in browser fixtures is synthetic; backend live tests independently verify Redis/SSE.

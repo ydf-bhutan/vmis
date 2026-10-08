@@ -85,8 +85,8 @@ async def gewogs(
     )
 
 
-@router.get("/villages", response_model=ApiResponse[list[ChildLookupRead]])
-async def villages(
+@router.get("/chiwogs", response_model=ApiResponse[list[ChildLookupRead]])
+async def chiwogs(
     gewog_id: uuid.UUID = Query(),
     _: User = Depends(require_permission("users.read")),
     session: AsyncSession = Depends(get_db),
@@ -94,6 +94,6 @@ async def villages(
     return ApiResponse(
         data=[
             ChildLookupRead(id=row.id, name=row.name, parent_id=row.parent_id)
-            for row in await _areas(session, "VILLAGE", gewog_id)
+            for row in await _areas(session, "CHIWOG", gewog_id)
         ]
     )

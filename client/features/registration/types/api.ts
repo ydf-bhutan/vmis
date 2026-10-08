@@ -1,5 +1,10 @@
 export type DirectoryItem = { id: string; name: string }
+export type RegistrationCountry = DirectoryItem & {
+  iso2: string
+  structured_locations_enabled: boolean
+}
 export type Organization = DirectoryItem & {
+  country_id: string | null
   location_id: string | null
   organization_type_id: string
   status: string
@@ -13,8 +18,10 @@ export type RegistrationOptions = {
   coordinator_email_verification_required: boolean
 }
 export type PersonalProfile = {
-  first_name: string
-  last_name: string
+  country_id: string | null
+  qualification_id: string | null
+  first_name: string | null
+  last_name: string | null
   middle_name: string | null
   date_of_birth: string | null
   gender: string | null
@@ -36,6 +43,7 @@ export type OnboardingStatus = {
 }
 export type SavedRecord = { id: string; status: string }
 export type OrganizationRequest = SavedRecord & {
+  country_id: string | null
   organization_name: string
   organization_type_id: string
   location_id: string | null
@@ -67,7 +75,8 @@ export type AccountInput = {
   email: string
   password: string
   first_name: string
-  last_name: string
+  middle_name?: string | null
+  last_name?: string | null
 }
 export type Verification = {
   verification_id: string | null

@@ -4,6 +4,8 @@ from typing import Protocol
 
 @dataclass(frozen=True)
 class ObjectInfo:
+    """Provider-independent object facts; metadata keys are canonical lowercase."""
+
     size_bytes: int
     content_type: str
     etag: str
@@ -49,6 +51,7 @@ class ObjectStorageBackend(Protocol):
         ttl: int,
         *,
         version_id: str | None = None,
+        response_content_type: str = "application/octet-stream",
     ) -> str: ...
     async def copy_object(
         self, bucket: str, source: str, destination: str, *, etag: str

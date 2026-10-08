@@ -60,6 +60,19 @@ class Settings(BaseSettings):
     email_verification_debug_tokens: bool = False
 
     email_enabled: bool = False
+    notifications_enabled: bool = True
+    notifications_worker_in_app: bool = True
+    notifications_poll_seconds: float = Field(2, ge=0.5, le=60)
+    notification_batch_size: int = Field(100, ge=1, le=500)
+    notification_publish_lease_seconds: int = Field(120, ge=30, le=1800)
+    notification_max_inflight: int = Field(32, ge=1, le=1000)
+    notification_retention_days: int = Field(180, ge=7, le=3650)
+    notification_max_streams_per_user: int = Field(5, ge=1, le=20)
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+    notification_namespace: str = Field("vmis", pattern=r"^[a-zA-Z0-9_-]{1,40}$")
+    celery_worker_concurrency: int = Field(2, ge=1, le=32)
+    db_pool_size: int = Field(5, ge=1, le=100)
+    db_max_overflow: int = Field(5, ge=0, le=100)
     email_worker_in_app: bool = True
     email_smtp_host: str = Field(
         default="smtp.gmail.com",

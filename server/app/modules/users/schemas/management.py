@@ -31,7 +31,7 @@ class ManagedUserRead(BaseModel):
     organization: str | None
     dzongkhag: str | None
     gewog: str | None
-    village: str | None
+    chiwog: str | None = None
     roles: list[UserRoleRead]
     permissions: list[str]
     invitation_status: Literal["PENDING", "ACCEPTED", "NOT_APPLICABLE"]
@@ -59,7 +59,7 @@ class ManagedUserCreate(BaseModel):
     organization: str | None = Field(default=None, max_length=255)
     dzongkhag: str = Field(min_length=1, max_length=200)
     gewog: str = Field(min_length=1, max_length=200)
-    village: str = Field(min_length=1, max_length=200)
+    chiwog: str | None = Field(default=None, max_length=200)
     role_id: uuid.UUID
 
     @field_validator("email")
@@ -74,7 +74,6 @@ class ManagedUserCreate(BaseModel):
         "volunteer_term",
         "dzongkhag",
         "gewog",
-        "village",
     )
     @classmethod
     def normalize_invitation_required_text(cls, value: str) -> str:
@@ -83,7 +82,7 @@ class ManagedUserCreate(BaseModel):
             raise ValueError("Value cannot be blank")
         return value
 
-    @field_validator("cid", "qualification", "organization")
+    @field_validator("cid", "qualification", "organization", "chiwog")
     @classmethod
     def normalize_invitation_optional_text(cls, value: str | None) -> str | None:
         if value is None:

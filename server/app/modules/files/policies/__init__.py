@@ -27,6 +27,25 @@ class UploadPolicyRegistry:
             "application/pdf": frozenset({"pdf"}),
         }
         self._policies = {
+            "BADGE_ARTWORK": UploadPolicy(
+                "BADGE_ARTWORK",
+                min(10 * 1024**2, settings.file_max_upload_size_bytes),
+                frozenset({"image/png", "image/svg+xml"}),
+                {"image/png": frozenset({"png"}), "image/svg+xml": frozenset({"svg"})},
+                download_disposition="inline",
+            ),
+            "USER_AVATAR": UploadPolicy(
+                "USER_AVATAR",
+                min(
+                    5 * 1024**2,
+                    settings.file_image_max_size_bytes,
+                    settings.file_max_upload_size_bytes,
+                ),
+                images,
+                extensions,
+                allow_multipart=False,
+                download_disposition="inline",
+            ),
             GENERAL_PRIVATE_DOCUMENT: UploadPolicy(
                 GENERAL_PRIVATE_DOCUMENT,
                 min(

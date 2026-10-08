@@ -222,6 +222,21 @@ query, path and signed headers through TLS termination. Expose ETag so multipart
 clients can retain it. Send only headers returned by the upload response; never
 send the VMIS Authorization bearer header to a presigned storage request.
 
+To inspect the private bucket's rules and explicitly apply a VMIS rule using the
+frontend origins in `CORS_ORIGINS`, run from `server/`:
+
+```powershell
+uv run python -m scripts.configure_storage_cors
+uv run python -m scripts.configure_storage_cors --apply
+```
+
+The command retains unrelated bucket rules, uses explicit origins, and does not
+change the bucket access policy or make documents public. The configured storage
+credentials must permit `s3:GetBucketCORS` and `s3:PutBucketCORS`. This is an
+operator command, never an automatic application-startup change. Verify the
+actual browser preflight response after applying it; a reverse proxy must also
+pass through the resulting CORS headers.
+
 PUT signatures do not provide a POST-policy content-length range. Initiation and
 completion enforce declared/observed limits, and wrong multipart sizes are
 rejected, but a client can still consume staging storage before rejection. Set
@@ -238,6 +253,7 @@ Initial server-recognized policies:
 | --- | --- | --- | --- |
 | `GENERAL_PRIVATE_DOCUMENT` | PDF, JPEG, PNG | 1 GiB | yes |
 | `GENERAL_PRIVATE_IMAGE` | JPEG, PNG | 10 MiB | no |
+| `USER_AVATAR` | Fully decoded static JPEG, PNG | 5 MiB; 4096 pixels per side | no |
 
 All files are PRIVATE and temporary initially. Clients cannot choose bucket,
 object key, owner, status, arbitrary metadata or PUBLIC visibility. Future domains
@@ -245,6 +261,9 @@ register a known `UploadPolicy`; the S3 adapter never knows those business purpo
 
 Validation checks declared size/purpose/MIME/extension before issuing a URL, then
 HEAD size, exact expected length, metadata file identity and Content-Type afterward.
+The S3 adapter normalizes case-insensitive metadata header names to lowercase,
+including RustFS responses such as `File-Id`. Values remain exact; conflicting
+case-duplicate keys, missing/wrong file identity and extra metadata are rejected.
 It reads at most 8 KiB to detect the actual signature using `filetype`. PNG/JPEG/PDF
 signatures must match the declared allowlisted type. SHA-256, when supplied within
 the configured verification limit, is streamed in 64 KiB chunks and compared to
@@ -253,8 +272,8 @@ identity/concurrency token, **not** an MD5 claim.
 
 Signature detection is not a complete image/PDF structural validator and does not
 prove a document is benign. HTML, SVG, archives, Office documents and arbitrary
-OTHER content are not supported by current policies. Downloads force attachment
-disposition and an octet-stream response override. Filename control characters
+OTHER content are not supported by current policies. General downloads force attachment
+disposition and an octet-stream response override. USER_AVATAR additionally verifies structure and pixel decoding using Pillow and rejects animated or oversized images; only these verified images use inline disposition with the detected JPEG/PNG response MIME. Images remain private. See [avatar upload workflow](../vmis-api-docs/account%20settings/README.md). Filename control characters
 are rejected, path components removed and unsafe header characters sanitized;
 UTF-8 download names use RFC 5987 encoding.
 

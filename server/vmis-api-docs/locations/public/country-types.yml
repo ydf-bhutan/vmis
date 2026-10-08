@@ -79,6 +79,32 @@ docs: |
         "is_required": true,
         "is_active": true,
         "sort_order": 0
+      },
+      {
+        "id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
+        "created_at": "2026-10-04T17:41:37.618614Z",
+        "updated_at": "2026-10-04T17:41:37.618614Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "code": "GEWOG",
+        "name": "Gewog",
+        "category": "ADMINISTRATIVE",
+        "level_order": 20,
+        "is_required": false,
+        "is_active": true,
+        "sort_order": 0
+      },
+      {
+        "id": "c5ad89b6-3361-415e-b004-655335d4b3f3",
+        "created_at": "2026-10-04T17:41:37.618614Z",
+        "updated_at": "2026-10-04T17:41:37.618614Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "code": "CHIWOG",
+        "name": "Chiwog",
+        "category": "ELECTORAL",
+        "level_order": 30,
+        "is_required": false,
+        "is_active": true,
+        "sort_order": 0
       }
     ]
   }

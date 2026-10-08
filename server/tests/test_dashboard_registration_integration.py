@@ -70,7 +70,7 @@ async def invitation(w, **overrides):
         organization="GCIT",
         dzongkhag="Sarpang",
         gewog="Samtenling",
-        village="Samtenthang",
+        chiwog="Samthenthang",
         role_id=str(role.id),
         **overrides,
     )
@@ -88,7 +88,7 @@ async def test_dashboard_invitation_registration_profile_and_recovery_use_one_ac
     data = response.json()["data"]
     user_id = uuid.UUID(data["id"])
     assert data["status"] == "PENDING" and data["marital_status"] == "DIVORCED"
-    assert data["village"] == "Samtenthang" and data["organization"] == "GCIT"
+    assert data["chiwog"] == "Samthenthang" and data["organization"] == "GCIT"
     profile = await w["db"].get(UserProfile, user_id)
     assert profile.country_id and profile.location_id and profile.country is None
     volunteer = await w["db"].scalar(
@@ -148,7 +148,7 @@ async def test_dashboard_invitation_registration_profile_and_recovery_use_one_ac
     assert response.json()["data"]["full_name"] == "Updated Volunteer"
     assert (
         response.json()["data"]["dzongkhag"] == "Thimphu"
-        and response.json()["data"]["village"] is None
+        and response.json()["data"]["chiwog"] is None
     )
     response = await w["client"].get("/api/v1/users?dzongkhag=Thimphu", headers=headers)
     assert user_id in {uuid.UUID(row["id"]) for row in response.json()["data"]}

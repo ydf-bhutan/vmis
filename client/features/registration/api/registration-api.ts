@@ -2,6 +2,7 @@ import { apiRequest, ApiError } from "@/lib/api/http"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import { getAccessToken } from "@/features/auth/lib/access-token"
 import { refreshAccessToken } from "@/features/auth/api/auth-api"
+import { getCountryOptions } from "@/features/locations/api/locations-api"
 import type {
   AccountInput,
   DirectoryItem,
@@ -97,71 +98,77 @@ export async function registerAccount(
 }
 
 export async function loadDirectory(signal?: AbortSignal) {
-  const [countries, organizationTypes, policies] = await Promise.all([
-    apiRequest<PaginatedApiResponse<DirectoryItem & { iso2: string }>>(
-      "/api/v1/locations/countries?search=Bhutan&structured_only=true&page_size=100",
-      { signal }
-    ),
+  const [
+    countries,
+    organizationTypes,
+    policies,
+    qualifications,
+    volunteerTerms,
+  ] = await Promise.all([
+    getCountryOptions(false, signal),
     apiRequest<ApiResponse<DirectoryItem[]>>("/api/v1/organization-types", {
       signal,
     }),
     apiRequest<ApiResponse<RegistrationOptions>>("/api/v1/onboarding/options", {
       signal,
     }),
+    publicCatalog<DirectoryItem>("/public/qualifications", signal),
+    publicCatalog<DirectoryItem>("/public/volunteer-terms", signal),
   ])
-  const country = countries.data.find((row) => row.iso2 === "BT")
-  if (!country)
-    throw new Error(
-      "Bhutan's location directory is not available. Please contact support."
-    )
-  const roots = await apiRequest<
-    PaginatedApiResponse<DirectoryItem & { location_type_id: string }>
-  >(
-    `/api/v1/locations/roots?country_id=${encodeURIComponent(country.id)}&page_size=100`,
-    { signal }
-  )
-  const types = await apiRequest<
-    ApiResponse<(DirectoryItem & { code: string })[]>
-  >(`/api/v1/locations/countries/${encodeURIComponent(country.id)}/types`, {
-    signal,
-  })
-  const districtType = types.data.find((row) => row.code === "DZONGKHAG")
-  if (!districtType)
-    throw new Error(
-      "The active Dzongkhag directory is unavailable. Please contact support."
-    )
-  const districts = await Promise.all(
-    roots.data
-      .filter((root) => root.location_type_id !== districtType.id)
-      .map((root) =>
-        apiRequest<PaginatedApiResponse<DirectoryItem>>(
-          `/api/v1/locations/${encodeURIComponent(root.id)}/children?location_type_code=DZONGKHAG&page_size=100`,
-          { signal }
-        )
+  const country = countries.find((row) => row.iso2 === "BT")
+  const districts = country
+    ? await publicCatalog<DirectoryItem>(
+        `/locations/areas?country_id=${encodeURIComponent(country.id)}&location_type_code=DZONGKHAG`,
+        signal
       )
-  )
+    : []
   return {
-    districts: [
-      ...roots.data.filter((root) => root.location_type_id === districtType.id),
-      ...districts.flatMap((result) => result.data),
-    ].sort((a, b) => a.name.localeCompare(b.name)),
+    countries,
+    qualifications,
+    volunteerTerms,
+    districts,
     organizationTypes: organizationTypes.data,
     policies: policies.data,
   }
+}
+
+export async function publicCatalog<T>(
+  path: string,
+  signal?: AbortSignal
+): Promise<T[]> {
+  const rows: T[] = []
+  for (let page = 1; page <= 100; page++) {
+    const separator = path.includes("?") ? "&" : "?"
+    const result = await apiRequest<PaginatedApiResponse<T>>(
+      `/api/v1${path}${separator}page=${page}&page_size=100`,
+      { signal }
+    )
+    rows.push(...result.data)
+    if (!result.meta.has_next) return rows
+  }
+  throw new Error(
+    "The registration catalog is too large to load. Please contact support."
+  )
 }
 
 export async function findOrganizations(
   locationId: string,
   search: string,
   page: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  countryId?: string
 ) {
   const query = new URLSearchParams({
-    location_id: locationId,
     search,
     page: String(page),
     page_size: "20",
   })
+  if (locationId) {
+    query.set("location_id", locationId)
+    query.set("include_descendants", "true")
+  }
+  if (countryId) query.set("country_id", countryId)
+  query.set("include_unlocated", "true")
   return apiRequest<PaginatedApiResponse<Organization>>(
     `/api/v1/organizations?${query}`,
     { signal }

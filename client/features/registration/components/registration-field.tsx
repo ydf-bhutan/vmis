@@ -34,6 +34,7 @@ export type RegistrationFieldProps<Name extends string = string> = {
   required?: boolean
   options?: readonly (string | { label: string; value: string })[]
   disabled?: boolean
+  searchable?: boolean
   placeholder?: string
   type?: "text" | "email" | "tel" | "date" | "password" | "textarea"
   autoComplete?: string
@@ -59,6 +60,7 @@ export function RegistrationField<Name extends string>({
   maxLength,
   max,
   disabled,
+  searchable,
 }: RegistrationFieldProps<Name>) {
   const [showPassword, setShowPassword] = useState(false)
   const describedBy =
@@ -113,7 +115,7 @@ export function RegistrationField<Name extends string>({
               placeholder={placeholder ?? `Select ${label.toLowerCase()}`}
             />
           </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false}>
+          <SelectContent alignItemWithTrigger={false} searchable={searchable}>
             {options.map((option) => (
               <SelectItem
                 key={typeof option === "string" ? option : option.value}

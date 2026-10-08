@@ -1,11 +1,12 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.permissions.services import require_permission
 from app.modules.users.models import User, UserStatus
 from app.modules.users.schemas import (
@@ -15,6 +16,8 @@ from app.modules.users.schemas import (
     ManagedUserUpdate,
     UserStatusUpdate,
 )
+from app.modules.users.schemas.deletion import UserDelete
+from app.modules.users.services.deletion import delete_user
 from app.modules.users.services.management import (
     create_user,
     get_user,
@@ -32,6 +35,22 @@ from app.shared import (
 )
 
 router = APIRouter(prefix="/api/v1/users", tags=["user management"])
+
+
+@router.delete(
+    "/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    summary="Delete a user account while retaining historical records",
+)
+async def remove_user(
+    user_id: uuid.UUID,
+    data: UserDelete,
+    actor: WorkflowActor = Depends(get_actor),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    await delete_user(session, actor, user_id, data)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("", response_model=PaginatedApiResponse[ManagedUserRead])

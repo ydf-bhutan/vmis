@@ -167,19 +167,23 @@ async def submit(
 ) -> Request:
     async with mutation(db):
         await lock_users(db, actor.user_id)
-        await validate_fields(db, data.organization_type_id, data.location_id)
+        country_id = await validate_fields(
+            db, data.organization_type_id, data.location_id, data.country_id
+        )
         if await repo.duplicate(
             db,
             data.organization_name,
             data.organization_type_id,
             data.location_id,
             data.registration_number,
+            country_id=country_id,
         ):
             raise HTTPException(
                 409, "An organization matching this proposal already exists"
             )
         await attach(files, actor, data.supporting_file_id)
         values = data.model_dump()
+        values["country_id"] = country_id
         if values["email"]:
             values["email"] = str(values["email"])
         row = Request(**values, applicant_user_id=actor.user_id, submitted_at=now())
@@ -210,7 +214,16 @@ async def edit(
         )
         await history(db, actor, row, "UPDATED")  # preserve previous document reference
         changes(row, data.model_dump(exclude_unset=True))
-        await validate_fields(db, row.organization_type_id, row.location_id)
+        if (
+            "location_id" in data.model_fields_set
+            and "country_id" not in data.model_fields_set
+            and row.location_id
+        ):
+            row.country_id = None
+        with db.no_autoflush:
+            row.country_id = await validate_fields(
+                db, row.organization_type_id, row.location_id, row.country_id
+            )
     return row
 
 
@@ -228,7 +241,9 @@ async def owner_action(
             else {"PENDING", "REVISION_REQUIRED"},
         )
         if action == "RESUBMITTED":
-            await validate_fields(db, row.organization_type_id, row.location_id)
+            await validate_fields(
+                db, row.organization_type_id, row.location_id, row.country_id
+            )
             row.submitted_at = now()
             row.reviewed_by_user_id = row.reviewed_at = row.review_comment = None
         await history(db, actor, row, action, previous=previous)
@@ -262,13 +277,16 @@ async def review(
             raise HTTPException(409, f"Cannot transition {row.status} to {target}")
         previous = row.status
         if target == "APPROVED":
-            await validate_fields(db, row.organization_type_id, row.location_id)
+            await validate_fields(
+                db, row.organization_type_id, row.location_id, row.country_id
+            )
             duplicate = await repo.duplicate(
                 db,
                 row.organization_name,
                 row.organization_type_id,
                 row.location_id,
                 row.registration_number,
+                country_id=row.country_id,
             )
             if approval and approval.existing_organization_id:
                 org = await active_organization(
@@ -289,6 +307,7 @@ async def review(
                     name=row.organization_name,
                     organization_type_id=row.organization_type_id,
                     location_id=row.location_id,
+                    country_id=row.country_id,
                     registration_number=row.registration_number,
                     email=row.email,
                     phone=row.phone,

@@ -23,53 +23,86 @@ Reruns preserve administrator edits and activation. Upstream `main` may change;
 the committed snapshot is fixed. Explicit refresh helper:
 `scripts/download_location_sources.py`; review changes and update the hash.
 
-## Bhutan Dzongkhags
+## Bhutan rural hierarchy
 
-`bhutan.json` contains all **20** Dzongkhags from the Royal Government of Bhutan's
-**Data Standards**, section 1, printed pages 2–3, hosted by GovTech Bhutan:
-<https://tech.gov.bt/wp-content/uploads/2024/09/data_standards.pdf>.
+Reviewed on **2026-10-08** from the user-supplied
+`Bhutan_Dzongkhag_Gewog_Thromde_Chiwog_Reference.xlsx`.
+Workbook SHA-256: `622f18dbc59716c94331c1484f7144997c72582bc36701fa0eeba6d14b0a2b62`.
 
-English names and two-character codes were transcribed. These are codes from that
-government standard, **not ISO 3166-2**. Canonical spellings include `Mongar`,
-`Pema Gatshel`, and `Wangdue Phodrang`. Other government material uses `Monggar`,
-`Pemagatshel`, and `Wangduephodrang`; no silent substitutions were made.
-The older PDF's extracted Dzongkha glyphs were corrupted, so local names remain
-null. No coordinates were invented. Each record is a root DZONGKHAG node.
+`bhutan.json` is an offline, versioned snapshot containing **20 Dzongkhags,
+205 Gewogs and 1,044 Chiwogs**. The imported sheets are `Summary`, `Gewogs`
+and `Gewog_Chiwog`. The `Thromdes` sheet and urban reference columns are excluded.
+Chiwog names containing several village/settlement names stay one Chiwog record;
+they are not split into invented village records.
 
-Aggregate counts are corroborated by the Department of Local Governance and
-Disaster Management's Community Engagement Platform page:
-<https://www.dlgdm.gov.bt/cep> (20 Dzongkhags, 205 Gewogs).
+The workbook identifies the Election Commission of Bhutan booklet as its rural
+source: <https://www.ecb.bt/namesofDemkhongs/NamesOfVillagesUnder1044Chiwogs.pdf>.
+This update reproduces the supplied workbook; it does not independently establish
+that every transliteration reflects the latest official name-change orders.
+Names and associations are retained exactly, apart from outer whitespace.
+Local-language names and coordinates are not invented.
 
-## Configuration and missing data
+The three VMIS types and two parent rules are:
 
-The 5 types and 6 rules are **VMIS configuration**, not imported national locality
-data. GEWOG and THROMDE share level 20. CHIWOG is optional and categorized
-ELECTORAL. VILLAGE can be placed below GEWOG, CHIWOG or THROMDE.
-The Election Commission's 2021 notification distinguishes Gewog and Thromde offices:
-<https://www.ecb.bt/local-government-elections-2021-third-local-government-elections-under-the-constitution-of-the-kingdom-of-bhutan/>.
+- `DZONGKHAG` (ADMINISTRATIVE, level 10) -> `GEWOG` (ADMINISTRATIVE, level 20).
+- `GEWOG` -> `CHIWOG` (ELECTORAL, level 30).
 
-**Seeded Gewogs, Thromdes, Chiwogs and Villages: 0.** Their infrastructure is
-supported, but an incomplete list is not presented as a national master.
+Only Dzongkhag is marked required, preserving the existing optional lower-level
+address selection. Bhutan receives only these three types and two rules. The explicit seeder removes
+unused legacy Village/Thromde nodes, obsolete parent rules and those two types,
+inside the same transaction. It does not reinterpret a Village name as a Chiwog.
+Every mapped foreign key, including inactive and historical references, blocks
+legacy-node removal; a conflict rolls back the entire seed. Resolve references
+explicitly before retrying. Unknown extra Bhutan types also require manual review.
+Deletion leaves a system audit snapshot; `normalization` reports locations, rules
+and types removed. No other country hierarchy is changed.
 
-The older GovTech standard describes **206 Gewogs including Thimphu Thromde** in
-section 3 and reflects older names/allocations. It is not imported as a current
-205-Gewog master. DLGDM/ECB distinguish the Gewog/urban concepts; the older
-government standard is used only for the explicitly identified Dzongkhag snapshot.
+Existing two-character Dzongkhag codes from the previous government-standard
+snapshot are retained for compatibility. `Trashi Yangtse` uses code `16`, with
+`Trashiyangtse` recorded as an explicit matching alias. Existing display names
+are preserved when their code matches.
 
-NSB's 2025 yearbook <https://www.nsb.gov.bt/download/14525/> and 2023 edition
-<https://www.nsb.gov.bt/wp-content/uploads/dlm_uploads/2023/10/SYB-2023.pdf>
-were located, but their direct downloads were rejected by the source site.
-The full tables were not extracted or used as seed data. ECB's 2017 delimitation
-PDF <https://www.ecb.bt/wp-content/uploads/2017/12/English-Notification.pdf>
-also could not be retrieved reliably. Excerpts did not establish the full mapping.
+Gewog codes (`BT-G-01-001`) and Chiwog codes (`BT-C-01-001-001`) are **VMIS seed
+identifiers, not official administrative or electoral codes**. They are assigned
+once in workbook order and committed. Refreshes retain existing codes even when
+rows are reordered. A spelling change/removal that would reassign identity is
+rejected for manual review: retain the prior code when approving a rename.
+Database primary keys and all relationships remain UUIDs, never display names.
 
-Sector datasets on data.gov.bt, including
-<https://data.gov.bt/department-of-agriculture/farmland-use-and-mechanization-by-gewog>,
-do not establish a complete national village list and were not repurposed as one.
+## Validation and applying the snapshot
 
-To add Gewogs, obtain a reviewed authoritative list, add 205 records with
-`parent_code` referencing the committed Dzongkhag codes, and set
-`gewog_dataset_complete=true`. The seeder checks count, normalized duplicates,
-parent mappings and service validations before committing. Villages require a
-separate reviewed source/hierarchy adapter; nonempty village arrays currently
-fail explicitly rather than being ignored. Samples never run as production seeds.
+The complete JSON is validated before writes: exact national counts, globally
+unique seed codes, case-insensitive sibling names/aliases, nonempty names, existing
+parents, every district's Gewog/Chiwog totals, and every Gewog's Chiwog total.
+The workbook adapter also checks headers, both detail sheets, summary counts and
+rejects formula/blank cells. Workbook contents are treated as data.
+
+From `server/`, after migrations:
+
+```powershell
+uv run python -m app.seeders.seed_bhutan_locations --dry-run
+uv run python -m app.seeders.seed_bhutan_locations
+# Repeat: created=0 and updated=0 for every geography level.
+```
+
+The dry run performs the same validation/import inside a transaction and rolls
+back all changes. A real run holds the country lock and commits all levels once.
+Invalid/ambiguous/moved mappings, extras or incompatible type ordering roll back
+the entire import. Names, activity flags, UUIDs and references on the retained rural hierarchy are
+preserved. The unused legacy branches described above are removed explicitly. An uncoded matching node receives only its seed code;
+`updated` reports these identity attachments. Inactive ancestors with missing
+active descendants fail rather than being silently reactivated.
+
+A refresh is an explicit development operation, never an API/startup action:
+
+```powershell
+uv sync --group dev
+$env:PYTHONPATH = '.'
+uv run python scripts/import_bhutan_workbook.py 'C:/path/Bhutan_Dzongkhag_Gewog_Thromde_Chiwog_Reference.xlsx'
+```
+
+Review the JSON diff and provenance before applying. This adapter uses the
+`openpyxl` development dependency; routine seeding only reads committed JSON and
+needs neither Excel nor network access. No database migration is required: the
+existing country/type/parent foreign keys and sibling uniqueness constraints
+already support this hierarchy. Public children/path APIs expose the new records.

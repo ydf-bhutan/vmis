@@ -24,4 +24,6 @@ class AuditLog(Base):
     )
     __table_args__ = (
         Index("ix_audit_entity_time", "entity_type", "entity_id", "created_at"),
+        Index("ix_audit_time_id", "created_at", "id"),
+        Index("ix_audit_action_time", "action", "created_at"),
     )
