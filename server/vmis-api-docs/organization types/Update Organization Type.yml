@@ -1,0 +1,38 @@
+info:
+  name: Update Organization Type
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{base_url}}/organization-types/{{organization_type_id}}"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Community Organization",
+        "description": "Updated community organization description.",
+        "is_active": true
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() !== 200 || body?.success !== true) {
+          throw new Error("Expected 200 and success=true.");
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

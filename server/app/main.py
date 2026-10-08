@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.db.session import check_database_connection, close_database_connection
 from app.modules.auth.routers.auth import router as auth_router
 from app.modules.lookups.routers import router as lookups_router
+from app.modules.organization_types.routers import router as organization_types_router
 from app.modules.permissions.routers import router as permissions_router
 from app.modules.resources.routers import (
     resource_categories_router,
@@ -60,6 +61,7 @@ app.include_router(lookups_router)
 app.include_router(volunteer_terms_router)
 app.include_router(resource_categories_router)
 app.include_router(sdgs_router)
+app.include_router(organization_types_router)
 
 
 @app.get("/")

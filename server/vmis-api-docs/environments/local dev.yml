@@ -27,3 +27,6 @@ variables:
   - name: sdg_id
     value: f75666dd-e50d-49f2-9729-6bd11c12b203
     description: Seeded No Poverty SDG ID. Create SDG replaces this runtime variable with the newly created SDG ID.
+  - name: organization_type_id
+    value: 00000000-0000-0000-0000-000000000000
+    description: Run Create Organization Type first; its response stores the new UUID.

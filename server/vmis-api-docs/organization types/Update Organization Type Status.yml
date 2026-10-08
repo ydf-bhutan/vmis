@@ -1,0 +1,36 @@
+info:
+  name: Update Organization Type Status
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: "{{base_url}}/organization-types/{{organization_type_id}}/status"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "is_active": false
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() !== 200 || body?.success !== true) {
+          throw new Error("Expected 200 and success=true.");
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

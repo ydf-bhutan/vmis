@@ -1,0 +1,28 @@
+info:
+  name: Delete Organization Type
+  type: http
+  seq: 6
+
+http:
+  method: DELETE
+  url: "{{base_url}}/organization-types/{{organization_type_id}}"
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() !== 200 || body?.success !== true) {
+          throw new Error("Expected 200 and success=true.");
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

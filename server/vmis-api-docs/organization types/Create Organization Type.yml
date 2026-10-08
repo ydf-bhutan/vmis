@@ -1,0 +1,47 @@
+info:
+  name: Create Organization Type
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{base_url}}/organization-types"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Community Organization",
+        "description": "Community groups supporting volunteer opportunities."
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() === 201 && body?.data?.id) {
+          bru.setVar("organization_type_id", body.data.id);
+        } else {
+          bru.deleteVar("organization_type_id");
+          console.warn(body?.detail ?? "Create failed. Check the response before continuing.");
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  A successful create returns 201 and stores organization_type_id automatically.
+  A 409 response means the name already exists, ignoring case. Use a different
+  name for a new test record. When updating that record later, retain its new
+  name instead of using a name already assigned to another organization type.
+  Failed creates clear the runtime ID; continue only after a successful create.

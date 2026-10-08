@@ -100,6 +100,26 @@ PERMISSIONS = {
         "Activate or deactivate SDGs",
         "Change Sustainable Development Goal availability.",
     ),
+    "organization_types.read": (
+        "Read organization types",
+        "View organization and institution types.",
+    ),
+    "organization_types.create": (
+        "Create organization types",
+        "Create organization and institution types.",
+    ),
+    "organization_types.update": (
+        "Update organization types",
+        "Edit organization and institution types.",
+    ),
+    "organization_types.delete": (
+        "Delete organization types",
+        "Delete unused organization and institution types.",
+    ),
+    "organization_types.deactivate": (
+        "Activate or deactivate organization types",
+        "Change organization-type availability.",
+    ),
 }
 
 ADMIN_ROLE = "ADMIN"
@@ -173,6 +193,7 @@ PERMISSION_CATEGORIES = {
     "volunteer_terms": "Categories & Frameworks",
     "resource_categories": "Categories & Frameworks",
     "sdgs": "Categories & Frameworks",
+    "organization_types": "Categories & Frameworks",
     "activities": "Event Management",
     "registrations": "Event Management",
     "checkins": "Event Management",

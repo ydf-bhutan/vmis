@@ -266,6 +266,7 @@ server/
 |   |   |-- permissions/        # Permission models, APIs, repositories, and checks
 |   |   |-- resources/          # Volunteer-term and resource-category catalogs
 |   |   |-- sdgs/               # Sustainable Development Goal management
+|   |   |-- organization_types/ # Organization and institution type management
 |   |   `-- auth/
 |   |       |-- models/         # Refresh-session database model
 |   |       |-- schemas/        # Login and token contracts
