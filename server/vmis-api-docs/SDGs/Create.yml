@@ -1,0 +1,39 @@
+info:
+  name: Create SDG
+  type: http
+  seq: 2
+  description: Requires sdgs.create.
+http:
+  method: POST
+  url: "{{base_url}}/sdgs"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "No Poverty",
+        "description": "End poverty in all its forms."
+      }
+  auth: inherit
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() === 201 && body?.data?.id) bru.setVar("sdg_id", body.data.id);
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |-
+  # Create SDGs
+
+  `POST /api/v1/sdgs`. Requires `sdgs.create`; returns 201. Send JSON name (1-120 chars) and optional nullable plain-text description (max 1500 chars). The API accepts only name and optional description; no goal-number field is used.
+
+  All routes require a bearer access token from **auth → Login** and the permission shown here. A 401 indicates missing/invalid authentication; 403 means the account lacks `sdgs.create`; 404 means the ID does not exist; 409 indicates a duplicate or reference conflict; 422 indicates invalid body/query input. See the catalog folder Docs for the auth setup, role grant workflow, and response examples.

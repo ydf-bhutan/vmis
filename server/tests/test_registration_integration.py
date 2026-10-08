@@ -5,7 +5,7 @@ import test_onboarding_integration as flows
 from sqlalchemy import func, select
 
 from app.modules.onboarding.services.common import now
-from app.modules.resources.models import VolunteerTerm
+from app.modules.volunteer_terms.models import VolunteerTerm
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User
 

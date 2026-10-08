@@ -7,13 +7,13 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
-from app.modules.resources.schemas.named_catalog import (
+from app.modules.event_types.schemas.named_catalog import (
     CatalogStatusUpdate,
     EventTypeCreate,
     OccupationCreate,
     SkillCreate,
 )
-from app.modules.resources.services.named_catalogs import commit_name
+from app.shared.named_catalog_service import commit_name
 
 
 @pytest.mark.parametrize(

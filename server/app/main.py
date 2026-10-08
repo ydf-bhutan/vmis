@@ -21,25 +21,26 @@ from app.modules.coordinators.routers import router as coordinators_router
 from app.modules.emails.routers import router as emails_router
 from app.modules.files.routers import router as files_router
 from app.modules.files.services.logging import configure_file_logging
+from app.modules.focus_areas.routers import router as focus_areas_router
+from app.modules.gnh_pillars.routers import router as gnh_pillars_router
 from app.modules.locations.routers.admin import router as admin_locations_router
 from app.modules.locations.routers.public import router as locations_router
-from app.modules.lookups.routers import router as lookups_router
+from app.modules.users.routers.lookups import router as lookups_router
 from app.modules.notifications.routers import router as notifications_router
 from app.modules.notifications.services.runtime import app_notification_workers
 from app.modules.onboarding.routers import router as onboarding_router
 from app.modules.onboarding.routers.audit import router as audit_router
 from app.modules.organizations.routers import router as organizations_router
 from app.modules.permissions.routers import router as permissions_router
-from app.modules.resources.routers import (
-    resource_categories_router,
-    volunteer_terms_router,
-)
-from app.modules.resources.routers.badge_rules import router as badge_rules_router
-from app.modules.resources.routers.event_types import router as event_types_router
-from app.modules.resources.routers.occupations import router as occupations_router
-from app.modules.resources.routers.public import router as public_catalogs_router
-from app.modules.resources.routers.qualifications import router as qualifications_router
-from app.modules.resources.routers.skills import router as skills_router
+from app.modules.volunteer_terms.routers import router as volunteer_terms_router
+from app.modules.badge_rules.routers import router as badge_rules_router
+from app.modules.event_types.routers import router as event_types_router
+from app.modules.occupations.routers import router as occupations_router
+from app.modules.catalogs.routers import router as public_catalogs_router
+from app.modules.qualifications.routers import router as qualifications_router
+from app.modules.resource_categories.routers import router as resource_categories_router
+from app.modules.skills.routers import router as skills_router
+from app.modules.sdgs.routers import router as sdgs_router
 from app.modules.roles.routers import router as roles_router
 from app.modules.users.routers.account import router as account_router
 from app.modules.users.routers.management import router as users_router
@@ -98,6 +99,9 @@ app.include_router(event_types_router)
 app.include_router(badge_rules_router)
 app.include_router(skills_router)
 app.include_router(occupations_router)
+app.include_router(gnh_pillars_router)
+app.include_router(sdgs_router)
+app.include_router(focus_areas_router)
 app.include_router(resource_categories_router)
 app.include_router(volunteer_terms_router)
 app.include_router(public_catalogs_router)

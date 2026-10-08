@@ -1,12 +1,7 @@
-export type FocusArea = {
-  id: string
-  number: number
-  name: string
-  description: string
-  descriptionHtml: string
-}
+import type {
+  OpportunityCatalogInput,
+  OpportunityCatalogRecord,
+} from "@/features/opportunity-catalogs/api/catalog-api"
 
-export type FocusAreaInput = Pick<
-  FocusArea,
-  "name" | "description" | "descriptionHtml"
->
+export type FocusArea = OpportunityCatalogRecord
+export type FocusAreaInput = OpportunityCatalogInput

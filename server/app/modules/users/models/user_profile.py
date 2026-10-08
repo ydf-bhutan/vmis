@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.modules.resources.models import Qualification
+from app.modules.qualifications.models.qualification import Qualification
 from app.modules.users.models.enums import GenderCode
 
 if TYPE_CHECKING:

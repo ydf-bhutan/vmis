@@ -13,7 +13,7 @@ from test_badge_rules import payload
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File, FileUploadSession
 from app.modules.permissions.models import Permission
-from app.modules.resources.models import RecognitionLevel, RecognitionRule
+from app.modules.badge_rules.models import RecognitionLevel, RecognitionRule
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.seeders.badge_permissions import BADGE_PERMISSIONS
 

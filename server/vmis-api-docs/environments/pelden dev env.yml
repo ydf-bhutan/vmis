@@ -1,0 +1,17 @@
+name: pelden dev env
+variables:
+  - name: base_url
+    value: http://localhost:8000/api/v1
+    description: API prefix; includes /api/v1, without a trailing slash.
+  - name: api_origin
+    value: http://localhost:8000
+    description: API origin only, without /api/v1; used by login, refresh and logout.
+  - name: admin_email
+    value: 12230034.gcit@rub.edu.bt
+    description: Email of an active administrator with location permissions.
+  - secret: true
+    name: admin_password
+    description: Set locally using Bruno secret variables; never commit the password.
+  - secret: true
+    name: unprivileged_access_token
+    description: Valid access JWT for an active account without locations.areas.create; required only by the 403 example.

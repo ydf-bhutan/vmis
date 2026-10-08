@@ -5,10 +5,10 @@ from datetime import UTC, datetime
 from fastapi import HTTPException
 from sqlalchemy import func, select, text
 
-from app.modules.lookups.repositories import profile_location_statement
+from app.modules.users.repositories.profile_lookups import profile_location_statement
 from app.modules.organizations.models import Organization, OrganizationMembership
-from app.modules.resources.models import VolunteerTerm
-from app.modules.resources.repositories import qualifications
+from app.modules.volunteer_terms.models.volunteer_term import VolunteerTerm
+from app.modules.qualifications.repositories import qualifications
 from app.modules.volunteers.models import VolunteerProfile
 
 

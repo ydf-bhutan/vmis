@@ -1,10 +1,12 @@
-﻿# VMIS Server
+# VMIS Server
 
 FastAPI backend for the Volunteer Management Information System. Implemented modules include `users`, `auth`, `roles`, `permissions`, `locations`, `files`, `organizations`, `volunteers`, `coordinators`, and `onboarding`. APIs support account registration/authentication, geography, private verified uploads, organization proposals, affiliations, guardian consent, coordinator approvals and computed eligibility.
 
 [Repository overview](../README.md) · [Client documentation](../client/README.md)
 
 [Location module setup, APIs, seed provenance and Postman flow](docs/locations.md)
+
+[GNH, SDG, and Focus Areas API and dashboard integration](docs/gnh-sdg-api.md)
 
 [Notifications, Celery/Redis setup and reusable email/in-app delivery](docs/notifications.md)
 

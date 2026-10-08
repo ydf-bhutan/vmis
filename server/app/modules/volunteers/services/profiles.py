@@ -14,8 +14,8 @@ from app.modules.onboarding.services.common import (
     lock_users,
     mutation,
 )
-from app.modules.resources.models import VolunteerTerm
-from app.modules.resources.repositories import qualifications
+from app.modules.volunteer_terms.models.volunteer_term import VolunteerTerm
+from app.modules.qualifications.repositories import qualifications
 from app.modules.users.models import UserProfile
 from app.modules.volunteers.models import VolunteerProfile
 from app.modules.volunteers.schemas import PersonalProfileUpdate, VolunteerProfileUpdate
