@@ -12,6 +12,7 @@ export const permissionDefinitions = [
   { code: "settings.read", label: "View Organization Settings", group: "Organization & Administration" },
   { code: "settings.update", label: "Manage Organization Settings", group: "Organization & Administration" },
   { code: "reports.read", label: "View Reports", group: "Organization & Administration" },
+  { code: "audit_logs.read", label: "View and export Audit Logs", group: "Organization & Administration" },
   { code: "activities.read", label: "View Activities", group: "Event Management" },
   { code: "activities.create", label: "Create Activities", group: "Event Management" },
   { code: "activities.update", label: "Update Activities", group: "Event Management" },
@@ -25,6 +26,14 @@ export const permissionDefinitions = [
   { code: "hours.verify", label: "Verify Volunteer Hours", group: "Event Management" },
   { code: "profile.read", label: "View Volunteer Profiles", group: "Event Management" },
   { code: "profile.update", label: "Update Volunteer Profiles", group: "Event Management" },
+  { code: "gnh_pillars.read", label: "Read GNH Pillars", group: "Categories & Frameworks" },
+  { code: "gnh_pillars.create", label: "Create GNH Pillars", group: "Categories & Frameworks" },
+  { code: "gnh_pillars.update", label: "Update GNH Pillars", group: "Categories & Frameworks" },
+  { code: "gnh_pillars.delete", label: "Delete GNH Pillars", group: "Categories & Frameworks" },
+  { code: "focus_areas.read", label: "Read Focus Areas", group: "Categories & Frameworks" },
+  { code: "focus_areas.create", label: "Create Focus Areas", group: "Categories & Frameworks" },
+  { code: "focus_areas.update", label: "Update Focus Areas", group: "Categories & Frameworks" },
+  { code: "focus_areas.delete", label: "Delete Focus Areas", group: "Categories & Frameworks" },
 ] as const
 
 export type PermissionCode = (typeof permissionDefinitions)[number]["code"]

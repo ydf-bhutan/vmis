@@ -1,7 +1,18 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import Link from "next/link"
+import { useSearchParams, useRouter } from "next/navigation"
+import { useQuery } from "@tanstack/react-query"
+import { getAuditLogs } from "@/features/audit-logs/api/audit-logs-api"
+import {
+  AuditLoading,
+  AuditError,
+} from "@/features/audit-logs/components/audit-query-state"
+import {
+  auditListHref,
+  formatAuditTime,
+} from "@/features/audit-logs/lib/audit-view"
 import { toast } from "sonner"
 import {
   ChevronDown,
@@ -27,6 +38,7 @@ import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -35,11 +47,9 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { AuditStatusBadge } from "@/features/audit-logs/components/audit-status-badge"
-import { demoAuditLogs } from "@/features/audit-logs/data/demo-audit-logs"
 import { downloadAuditLogs } from "@/features/audit-logs/lib/export-audit-logs"
-import type { AuditLogStatus } from "@/features/audit-logs/types/audit-log"
 
-type Filter = "ALL" | AuditLogStatus
+type Filter = "ALL" | "SUCCESS" | "FAILED"
 const statusName: Record<Filter, string> = {
   ALL: "Filter",
   SUCCESS: "Successful",
@@ -47,20 +57,38 @@ const statusName: Record<Filter, string> = {
 }
 
 export function AuditLogsPage() {
-  const [search, setSearch] = useState("")
-  const [filter, setFilter] = useState<Filter>("ALL")
-  const [page, setPage] = useState(1)
+  const params = useSearchParams()
+  const router = useRouter()
+  const search = params.get("q") ?? ""
+  const value = params.get("status")
+  const filter: Filter =
+    value === "SUCCESS" || value === "FAILED" ? value : "ALL"
+  const pageValue = Number(params.get("page"))
+  const page = Number.isSafeInteger(pageValue) && pageValue > 0 ? pageValue : 1
+  const query = useQuery({
+    queryKey: ["audit-logs", "list"],
+    queryFn: getAuditLogs,
+  })
+  function setSearch(next: string) {
+    window.history.replaceState(null, "", auditListHref(next, filter, 1))
+  }
+  function setFilter(next: Filter) {
+    window.history.replaceState(null, "", auditListHref(search, next, 1))
+  }
+  function setPage(next: number) {
+    router.push(auditListHref(search, filter, next), { scroll: false })
+  }
   const filtered = useMemo(
     () =>
-      demoAuditLogs.filter((log) => {
+      (query.data ?? []).filter((log) => {
         const text =
-          `${log.actor.name} ${log.actor.email} ${log.timestamp} ${log.action} ${log.module} ${log.target.id} ${log.target.name} ${log.description}`.toLowerCase()
+          `${log.actor.name} ${log.actor.email} $<time dateTime={log.timestamp}>{formatAuditTime(log.timestamp)}</time> ${log.action} ${log.module} ${log.target.id} ${log.target.name} ${log.description}`.toLowerCase()
         return (
           text.includes(search.trim().toLowerCase()) &&
           (filter === "ALL" || log.status === filter)
         )
       }),
-    [filter, search]
+    [filter, search, query.data]
   )
   const pageSize = 5
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
@@ -69,13 +97,6 @@ export function AuditLogsPage() {
     (currentPage - 1) * pageSize,
     currentPage * pageSize
   )
-
-  function resetView() {
-    setSearch("")
-    setFilter("ALL")
-    setPage(1)
-    toast.success("Demo audit logs reloaded. Filters cleared.")
-  }
 
   return (
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
@@ -96,7 +117,6 @@ export function AuditLogsPage() {
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value)
-                setPage(1)
               }}
               placeholder="Search by keyword..."
               aria-label="Search audit logs"
@@ -120,7 +140,6 @@ export function AuditLogsPage() {
                   value={filter}
                   onValueChange={(value) => {
                     setFilter(value as Filter)
-                    setPage(1)
                   }}
                 >
                   <DropdownMenuRadioItem value="ALL">
@@ -141,18 +160,21 @@ export function AuditLogsPage() {
           <Button
             variant="outline"
             size="icon-sm"
-            onClick={resetView}
-            aria-label="Reload demo audit logs and clear filters"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+            aria-label="Refresh audit logs"
             className="bg-card"
           >
-            <RefreshCw className="size-4" />
+            <RefreshCw
+              className={`size-4 ${query.isFetching ? "animate-spin" : ""}`}
+            />
           </Button>
           <Button
             variant="outline"
-            disabled={filtered.length === 0}
+            disabled={query.isPending || query.isError || filtered.length === 0}
             onClick={() => {
               downloadAuditLogs(filtered)
-              toast.success(`Exported ${filtered.length} demo audit records.`)
+              toast.success(`Exported ${filtered.length} audit records.`)
             }}
             className="h-9 gap-2 bg-card"
           >
@@ -161,103 +183,130 @@ export function AuditLogsPage() {
           </Button>
         </div>
       </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
-        <div className="overflow-x-auto">
-          <Table className="w-full min-w-[1000px] border-collapse text-left text-sm">
-            <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
-              <TableRow>
-                {[
-                  "User",
-                  "Timestamp",
-                  "Action",
-                  "Module",
-                  "Affected record",
-                  "Status",
-                ].map((label) => (
-                  <TableHead key={label} className="px-3 py-2">
-                    {label}
-                  </TableHead>
-                ))}
-                <TableHead className="w-12 px-2 py-2">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-border">
-              {visibleLogs.map((log) => (
-                <TableRow key={log.id} className="hover:bg-muted">
-                  <TableCell className="px-3 py-2">
-                    <Link
-                      href={`/dashboard/audit-logs/${log.id}`}
-                      className="flex items-center gap-2 hover:underline"
-                    >
-                      <Avatar className="size-7 shrink-0">
-                        <AvatarFallback className="bg-accent text-[10px] text-accent-foreground dark:bg-orange-950 dark:text-orange-100">
-                          {log.actor.name
-                            .split(/\s+/)
-                            .slice(0, 2)
-                            .map((part) => part[0])
-                            .join("")
-                            .toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="font-medium whitespace-nowrap">
-                        {log.actor.name}
-                      </span>
-                    </Link>
-                  </TableCell>
-                  <TableCell className="px-3 py-2 whitespace-nowrap">
-                    {log.timestamp}
-                  </TableCell>
-                  <TableCell className="px-3 py-2">
-                    <span className="rounded-full border border-border bg-background px-2 py-0.5 text-xs whitespace-nowrap">
-                      {log.action}
-                    </span>
-                  </TableCell>
-                  <TableCell className="px-3 py-2 whitespace-nowrap">
-                    {log.module}
-                  </TableCell>
-                  <TableCell className="px-3 py-2 whitespace-nowrap">
-                    {log.target.id}
-                  </TableCell>
-                  <TableCell className="px-3 py-2">
-                    <AuditStatusBadge status={log.status} />
-                  </TableCell>
-                  <TableCell className="px-2 py-2">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`View details for ${log.actor.name}: ${log.action}`}
-                      nativeButton={false}
-                      render={<Link href={`/dashboard/audit-logs/${log.id}`} />}
-                    >
-                      <MoreHorizontal className="size-4" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {filtered.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    className="px-4 py-12 text-center text-sm text-muted-foreground"
-                  >
-                    No audit logs match your search or status filter.
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </Table>
-        </div>
-        <DataTablePagination
-          page={currentPage}
-          pageSize={pageSize}
-          totalItems={filtered.length}
-          onPageChange={setPage}
+      {query.isPending ? (
+        <AuditLoading />
+      ) : query.isError ? (
+        <AuditError
+          error={query.error}
+          retry={() => void query.refetch()}
+          busy={query.isFetching}
         />
-      </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <div className="overflow-x-auto">
+            <Table className="w-full min-w-[1000px] border-collapse text-left text-sm">
+              <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
+                <TableRow>
+                  {[
+                    "User",
+                    "Timestamp",
+                    "Action",
+                    "Module",
+                    "Affected record",
+                    "Status",
+                  ].map((label) => (
+                    <TableHead key={label} className="px-3 py-2">
+                      {label}
+                    </TableHead>
+                  ))}
+                  <TableHead className="w-12 px-2 py-2">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-border">
+                {visibleLogs.map((log) => (
+                  <TableRow key={log.id} className="hover:bg-muted">
+                    <TableCell className="px-3 py-2">
+                      <Link
+                        href={`/dashboard/audit-logs/${encodeURIComponent(log.id)}?returnTo=${encodeURIComponent(auditListHref(search, filter, currentPage))}`}
+                        className="flex items-center gap-2 hover:underline"
+                      >
+                        <Avatar className="size-7 shrink-0">
+                          <AvatarFallback className="bg-accent text-[10px] text-accent-foreground dark:bg-orange-950 dark:text-orange-100">
+                            {log.actor.name
+                              .split(/\s+/)
+                              .slice(0, 2)
+                              .map((part) => part[0])
+                              .join("")
+                              .toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="font-medium whitespace-nowrap">
+                          {log.actor.name}
+                        </span>
+                      </Link>
+                    </TableCell>
+                    <TableCell className="px-3 py-2 whitespace-nowrap">
+                      <time dateTime={log.timestamp}>
+                        {formatAuditTime(log.timestamp)}
+                      </time>
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      <span className="rounded-full border border-border bg-background px-2 py-0.5 text-xs whitespace-nowrap">
+                        {log.action}
+                      </span>
+                    </TableCell>
+                    <TableCell className="px-3 py-2 whitespace-nowrap">
+                      {log.module}
+                    </TableCell>
+                    <TableCell className="px-3 py-2 whitespace-nowrap">
+                      {log.target.id}
+                    </TableCell>
+                    <TableCell className="px-3 py-2">
+                      <AuditStatusBadge status={log.status} />
+                    </TableCell>
+                    <TableCell className="px-2 py-2">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Actions for ${log.id}`}
+                            >
+                              <MoreHorizontal className="size-4" />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end" className="w-40">
+                          <DropdownMenuItem
+                            render={
+                              <Link
+                                href={`/dashboard/audit-logs/${encodeURIComponent(log.id)}?returnTo=${encodeURIComponent(auditListHref(search, filter, currentPage))}`}
+                              />
+                            }
+                          >
+                            View details
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {filtered.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={7}
+                      className="px-4 py-12 text-center text-sm text-muted-foreground"
+                    >
+                      No audit logs match your search or status filter.
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </Table>
+          </div>
+          <DataTablePagination
+            page={currentPage}
+            pageSize={pageSize}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+          />
+        </div>
+      )}
       <p className="mt-3 text-xs text-muted-foreground">
-        Demo records · Audit logs are read-only.
+        Audit logs are read-only. Times use your browser’s local timezone.
       </p>
     </main>
   )

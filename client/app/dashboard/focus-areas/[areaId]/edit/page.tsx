@@ -1,5 +1,10 @@
+import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { FocusAreaFormPage } from "@/features/focus-areas/pages/focus-area-form-page"
 
 export default function Page() {
-  return <FocusAreaFormPage mode="edit" />
+  return (
+    <PermissionGate permissions="focus_areas.update">
+      <FocusAreaFormPage mode="edit" />
+    </PermissionGate>
+  )
 }

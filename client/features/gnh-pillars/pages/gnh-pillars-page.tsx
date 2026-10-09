@@ -32,12 +32,15 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useDemoGnhPillars } from "@/features/gnh-pillars/hooks/use-demo-gnh-pillars"
+import { useRecords } from "@/features/gnh-pillars/hooks/use-gnh-pillars"
+import { Can } from "@/features/permissions/components/can"
+import { FrameworkError } from "@/features/frameworks/components/framework-error"
 
 type Sort = "NUMBER" | "NAME"
 
 export function GnhPillarsPage() {
-  const gnhPillars = useDemoGnhPillars()
+  const query = useRecords()
+  const gnhPillars = query.data
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<Sort>("NUMBER")
   const [range, setRange] = useState("ALL")
@@ -73,7 +76,7 @@ export function GnhPillarsPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
-      <div className="flex flex-wrap justify-between mb-6">
+      <div className="mb-6 flex flex-wrap justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
             <Heart className="size-5" />
@@ -85,15 +88,18 @@ export function GnhPillarsPage() {
           </p>
         </div>
         <div>
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/gnh-pillars/new" />}
+          <Can permission="gnh_pillars.create">
+            {" "}
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/gnh-pillars/new" />}
 
-            className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-          >
-            <Plus className="size-4" />
-            Add GNH
-          </Button>
+              className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+            >
+              <Plus className="size-4" />
+              Add GNH
+            </Button>
+          </Can>
         </div>
       </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -163,7 +169,7 @@ export function GnhPillarsPage() {
           </DropdownMenu>
         </div>
       </div>
-      {gnhPillars === null ? (
+      {query.isPending ? (
         <div
           role="status"
           aria-label="Loading GNH pillars"
@@ -173,6 +179,12 @@ export function GnhPillarsPage() {
             <Skeleton key={index} className="h-7 w-full" />
           ))}
         </div>
+      ) : query.isError ? (
+        <FrameworkError
+          error={query.error}
+          retry={() => void query.refetch()}
+          busy={query.isFetching}
+        />
       ) : (
         <div className="overflow-hidden rounded-lg border border-border bg-card">
           <div className="overflow-x-auto">
@@ -194,31 +206,40 @@ export function GnhPillarsPage() {
                       {gnhPillar.number}
                     </TableCell>
                     <TableCell className="px-3 py-2">
-                      <Link
-                        href={`/dashboard/gnh-pillars/${gnhPillar.id}/edit`}
-                        className="hover:underline"
+                      <Can
+                        permission="gnh_pillars.update"
+                        fallback={<span>{gnhPillar.name}</span>}
                       >
-                        {gnhPillar.name}
-                      </Link>
+                        {" "}
+                        <Link
+                          href={`/dashboard/gnh-pillars/${gnhPillar.id}/edit`}
+                          className="hover:underline"
+                        >
+                          {gnhPillar.name}
+                        </Link>
+                      </Can>
                     </TableCell>
                     <TableCell className="px-3 py-2 text-sm">
                       {gnhPillar.description}
                     </TableCell>
                     <TableCell className="px-3 py-2">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        nativeButton={false}
-                        render={
-                          <Link
-                            href={`/dashboard/gnh-pillars/${gnhPillar.id}/edit`}
-                          />
-                        }
-                        aria-label={`Edit ${gnhPillar.name}`}
-                        title="Edit GNH pillar"
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </Button>
+                      <Can permission="gnh_pillars.update">
+                        {" "}
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          nativeButton={false}
+                          render={
+                            <Link
+                              href={`/dashboard/gnh-pillars/${gnhPillar.id}/edit`}
+                            />
+                          }
+                          aria-label={`Edit ${gnhPillar.name}`}
+                          title="Edit GNH pillar"
+                        >
+                          <MoreHorizontal className="size-4" />
+                        </Button>
+                      </Can>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -246,7 +267,7 @@ export function GnhPillarsPage() {
         </div>
       )}
       <p className="mt-3 text-xs text-muted-foreground">
-        Demo records · Changes are saved in this browser.
+        Records are saved on the VMIS server.
       </p>
     </main>
   )

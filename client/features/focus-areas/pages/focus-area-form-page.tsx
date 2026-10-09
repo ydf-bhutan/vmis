@@ -11,18 +11,21 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { plainTextToDescriptionHtml } from "@/lib/description"
 import { Textarea } from "@/components/ui/textarea"
 import { ConfirmDeleteDialog } from "@/features/dashboard/components/confirm-delete-dialog"
-import { useDemoFocusAreas } from "@/features/focus-areas/hooks/use-demo-focus-areas"
+import { useQueryClient } from "@tanstack/react-query"
+import { useRecord } from "@/features/focus-areas/hooks/use-focus-areas"
 import {
-  deleteDemoFocusArea,
-  saveDemoFocusArea,
-} from "@/features/focus-areas/lib/demo-focus-area-storage"
+  saveRecord,
+  deleteRecord,
+} from "@/features/focus-areas/api/focus-areas-api"
+import { FrameworkError } from "@/features/frameworks/components/framework-error"
+import { Can } from "@/features/permissions/components/can"
 import type { FocusArea } from "@/features/focus-areas/types/focus-area"
 
 function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
   const router = useRouter()
+  const client = useQueryClient()
   const [name, setName] = useState(focusArea?.name ?? "")
   const [description, setDescription] = useState(focusArea?.description ?? "")
   const [error, setError] = useState("")
@@ -33,8 +36,9 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
   const [saving, setSaving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saving) return
     setError("")
     setFieldErrors({})
     const validation = z
@@ -43,7 +47,7 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
           .string()
           .trim()
           .min(1, "Enter a focus area name.")
-          .max(120, "Focus area name must be 120 characters or fewer."),
+          .max(150, "Focus area name must be 150 characters or fewer."),
         description: z
           .string()
           .max(1500, "Description must be 1,500 characters or fewer."),
@@ -60,19 +64,17 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
     }
     setSaving(true)
     try {
-      saveDemoFocusArea(
+      await saveRecord(
         {
-          name,
+          name: validation.data.name,
           description,
-          descriptionHtml: plainTextToDescriptionHtml(description),
+          descriptionHtml: "",
         },
         focusArea?.id
       )
-      toast.success(
-        focusArea
-          ? "Focus area updated in demo records."
-          : "Focus area added to demo records."
-      )
+      await client.invalidateQueries({ queryKey: ["focus-areas"] })
+      await client.invalidateQueries({ queryKey: ["audit-logs"] })
+      toast.success(focusArea ? "Focus area updated." : "Focus area added.")
       router.push("/dashboard/focus-areas")
     } catch (cause) {
       setError(
@@ -84,14 +86,22 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
     }
   }
 
-  function remove() {
-    if (!focusArea) return
+  async function remove() {
+    if (!focusArea || saving) return
+    setSaving(true)
     try {
-      deleteDemoFocusArea(focusArea.id)
-      toast.success("Focus area deleted from demo records.")
+      await deleteRecord(focusArea.id)
+      await client.invalidateQueries({ queryKey: ["focus-areas"] })
+      await client.invalidateQueries({ queryKey: ["audit-logs"] })
+      toast.success("Focus area deleted.")
       router.push("/dashboard/focus-areas")
-    } catch {
-      toast.error("Unable to delete this focus area. Please try again.")
+    } catch (cause) {
+      setSaving(false)
+      toast.error(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to delete this focus area. Please try again."
+      )
     }
   }
 
@@ -106,7 +116,7 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
           onChange={(event) => setName(event.target.value)}
           placeholder="Name"
           required
-          maxLength={120}
+          maxLength={150}
           aria-invalid={Boolean(fieldErrors.name)}
           aria-describedby={
             fieldErrors.name ? "focus-area-name-error" : undefined
@@ -165,13 +175,16 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
       ) : null}
       <div className="flex items-center justify-between gap-2">
         {focusArea ? (
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={() => setDeleteOpen(true)}
-          >
-            Delete focus area
-          </Button>
+          <Can permission="focus_areas.delete">
+            <Button
+              disabled={saving}
+              type="button"
+              variant="destructive"
+              onClick={() => setDeleteOpen(true)}
+            >
+              Delete focus area
+            </Button>
+          </Can>
         ) : (
           <span />
         )}
@@ -199,7 +212,7 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        Demo mode · Changes are saved in this browser.
+        Changes are saved on the VMIS server.
       </p>
       <ConfirmDeleteDialog
         target={
@@ -208,7 +221,9 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
             : null
         }
         onCancel={() => setDeleteOpen(false)}
-        onConfirm={remove}
+        onConfirm={() => void remove()}
+        busy={saving}
+        description="This record will be removed from the VMIS server."
       />
     </form>
   )
@@ -216,11 +231,8 @@ function FocusAreaForm({ focusArea }: { focusArea?: FocusArea }) {
 
 export function FocusAreaFormPage({ mode }: { mode: "create" | "edit" }) {
   const params = useParams<{ areaId: string }>()
-  const focusAreas = useDemoFocusAreas()
-  const focusArea =
-    mode === "edit"
-      ? focusAreas?.find((item) => item.id === params.areaId)
-      : undefined
+  const query = useRecord(params.areaId ?? "", mode === "edit")
+  const focusArea = query.data ?? undefined
   return (
     <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-10">
       <Button
@@ -233,7 +245,7 @@ export function FocusAreaFormPage({ mode }: { mode: "create" | "edit" }) {
         <ArrowLeft className="size-3.5" />
         Back
       </Button>
-      {mode === "edit" && focusAreas === null ? (
+      {mode === "edit" && query.isPending ? (
         <div
           role="status"
           aria-label="Loading Focus Areas"
@@ -243,11 +255,17 @@ export function FocusAreaFormPage({ mode }: { mode: "create" | "edit" }) {
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-36 w-full" />
         </div>
+      ) : mode === "edit" && query.isError ? (
+        <FrameworkError
+          error={query.error}
+          retry={() => void query.refetch()}
+          busy={query.isFetching}
+        />
       ) : mode === "edit" && !focusArea ? (
         <div>
           <h1 className="text-xl font-semibold">Focus area not found</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            This focus area may have been deleted from the demo records.
+            This focus area may have been deleted.
           </p>
         </div>
       ) : (

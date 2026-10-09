@@ -32,12 +32,15 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useDemoFocusAreas } from "@/features/focus-areas/hooks/use-demo-focus-areas"
+import { useRecords } from "@/features/focus-areas/hooks/use-focus-areas"
+import { Can } from "@/features/permissions/components/can"
+import { FrameworkError } from "@/features/frameworks/components/framework-error"
 
 type Sort = "NUMBER" | "NAME"
 
 export function FocusAreasPage() {
-  const focusAreas = useDemoFocusAreas()
+  const query = useRecords()
+  const focusAreas = query.data
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<Sort>("NUMBER")
   const [range, setRange] = useState("ALL")
@@ -73,7 +76,7 @@ export function FocusAreasPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
-      <div className="flex flex-wrap justify-between mb-6">
+      <div className="mb-6 flex flex-wrap justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
             <Goal className="size-5" />
@@ -84,15 +87,18 @@ export function FocusAreasPage() {
           </p>
         </div>
         <div>
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/focus-areas/new" />}
+          <Can permission="focus_areas.create">
+            {" "}
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/focus-areas/new" />}
 
-            className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-          >
-            <Plus className="size-4" />
-            Add Focus Area
-          </Button>
+              className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+            >
+              <Plus className="size-4" />
+              Add Focus Area
+            </Button>
+          </Can>
         </div>
       </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -162,7 +168,7 @@ export function FocusAreasPage() {
           </DropdownMenu>
         </div>
       </div>
-      {focusAreas === null ? (
+      {query.isPending ? (
         <div
           role="status"
           aria-label="Loading focus areas"
@@ -172,6 +178,12 @@ export function FocusAreasPage() {
             <Skeleton key={index} className="h-7 w-full" />
           ))}
         </div>
+      ) : query.isError ? (
+        <FrameworkError
+          error={query.error}
+          retry={() => void query.refetch()}
+          busy={query.isFetching}
+        />
       ) : (
         <div className="overflow-hidden rounded-lg border border-border bg-card">
           <div className="overflow-x-auto">
@@ -195,31 +207,40 @@ export function FocusAreasPage() {
                       {focusArea.number}
                     </TableCell>
                     <TableCell className="px-3 py-2">
-                      <Link
-                        href={`/dashboard/focus-areas/${focusArea.id}/edit`}
-                        className="hover:underline"
+                      <Can
+                        permission="focus_areas.update"
+                        fallback={<span>{focusArea.name}</span>}
                       >
-                        {focusArea.name}
-                      </Link>
+                        {" "}
+                        <Link
+                          href={`/dashboard/focus-areas/${focusArea.id}/edit`}
+                          className="hover:underline"
+                        >
+                          {focusArea.name}
+                        </Link>
+                      </Can>
                     </TableCell>
                     <TableCell className="px-3 py-2 text-sm">
                       {focusArea.description}
                     </TableCell>
                     <TableCell className="px-3 py-2">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        nativeButton={false}
-                        render={
-                          <Link
-                            href={`/dashboard/focus-areas/${focusArea.id}/edit`}
-                          />
-                        }
-                        aria-label={`Edit ${focusArea.name}`}
-                        title="Edit focus area"
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </Button>
+                      <Can permission="focus_areas.update">
+                        {" "}
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          nativeButton={false}
+                          render={
+                            <Link
+                              href={`/dashboard/focus-areas/${focusArea.id}/edit`}
+                            />
+                          }
+                          aria-label={`Edit ${focusArea.name}`}
+                          title="Edit focus area"
+                        >
+                          <MoreHorizontal className="size-4" />
+                        </Button>
+                      </Can>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -247,7 +268,7 @@ export function FocusAreasPage() {
         </div>
       )}
       <p className="mt-3 text-xs text-muted-foreground">
-        Demo records · Changes are saved in this browser.
+        Records are saved on the VMIS server.
       </p>
     </main>
   )

@@ -3,10 +3,11 @@ import type { AuditLog } from "@/features/audit-logs/types/audit-log"
 // Quote CSV fields and prevent spreadsheet formula execution.
 export function auditLogsToCsv(logs: readonly AuditLog[]): string {
   function cell(value: string) {
-    const safe = /^[\s]*[=+@-]/.test(value) ? `\t${value}` : value
+    const safe = /^[\s]*[=+@-]/.test(value) ? `'${value}` : value
     return `"${safe.replaceAll('"', '""')}"`
   }
   const rows = logs.map((log) => [
+    log.id,
     log.actor.name,
     log.actor.email,
     log.timestamp,
@@ -19,9 +20,10 @@ export function auditLogsToCsv(logs: readonly AuditLog[]): string {
   ])
   return [
     [
+      "Audit ID",
       "User",
       "Email",
-      "Timestamp",
+      "Timestamp (ISO 8601)",
       "Action",
       "Module",
       "Affected record",
