@@ -21,6 +21,7 @@ import {
   NotebookTabs,
   ShieldCheck,
   Shapes,
+  Sparkles,
   UserRound,
   UsersRound,
   Waves,
@@ -72,6 +73,7 @@ const sections = [
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
+      { label: "Vimo Assistant", href: "/dashboard/assistant", icon: Sparkles },
       { label: "Portfolio Directory", href: "#", icon: UsersRound },
     ],
   },

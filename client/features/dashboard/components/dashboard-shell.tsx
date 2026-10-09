@@ -4,6 +4,8 @@ import type { ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { NotificationBell } from "@/features/notifications/components/notification-bell"
+import { Button } from "@/components/ui/button"
+import { VimoAvatar } from "@/features/assistant/components/vimo-companion"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { userDisplayName } from "@/features/users/lib/user-identity"
 
@@ -34,6 +36,7 @@ type DashboardPage = {
 }
 
 const dashboardPages: DashboardPage[] = [
+  { route: "/dashboard/assistant", title: "Vimo Assistant" },
   { route: "/dashboard/notifications", title: "Notifications" },
   {
     route: "/dashboard/badge-rules",
@@ -245,6 +248,21 @@ function DashboardHeader() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
+        {pathname !== "/dashboard/assistant" && (
+          <Button
+            variant="ghost"
+            size="sm"
+            nativeButton={false}
+            role="link"
+            render={<Link href="/dashboard/assistant" />}
+            aria-label="Ask Vimo"
+            title="Ask Vimo"
+            className="gap-1 px-1.5"
+          >
+            <VimoAvatar className="size-7" />
+            <span className="hidden text-xs sm:inline">Ask Vimo</span>
+          </Button>
+        )}
         <Link
           href="/dashboard/settings"
           aria-label={`Account settings for ${name}`}
