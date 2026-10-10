@@ -6,18 +6,15 @@ The public frontend for the Volunteer Management Information System (VMIS), supp
 
 ## Current functionality
 
-- Public landing page at `/` with a four-image, viewport-height hero carousel.
-- Automatic slide progression, previous/next controls, pause/play, and reduced-motion handling.
-- Responsive navigation and footer with YDF branding.
-- Login page integrated with the FastAPI login endpoint.
-- In-memory access-token handling with backend-managed HttpOnly refresh cookies.
-- Backend-derived permissions on the authenticated current-user response.
-- Reusable permission checks for individual controls and protected route layouts.
-- TanStack Query setup for shared request state, login mutations, and current-user queries.
-- Dashboard session gate that refreshes the session and redirects unauthenticated users to login.
-- Reusable shadcn/ui button and theme-provider setup.
+- Responsive public landing/about/coordinator/gallery/resources pages using supplied local content; district map statistics are explicitly mock.
+- Integrated login/refresh/logout, guest onboarding, backend-derived permissions and dashboard session gate.
+- Multi-step volunteer/applicant/coordinator registration, email verification, profile/affiliation/consent/application APIs and private uploads.
+- Administrative users/RBAC, organizations/proposals/appointments, memberships/consents, scoped volunteer directory and audit access.
+- Geography, reference/framework catalogs and recognition-rule configuration with actual API consumers.
+- Own profile/security/avatar and in-app notifications/preferences/SSE.
+- Vimo assistant preview with scripted samples, metadata-only attachments and memory-only drafts.
 
-The copy describes the intended platform. The dashboard content is still UI scaffolding. Opportunity browsing, attendance, and portfolios are not implemented. Some navigation anchors point to planned landing-page sections.
+The dashboard overview and several menu destinations remain placeholders. Operational events, attendance, hours ledgers, portfolios and issued awards/certificates are not implemented. Recognition rule configuration is not an award engine; public static data is not a live programme API. See the dated [status snapshot](../docs/PROJECT_STATUS.md) and [feature inventory](../docs/FEATURES.md).
 
 ## Technology
 
@@ -45,9 +42,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open http://localhost:3000. No environment file or running backend is required for the current page.
+Open http://localhost:3000. Static public content can render without a backend, but authenticated workflows and registration catalogs require the configured FastAPI/PostgreSQL service. Document uploads additionally require private storage; mail delivery needs the appropriate worker/broker/SMTP configuration.
 
-To use the login flow, copy `.env.example` to `.env.local`, set `NEXT_PUBLIC_API_BASE_URL` to the API origin, and run the FastAPI server. For local development, the default is `http://localhost:8000`.
+Configure NEXT_PUBLIC_API_BASE_URL using `.env.example` and your local environment file without overwriting existing configuration. It is the API origin, embedded at build time, and must contain no secrets. Development defaults to localhost:8000; authenticated workflows require the backend.
 
 ## Commands
 
@@ -62,38 +59,17 @@ Run these from `client/`:
 | `pnpm typecheck` | Run TypeScript without emitting files          |
 | `pnpm format`    | Rewrite TypeScript and TSX files with Prettier |
 
-For local production verification, run `pnpm build` followed by `pnpm start`. No automated frontend test suite is configured yet.
+For local production verification, run `pnpm build` followed by `pnpm start`. No package test runner is configured, but checked-in Node/Playwright verification scripts exist under `scripts/`; fixture and live integrations have different prerequisites. See [TESTING.md](../docs/TESTING.md).
 
 ## Project structure
 
-```text
-client/
-|-- app/
-|   |-- layout.tsx          # Metadata, fonts, and app-wide providers
-|   |-- providers.tsx       # Request-scoped SSR and stable browser QueryClient
-|   |-- dashboard/layout.tsx # Session gate for dashboard routes
-|   |-- page.tsx            # Landing-page composition
-|   `-- globals.css         # Global styles, tokens, and animations
-|-- components/
-|   |-- ui/                 # Shared shadcn/ui primitives
-|   |-- header.tsx          # Shared public navigation
-|   |-- footer.tsx          # Shared public footer
-|   `-- theme-provider.tsx  # Shared theme provider
-|-- features/
-|   |-- auth/               # Login, logout, session gate, auth API and hooks
-|   |-- users/              # Current-user API, query hook, and user types
-|   |-- permissions/        # Permission types, checks, Can, and PermissionGate
-|   |-- dashboard/          # Dashboard-only sidebar and navigation
-|   `-- landing/            # Landing-page sections
-|-- lib/api/http.ts         # Shared fetch transport and API error type
-|-- hooks/                  # Shared hooks
-|-- assets/                 # Imported images, including hero-banner/
-|-- public/                 # Public assets, including the YDF logo
-|-- lib/utils.ts            # Shared class-name utility
-|-- components.json         # shadcn/ui configuration and aliases
-|-- next.config.ts
-`-- package.json
-```
+- `app/`: thin App Router pages/layouts, providers, metadata and global tokens.
+- `components/`: shared composition; `components/ui/`: installed shadcn/Base UI primitives.
+- `features/`: feature APIs/types/schemas/hooks/components/pages, including administrative, registration, public and Vimo families.
+- `lib/api/`: transport, authenticated refresh/retry and response types.
+- `hooks/`, `assets/`, `public/`, `scripts/`: shared hooks, supplied/imported/static assets and validation entry points.
+
+Use the [codebase map](../docs/CODEBASE_MAP.md) and relevant existing feature README before changing a subsystem.
 
 ## UI development
 
@@ -115,7 +91,7 @@ Keep shared UI in `components/` and feature-specific components, API functions, 
 
 `NEXT_PUBLIC_API_BASE_URL` is the public FastAPI origin, for example `https://api.example.com`. It is embedded into the browser bundle at build time and must not contain credentials or secrets. Configure the backend `CORS_ORIGINS` to include the exact frontend origin and keep `REFRESH_COOKIE_SECURE=true` in HTTPS deployments. The access token stays in JavaScript memory only; the refresh token is an HttpOnly cookie managed by the API. Do not persist access tokens in local storage or TanStack Query persistence.
 
-Feature API and query code should use the shared `apiRequest` transport. It sends credentials for the refresh cookie, disables HTTP caching for API responses, and converts unsuccessful responses to `ApiError`. TanStack Query retries transient/server failures a limited number of times and does not retry ordinary 4xx responses or mutations.
+Ordinary private feature APIs should use `authenticatedApiRequest`, built on the shared `apiRequest` transport. It sends credentials for the refresh cookie, disables HTTP caching for API responses, and converts unsuccessful responses to `ApiError`. Global TanStack Query defaults retry network/server failures a limited number of times and disable mutation retries. Feature overrides differ: management excludes selected 4xx statuses rather than every 4xx response. Inspect the relevant query options before assuming retry behaviour. Newer private keys include account identity; older families are not uniform. Presigned storage PUT and bearer SSE intentionally use separate transports; inspect [architecture](../docs/ARCHITECTURE.md) before replacing them.
 
 Successful backend payload types live in `lib/api/types.ts`: `ApiResponse<T>` matches `{ success, message, data }`, and `PaginatedApiResponse<T>` matches `{ success, message, data: T[], meta }` including the backend's page counts and navigation flags. The current-user endpoint includes effective permission codes. Use `Can` for conditional UI and `PermissionGate` in a route layout or around protected content; set `mode="any"` when any listed permission is sufficient. Frontend checks control presentation only: protected API operations must continue to enforce permissions on the server.
 
@@ -124,4 +100,4 @@ Successful backend payload types live in `lib/api/types.ts`: `ApiResponse<T>` ma
 - **Font download failures:** `app/layout.tsx` uses `next/font/google` for Inter and Geist Mono. Development or builds may need network access to download these fonts.
 - **Links do not open a feature:** many anchors represent planned sections or workflows; those destinations are not implemented yet.
 - **Frozen install fails:** check that `package.json` and `pnpm-lock.yaml` agree. After intentional dependency changes, update and commit the lockfile.
-- **CI install fails:** [client-ci.yml](../.github/workflows/client-ci.yml) expects an npm lockfile and runs `npm ci`. The project uses pnpm; the workflow still needs to be updated accordingly.
+- **CI install fails:** [client-ci.yml](../.github/workflows/client-ci.yml) expects an npm lockfile and runs `npm ci`. The project uses pnpm; the workflow still needs alignment. It also targets develop/main rather than the current development convention. No CI files were changed in this documentation review.

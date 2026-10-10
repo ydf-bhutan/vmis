@@ -15,8 +15,9 @@ current-user, refresh and logout helpers. Every request has Markdown documentati
 in its **Docs** tab: purpose, permissions, prerequisites, all supported parameters,
 JSON fields, examples, response shape and errors.
 
-The existing `auth` and `users` folders are preserved. The Postman collection and
-environment in `../postman/` are also retained.
+The existing `auth` and `users` folders are present. Older implementation notes
+refer to Postman exports, but `server/postman/` is absent in this checkout;
+the checked-in runnable collection is Bruno/OpenCollection YAML.
 
 ## GNH, SDG, and Focus Areas
 
@@ -68,8 +69,9 @@ and send that request. It asserts an actual expiry message, not just a missing-o
 409. Select the intended folders in the runner instead of running the whole collection.
 Signed URLs, tokens and captured IDs remain runtime variables; do not export them.
 
-Postman users can import `../postman/VMIS_Files.postman_collection.json` and its
-environment. Select the same binary files; multipart slices are not JSON/form uploads.
+The historical `../postman/VMIS_Files.postman_collection.json` export and environment
+are not included in this checkout. Use the Bruno Files requests and select the
+prepared binary files; multipart slices are not JSON/form uploads.
 
 ## Locations setup
 

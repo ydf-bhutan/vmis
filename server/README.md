@@ -1,6 +1,6 @@
 # VMIS Server
 
-FastAPI backend for the Volunteer Management Information System. Implemented modules include `users`, `auth`, `roles`, `permissions`, `locations`, `files`, `organizations`, `volunteers`, `coordinators`, and `onboarding`. APIs support account registration/authentication, geography, private verified uploads, organization proposals, affiliations, guardian consent, coordinator approvals and computed eligibility.
+FastAPI backend for VMIS / YDF / Y-VIA. Current source implements accounts/auth/RBAC, geography, private files, organizations and proposals, affiliations, volunteer consent/eligibility, coordinator applications/assignments, reference/framework catalogs, recognition-rule configuration, audit access, and durable notifications/email. Operational events, attendance, verified-hour ledgers, portfolios and issued certificates/awards are planned; Vimo is a frontend demo.
 
 [Repository overview](../README.md) · [Client documentation](../client/README.md)
 
@@ -46,7 +46,7 @@ From the repository root:
 
 ```powershell
 cd server
-Copy-Item .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 uv sync --locked
 docker compose -f compose.notifications.yml up -d redis
 ```
@@ -111,9 +111,9 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Use this stable command while testing requests in Bruno. The API verifies its
-PostgreSQL connection during startup, so wait for both
-`PostgreSQL readiness check succeeded` and `Application startup complete` before
-sending requests. Startup fails immediately if PostgreSQL is unavailable instead
+PostgreSQL connection during startup, so wait for Uvicorn's
+`Application startup complete` before sending requests. The source does not emit
+a separate `PostgreSQL readiness check succeeded` message. Startup fails if PostgreSQL is unavailable instead
 of letting the first API request discover the problem.
 
 For active code editing, `--reload` is optional. Be aware that every detected file
@@ -125,11 +125,13 @@ log:
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The seeder creates `ADMIN`, `COORDINATOR`, and `VOLUNTEER` system roles and an initial permission catalog. It grants all seeded permissions to `ADMIN`, a focused activity and attendance set to `COORDINATOR`, and self-service permissions to `VOLUNTEER`. If an account already matches both configured admin email and username, the seeder assigns the admin role without changing its password. Conflicting identities stop the seeder for manual resolution. Volunteer registration also requires the seeder because it assigns the `VOLUNTEER` role.
+The idempotent RBAC seeder synchronizes permissions and ADMIN, APPLICANT, VOLUNTEER, CLUSTER_COORDINATOR, DZONGKHAG_COORDINATOR and legacy COORDINATOR roles. It grants missing defaults without removing extra grants; live permissions remain database-derived. Bootstrap identity conflicts require resolution rather than password overwrite. Volunteer registration requires the seeded VOLUNTEER role. See [business rules](../docs/BUSINESS_RULES.md) for assignment scope and policy restrictions.
 
 Open `http://localhost:8000/docs` for the interactive API reference. To check the schema version later, run `uv run alembic current`. Apply future migrations with `uv run alembic upgrade head`. Do not use `Base.metadata.create_all()` for application setup.
 
-## API endpoints
+## Selected API entry points
+
+The table below is a partial reference. Mounted routers and generated `/docs` / `/openapi.json` define current contracts; see the [API guide](../docs/API.md) and [runnable collection](vmis-api-docs/README.md).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -142,18 +144,18 @@ Open `http://localhost:8000/docs` for the interactive API reference. To check th
 | `GET` | `/api/v1/roles/{role_id}` | Retrieve a role and its assigned permissions (`roles.read`) |
 | `GET` | `/api/v1/permissions?page=1&page_size=20` | Paginated permission catalog (`permissions.read`) |
 | `POST` | `/api/v1/roles` | Create a custom role and assign permission IDs (`roles.create`) |
-| `PUT` | `/api/v1/roles/{role_id}` | Update role details and replace assigned permissions (`roles.update`) |
+| `PUT` | `/api/v1/roles/{role_id}` | Update role details and replace assigned permissions (`roles.update` and `permissions.update`) |
 | `PATCH` | `/api/v1/roles/{role_id}/status` | Activate or deactivate a role (`roles.update`) |
 | `DELETE` | `/api/v1/roles/{role_id}` | Delete an unassigned custom role (`roles.delete`) |
 | `PUT` | `/api/v1/roles/{role_id}/permissions` | Replace a role's permission assignments (`permissions.update`) |
 | `GET` | `/api/v1/users` | Paginated user search/filter/sort (`users.read`) |
 | `GET` | `/api/v1/users/{user_id}` | Retrieve user profile, roles, and account details (`users.read`) |
-| `POST` | `/api/v1/users` | Create a pending account and send an invitation (`users.create`) |
-| `PUT` | `/api/v1/users/{user_id}` | Update identity/profile fields and replace the selected role (`users.update`) |
+| `POST` | `/api/v1/users` | Create a pending account and queue an invitation (`users.create` and `roles.assign`) |
+| `PUT` | `/api/v1/users/{user_id}` | Update identity/profile fields and replace selected roles (`users.update` and `roles.assign`) |
 | `POST` | `/api/v1/users/{user_id}/activate` | Activate an account (`users.activate`) |
 | `POST` | `/api/v1/users/{user_id}/deactivate` | Deactivate an account (`users.deactivate`) |
 | `POST` | `/api/v1/users/{user_id}/resend-invitation` | Replace a pending user's invitation (`users.resend_invitation`) |
-| `POST` | `/api/v1/users/{user_id}/recovery-link` | Send an active user a recovery link (`users.send_recovery_link`) |
+| `POST` | `/api/v1/users/{user_id}/recovery-link` | Queue an active user's recovery link (`users.send_recovery_link`) |
 | `GET/POST` | `/api/v1/volunteer-terms` | Search/list or create volunteer terms (`volunteer_terms.read`/`volunteer_terms.create`) |
 | `GET/PUT` | `/api/v1/volunteer-terms/{term_id}` | Retrieve or update a volunteer term (`volunteer_terms.read`/`volunteer_terms.update`) |
 | `PATCH` | `/api/v1/volunteer-terms/{term_id}/status` | Activate or deactivate a volunteer term (`volunteer_terms.deactivate`) |
@@ -165,15 +167,17 @@ Open `http://localhost:8000/docs` for the interactive API reference. To check th
 | `POST` | `/api/v1/auth/set-password` | Consume a one-time invitation/recovery token and set the password |
 | `GET` | `/` | Basic API greeting in a standard response envelope |
 
-Admin-created users receive a one-time link through the configured SMTP server. Only a SHA-256 hash
-of the random token is stored in `account_action_tokens`; the raw token is sent by
-email and is never returned by an API. Creating a user is rolled back if delivery
-fails. Resending invalidates outstanding account-action tokens. Invitation tokens
+Admin-created users have a one-time invitation queued for the configured SMTP transport.
+The token is HMAC-derived from its token UUID, and only its SHA-256 hash is stored
+in `account_action_tokens`; the usable token is rendered for email, not returned
+by the user-management API. Account creation and email enqueue commit atomically;
+later SMTP failure does not roll back the account. Queued does not mean delivered.
+Resending invalidates outstanding account-action tokens. Invitation tokens
 activate pending users when their password is set, while recovery tokens preserve
 the current account status. Deactivation preserves user data and revokes active
 refresh sessions.
 
-Registration accepts `email`, `username`, `password`, `first_name`, and `last_name`; `middle_name`, `date_of_birth`, `gender`, and `phone` are optional. Passwords must have at least 12 characters. Usernames allow letters, digits, `_`, `.`, and `-`. Email and username are normalized to lowercase. Duplicate email or username returns HTTP 409. Registration does not log the user in; call login next.
+Registration requires `email`, `username`, `password`, and `first_name`; `middle_name`, `last_name`, `date_of_birth`, `gender`, and `phone` are optional. Passwords must have at least 12 characters. Usernames allow letters, digits, `_`, `.`, and `-`. Email and username are normalized to lowercase. Duplicate email or username returns HTTP 409. Registration does not log the user in; call login next.
 
 Volunteer-term and resource-category names are unique without regard to letter
 case. New records are active by default and are retained when deactivated.
@@ -251,7 +255,7 @@ Invoke-RestMethod "$base/api/v1/volunteers/register" -Method Post -ContentType '
 $webSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 $login = @{ email = 'volunteer@example.com'; password = 'replace-with-a-long-unique-password' } | ConvertTo-Json
 $tokens = Invoke-RestMethod "$base/api/v1/auth/login" -Method Post -ContentType 'application/json' -Headers $origin -Body $login -WebSession $webSession
-$tokens.data.access_token
+# Keep the bearer token private; use it only in request headers.
 Invoke-RestMethod "$base/api/v1/auth/me" -Headers @{ Authorization = "Bearer $($tokens.data.access_token)" }
 $newTokens = Invoke-RestMethod "$base/api/v1/auth/refresh" -Method Post -Headers $origin -WebSession $webSession
 Invoke-RestMethod "$base/api/v1/auth/logout" -Method Post -Headers $origin -WebSession $webSession
@@ -261,38 +265,16 @@ The registration password in this example is only for local testing. PowerShell 
 
 ## Structure
 
-```text
-server/
-|-- app/
-|   |-- core/config.py         # Validated settings
-|   |-- shared/responses.py    # Generic response envelopes and pagination
-|   |-- db/                     # SQLAlchemy metadata and async sessions
-|   |-- modules/
-|   |   |-- users/
-|   |   |   |-- models/         # User and profile database models
-|   |   |   |-- schemas/        # Registration and response contracts
-|   |   |   |-- routers/        # Volunteer HTTP endpoint
-|   |   |   |-- repositories/   # User queries
-|   |   |   `-- services/       # Registration rules
-|   |   |-- roles/              # Role models, APIs, repositories, and services
-|   |   |-- permissions/        # Permission models, APIs, repositories, and checks
-|   |   |-- resources/          # Volunteer-term and resource-category catalogs
-|   |   `-- auth/
-|   |       |-- models/         # Refresh-session database model
-|   |       |-- schemas/        # Login and token contracts
-|   |       |-- routers/        # Auth HTTP endpoints and cookie handling
-|   |       |-- repositories/   # Refresh-session queries
-|   |       `-- services/       # Login, refresh, logout, and token security
-|   `-- main.py                 # App setup and CORS
-|-- app/seeders/                # Idempotent RBAC and administrator bootstrap
-|-- alembic/                    # Database migrations
-|-- alembic.ini
-|-- .env.example
-|-- pyproject.toml
-`-- uv.lock
-```
+- `app/main.py`: routers, middleware and lifespan.
+- `app/core/`: working-directory-dependent Settings and health.
+- `app/db/`: async session, model registry and historical migration compatibility.
+- `app/modules/`: domain models/schemas/repositories/services/routers. Catalogs are separate packages (`event_types`, `skills`, `occupations`, `qualifications`, `volunteer_terms`, `resource_categories`, `gnh_pillars`, `sdgs`, `focus_areas`, `badge_rules`); there is no current resources package.
+- `app/shared/`: response/pagination/workflow/date/catalog helpers.
+- `app/integrations/`: private object storage, SMTP and Celery.
+- `app/seeders/`, `app/scripts/`: bootstrap/reference writes, workers and cleanup.
+- `alembic/`, `tests/`, `scripts/`, `docs/`, `vmis-api-docs/`: migrations, verification and focused contracts.
 
-The ERD contains many more entities than this implementation. The user profile's `profile_image_file_id` remains a UUID placeholder; linking it to the new Files table and adding profile workflows is deferred to the relevant domain migration. Email verification is also not implemented; new volunteers are marked `ACTIVE` so they can log in after registration. The RBAC catalog protects role and permission listing and provides reusable permission checks for future endpoints; the other business modules and authorization policies still need implementation.
+Own avatar has a Files FK/workflow and email verification is implemented. Profiles and approvals do not imply implemented event/attendance/portfolio services. Read the [codebase map](../docs/CODEBASE_MAP.md), [database guide](../docs/DATABASE.md), and dated [status snapshot](../docs/PROJECT_STATUS.md) for current boundaries.
 
 ## Development checks
 
@@ -305,7 +287,7 @@ uv run mypy app
 uv run pytest tests
 ```
 
-Unit tests cover authentication, schema/file validation and the S3 adapter without external storage. Geography and Files API tests use disposable PostgreSQL; never point them at an application database. Real RustFS tests are separate and explicitly opt in with `RUN_STORAGE_INTEGRATION_TESTS=true`.
+Tests include schema/auth/adapter checks, disposable PostgreSQL/API workflows, concurrency and optional external integration. Conftest does not overwrite inherited environment values; isolate configuration before running. The full suite also includes a local SMTP listener. Real private-storage tests explicitly opt in with `RUN_STORAGE_INTEGRATION_TESTS=true`. Read [TESTING.md](../docs/TESTING.md) for actual prerequisites and report skipped/live layers separately.
 
 ## Private Files infrastructure
 
@@ -313,12 +295,14 @@ Read [docs/storage.md](docs/storage.md) for architecture, configuration, dedicat
 RustFS credentials, bucket/IAM/CORS setup, single and multipart flows, lifecycle,
 cleanup and deployment verification. Storage defaults to disabled until configured;
 enabled storage requires a private bucket and separate internal/public endpoints.
-The new migration is `20261005_0004`, after `20261004_0003`.
+Files were introduced in migration `20261005_0004`, after `20261004_0003`.
+These are historical introduction revisions; current setup uses `alembic upgrade head`
+and the source graph currently ends at `20261009_0023`.
 
 Bruno requests are in [vmis-api-docs/files](vmis-api-docs/files/); the collection
 [setup guide](vmis-api-docs/README.md) explains the **files local** environment and
-binary sample preparation. A separate Files Postman collection is in `postman/`;
-the existing Locations collection remains unchanged.
+binary sample preparation. Older guides mention Files/Locations Postman exports;
+no `server/postman/` directory is present in this checkout. Use the checked-in Bruno requests.
 
 Domains use `FileService` for attachment validation, promotion and authorized
 downloads. Onboarding uses it for private consent and application documents.
@@ -326,11 +310,15 @@ Malware scanning is an extension point and currently reports `NOT_CONFIGURED`.
 ## Onboarding backend
 
 Organizations, Volunteer consent, affiliations and coordinator applications are
-documented in [docs/onboarding.md](docs/onboarding.md). Apply migration
-`20261006_0005`, rerun RBAC seeds and seed organization types before using these APIs.
+documented in [docs/onboarding.md](docs/onboarding.md). Migration
+`20261006_0005` introduced these tables historically; apply the current full
+migration graph with `alembic upgrade head`, rerun RBAC seeds and seed organization types before using these APIs.
 Native requests live in the existing Bruno collection under **Onboarding**;
-Postman requests extend the existing Files collection. Verification email and
-workflow notifications use the standalone Google SMTP delivery worker documented in
-[docs/email.md](docs/email.md). With EMAIL_ENABLED=true and EMAIL_WORKER_IN_APP=true,
-the API runs it in the background. Set EMAIL_WORKER_IN_APP=false to use a separate
-worker process. Transactional outbox events and email jobs retain delivery/retry history.
+Older Postman export references do not identify files present in this checkout. Verification email and
+workflow notifications use the current Celery/Redis dispatcher and configured SMTP
+transport documented in [docs/notifications.md](docs/notifications.md). Development
+can supervise workers through NOTIFICATIONS_WORKER_IN_APP. Production requires
+that flag false and separately supervised workers/Beat. EMAIL_WORKER_IN_APP is
+legacy compatibility configuration, not the current application startup switch.
+Transactional outbox events and email jobs retain delivery/retry history. Queued
+is not sent, and SMTP acceptance is not guaranteed inbox delivery.
