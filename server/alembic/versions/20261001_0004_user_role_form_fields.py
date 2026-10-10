@@ -8,6 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 from alembic import op
+from app.db.migration_compat import columns
 
 revision = "20261001_0004"
 down_revision = "20260930_0003"
@@ -30,8 +31,10 @@ def upgrade() -> None:
 
     op.alter_column("user_profiles", "first_name", nullable=True)
     op.alter_column("user_profiles", "last_name", nullable=True)
-    op.add_column("user_profiles", sa.Column("marital_status", marital_status))
-    op.add_column("user_profiles", sa.Column("qualification", sa.String(150)))
+    if "marital_status" not in columns(op.get_bind(), "user_profiles"):
+        op.add_column("user_profiles", sa.Column("marital_status", marital_status))
+    if "qualification" not in columns(op.get_bind(), "user_profiles"):
+        op.add_column("user_profiles", sa.Column("qualification", sa.String(150)))
     op.add_column("user_profiles", sa.Column("country", sa.String(100)))
     op.add_column("user_profiles", sa.Column("volunteer_term", sa.String(100)))
     op.add_column("user_profiles", sa.Column("organization", sa.String(200)))

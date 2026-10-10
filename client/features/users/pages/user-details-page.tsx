@@ -3,7 +3,7 @@
 import { toast } from "sonner"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
-import { useParams } from "next/navigation"
+import { useParams, useRouter } from "next/navigation"
 import { ArrowLeft, Mail } from "lucide-react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -11,29 +11,35 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
 import { UserForm } from "@/features/users/components/user-form"
+import { DeleteUserButton } from "@/features/users/components/delete-user-button"
 import { useManagedUser } from "@/features/users/hooks/use-managed-users"
-import { resendManagedUserAccessLink, updateManagedUserStatus } from "@/features/users/api/users-api"
+import {
+  resendManagedUserAccessLink,
+  updateManagedUserStatus,
+} from "@/features/users/api/users-api"
 import { userQueryKeys } from "@/features/users/api/query-keys"
 
 export function UserDetailsPage() {
+  const router = useRouter()
   const params = useParams<{ userId: string }>()
   const queryClient = useQueryClient()
   const apiUserQuery = useManagedUser(params.userId)
   const user = apiUserQuery.data
   const statusMutation = useMutation({
-    mutationFn: (active: boolean) => updateManagedUserStatus(params.userId, active),
+    mutationFn: (active: boolean) =>
+      updateManagedUserStatus(params.userId, active),
     onSuccess: async () => {
       toast.success("User status updated.")
       await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update user status."),
+    onError: (error) =>
+      toast.error(
+        error instanceof Error ? error.message : "Could not update user status."
+      ),
   })
   const resendMutation = useMutation({
     mutationFn: () => {
-      if (
-        !user?.apiStatus ||
-        user.apiStatus === "DEACTIVATED"
-      ) {
+      if (!user?.apiStatus || user.apiStatus === "DEACTIVATED") {
         throw new Error("Activate this account before sending an access link.")
       }
       return resendManagedUserAccessLink(params.userId, user.apiStatus)
@@ -46,16 +52,38 @@ export function UserDetailsPage() {
       )
       await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not send the account access link."),
+    onError: (error) =>
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not send the account access link."
+      ),
   })
 
   if (apiUserQuery.isPending) {
     return (
-      <main role="status" aria-label="Loading user account" className="mx-auto w-full max-w-[1050px] space-y-5 p-5 sm:p-7 lg:p-10">
+      <main
+        role="status"
+        aria-label="Loading user account"
+        className="mx-auto w-full max-w-[1050px] space-y-5 p-5 sm:p-7 lg:p-10"
+      >
         <Skeleton className="h-8 w-20" />
-        <div className="flex items-center gap-3"><Skeleton className="size-11 rounded-full" /><div className="space-y-2"><Skeleton className="h-5 w-40" /><Skeleton className="h-4 w-64" /></div></div>
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-11 rounded-full" />
+          <div className="space-y-2">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-64" />
+          </div>
+        </div>
         <Skeleton className="h-14 w-full" />
-        <div className="grid grid-cols-1 gap-5 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">{Array.from({ length: 14 }, (_, index) => <div key={index} className="space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-9 w-full" /></div>)}</div>
+        <div className="grid grid-cols-1 gap-5 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">
+          {Array.from({ length: 14 }, (_, index) => (
+            <div key={index} className="space-y-2">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-9 w-full" />
+            </div>
+          ))}
+        </div>
       </main>
     )
   }
@@ -64,10 +92,20 @@ export function UserDetailsPage() {
     return (
       <main className="mx-auto max-w-3xl p-8">
         <h1 className="text-xl font-semibold">Could not load this user</h1>
-        <p className="mt-2 text-sm text-muted-foreground">The user details could not be retrieved from the API.</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          The user details could not be retrieved from the API.
+        </p>
         <div className="mt-5 flex gap-2">
-          <Button type="button" onClick={() => void apiUserQuery.refetch()}>Retry</Button>
-          <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/users" />}>Back to users</Button>
+          <Button type="button" onClick={() => void apiUserQuery.refetch()}>
+            Retry
+          </Button>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link href="/dashboard/users" />}
+          >
+            Back to users
+          </Button>
         </div>
       </main>
     )
@@ -112,7 +150,8 @@ export function UserDetailsPage() {
       <div className="min-w-0">
         <p className="text-sm font-semibold text-orange-800">Account Status</p>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          When enabled, the user has active access to the VMIS. Disabling this will immediately revoke their ability to log in.
+          When enabled, the user has active access to the VMIS. Disabling this
+          will immediately revoke their ability to log in.
         </p>
       </div>
       <Switch
@@ -162,8 +201,24 @@ export function UserDetailsPage() {
         statusControl={accountStatusControl}
       />
       <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
-        <Button type="button" variant="outline" loading={resendMutation.isPending} onClick={resendInvitation} disabled={resendMutation.isPending || user.apiStatus === "DEACTIVATED"} className="gap-2">
-          <Mail className="size-4" /> {user.apiStatus === "ACTIVE" || user.apiStatus === "SUSPENDED" ? "Send recovery link" : "Resend invitation"}
+        <DeleteUserButton
+          user={currentUser}
+          onDeleted={() => router.replace("/dashboard/users")}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          loading={resendMutation.isPending}
+          onClick={resendInvitation}
+          disabled={
+            resendMutation.isPending || user.apiStatus === "DEACTIVATED"
+          }
+          className="gap-2"
+        >
+          <Mail className="size-4" />{" "}
+          {user.apiStatus === "ACTIVE" || user.apiStatus === "SUSPENDED"
+            ? "Send recovery link"
+            : "Resend invitation"}
         </Button>
         <Button
           variant="outline"

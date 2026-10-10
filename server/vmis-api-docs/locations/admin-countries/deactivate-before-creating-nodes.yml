@@ -1,0 +1,99 @@
+info:
+  name: Deactivate before creating nodes
+  type: http
+  seq: 5
+http:
+  method: POST
+  url: '{{base_url}}/admin/locations/countries/{{country_id}}/deactivate'
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["access_token", "country_id"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Deactivate before creating nodes
+
+  `POST /api/v1/admin/locations/countries/{country_id}/deactivate`
+
+  Deactivate a country only when it has no active locations.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.countries.deactivate`.
+
+  ## Workflow and example
+
+  Required variables: `access_token`, `country_id`.
+  Login supplies `access_token`; earlier creation/discovery requests supply UUIDs. See the Locations folder Docs for the run order.
+
+  ## Parameters
+
+  | Name | In | Required | Type, limits and default |
+  | --- | --- | --- | --- |
+  | `country_id` | path | yes | uuid |
+
+  ## Response
+
+  This example expects **HTTP 200**.
+  Illustrative response (UUIDs, record values, timestamps and totals vary).
+  `success` is true; `message` is normally null for location endpoints; `data` has the documented response shape.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "id": "1ef4d2fa-0ff9-47d0-bbb8-dc3a253cd685",
+      "created_at": "2026-10-04T18:35:43.233701Z",
+      "updated_at": "2026-10-04T18:35:43.233701Z",
+      "iso2": "ZZ",
+      "iso3": "ZZZ",
+      "numeric_code": null,
+      "name": "VMIS TEST COUNTRY",
+      "official_name": "VMIS TEST COUNTRY - QA ONLY",
+      "structured_locations_enabled": true,
+      "is_active": false
+    }
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 401 | Missing, expired or invalid bearer token, or an inactive/missing user. |
+  | 403 | Required permission is missing; inactive reads additionally require locations.read_inactive. |
+  | 404 | A referenced record does not exist or is hidden by active-only access. |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |
+  | 409 | Duplicate data, invalid hierarchy/lifecycle, in-use configuration or traversal limit, as applicable. Business-error detail is a string. |
+
+  Country ownership is immutable. Parent and child must share a country and have increasing type levels. Once rules exist, every edge must be permitted. Active nodes require active ancestors, country and type. A type with an incoming rule cannot be a root.
+  Trees/descendants accept depth 1..10 (default 3), counting edges below the root, and at most 1,000 total nodes including roots. Overlarge results return 409; select a narrower root or depth. Maximum stored path is 64 nodes.
+  Countries, types and locations can be deleted only when completely unused, including inactive/historical references. Referenced records should be deactivated. Unused parent rules can also be removed.

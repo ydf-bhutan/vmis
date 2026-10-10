@@ -1,0 +1,36 @@
+name: files local
+variables:
+  - name: base_url
+    value: http://localhost:8000/api/v1
+    description: API prefix including /api/v1; no trailing slash.
+  - name: api_origin
+    value: http://localhost:8000
+    description: API origin without /api/v1; used by login/refresh/logout and health.
+  - name: admin_email
+    value: ''
+    description: Active administrator email; full workflow needs health/purge permissions.
+  - name: admin_password
+    secret: true
+    description: Set locally in Bruno secret storage; not stored in this file.
+  - name: other_access_token
+    secret: true
+    description: Different active user's JWT without view_all/manage; two ownership-denial examples only.
+  - name: single_size_bytes
+    value: '608'
+    description: Exact byte length of the single PDF; generated default is 608.
+  - name: multipart_size_bytes
+    value: '9437184'
+    description: Exact byte length of the full multipart PDF; generated default is 9 MiB.
+  - name: single_file_path
+    value: ../tmp/files-samples/sample.pdf
+    description: Binary PDF path relative to collection root, or choose the generated absolute path.
+  - name: part_1_file_path
+    value: ../tmp/files-samples/part-1.bin
+    description: First exact part slice (8 MiB for default server settings).
+  - name: part_2_file_path
+    value: ../tmp/files-samples/part-2.bin
+    description: Final exact part slice (1 MiB for default sample).
+  - name: expired_upload_session_id
+    value: ''
+    description: Manual-only UUID of a single session after session_expires_at, not an ordinary missing
+      upload.

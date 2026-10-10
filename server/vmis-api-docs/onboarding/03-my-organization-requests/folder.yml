@@ -1,0 +1,8 @@
+info:
+  name: My Organization Requests
+  type: folder
+  seq: 3
+docs: |
+  # My Organization Requests
+
+  API reference requests. Follow scenarios A–G in the Onboarding folder Docs. Do not run all mutually exclusive review actions consecutively.

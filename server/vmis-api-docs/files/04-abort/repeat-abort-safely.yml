@@ -1,0 +1,114 @@
+info:
+  name: Repeat abort safely
+  type: http
+  seq: 3
+http:
+  method: POST
+  url: '{{base_url}}/files/multipart/{{abort_session_id}}/abort'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["abort_session_id", "access_token"];
+        for (const name of required) {
+         const value=bru.getVar(name) ?? bru.getEnvVar(name);
+         if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing " + name + "; configure Files environment or run the preceding request.");
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("VMIS success envelope", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Repeat abort safely
+
+  `POST /api/v1/files/multipart/{{abort_session_id}}/abort`
+
+  Requires files.upload and authorized session access. Provider abort is idempotent; session becomes ABORTED and file FAILED.
+
+  ## Authorization and prerequisites
+
+  Requires `files.upload`. Existing sessions must belong to the current user; a caller with `files.manage` may manage another user's session, but still needs `files.upload`.
+  Send `Authorization: Bearer {{access_token}}`. Run Login first; refresh uses the cookie jar.
+  Prerequisite variables: `abort_session_id`, `access_token`.
+
+  ## Request headers
+
+  JSON bodies use `Content-Type: application/json`. Bodyless completion, abort, download-url, DELETE and purge requests require no JSON payload. Files API responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+  ## Parameters
+
+  | Name | Location | Required | Type and limits |
+  | --- | --- | --- | --- |
+  | `upload_session_id` | path | yes | uuid |
+
+  ## Response
+
+  Expected **HTTP 200**. VMIS success envelope: success=true, message (normally null), data; paginated lists additionally return meta.
+
+  | data field | Type |
+  | --- | --- |
+  | `id` | uuid |
+  | `original_filename` | string |
+  | `mime_type` | string |
+  | `detected_mime_type` | string or null |
+  | `size_bytes` | integer or null |
+  | `checksum_sha256` | string or null |
+  | `visibility` | PRIVATE, INTERNAL, PUBLIC |
+  | `status` | PENDING_UPLOAD, UPLOADED, VALIDATING, READY, REJECTED, FAILED, DELETED |
+  | `scan_status` | NOT_CONFIGURED, PENDING, CLEAN, INFECTED, ERROR |
+  | `purpose` | string |
+  | `is_temporary` | boolean |
+  | `expires_at` | date-time or null |
+  | `verified_at` | date-time or null |
+  | `created_at` | date-time |
+  | `updated_at` | date-time |
+  | `deleted_at` | date-time or null |
+  | `purged_at` | date-time or null |
+
+  ### Example response
+
+  Illustrative values; IDs, timestamps, limits and permissions depend on the server. URL/JWT placeholders are not usable credentials.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "original_filename": "sample.pdf",
+      "mime_type": "application/pdf",
+      "detected_mime_type": null,
+      "size_bytes": null,
+      "checksum_sha256": null,
+      "visibility": "PRIVATE",
+      "status": "FAILED",
+      "scan_status": "NOT_CONFIGURED",
+      "purpose": "GENERAL_PRIVATE_DOCUMENT",
+      "is_temporary": true,
+      "expires_at": "2026-10-06T09:00:01Z",
+      "verified_at": null,
+      "created_at": "2026-10-05T09:00:00Z",
+      "updated_at": "2026-10-05T09:00:01Z",
+      "deleted_at": null,
+      "purged_at": null
+    }
+  }
+  ```
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

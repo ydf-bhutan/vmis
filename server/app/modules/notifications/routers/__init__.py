@@ -1,0 +1,278 @@
+import asyncio
+import uuid
+from typing import Literal, cast
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.db.session import get_db, get_session_factory
+from app.modules.emails.models import EmailJob
+from app.modules.notifications.models import (
+    NotificationPreference,
+    NotificationReceipt,
+)
+from app.modules.notifications.repositories import (
+    inbox_statement,
+    list_inbox,
+    read,
+    unread_count,
+)
+from app.modules.notifications.schemas import (
+    NotificationRead,
+    NotificationSend,
+    PreferenceUpdate,
+    ReadUpdate,
+)
+from app.modules.notifications.services.notifications import NotificationService
+from app.modules.notifications.services.realtime import hub
+from app.modules.onboarding.models import WorkflowEvent
+from app.modules.onboarding.services.common import get_actor, mutation, now
+from app.modules.permissions.services.authorization import get_current_user
+from app.modules.users.models import User
+from app.shared import ApiResponse
+
+router = APIRouter(tags=["Notifications"])
+
+
+@router.get("/api/v1/me/notifications")
+async def inbox(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(20, ge=1, le=100),
+    cursor: str | None = Query(None, max_length=300),
+    unread_only: bool = False,
+):
+    data, meta = await list_inbox(db, user.id, limit, cursor, unread_only)
+    return {
+        "success": True,
+        "message": "Notifications retrieved",
+        "data": data,
+        "meta": meta,
+    }
+
+
+@router.get("/api/v1/me/notifications/unread-count", response_model=ApiResponse[dict])
+async def count(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    return ApiResponse(data={"count": await unread_count(db, user.id)})
+
+
+@router.post("/api/v1/me/notifications/read-all", response_model=ApiResponse[dict])
+async def read_all(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    async with mutation(db):
+        result = await db.execute(
+            update(NotificationReceipt)
+            .where(
+                NotificationReceipt.user_id == user.id,
+                NotificationReceipt.in_app.is_(True),
+                NotificationReceipt.read_at.is_(None),
+                NotificationReceipt.dismissed_at.is_(None),
+            )
+            .values(read_at=now())
+        )
+        changed = cast(CursorResult, result).rowcount
+    return ApiResponse(data={"updated": changed})
+
+
+@router.get(
+    "/api/v1/me/notification-preferences", response_model=ApiResponse[list[dict]]
+)
+async def preferences(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    rows = {
+        row.category: row
+        for row in await db.scalars(
+            select(NotificationPreference).where(
+                NotificationPreference.user_id == user.id
+            )
+        )
+    }
+    return ApiResponse(
+        data=[
+            {
+                "category": category,
+                "in_app": rows[category].in_app if category in rows else True,
+                "email": rows[category].email if category in rows else True,
+            }
+            for category in ("WORKFLOW", "EVENT", "RECOGNITION")
+        ]
+    )
+
+
+@router.put(
+    "/api/v1/me/notification-preferences/{category}", response_model=ApiResponse[dict]
+)
+async def preference(
+    category: Literal["WORKFLOW", "EVENT", "RECOGNITION"],
+    data: PreferenceUpdate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    async with mutation(db):
+        await db.execute(
+            insert(NotificationPreference)
+            .values(
+                id=uuid.uuid4(), user_id=user.id, category=category, **data.model_dump()
+            )
+            .on_conflict_do_update(
+                constraint="uq_notification_preference",
+                set_={**data.model_dump(), "updated_at": now()},
+            )
+        )
+    return ApiResponse(data={"category": category, **data.model_dump()})
+
+
+@router.get("/api/v1/me/notifications/stream")
+async def stream(request: Request):
+    # A normal yield-based get_db dependency would hold its transaction/connection
+    # for the life of the stream. Authenticate explicitly and close it first.
+    authorization = request.headers.get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(401, "Missing bearer token")
+    settings = get_settings()
+    async with get_session_factory()() as db:
+        actor = await get_current_user(
+            HTTPAuthorizationCredentials(scheme="Bearer", credentials=token),
+            db,
+            settings,
+        )
+        user_id = actor.id
+
+    queue = await hub.attach(user_id)
+
+    async def events():
+        try:
+            yield "event: connected\ndata: {}\n\n"
+            verified = now()
+            while not await request.is_disconnected():
+                if (now() - verified).total_seconds() >= 30:
+                    async with get_session_factory()() as db:
+                        try:
+                            await get_current_user(
+                                HTTPAuthorizationCredentials(
+                                    scheme="Bearer", credentials=token
+                                ),
+                                db,
+                                settings,
+                            )
+                        except HTTPException:
+                            yield "event: session-expired\ndata: {}\n\n"
+                            return
+                    verified = now()
+                try:
+                    await asyncio.wait_for(queue.get(), 10)
+                    yield "event: notifications.changed\ndata: {}\n\n"
+                except TimeoutError:
+                    yield ": heartbeat\n\n"
+        finally:
+            await hub.detach(user_id, queue)
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.patch(
+    "/api/v1/me/notifications/{identifier}/read",
+    response_model=ApiResponse[NotificationRead],
+)
+async def read_one(
+    identifier: uuid.UUID,
+    data: ReadUpdate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    async with mutation(db):
+        row = await db.scalar(
+            inbox_statement(user.id)
+            .where(NotificationReceipt.id == identifier)
+            .with_for_update(of=NotificationReceipt)
+        )
+        if row is None:
+            raise HTTPException(404, "Notification not found")
+        row.read_at = now() if data.is_read else None
+        result = read(row)
+    return ApiResponse(data=result)
+
+
+@router.delete(
+    "/api/v1/me/notifications/{identifier}", response_model=ApiResponse[None]
+)
+async def dismiss(
+    identifier: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    async with mutation(db):
+        row = await db.scalar(
+            select(NotificationReceipt)
+            .where(
+                NotificationReceipt.id == identifier,
+                NotificationReceipt.user_id == user.id,
+                NotificationReceipt.in_app.is_(True),
+            )
+            .with_for_update()
+        )
+        if row is None:
+            raise HTTPException(404, "Notification not found")
+        row.dismissed_at = row.dismissed_at or now()
+    return ApiResponse(data=None, message="Notification dismissed")
+
+
+@router.post(
+    "/api/v1/admin/notifications", status_code=201, response_model=ApiResponse[dict]
+)
+async def send_notification(
+    data: NotificationSend, actor=Depends(get_actor), db: AsyncSession = Depends(get_db)
+):
+    actor.require("notifications.send")
+    async with mutation(db):
+        result = await NotificationService(db).send(data)
+    return ApiResponse(data=result, message="Notification recorded for delivery")
+
+
+@router.get("/api/v1/admin/notifications/stats", response_model=ApiResponse[dict])
+async def stats(actor=Depends(get_actor), db: AsyncSession = Depends(get_db)):
+    actor.require("notifications.manage")
+    jobs = {
+        status: total
+        for status, total in await db.execute(
+            select(EmailJob.status, func.count()).group_by(EmailJob.status)
+        )
+    }
+    return ApiResponse(
+        data={
+            "email_jobs": jobs,
+            "pending_events": await db.scalar(
+                select(func.count())
+                .select_from(WorkflowEvent)
+                .where(WorkflowEvent.processed_at.is_(None))
+            ),
+            "oldest_pending_event": await db.scalar(
+                select(func.min(WorkflowEvent.created_at)).where(
+                    WorkflowEvent.processed_at.is_(None)
+                )
+            ),
+            "pending_realtime_signals": await db.scalar(
+                select(func.count())
+                .select_from(NotificationReceipt)
+                .where(
+                    NotificationReceipt.in_app.is_(True),
+                    NotificationReceipt.signaled_at.is_(None),
+                )
+            ),
+        }
+    )

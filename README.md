@@ -1,92 +1,65 @@
-﻿# VMIS — Volunteer Management Information System
+# VMIS — Volunteer Management Information System
 
-VMIS is a web application being developed for the Bhutan Youth Development Fund (YDF) and Young Volunteers in Action (Y-VIA). Its intended scope includes discovering volunteer opportunities, recording participation and verified service, and building volunteer portfolios.
+VMIS is being developed for the Bhutan Youth Development Fund (YDF) and Young Volunteers in Action (Y-VIA). It brings account, affiliation, consent, coordinator, reference-data and programme-administration workflows into a responsive web application. Future programme scope includes operational events, verified participation/hours, portfolios, recognition and reporting.
 
-The project is in early development. The client has a public landing page and login UI. The server implements volunteer registration and authentication. Opportunity management, attendance, and portfolios are not yet implemented.
+**Current source:** substantial administrative/onboarding APIs and frontend integration exist. Vimo is a scripted assistant UI demo. Operational events, attendance, verified-hour ledgers, portfolios and issued awards/certificates are not implemented. Live integration/deployment/acceptance status must be verified separately. See the dated [project status](docs/PROJECT_STATUS.md).
 
-## Repository structure
+## Documentation and agent entry points
 
-```text
-vmis/
-|-- client/              # Next.js frontend, components, and local assets
-|-- server/              # FastAPI backend and Python dependencies
-|-- .github/workflows/   # CI configuration
-`-- README.md
-```
+- [Knowledge base and task reading paths](docs/README.md)
+- [Product context](docs/PROJECT_CONTEXT.md) · [Architecture](docs/ARCHITECTURE.md) · [Codebase map](docs/CODEBASE_MAP.md)
+- [Business rules](docs/BUSINESS_RULES.md) · [Features](docs/FEATURES.md) · [Security](docs/SECURITY.md)
+- [Development](docs/DEVELOPMENT_GUIDE.md) · [Database](docs/DATABASE.md) · [API](docs/API.md) · [Testing](docs/TESTING.md) · [Deployment](docs/DEPLOYMENT.md)
+- [Client guide](client/README.md) · [Server setup](server/README.md) · [Runnable API collection](server/vmis-api-docs/README.md)
+- [Root AGENTS.md](AGENTS.md), [client instructions](client/AGENTS.md), [server instructions](server/AGENTS.md); adjacent CLAUDE files import the same scoped guidance.
 
-| Application | Stack | Documentation |
-| --- | --- | --- |
-| Client | Next.js 16, React 19, TypeScript, Tailwind CSS 4, shadcn/ui | [Client README](client/README.md) |
-| Server | Python 3.12+, FastAPI, Uvicorn | [Server README](server/README.md) |
+## Repository
+
+| Directory            | Responsibility                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `client/`            | Next.js 16.2.6 / React 19.2.4 / TypeScript, Tailwind, shadcn/Base UI, TanStack Query, Zod         |
+| `server/`            | Python 3.12+, FastAPI/Pydantic, async SQLAlchemy/PostgreSQL, Alembic, private storage and workers |
+| `docs/`              | Cross-cutting product/architecture/rules/status and coding-agent navigation                       |
+| `.github/workflows/` | Existing partial CI configuration; current limitations below                                      |
+
+Dependency declarations and locks, not this overview, govern exact versions. Use **pnpm** for the client and **uv** for the server. Current server catalogs have separate domain packages; old resources-package references in historical documents are not current imports.
 
 ## Local setup
 
-Install Git, Node.js 22, pnpm, Python 3.12 or newer, uv, and PostgreSQL. Use pnpm for the client and uv for the server to respect the existing lockfiles. First create a local PostgreSQL role and database using the [server database instructions](server/README.md#local-database-setup). Run the applications in separate terminals.
+Install Node.js 22/pnpm, Python 3.12+/uv and a compatible PostgreSQL server. Configure an approved local database and private environment values using examples and the [server database guide](server/README.md#local-database-setup). Do not overwrite existing environment files or copy credentials into documentation.
 
-### Client
+In `client/`:
 
 ```sh
-cd client
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open http://localhost:3000.
+In `server/`, after configuration and confirmation of the intended target:
 
-### Server
-
-```powershell
-cd server
-Copy-Item .env.example .env
+```sh
 uv sync --locked
 uv run alembic upgrade head
+uv run python -m app.seeders.seed_rbac
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Before running the migration, set `DATABASE_URL` and `JWT_SECRET_KEY` in `server/.env` as described in the [server environment guide](server/README.md#environment-and-dependencies). Open http://localhost:8000/docs for interactive API documentation.
+Migrations/seeds mutate that target. Country/Bhutan/organization reference seeds and optional Redis/storage/email setup are described in [development](docs/DEVELOPMENT_GUIDE.md), [onboarding](server/docs/onboarding.md), [storage](server/docs/storage.md) and [notifications](server/docs/notifications.md).
 
-The stable command above is recommended while exercising APIs in Bruno. Use
-`--reload` only while actively editing; requests can fail while Uvicorn replaces
-the worker after a file change.
-
-The root endpoint returns:
-
-```json
-{ "message": "Hello from VMIS API" }
-```
-
-The client UI is not yet connected to the backend. The server needs PostgreSQL and its environment variables to start.
+Frontend: localhost:3000. Backend generated API documentation: localhost:8000/docs. Static public content can render independently; authenticated registration/management need the backend, and uploads/delivery need their configured integrations.
 
 ## Development checks
 
-Run client checks from `client/`:
+From `client/`: `pnpm typecheck`, targeted ESLint/Prettier, `pnpm build`. From `server/`: Ruff and mypy, then appropriate pytest selections under isolated test configuration. There is no client package test runner; checked-in contract/browser scripts exist. Some tests/harnesses create disposable records, run local listeners or contact opt-in services. Read [TESTING.md](docs/TESTING.md) before execution.
 
-```sh
-pnpm lint
-pnpm typecheck
-pnpm build
-```
+## Known configuration limits
 
-The server includes Ruff, mypy, pytest, and pytest-asyncio as development dependencies. See the [server development guide](server/README.md#development-checks) for commands and current test coverage status.
+The client workflow uses npm/package-lock assumptions although the repository uses pnpm, and targets develop/main rather than development. The server workflow is empty. Only local Redis compose is supplied; a complete production deployment was not verified. These are documented limitations, not changes made by the knowledge-base setup.
 
-## Implementation status
-
-| Area | Current state |
-| --- | --- |
-| Public website | Responsive hero carousel, navigation, and footer using local images |
-| API | Volunteer registration, login, refresh, logout, current user, and generated API documentation |
-| Client/server integration | CORS configured; client UI has not been connected to the API |
-| Volunteer workflows | Registration implemented; opportunities, attendance, and portfolios planned |
-| Persistence and integrations | PostgreSQL user, profile, role, and auth-session models and migration implemented |
-| Automation | Client workflow present; server workflow is empty |
-
-The client CI workflow currently uses `npm ci` and references `client/package-lock.json`, but the repository contains `client/pnpm-lock.yaml`. The workflow needs to be aligned with pnpm before it can reliably install dependencies.
+Existing implementation reports and the [AI research proposal](VMIS_AI_FEATURE_RESEARCH_AND_RECOMMENDATIONS.md) retain historical scope/validation and should not be confused with current source or fresh test results.
 
 ## Contributing
 
-1. Read the README for the application you are changing and applicable `AGENTS.md` instructions.
-2. Use the existing shadcn/ui setup for frontend components.
-3. Keep changes focused, update relevant documentation, and run applicable checks.
-4. Commit lockfile updates with dependency changes. Keep credentials and local environment files out of version control.
+Read applicable agent instructions and existing feature/domain patterns. Use installed shadcn controls for frontend work; enforce backend permissions, scope and transaction rules. Preserve unrelated changes, update meaningful documentation/contracts, and report exact validation limits. Keep secrets/private environment files out of Git. Commit/push only when authorized by the task.
 
-The repository does not currently contain a license file.
+No repository license file was found during the assessment.

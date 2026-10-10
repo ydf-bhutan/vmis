@@ -8,6 +8,10 @@ export type Permission = {
   code: PermissionCode
   name: string
   description: string | null
+  category: string
+  module: string
+  is_active: boolean
+  updated_at: string
   created_at: string
 }
 

@@ -1,0 +1,62 @@
+info:
+  name: Application readiness
+  type: http
+  seq: 5
+http:
+  method: GET
+  url: '{{api_origin}}/health/ready'
+  headers: []
+runtime:
+  scripts:
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("VMIS success envelope", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Application readiness
+
+  `GET /health/ready`
+
+  Checks PostgreSQL and configured storage. Unavailable required dependencies return 503; disabled storage is explicit.
+
+  ## Authorization and prerequisites
+
+  Public health endpoint; no login or file permission is required.
+
+  ## Request headers
+
+  JSON bodies use `Content-Type: application/json`. Bodyless completion, abort, download-url, DELETE and purge requests require no JSON payload. Files API responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+  ## Response
+
+  Expected HTTP 200 with the VMIS JSON envelope. data contains database, storage and files_enabled. A required dependency outage returns HTTP 503 with dependency status in detail; disabled storage is explicitly reported as disabled.
+
+  ### Example response
+
+  Illustrative values; IDs, timestamps, limits and permissions depend on the server. URL/JWT placeholders are not usable credentials.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "database": "healthy",
+      "storage": "healthy",
+      "files_enabled": true
+    }
+  }
+  ```
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

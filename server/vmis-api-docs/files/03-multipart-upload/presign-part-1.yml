@@ -1,0 +1,104 @@
+info:
+  name: Presign part 1
+  type: http
+  seq: 2
+http:
+  method: POST
+  url: '{{base_url}}/files/multipart/{{multipart_session_id}}/parts/1/presign'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        bru.deleteVar("part_1_url");
+        const required = ["access_token", "multipart_session_id"];
+        for (const name of required) {
+         const value=bru.getVar(name) ?? bru.getEnvVar(name);
+         if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing " + name + "; configure Files environment or run the preceding request.");
+        }
+    - type: after-response
+      code: |
+        if (res.getStatus() === 200) {
+         const value=res.getBody()?.data.upload_url;
+         if (value === undefined || value === null) { bru.deleteVar("part_1_url"); throw new Error("Missing captured part_1_url"); }
+         bru.setVar("part_1_url",value);
+        } else { bru.deleteVar("part_1_url"); }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("VMIS success envelope", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Presign part 1
+
+  `POST /api/v1/files/multipart/{{multipart_session_id}}/parts/1/presign`
+
+  Presign expected part 1 on demand. Part size is returned; sessions must be active, unexpired and authorized.
+
+  ## Authorization and prerequisites
+
+  Requires `files.upload`. Existing sessions must belong to the current user; a caller with `files.manage` may manage another user's session, but still needs `files.upload`.
+  Send `Authorization: Bearer {{access_token}}`. Run Login first; refresh uses the cookie jar.
+  Prerequisite variables: `access_token`, `multipart_session_id`.
+  Captures runtime variables: `part_1_url`. Saved values are cleared on failure; signed URLs are not environment-file credentials.
+
+  ## Request headers
+
+  JSON bodies use `Content-Type: application/json`. Bodyless completion, abort, download-url, DELETE and purge requests require no JSON payload. Files API responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+  ## Parameters
+
+  | Name | Location | Required | Type and limits |
+  | --- | --- | --- | --- |
+  | `upload_session_id` | path | yes | uuid |
+  | `part_number` | path | yes | integer; min 1; max 10000 |
+
+  ## Response
+
+  Expected **HTTP 200**. VMIS success envelope: success=true, message (normally null), data; paginated lists additionally return meta.
+
+  | data field | Type |
+  | --- | --- |
+  | `upload_session_id` | uuid |
+  | `part_number` | integer |
+  | `size_bytes` | integer |
+  | `upload_url` | string |
+  | `upload_method` | string; default "PUT" |
+  | `required_headers` | object |
+  | `expires_at` | date-time |
+
+  ### Example response
+
+  Illustrative values; IDs, timestamps, limits and permissions depend on the server. URL/JWT placeholders are not usable credentials.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "upload_session_id": "22222222-2222-4222-8222-222222222222",
+      "part_number": 1,
+      "size_bytes": 8388608,
+      "upload_url": "https://storage.example.bt/vmis-private/staging-object?<signed-part-query>",
+      "upload_method": "PUT",
+      "required_headers": {},
+      "expires_at": "2026-10-05T09:15:00Z"
+    }
+  }
+  ```
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

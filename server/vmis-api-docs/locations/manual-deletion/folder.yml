@@ -1,0 +1,11 @@
+info:
+  name: 99 Manual Deletion
+  type: folder
+  seq: 99
+docs:
+  content: |
+    Select these requests individually after setting the delete_* UUID variables.
+    Exclude this folder from the normal Locations QA runner. These operations permanently
+    delete only unused records; they never cascade or detach historical references.
+    Delete leaves, unused parent rules, types and countries in dependency order.
+  type: text/markdown

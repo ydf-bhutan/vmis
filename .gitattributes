@@ -1,0 +1,3 @@
+# Documents are binary assets; preserve their bytes and avoid text diff filters.
+*.pdf binary
+*.docx binary

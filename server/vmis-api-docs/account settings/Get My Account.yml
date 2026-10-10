@@ -1,0 +1,38 @@
+info:
+  name: Get My Account
+  type: http
+  seq: 1
+http:
+  method: GET
+  url: "{{base_url}}/me/account"
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+docs: |-
+  # My account settings
+
+  `GET /api/v1/me/account` returns the signed-in user's account settings. All ACTIVE authenticated accounts can use this endpoint; it does not accept a target user ID or require an administrator role.
+
+  **Prerequisite:** Login and configure `access_token`. Refresh cookies are not bearer credentials.
+
+  Response uses `{success: true, message, data}` with `Cache-Control: no-store`.
+
+  | data field | Contents |
+  | --- | --- |
+  | `account` | id, email, username, status, sorted effective permissions, first_name, middle_name, last_name, full_name, nullable avatar_file_id. Split-name fields can be null. full_name joins available names, falls back to legacy full_name, then username. GET /me/avatar provides the expiring private image URL. |
+  | `roles` | Active, unexpired role records: id, code, name. |
+  | `profile` | Personal-profile response or null if absent or profile.read is missing. |
+  | `volunteer_profile` | Volunteer fields or null; requires an effective VOLUNTEER role and profile.read. Includes volunteer_term_id/name, skills, interests, education_details, motivation. |
+  | `country` | Canonical id, name, iso2, or null. |
+  | `location_path` | Ordered root-to-leaf array with id, name, type_code, type_name; empty when unset or withheld. Uses configured country types, not a fixed district chain. |
+  | `membership` | Primary ACTIVE or PENDING affiliation: organization_id, organization_name, status; null when absent or withheld. Pending affiliations are not approved memberships. |
+  | `email_verified_at`, `last_login_at`, `password_changed_at` | ISO timestamps or null. Null password_changed_at means no password-change timestamp was recorded; it does not indicate a passwordless account. |
+  | `created_at` | Account creation timestamp. |
+
+  No password hash, credential token, deleted-account metadata, or other user's records are returned. Read-only role/account/membership status cannot be modified through this endpoint.
+
+  Missing profiles return 200 with null profile data; users can create their personal profile through PATCH /me/profile when authorized. Errors: 401 missing/expired/invalid bearer token, inactive account, or access token issued before the latest password change. A supplied user_id query parameter cannot change ownership.

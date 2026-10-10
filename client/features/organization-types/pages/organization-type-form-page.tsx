@@ -14,11 +14,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { plainTextToDescriptionHtml } from "@/lib/description"
 import { Textarea } from "@/components/ui/textarea"
 import { ConfirmDeleteDialog } from "@/features/dashboard/components/confirm-delete-dialog"
-import { useDemoOrganizationTypes } from "@/features/organization-types/hooks/use-demo-organization-types"
+import { useOrganizationTypes } from "@/features/organization-types/hooks/use-organization-types"
 import {
-  deleteDemoOrganizationType,
-  saveDemoOrganizationType,
-} from "@/features/organization-types/lib/demo-organization-type-storage"
+  updateOrganizationTypeStatus,
+  saveOrganizationType,
+} from "@/features/organization-types/api/organization-types-api"
 import type { OrganizationType } from "@/features/organization-types/types/organization-type"
 
 function OrganizationTypeForm({
@@ -39,7 +39,7 @@ function OrganizationTypeForm({
   const [saving, setSaving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError("")
     setFieldErrors({})
@@ -48,8 +48,8 @@ function OrganizationTypeForm({
         name: z
           .string()
           .trim()
-          .min(1, "Enter an organization type name.")
-          .max(120, "Organization type name must be 120 characters or fewer."),
+          .min(1, "Enter an organization/institution type name.")
+          .max(100, "Type name must be 100 characters or fewer."),
         description: z
           .string()
           .max(1500, "Description must be 1,500 characters or fewer."),
@@ -66,7 +66,7 @@ function OrganizationTypeForm({
     }
     setSaving(true)
     try {
-      saveDemoOrganizationType(
+      await saveOrganizationType(
         {
           name,
           description,
@@ -76,43 +76,45 @@ function OrganizationTypeForm({
       )
       toast.success(
         organizationType
-          ? "Focus area updated in demo records."
-          : "Focus area added to demo records."
+          ? "Organization/institution type updated."
+          : "Organization/institution type added."
       )
       router.push("/dashboard/organization-types")
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "Unable to save this organization type. Please try again."
+          : "Unable to save this organization/institution type. Please try again."
       )
       setSaving(false)
     }
   }
 
-  function remove() {
+  async function remove() {
     if (!organizationType) return
     try {
-      deleteDemoOrganizationType(organizationType.id)
-      toast.success("Organization type deleted from demo records.")
+      await updateOrganizationTypeStatus(organizationType.id, false)
+      toast.success("Organization/institution type deactivated.")
       router.push("/dashboard/organization-types")
     } catch {
-      toast.error("Unable to delete this organization type. Please try again.")
+      toast.error(
+        "Unable to deactivate this organization/institution type. Please try again."
+      )
     }
   }
 
   return (
     <form noValidate onSubmit={submit} className="mt-7 space-y-5">
       <div className="space-y-2">
-        <Label htmlFor="organization-type-name">Organization Type Name</Label>
+        <Label htmlFor="organization-type-name">Type Name</Label>
         <Input
           id="organization-type-name"
           name="name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="Name"
+          placeholder="e.g., School or Civil Society Organization"
           required
-          maxLength={120}
+          maxLength={100}
           aria-invalid={Boolean(fieldErrors.name)}
           aria-describedby={
             fieldErrors.name ? "organization-type-name-error" : undefined
@@ -131,14 +133,14 @@ function OrganizationTypeForm({
       </div>
       <div className="space-y-2">
         <Label htmlFor="organization-type-description">
-          Cluster Type Description{" "}
+          Type Description{" "}
           <span className="text-muted-foreground">(optional)</span>
         </Label>
         <Textarea
           id="organization-type-description"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
-          placeholder="e.g., admin can create, delete, edit and update the event"
+          placeholder="Describe the organizations or institutions that belong to this type."
           rows={6}
           maxLength={1500}
           aria-invalid={Boolean(fieldErrors.description)}
@@ -178,7 +180,7 @@ function OrganizationTypeForm({
             variant="destructive"
             onClick={() => setDeleteOpen(true)}
           >
-            Delete organization type
+            Deactivate Type
           </Button>
         ) : (
           <span />
@@ -202,12 +204,12 @@ function OrganizationTypeForm({
               ? "Saving..."
               : organizationType
                 ? "Save Changes"
-                : "Add Organization Type"}
+                : "Add Type"}
           </Button>
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        Demo mode · Changes are saved in this browser.
+        Changes are saved in VMIS.
       </p>
       <ConfirmDeleteDialog
         target={
@@ -216,7 +218,12 @@ function OrganizationTypeForm({
             : null
         }
         onCancel={() => setDeleteOpen(false)}
-        onConfirm={remove}
+        onConfirm={() => {
+          void remove()
+        }}
+        title="Deactivate this organization/institution type?"
+        description="It will remain in existing records and become unavailable for new registrations."
+        confirmLabel="Deactivate"
       />
     </form>
   )
@@ -228,7 +235,7 @@ export function OrganizationTypeFormPage({
   mode: "create" | "edit"
 }) {
   const params = useParams<{ typeId: string }>()
-  const organizationTypes = useDemoOrganizationTypes()
+  const organizationTypes = useOrganizationTypes()
   const organizationType =
     mode === "edit"
       ? organizationTypes?.find((item) => item.id === params.typeId)
@@ -248,7 +255,7 @@ export function OrganizationTypeFormPage({
       {mode === "edit" && organizationTypes === null ? (
         <div
           role="status"
-          aria-label="Loading Organization Type Management"
+          aria-label="Loading organization/institution type"
           className="space-y-4"
         >
           <Skeleton className="h-7 w-40" />
@@ -257,9 +264,11 @@ export function OrganizationTypeFormPage({
         </div>
       ) : mode === "edit" && !organizationType ? (
         <div>
-          <h1 className="text-xl font-semibold">Focus area not found</h1>
+          <h1 className="text-xl font-semibold">
+            Organization/institution type not found
+          </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            This organization type may have been deleted from the demo records.
+            This organization/institution type is unavailable.
           </p>
         </div>
       ) : (
@@ -267,13 +276,13 @@ export function OrganizationTypeFormPage({
           <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
             <Building2 className="size-5" />
             {mode === "edit"
-              ? "Edit Organization Type"
-              : "Add Organization Type"}
+              ? "Edit Organization/Institution Type"
+              : "Add Organization/Institution Type"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "edit"
-              ? "Update the name and description of this organization type."
-              : "Enter the name and description of the organization type."}
+              ? "Update this type’s name and description."
+              : "Create a type to classify organizations and institutions."}
           </p>
           <OrganizationTypeForm
             key={organizationType?.id ?? "new"}

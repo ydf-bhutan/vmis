@@ -27,4 +27,5 @@ export const permissionDefinitions = [
   { code: "profile.update", label: "Update Volunteer Profiles", group: "Event Management" },
 ] as const
 
-export type PermissionCode = (typeof permissionDefinitions)[number]["code"]
+// The backend catalog can grow without a frontend release.
+export type PermissionCode = string

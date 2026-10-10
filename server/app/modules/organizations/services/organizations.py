@@ -1,0 +1,242 @@
+import uuid
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.locations.models import Country
+from app.modules.locations.repositories.location_repository import (
+    get_by_id as get_location,
+)
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    changes,
+    emit,
+    found,
+    mutation,
+    now,
+)
+from app.modules.organizations import repositories as repo
+from app.modules.organizations.models import Organization, OrganizationType
+from app.modules.organizations.schemas import (
+    OrganizationCreate,
+    OrganizationTypeCreate,
+    OrganizationTypeUpdate,
+    OrganizationUpdate,
+)
+
+
+async def validate_fields(
+    db: AsyncSession,
+    type_id: uuid.UUID,
+    location_id: uuid.UUID | None,
+    country_id: uuid.UUID | None = None,
+) -> uuid.UUID | None:
+    kind = found(await repo.get(db, OrganizationType, type_id), "Organization type")
+    if not kind.is_active:
+        raise HTTPException(409, "Organization type is inactive")
+    if location_id is not None:
+        location = found(
+            await get_location(db, location_id, active_only=True), "Active location"
+        )
+        if country_id and country_id != location.country_id:
+            raise HTTPException(422, "Location does not belong to the selected country")
+        country_id = location.country_id
+    if country_id:
+        country = await db.get(Country, country_id)
+        if country is None or not country.is_active:
+            raise HTTPException(422, "Selected country is unavailable")
+    return country_id
+
+
+async def active_organization(
+    db: AsyncSession, identifier: uuid.UUID, *, lock: bool = False
+) -> Organization:
+    row = found(await repo.get(db, Organization, identifier, lock=lock), "Organization")
+    if row.status != "ACTIVE":
+        raise HTTPException(409, "Organization is not active")
+    return row
+
+
+async def create(
+    db: AsyncSession, actor: WorkflowActor, data: OrganizationCreate
+) -> Organization:
+    actor.require("organizations.create")
+    async with mutation(db):
+        country_id = await validate_fields(
+            db, data.organization_type_id, data.location_id, data.country_id
+        )
+        if await repo.duplicate(
+            db,
+            data.name,
+            data.organization_type_id,
+            data.location_id,
+            data.registration_number,
+            country_id=country_id,
+        ):
+            raise HTTPException(
+                409, "Organization already exists; resolve the duplicate"
+            )
+        row = Organization(
+            **data.model_dump(mode="python"),
+            created_by_user_id=actor.user_id,
+            approved_by_user_id=actor.user_id,
+            approved_at=now(),
+        )
+        row.country_id = country_id
+        if row.email:
+            row.email = str(row.email)
+        db.add(row)
+        await db.flush()
+        await emit(
+            db, actor, "organization", row.id, "CREATED", data={"status": "ACTIVE"}
+        )
+    return row
+
+
+async def update(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    identifier: uuid.UUID,
+    data: OrganizationUpdate,
+) -> Organization:
+    actor.require("organizations.update")
+    async with mutation(db):
+        row = found(
+            await repo.get(db, Organization, identifier, lock=True), "Organization"
+        )
+        values = data.model_dump(exclude_unset=True)
+        changes(row, values)
+        if "location_id" in values and "country_id" not in values and row.location_id:
+            row.country_id = None
+        with db.no_autoflush:
+            row.country_id = await validate_fields(
+                db, row.organization_type_id, row.location_id, row.country_id
+            )
+        if await repo.duplicate(
+            db,
+            row.name,
+            row.organization_type_id,
+            row.location_id,
+            row.registration_number,
+            exclude=row.id,
+            country_id=row.country_id,
+        ):
+            raise HTTPException(
+                409, "Organization identity conflicts with an existing organization"
+            )
+        await emit(
+            db,
+            actor,
+            "organization",
+            row.id,
+            "UPDATED",
+            data={"fields": sorted(values)},
+        )
+    return row
+
+
+async def set_status(
+    db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID, target: str
+) -> Organization:
+    actor.require(
+        {
+            "ACTIVE": "organizations.activate",
+            "SUSPENDED": "organizations.suspend",
+            "ARCHIVED": "organizations.archive",
+        }[target]
+    )
+    async with mutation(db):
+        row = found(
+            await repo.get(db, Organization, identifier, lock=True), "Organization"
+        )
+        if row.status == target:
+            return row
+        if row.status == "ARCHIVED":
+            raise HTTPException(
+                409, "Archived organizations cannot be restored through this action"
+            )
+        if target == "ACTIVE":
+            await validate_fields(
+                db, row.organization_type_id, row.location_id, row.country_id
+            )
+        previous = row.status
+        row.status = target
+        if target == "ARCHIVED":
+            row.archived_at = now()
+        await emit(
+            db,
+            actor,
+            "organization",
+            row.id,
+            target,
+            data={"from": previous, "to": target},
+        )
+    return row
+
+
+async def create_type(
+    db: AsyncSession, actor: WorkflowActor, data: OrganizationTypeCreate
+) -> OrganizationType:
+    actor.require("organizations.types.manage")
+    async with mutation(db):
+        row = OrganizationType(**data.model_dump())
+        db.add(row)
+        await db.flush()
+        await emit(db, actor, "organization_type", row.id, "CREATED")
+    return row
+
+
+async def update_type(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    identifier: uuid.UUID,
+    data: OrganizationTypeUpdate,
+) -> OrganizationType:
+    actor.require("organizations.types.manage")
+    async with mutation(db):
+        row = found(
+            await repo.get(db, OrganizationType, identifier, lock=True),
+            "Organization type",
+        )
+        changes(row, data.model_dump(exclude_unset=True))
+        await emit(
+            db,
+            actor,
+            "organization_type",
+            row.id,
+            "UPDATED",
+            data={"fields": sorted(data.model_fields_set)},
+        )
+    return row
+
+
+async def set_type_active(
+    db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID, active: bool
+) -> OrganizationType:
+    actor.require("organizations.types.manage")
+    async with mutation(db):
+        row = found(
+            await repo.get(db, OrganizationType, identifier, lock=True),
+            "Organization type",
+        )
+        if not active and await db.scalar(
+            select(Organization.id)
+            .where(
+                Organization.organization_type_id == identifier,
+                Organization.status == "ACTIVE",
+            )
+            .limit(1)
+        ):
+            raise HTTPException(
+                409, "Organization type is used by an active organization"
+            )
+        row.is_active = active
+        await emit(
+            db,
+            actor,
+            "organization_type",
+            row.id,
+            "ACTIVATED" if active else "DEACTIVATED",
+        )
+    return row

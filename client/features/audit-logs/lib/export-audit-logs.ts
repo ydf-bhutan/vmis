@@ -14,6 +14,7 @@ export function auditLogsToCsv(logs: readonly AuditLog[]): string {
     log.module,
     log.target.id,
     log.target.name,
+    log.target.email ?? "",
     log.status,
     log.description,
   ])
@@ -26,6 +27,7 @@ export function auditLogsToCsv(logs: readonly AuditLog[]): string {
       "Module",
       "Affected record",
       "Target",
+      "Affected email",
       "Status",
       "Details",
     ],

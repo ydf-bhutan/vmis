@@ -1,0 +1,8 @@
+info:
+  name: Onboarding and Eligibility
+  type: folder
+  seq: 12
+docs: |
+  # Onboarding and Eligibility
+
+  API reference requests. Follow scenarios A–G in the Onboarding folder Docs. Do not run all mutually exclusive review actions consecutively.

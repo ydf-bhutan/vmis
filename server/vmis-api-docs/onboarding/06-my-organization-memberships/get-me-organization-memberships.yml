@@ -1,0 +1,72 @@
+info:
+  name: GET me/organization-memberships
+  type: http
+  seq: 1
+http:
+  method: GET
+  url: '{{base_url}}/me/organization-memberships'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{volunteer_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
+        for (const name of ["base_url", "volunteer_token"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("VMIS success and required fields", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # GET /me/organization-memberships
+
+
+
+  ## Authorization and workflow
+
+  Requires an ACTIVE account and a valid bearer access token. Only the current user's records are accessible. Volunteer-specific profile, affiliation and consent submission require the VOLUNTEER role; coordinator applicants can use a basic APPLICANT account. Errors: 401 authentication; 403 permission/scope; 404 missing/private record; 409 duplicate, invalid transition or target conflict; 422 input/policy validation; 503 unavailable required service. Lists use page/page_size (maximum 100); error responses contain detail.
+
+  ## Parameters
+
+  | Name | In | Required | Type and constraints |
+  | --- | --- | --- | --- |
+  | `page` | query | False | integer; minimum=1; default=1 |
+  | `page_size` | query | False | integer; minimum=1; maximum=100; default=20 |
+
+  Collection examples omit optional filters: add these query parameters in the client. Pagination defaults to page=1/page_size=20. Submission date filters require an explicit timezone, for example 2026-10-06T00:00:00Z.
+
+  ## Response
+
+  Expected HTTP **200**. Success: `{success: true, message, data}`; lists add `meta`. Errors use `detail`.
+
+  Illustrative success shape; UUIDs, timestamps and values are examples.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": [],
+    "meta": {
+      "page": 1,
+      "page_size": 1,
+      "total_items": 1,
+      "total_pages": 1,
+      "has_next": true,
+      "has_previous": true
+    }
+  }
+  ```
+
+  ## Security and errors
+
+  401 unauthenticated; 403 missing permission or scope; 404 missing or inaccessible private resource; 409 duplicate or invalid transition/target; 422 malformed input or policy mismatch; 429 verification cooldown; 503 required storage/role service unavailable. Generic file access does not grant access to another user's consent. Submit only file IDs, never storage paths or URLs. Domain files remain private and retained.
+
+  See `server/docs/onboarding.md` and the Onboarding folder Docs for policy defaults, setup, and scenarios A–G. Use the existing Files folder for upload/PUT/complete; set GUARDIAN_CONSENT, ORGANIZATION_DOCUMENT or COORDINATOR_DOCUMENT before creating the upload. This API reference is a menu: run the documented scenario sequence rather than every mutation in order.

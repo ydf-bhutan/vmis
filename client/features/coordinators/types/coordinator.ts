@@ -1,0 +1,53 @@
+import type { Application } from "@/features/registration/types/api"
+import type {
+  RecordMetadata,
+  WorkflowAction,
+  ReviewStatus,
+} from "@/features/management/lib/workflow"
+import type { PaginationParams } from "@/lib/api/types"
+export type CoordinatorApplication = Application &
+  RecordMetadata & {
+    applicant_user_id: string | null
+    status: ReviewStatus
+    submitted_at: string
+    reviewed_by_user_id: string | null
+    reviewed_at: string | null
+    review_comment: string | null
+    actions: WorkflowAction[]
+  }
+export type Assignment = RecordMetadata & {
+  user_id: string | null
+  organization_id: string | null
+  administrative_area_id: string | null
+  started_at: string
+  ended_at: string | null
+  is_primary: boolean
+  is_active: boolean
+  assigned_by_user_id: string | null
+  source_application_id: string | null
+  source: string
+}
+export type Coordinator = { id: string; username: string; email: string }
+export type CoordinatorDetail = {
+  user: Coordinator
+  roles: string[]
+  organization_assignments: Assignment[]
+  administrative_area_assignments: Assignment[]
+}
+export type ApplicationFilters = PaginationParams & {
+  applicant_user_id?: string
+  search?: string
+  status?: string
+  application_type?: string
+  organization_id?: string
+  administrative_area_id?: string
+  submitted_from?: string
+  submitted_to?: string
+}
+export type CoordinatorFilters = PaginationParams & {
+  search?: string
+  assignment_type?: string
+  organization_id?: string
+  administrative_area_id?: string
+  active?: boolean
+}

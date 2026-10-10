@@ -16,6 +16,7 @@
 .env.test.local
 .env.production
 .env.production.local
+.locations-test.env
 
 # Allow example environment files
 !.env.example
@@ -68,6 +69,7 @@ MANIFEST
 
 # Testing
 .pytest_cache/
+pytest-cache-files-*/
 .coverage
 .coverage.*
 htmlcov/
@@ -308,3 +310,11 @@ id_ed25519.pub
 
 # Local notes
 *.local
+
+# Local design reference and browser verification artifacts
+.tmp-design-tools/
+.tmp-design-review/
+
+
+# Isolated merge validation credentials
+server/.merge-test.env

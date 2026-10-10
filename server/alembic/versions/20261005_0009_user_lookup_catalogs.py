@@ -32,17 +32,22 @@ def _named_table(name: str, *extra: sa.Column) -> None:
 
 
 def upgrade() -> None:
-    _named_table("countries")
-    op.create_index(
-        "uq_countries_name_lower", "countries", [sa.text("lower(name)")], unique=True
-    )
-    _named_table("organizations")
-    op.create_index(
-        "uq_organizations_name_lower",
-        "organizations",
-        [sa.text("lower(name)")],
-        unique=True,
-    )
+    if not sa.inspect(op.get_bind()).has_table("countries"):
+        _named_table("countries")
+        op.create_index(
+            "uq_countries_name_lower",
+            "countries",
+            [sa.text("lower(name)")],
+            unique=True,
+        )
+    if not sa.inspect(op.get_bind()).has_table("organizations"):
+        _named_table("organizations")
+        op.create_index(
+            "uq_organizations_name_lower",
+            "organizations",
+            [sa.text("lower(name)")],
+            unique=True,
+        )
     _named_table("dzongkhags")
     op.create_index(
         "uq_dzongkhags_name_lower", "dzongkhags", [sa.text("lower(name)")], unique=True
@@ -80,12 +85,18 @@ def upgrade() -> None:
         unique=True,
     )
 
-    op.execute(
-        "INSERT INTO countries (id, name) VALUES ('fa237b3e-72dc-437a-b057-4c9f7effaf4a', 'Bhutan')"
-    )
-    op.execute(
-        "INSERT INTO organizations (id, name) VALUES ('1f7769c2-e7b3-47b8-b7a1-e50ba05be344', 'GCIT')"
-    )
+    if "iso2" not in {
+        c["name"] for c in sa.inspect(op.get_bind()).get_columns("countries")
+    }:
+        op.execute(
+            "INSERT INTO countries (id, name) VALUES ('fa237b3e-72dc-437a-b057-4c9f7effaf4a', 'Bhutan')"
+        )
+    if "organization_type_id" not in {
+        c["name"] for c in sa.inspect(op.get_bind()).get_columns("organizations")
+    }:
+        op.execute(
+            "INSERT INTO organizations (id, name) VALUES ('1f7769c2-e7b3-47b8-b7a1-e50ba05be344', 'GCIT')"
+        )
     op.execute(
         "INSERT INTO dzongkhags (id, name) VALUES ('59ab2c23-559c-494e-a6a8-1dc0ccdbfc94', 'Sarpang')"
     )

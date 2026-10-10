@@ -1,0 +1,62 @@
+name: onboarding local
+variables:
+  - name: base_url
+    value: http://localhost:8000/api/v1
+  - name: api_origin
+    value: http://localhost:8000
+  - name: user_email
+    value: ''
+  - name: user_username
+    value: ''
+  - name: applicant_email
+    value: ''
+  - name: admin_email
+    value: ''
+  - name: cluster_coordinator_email
+    value: ''
+  - name: organization_id
+    value: ''
+  - name: organization_type_id
+    value: ''
+  - name: organization_request_id
+    value: ''
+  - name: consent_id
+    value: ''
+  - name: coordinator_application_id
+    value: ''
+  - name: location_id
+    value: ''
+  - name: document_file_id
+    value: ''
+  - name: supporting_file_id
+    value: ''
+  - name: membership_id
+    value: ''
+  - name: assignment_id
+    value: ''
+  - name: user_id
+    value: ''
+  - name: verification_id
+    value: ''
+  - name: email_job_id
+    value: ''
+  - name: user_password
+    secret: true
+  - name: applicant_password
+    secret: true
+  - name: admin_password
+    secret: true
+  - name: cluster_coordinator_password
+    secret: true
+  - name: volunteer_token
+    secret: true
+  - name: user_token
+    secret: true
+  - name: admin_token
+    secret: true
+  - name: cluster_coordinator_token
+    secret: true
+  - name: unrelated_coordinator_token
+    secret: true
+  - name: verification_token
+    secret: true

@@ -1,0 +1,98 @@
+info:
+  name: Anonymous upload rejected
+  type: http
+  seq: 1
+http:
+  method: POST
+  url: '{{base_url}}/files/uploads'
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "filename": "sample.pdf",
+        "content_type": "application/pdf",
+        "size_bytes": {{single_size_bytes}},
+        "purpose": "GENERAL_PRIVATE_DOCUMENT"
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["single_size_bytes"];
+        for (const name of required) {
+         const value=bru.getVar(name) ?? bru.getEnvVar(name);
+         if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing " + name + "; configure Files environment or run the preceding request.");
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 401", function () { expect(res.getStatus()).to.equal(401); });
+        test("Error detail", function () { expect(res.getBody()).to.have.property("detail"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Anonymous upload rejected
+
+  `POST /api/v1/files/uploads`
+
+  No authentication is sent; uploads are never unrestricted anonymous storage.
+
+  ## Authorization and prerequisites
+
+  Requires `files.upload`. Existing sessions must belong to the current user; a caller with `files.manage` may manage another user's session, but still needs `files.upload`.
+  Prerequisite variables: `single_size_bytes`.
+
+  ## Request headers
+
+  JSON bodies use `Content-Type: application/json`. Bodyless completion, abort, download-url, DELETE and purge requests require no JSON payload. Files API responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+  ## JSON fields
+
+  | Field | Required | Type and limits |
+  | --- | --- | --- |
+  | `filename` | yes | string; min length 1; max length 500 |
+  | `content_type` | yes | string; min length 1; max length 150 |
+  | `size_bytes` | yes | integer; max 5368709120; greater than 0 |
+  | `purpose` | yes | string; min length 1; max length 100 |
+  | `checksum_sha256` | no | string; pattern ^[a-fA-F0-9]{64}$ or null |
+
+  The Files input schemas reject extra fields. Clients cannot set bucket/key/owner/status/visibility.
+
+  ## Response
+
+  Expected **HTTP 401**, with FastAPI detail. This is a deliberate negative example.
+
+  Configured Bruno body (variables are interpolated before sending):
+
+  ```json
+  {
+    "filename": "sample.pdf",
+    "content_type": "application/pdf",
+    "size_bytes": {{single_size_bytes}},
+    "purpose": "GENERAL_PRIVATE_DOCUMENT"
+  }
+  ```
+
+  ### Example response
+
+  Illustrative values; IDs, timestamps, limits and permissions depend on the server. URL/JWT placeholders are not usable credentials.
+
+  ```json
+  {
+    "detail": "Missing bearer token"
+  }
+  ```
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

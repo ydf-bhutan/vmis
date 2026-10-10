@@ -14,11 +14,14 @@ from app.modules.auth.models import AccountActionToken, AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
 )
+from app.modules.auth.services.account_link_tokens import token_for
 from app.modules.auth.services.security import hash_password, hash_refresh_token
-from app.modules.lookups.repositories import validate_profile_lookups
+from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.services import EmailService
+from app.modules.users.repositories.profile_lookups import validate_profile_lookups
 from app.modules.roles.models import UserRole
 from app.modules.roles.repositories.roles import get_role
-from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.models import MaritalStatusCode, User, UserProfile, UserStatus
 from app.modules.users.repositories.users import (
     find_duplicate,
     find_user_by_cid,
@@ -32,14 +35,16 @@ from app.modules.users.schemas import (
     ManagedUserUpdate,
     UserRoleRead,
 )
-from app.modules.users.services.email import (
-    send_account_link as send_account_link_email,
+from app.modules.users.services.profile_catalogs import (
+    project_profiles,
+    synchronize_profile,
 )
 from app.shared import PaginationMeta, PaginationParams
 
 
 def managed_user_read(user: User) -> ManagedUserRead:
     now = datetime.now(UTC)
+    profile = user.profile or UserProfile(user_id=user.id)
     permissions = sorted(
         {
             permission.permission.code
@@ -47,25 +52,40 @@ def managed_user_read(user: User) -> ManagedUserRead:
             if assignment.role.is_active
             and (assignment.expires_at is None or assignment.expires_at > now)
             for permission in assignment.role.permissions
+            if permission.permission.is_active
         }
     )
     return ManagedUserRead(
         id=user.id,
         email=user.email,
         status=user.status,
-        full_name=user.profile.full_name,
-        cid=user.profile.cid,
-        date_of_birth=user.profile.date_of_birth,
-        gender=user.profile.gender,
-        marital_status=user.profile.marital_status,
-        phone=user.profile.phone,
-        qualification=user.profile.qualification,
-        country=user.profile.country,
-        volunteer_term=user.profile.volunteer_term,
-        organization=user.profile.organization,
-        dzongkhag=user.profile.dzongkhag,
-        gewog=user.profile.gewog,
-        village=user.profile.village,
+        full_name=profile.full_name
+        or " ".join(
+            name
+            for name in (
+                profile.first_name,
+                profile.middle_name,
+                profile.last_name,
+            )
+            if name
+        )
+        or None,
+        cid=profile.cid,
+        date_of_birth=profile.date_of_birth,
+        gender=profile.gender,
+        marital_status=(
+            MaritalStatusCode(profile.marital_status.upper().replace(" ", "_"))
+            if profile.marital_status
+            else None
+        ),
+        phone=profile.phone,
+        qualification=profile.qualification,
+        country=profile.country,
+        volunteer_term=profile.volunteer_term,
+        organization=profile.organization,
+        dzongkhag=profile.dzongkhag,
+        gewog=profile.gewog,
+        chiwog=None,
         roles=[
             UserRoleRead(id=item.role.id, code=item.role.code, name=item.role.name)
             for item in user.roles
@@ -85,6 +105,21 @@ def managed_user_read(user: User) -> ManagedUserRead:
     )
 
 
+def apply_full_name(profile: UserProfile, name: str) -> None:
+    profile.full_name = name
+    # Dashboard collects a single name; synchronize the existing split-name API.
+    first, separator, last = name.partition(" ")
+    if len(first) <= 100 and len(last) <= 100:
+        profile.first_name = first
+        profile.middle_name = None
+        profile.last_name = last if separator else None
+    else:
+        # Retain the full input losslessly; invitation users complete split names later.
+        profile.first_name = None
+        profile.middle_name = None
+        profile.last_name = None
+
+
 async def get_users(
     session: AsyncSession,
     pagination: PaginationParams,
@@ -95,6 +130,8 @@ async def get_users(
     organization: str | None,
     sort_by: str,
     sort_order: str,
+    *,
+    scoped_ids: list[uuid.UUID] | None = None,
 ) -> tuple[list[ManagedUserRead], PaginationMeta]:
     users, meta = await list_managed_users(
         session,
@@ -106,15 +143,16 @@ async def get_users(
         organization,
         sort_by,
         sort_order,
+        scoped_ids=scoped_ids,
     )
-    return [managed_user_read(user) for user in users], meta
+    return await project_profiles(session, users, managed_user_read), meta
 
 
 async def get_user(session: AsyncSession, user_id: uuid.UUID) -> ManagedUserRead:
     user = await get_managed_user(session, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
-    return managed_user_read(user)
+    return (await project_profiles(session, [user], managed_user_read))[0]
 
 
 async def _issue_account_link(
@@ -124,9 +162,11 @@ async def _issue_account_link(
     settings: Settings,
 ) -> AccessLinkRead:
     await invalidate_account_action_tokens(session, user.id)
-    raw_token = secrets.token_urlsafe(48)
+    token_id = uuid.uuid4()
+    raw_token = token_for(token_id, settings)
     session.add(
         AccountActionToken(
+            id=token_id,
             user_id=user.id,
             token_hash=hash_refresh_token(raw_token),
             purpose=purpose,
@@ -135,8 +175,14 @@ async def _issue_account_link(
         )
     )
     await session.flush()
-    await run_in_threadpool(
-        send_account_link_email, settings, user.email, purpose, raw_token
+    await EmailService(session).enqueue(
+        EmailEnqueue(
+            recipient_email=user.email,
+            recipient_user_id=user.id,
+            template_name="ACCOUNT_ACTION",
+            context={"token_id": str(token_id)},
+            idempotency_key=f"account-action:{token_id}",
+        )
     )
     return AccessLinkRead(purpose=purpose, sent_to=user.email)
 
@@ -172,7 +218,7 @@ async def create_user(
         organization=data.organization,
         dzongkhag=data.dzongkhag,
         gewog=data.gewog,
-        village=data.village,
+        chiwog=data.chiwog,
     )
     if lookup_error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, lookup_error)
@@ -189,23 +235,21 @@ async def create_user(
         cid=data.cid,
         date_of_birth=data.date_of_birth,
         gender=data.gender,
-        marital_status=data.marital_status,
+        marital_status=data.marital_status.value.replace("_", " ")
+        .title()
+        .replace("Prefer Not To Say", "Prefer not to say"),
         phone=data.phone,
         qualification=data.qualification,
-        country=data.country,
-        volunteer_term=data.volunteer_term,
-        organization=data.organization,
-        dzongkhag=data.dzongkhag,
-        gewog=data.gewog,
-        village=data.village,
         bio=None,
     )
+    apply_full_name(user.profile, data.full_name)
     user.roles.append(
         UserRole(role_id=role.id, role=role, assigned_by_user_id=assigned_by.id)
     )
     session.add(user)
     try:
         await session.flush()
+        await synchronize_profile(session, user, data, actor=assigned_by, role=role)
         await _issue_account_link(session, user, "INVITATION", settings)
         await session.commit()
     except IntegrityError as exc:
@@ -216,7 +260,7 @@ async def create_user(
     except Exception:
         await session.rollback()
         raise
-    return managed_user_read(user)
+    return (await project_profiles(session, [user], managed_user_read))[0]
 
 
 async def update_user(
@@ -262,7 +306,7 @@ async def update_user(
         organization=data.organization,
         dzongkhag=data.dzongkhag,
         gewog=data.gewog,
-        village=data.village,
+        chiwog=data.chiwog,
     )
     if lookup_error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, lookup_error)
@@ -277,19 +321,17 @@ async def update_user(
         )
 
     user.email = str(data.email)
-    user.profile.full_name = data.full_name
+    apply_full_name(user.profile, data.full_name)
     user.profile.cid = data.cid
     user.profile.date_of_birth = data.date_of_birth
     user.profile.gender = data.gender
-    user.profile.marital_status = data.marital_status
+    user.profile.marital_status = (
+        data.marital_status.value.replace("_", " ")
+        .title()
+        .replace("Prefer Not To Say", "Prefer not to say")
+    )
     user.profile.phone = data.phone
     user.profile.qualification = data.qualification
-    user.profile.country = data.country
-    user.profile.volunteer_term = data.volunteer_term
-    user.profile.organization = data.organization
-    user.profile.dzongkhag = data.dzongkhag
-    user.profile.gewog = data.gewog
-    user.profile.village = data.village
     current_assignment = next(
         (assignment for assignment in user.roles if assignment.role_id == role.id), None
     )
@@ -303,6 +345,9 @@ async def update_user(
     ]
     user.updated_at = datetime.now(UTC)
     try:
+        await synchronize_profile(
+            session, user, data, actor=assigned_by, role=role, target=user.id
+        )
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -310,7 +355,7 @@ async def update_user(
             status.HTTP_409_CONFLICT, "Email or CID already registered"
         ) from exc
     await session.refresh(user, attribute_names=["updated_at"])
-    return managed_user_read(user)
+    return (await project_profiles(session, [user], managed_user_read))[0]
 
 
 async def set_user_status(
@@ -339,7 +384,7 @@ async def set_user_status(
     # serializing an async response otherwise triggers a lazy-load/MissingGreenlet
     # error even though the status change was already committed.
     await session.refresh(user, attribute_names=["updated_at"])
-    return managed_user_read(user)
+    return (await project_profiles(session, [user], managed_user_read))[0]
 
 
 async def resend_account_link(

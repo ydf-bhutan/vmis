@@ -1,0 +1,140 @@
+import uuid
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.session import get_db
+from app.modules.files.policies.access import FileActor
+from app.modules.onboarding.models import AuditLog, WorkflowEvent
+from app.modules.permissions.repositories.permissions import get_user_permission_codes
+from app.modules.permissions.services.authorization import get_current_user
+from app.modules.roles.models import Role, UserRole
+from app.modules.users.models import User
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class WorkflowActor(FileActor):
+    roles: frozenset[str]
+    email_verified: bool
+
+    def require_role(self, code: str) -> None:
+        if code not in self.roles:
+            raise HTTPException(403, "Required role is missing")
+
+
+async def active_roles(db: AsyncSession, user_id: uuid.UUID) -> set[str]:
+    rows = await db.scalars(
+        select(Role.code)
+        .join(UserRole, UserRole.role_id == Role.id)
+        .where(
+            UserRole.user_id == user_id,
+            Role.is_active.is_(True),
+            (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now()),
+        )
+    )
+    return set(rows)
+
+
+async def get_actor(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+) -> WorkflowActor:
+    return WorkflowActor(
+        user.id,
+        frozenset(await get_user_permission_codes(db, user.id)),
+        frozenset(await active_roles(db, user.id)),
+        user.email_verified_at is not None,
+    )
+
+
+async def lock_users(db: AsyncSession, *user_ids: uuid.UUID | None) -> None:
+    ids = sorted({i for i in user_ids if i is not None})
+    if ids:
+        await db.scalars(
+            select(User).where(User.id.in_(ids)).order_by(User.id).with_for_update()
+        )
+
+
+@asynccontextmanager
+async def mutation(db: AsyncSession):
+    try:
+        yield
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            409, "Workflow constraint conflict; check duplicates and references"
+        ) from None
+    except BaseException:
+        await db.rollback()
+        raise
+
+
+def found[T](record: T | None, label: str) -> T:
+    if record is None:
+        raise HTTPException(404, f"{label} not found")
+    return record
+
+
+def transition(record: Any, target: str, *, allowed: set[str]) -> str:
+    previous = record.status
+    if previous not in allowed:
+        raise HTTPException(409, f"Cannot transition {previous} to {target}")
+    record.status = target
+    return previous
+
+
+def require_comment(action: str, comment: str | None) -> None:
+    if action in {"REJECTED", "REVISION_REQUIRED", "REMOVED"} and not (
+        comment and comment.strip()
+    ):
+        raise HTTPException(422, "A review reason is required")
+
+
+def changes(row: Any, values: dict[str, Any]) -> None:
+    for name, value in values.items():
+        setattr(
+            row, name, str(value) if name == "email" and value is not None else value
+        )
+
+
+async def emit(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    entity_type: str,
+    entity_id: uuid.UUID,
+    action: str,
+    *,
+    recipient: uuid.UUID | None = None,
+    data: dict[str, Any] | None = None,
+) -> None:
+    # Only IDs, states and changed-field names; never guardian data, tokens or URLs.
+    safe = data or {}
+    db.add(
+        AuditLog(
+            actor_user_id=actor.user_id,
+            action=action,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            changes=safe,
+        )
+    )
+    db.add(
+        WorkflowEvent(
+            topic=f"{entity_type}.{action}",
+            recipient_user_id=recipient,
+            payload={"entity_type": entity_type, "entity_id": str(entity_id), **safe},
+        )
+    )
+    await (
+        db.flush()
+    )  # A failed audit/outbox write rolls the whole domain transaction back.

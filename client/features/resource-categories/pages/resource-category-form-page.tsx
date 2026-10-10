@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { toast } from "sonner"
@@ -38,7 +38,7 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const categoryQuery = useResourceCategory(categoryId ?? "")
-  const hydratedCategory = useRef<string | null>(null)
+  const [hydratedCategory, setHydratedCategory] = useState<string | null>(null)
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [isActive, setIsActive] = useState(true)
@@ -46,14 +46,13 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
     {}
   )
 
-  useEffect(() => {
+  if (categoryQuery.data && hydratedCategory !== categoryQuery.data.id) {
     const category = categoryQuery.data
-    if (!category || hydratedCategory.current === category.id) return
     setName(category.name)
     setDescription(category.description ?? "")
     setIsActive(category.is_active)
-    hydratedCategory.current = category.id
-  }, [categoryQuery.data])
+    setHydratedCategory(category.id)
+  }
 
   const saveMutation = useMutation({
     mutationFn: async (values: {
@@ -115,7 +114,7 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
   if (
     isEdit &&
     (categoryQuery.isPending ||
-      (categoryQuery.data && hydratedCategory.current !== categoryId))
+      (categoryQuery.data && hydratedCategory !== categoryId))
   ) {
     return (
       <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">

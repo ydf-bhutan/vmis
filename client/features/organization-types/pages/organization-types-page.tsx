@@ -34,17 +34,21 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useDemoOrganizationTypes } from "@/features/organization-types/hooks/use-demo-organization-types"
-import { updateDemoOrganizationTypeStatus } from "@/features/organization-types/lib/demo-organization-type-storage"
+import { useOrganizationTypes } from "@/features/organization-types/hooks/use-organization-types"
+import {
+  updateOrganizationTypeStatus,
+  importBrowserOrganizationTypes,
+} from "@/features/organization-types/api/organization-types-api"
 
 type Sort = "NUMBER" | "NAME"
 
 export function OrganizationTypesPage() {
-  const organizationTypes = useDemoOrganizationTypes()
+  const organizationTypes = useOrganizationTypes()
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<Sort>("NUMBER")
   const [range, setRange] = useState("ALL")
   const [page, setPage] = useState(1)
+  const [importing, setImporting] = useState(false)
   const filtered = useMemo(
     () =>
       (organizationTypes ?? [])
@@ -80,14 +84,34 @@ export function OrganizationTypesPage() {
         <div>
           <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
             <Building2 className="size-5" />
-            Cluster Type Management
+            Organization/Institution Type
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Create and manage cluster types used to categorize institutions and
-            participating organizations.
+            Manage the types used to classify organizations and institutions in
+            VMIS.
           </p>
         </div>
-        <div>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            disabled={importing}
+            onClick={async () => {
+              setImporting(true)
+              try {
+                toast.success(
+                  `Imported ${await importBrowserOrganizationTypes()} browser records.`
+                )
+              } catch (cause) {
+                toast.error(
+                  cause instanceof Error ? cause.message : "Import failed."
+                )
+              } finally {
+                setImporting(false)
+              }
+            }}
+          >
+            Import browser records
+          </Button>
           <Button
             nativeButton={false}
             render={<Link href="/dashboard/organization-types/new" />}
@@ -95,7 +119,7 @@ export function OrganizationTypesPage() {
             className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
           >
             <Plus className="size-4" />
-            Add Cluster Type
+            Add Type
           </Button>
         </div>
       </div>
@@ -110,8 +134,8 @@ export function OrganizationTypesPage() {
                 setSearch(event.target.value)
                 setPage(1)
               }}
-              placeholder="Search Organization Types"
-              aria-label="Search organization types"
+              placeholder="Search types"
+              aria-label="Search organization/institution types"
               className="h-9 bg-card pl-9"
             />
           </div>
@@ -156,7 +180,7 @@ export function OrganizationTypesPage() {
                   }}
                 >
                   <DropdownMenuRadioItem value="NUMBER">
-                    Area number
+                    Type number
                   </DropdownMenuRadioItem>
                   <DropdownMenuRadioItem value="NAME">
                     Name (A–Z)
@@ -170,7 +194,7 @@ export function OrganizationTypesPage() {
       {organizationTypes === null ? (
         <div
           role="status"
-          aria-label="Loading organization types"
+          aria-label="Loading organization/institution types"
           className="space-y-3 rounded-lg border border-border bg-card p-4"
         >
           {Array.from({ length: 7 }, (_, index) => (
@@ -191,12 +215,8 @@ export function OrganizationTypesPage() {
               <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
                 <TableRow>
                   <TableHead className="w-20 px-3 py-2">No</TableHead>
-                  <TableHead className="w-[25%] px-3 py-2">
-                    Cluster Type Name
-                  </TableHead>
-                  <TableHead className="px-3 py-2">
-                    Cluster Type Description
-                  </TableHead>
+                  <TableHead className="w-[25%] px-3 py-2">Type Name</TableHead>
+                  <TableHead className="px-3 py-2">Description</TableHead>
                   <TableHead className="px-3 py-2">Status</TableHead>
                   <TableHead className="px-3 py-2">
                     <span className="sr-only">Actions</span>
@@ -231,9 +251,9 @@ export function OrganizationTypesPage() {
                         <Switch
                           checked={organizationType.active}
                           aria-label={`${organizationType.active ? "Deactivate" : "Activate"} ${organizationType.name}`}
-                          onCheckedChange={(active) => {
+                          onCheckedChange={async (active) => {
                             try {
-                              updateDemoOrganizationTypeStatus(
+                              await updateOrganizationTypeStatus(
                                 organizationType.id,
                                 active
                               )
@@ -260,7 +280,7 @@ export function OrganizationTypesPage() {
                           />
                         }
                         aria-label={`Edit ${organizationType.name}`}
-                        title="Edit organization type"
+                        title="Edit organization/institution type"
                       >
                         <MoreHorizontal className="size-4" />
                       </Button>
@@ -273,25 +293,25 @@ export function OrganizationTypesPage() {
                       colSpan={5}
                       className="px-4 py-12 text-center text-muted-foreground"
                     >
-                      No cluster types match your search or filters.
+                      No organization/institution types match your search or
+                      filters.
                     </TableCell>
                   </TableRow>
                 ) : null}
               </TableBody>
             </Table>
           </div>
-          {filtered.length > pageSize ? (
-            <DataTablePagination
-              page={currentPage}
-              pageSize={pageSize}
-              totalItems={filtered.length}
-              onPageChange={setPage}
-            />
-          ) : null}
+          <DataTablePagination
+            page={currentPage}
+            pageSize={pageSize}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+          />
         </div>
       )}
       <p className="mt-3 text-xs text-muted-foreground">
-        Demo records · Changes are saved in this browser.
+        Active types are available when registering an organization or
+        institution.
       </p>
     </main>
   )

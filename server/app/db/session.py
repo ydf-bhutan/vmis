@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.core.config import get_settings
+from app.db.models import register_models
 
 
 @lru_cache
@@ -17,6 +18,8 @@ def get_engine() -> AsyncEngine:
     return create_async_engine(
         get_settings().database_url,
         pool_pre_ping=True,
+        pool_size=get_settings().db_pool_size,
+        max_overflow=get_settings().db_max_overflow,
         pool_timeout=10,
         connect_args={"timeout": 10, "command_timeout": 30},
     )
@@ -24,6 +27,7 @@ def get_engine() -> AsyncEngine:
 
 @lru_cache
 def get_session_factory() -> async_sessionmaker[AsyncSession]:
+    register_models()
     return async_sessionmaker(get_engine(), expire_on_commit=False)
 
 

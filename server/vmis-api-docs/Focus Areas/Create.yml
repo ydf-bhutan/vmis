@@ -1,0 +1,39 @@
+info:
+  name: Create Focus Area
+  type: http
+  seq: 2
+  description: Requires focus_areas.create.
+http:
+  method: POST
+  url: "{{base_url}}/focus-areas"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Environmental & Climate Action",
+        "description": "Protect nature and promote sustainability."
+      }
+  auth: inherit
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() === 201 && body?.data?.id) bru.setVar("focus_area_id", body.data.id);
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |-
+  # Create Focus Areas
+
+  `POST /api/v1/focus-areas`. Requires `focus_areas.create`; returns 201. Send JSON name (1-120 chars) and optional nullable plain-text description (max 1500 chars). The API accepts only name and optional description; no code field is used.
+
+  All routes require a bearer access token from **auth → Login** and the permission shown here. A 401 indicates missing/invalid authentication; 403 means the account lacks `focus_areas.create`; 404 means the ID does not exist; 409 indicates a duplicate or reference conflict; 422 indicates invalid body/query input. See the catalog folder Docs for the auth setup, role grant workflow, and response examples.

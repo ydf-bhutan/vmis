@@ -1,0 +1,22 @@
+info:
+  name: Badge and Milestone Rules
+  type: folder
+  seq: 14
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs:
+  content: |
+    # Badge and Milestone Rule Management
+
+    Read README.md for complete contracts and the optional artwork upload workflow.
+    Select the same local environment used by auth/Login; base_url includes /api/v1.
+    Apply migration 20261008_0020. ADMIN receives five badge_rules permissions.
+    Run Create before detail/mutation requests; it captures badge_rule_id.
+    Artwork upload requires files.upload and files.view_own. Upload responses may
+    select SINGLE or MULTIPART; storage PUT requires its own signed URL and headers,
+    never the API bearer token. Do not run Delete against existing production rules.
+  type: text/markdown

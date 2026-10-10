@@ -1,0 +1,37 @@
+import type { PersonalProfile } from "@/features/registration/types/api"
+export type Volunteer = {
+  user_id: string
+  username: string
+  first_name: string | null
+  middle_name: string | null
+  last_name: string | null
+  account_status: string
+}
+export type VolunteerDetail = Volunteer & {
+  profile:
+    | (Omit<PersonalProfile, "first_name" | "last_name"> & {
+        user_id: string
+        first_name: string | null
+        last_name: string | null
+      })
+    | null
+  volunteering: {
+    skills: string[]
+    interests: string[]
+    education_details: string | null
+    motivation: string | null
+    volunteer_term: string | null
+  } | null
+  eligibility: {
+    account_active: boolean
+    email_verified: boolean
+    volunteer_role: boolean
+    profile_complete: boolean
+    age: number | null
+    organization_membership_status: string | null
+    consent_required: boolean
+    consent_status: string | null
+    eligible_for_participation: boolean
+    blocking_reasons: string[]
+  }
+}

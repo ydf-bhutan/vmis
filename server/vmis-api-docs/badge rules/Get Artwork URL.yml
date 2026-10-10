@@ -1,0 +1,47 @@
+info:
+  name: Get Artwork URL
+  type: http
+  seq: 7
+  description: Requires badge_rules.read. Full contract is in the Badge Rules README.
+
+http:
+  method: GET
+  url: "{{base_url}}/badge-rules/{{badge_rule_id}}/artwork-url"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Get Artwork URL
+
+  `GET /api/v1/badge-rules/{{badge_rule_id}}/artwork-url`. Success: 200. Permission: `badge_rules.read`.
+
+  Returns null if no icon is attached, otherwise {file_id,download_url,expires_at}. Domain permission authorizes only this exact badge image, even if another manager uploaded it. It does not grant generic access to other private files. URL is short-lived and permits safe inline display.
+
+  Success uses `{success,message,data}`; List also returns `meta`.
+  Errors use `{detail}`: 401 missing/expired session; 403 insufficient permission;
+  404 unknown rule/file; 409 duplicate, in-use, expired or unavailable file;
+  413 excessive upload size; 422 invalid data or unsafe artwork; 503 unavailable storage.
+
+  This API configures recognition rules; automatic award processing and volunteer
+  award records are outside this management module. No awards or certificates are
+  issued by saving or activating a rule. See README for the exact fields, compatible
+  measurements, SVG restrictions, date semantics, upload steps and ERD decisions.

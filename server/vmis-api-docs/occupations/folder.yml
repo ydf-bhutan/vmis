@@ -1,0 +1,21 @@
+info:
+  name: Occupations
+  type: folder
+  seq: 12
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs:
+  content: |
+    # Occupations Management
+
+    Authenticated master-data CRUD, using the inherited bearer access_token.
+    Select the same local environment used for auth/Login. base_url includes /api/v1.
+    Run Create before Get/Update/Status/Delete; Create stores occupation_id at runtime.
+    Each action requires its own occupations permission. Admin gets all five
+    permissions through migration 20261008_0019 or the idempotent RBAC seeder.
+    Read README.md for complete contracts, errors, and ERD decisions.
+  type: text/markdown

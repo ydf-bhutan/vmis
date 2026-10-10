@@ -1,0 +1,1 @@
+"""Focus Area catalog module."""

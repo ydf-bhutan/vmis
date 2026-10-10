@@ -55,6 +55,47 @@ def test_refresh_tokens_are_random_and_only_hash_is_stored() -> None:
     assert len(hash_refresh_token(first)) == 64
 
 
+def test_password_version_handles_same_second_and_stale_refresh(settings, monkeypatch):
+    from app.modules.auth.services import security
+
+    base = datetime.now(UTC).replace(microsecond=0)
+    changed = base + timedelta(microseconds=20)
+    issued = base + timedelta(microseconds=30)
+
+    class Clock:
+        @staticmethod
+        def now(_tz):
+            return issued
+
+    monkeypatch.setattr(security, "datetime", Clock)
+    user_id = uuid.uuid4()
+    fresh = create_access_token(user_id, settings, password_changed_at=changed)
+    assert (
+        decode_access_token(
+            fresh, settings, password_changed_at=changed, validate_password_version=True
+        )
+        == user_id
+    )
+    # Even a later-issued token from a refresh that observed the old password
+    # version cannot survive the change.
+    stale = create_access_token(user_id, settings)
+    with pytest.raises(jwt.InvalidTokenError):
+        decode_access_token(
+            stale, settings, password_changed_at=changed, validate_password_version=True
+        )
+    legacy_claims = jwt.decode(fresh, settings.jwt_secret_key, algorithms=["HS256"])
+    del legacy_claims["pwd_changed_at"]
+    legacy_claims["iat"] = int(base.timestamp())
+    legacy = jwt.encode(legacy_claims, settings.jwt_secret_key, algorithm="HS256")
+    with pytest.raises(jwt.InvalidTokenError):
+        decode_access_token(
+            legacy,
+            settings,
+            password_changed_at=changed,
+            validate_password_version=True,
+        )
+
+
 @pytest.mark.asyncio
 async def test_refresh_rotates_stored_hash_and_issues_access_token(
     settings: Settings,

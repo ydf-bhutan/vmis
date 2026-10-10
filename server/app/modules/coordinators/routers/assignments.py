@@ -1,0 +1,258 @@
+import uuid
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import exists, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings, get_settings
+from app.db.session import get_db
+from app.modules.coordinators.models import (
+    AdministrativeAreaCoordinatorAssignment as ACA,
+)
+from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
+from app.modules.coordinators.schemas import (
+    AssignmentResponse,
+    CoordinatorDetail,
+    CoordinatorSummary,
+    ManualAssignment,
+)
+from app.modules.coordinators.services import assignments as service
+from app.modules.onboarding.documentation import operation_description
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    active_roles,
+    found,
+    get_actor,
+)
+from app.modules.users.models import User
+from app.shared import (
+    ApiResponse,
+    PaginatedApiResponse,
+    PaginationParams,
+    paginate_statement,
+    pagination_params,
+)
+
+router = APIRouter(prefix="/api/v1/admin", tags=["coordinator assignments"])
+
+
+@router.get(
+    "/coordinators",
+    response_model=PaginatedApiResponse[CoordinatorSummary],
+    summary="GET admin/coordinators",
+    description=operation_description("/api/v1/admin/coordinators", "GET"),
+)
+async def list_coordinators(
+    assignment_type: Literal["ORGANIZATION", "ADMINISTRATIVE_AREA"] | None = None,
+    organization_id: uuid.UUID | None = None,
+    administrative_area_id: uuid.UUID | None = None,
+    active: bool = True,
+    search: str | None = Query(None, max_length=150),
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    actor.require("coordinators.assignments.read")
+    org = select(OCA.id).where(OCA.user_id == User.id, OCA.is_active == active)
+    area = select(ACA.id).where(ACA.user_id == User.id, ACA.is_active == active)
+    if organization_id:
+        org = org.where(OCA.organization_id == organization_id)
+    if administrative_area_id:
+        area = area.where(ACA.administrative_area_id == administrative_area_id)
+    condition = (
+        exists(org)
+        if assignment_type == "ORGANIZATION" or organization_id
+        else (
+            exists(area)
+            if assignment_type == "ADMINISTRATIVE_AREA" or administrative_area_id
+            else or_(exists(org), exists(area))
+        )
+    )
+    stmt = select(User).where(User.deleted_at.is_(None), condition)
+    if search:
+        stmt = stmt.where(
+            or_(
+                User.username.icontains(search, autoescape=True),
+                User.email.icontains(search, autoescape=True),
+            )
+        )
+    rows, meta = await paginate_statement(
+        db, stmt.order_by(User.username, User.id), pagination
+    )
+    return {"data": rows, "meta": meta}
+
+
+@router.get(
+    "/coordinators/{user_id}",
+    response_model=ApiResponse[CoordinatorDetail],
+    summary="GET admin/coordinators/{user_id}",
+    description=operation_description("/api/v1/admin/coordinators/{user_id}", "GET"),
+)
+async def coordinator(
+    user_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    actor.require("coordinators.assignments.read")
+    user = found(await db.get(User, user_id), "User")
+    orgs = await db.scalars(
+        select(OCA)
+        .where(OCA.user_id == user_id)
+        .order_by(OCA.started_at.desc(), OCA.id)
+    )
+    areas = await db.scalars(
+        select(ACA)
+        .where(ACA.user_id == user_id)
+        .order_by(ACA.started_at.desc(), ACA.id)
+    )
+    return {
+        "data": CoordinatorDetail(
+            user=CoordinatorSummary.model_validate(user),
+            roles=sorted(await active_roles(db, user_id)),
+            organization_assignments=[
+                AssignmentResponse.model_validate(a) for a in orgs
+            ],
+            administrative_area_assignments=[
+                AssignmentResponse.model_validate(a) for a in areas
+            ],
+        )
+    }
+
+
+@router.get(
+    "/organizations/{organization_id}/coordinators",
+    response_model=PaginatedApiResponse[AssignmentResponse],
+    summary="GET admin/organizations/{organization_id}/coordinators",
+    description=operation_description(
+        "/api/v1/admin/organizations/{organization_id}/coordinators", "GET"
+    ),
+)
+async def organization_coordinators(
+    organization_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    actor.require("coordinators.assignments.read")
+    rows, meta = await paginate_statement(
+        db,
+        select(OCA)
+        .where(OCA.organization_id == organization_id)
+        .order_by(OCA.started_at.desc(), OCA.id),
+        pagination,
+    )
+    return {"data": rows, "meta": meta}
+
+
+@router.get(
+    "/administrative-areas/{area_id}/coordinators",
+    response_model=PaginatedApiResponse[AssignmentResponse],
+    summary="GET admin/administrative-areas/{area_id}/coordinators",
+    description=operation_description(
+        "/api/v1/admin/administrative-areas/{area_id}/coordinators", "GET"
+    ),
+)
+async def area_coordinators(
+    area_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    actor.require("coordinators.assignments.read")
+    rows, meta = await paginate_statement(
+        db,
+        select(ACA)
+        .where(ACA.administrative_area_id == area_id)
+        .order_by(ACA.started_at.desc(), ACA.id),
+        pagination,
+    )
+    return {"data": rows, "meta": meta}
+
+
+@router.post(
+    "/organizations/{organization_id}/coordinators/{user_id}/assign",
+    response_model=ApiResponse[AssignmentResponse],
+    summary="POST admin/organizations/{organization_id}/coordinators/{user_id}/assign",
+    description=operation_description(
+        "/api/v1/admin/organizations/{organization_id}/coordinators/{user_id}/assign",
+        "POST",
+    ),
+)
+async def manual_organization(
+    organization_id: uuid.UUID,
+    user_id: uuid.UUID,
+    data: ManualAssignment,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    return {
+        "data": await service.manual_assign(
+            db,
+            actor,
+            settings,
+            user_id,
+            organization_id,
+            area=False,
+            primary=data.is_primary,
+        )
+    }
+
+
+@router.post(
+    "/administrative-areas/{area_id}/coordinators/{user_id}/assign",
+    response_model=ApiResponse[AssignmentResponse],
+    summary="POST admin/administrative-areas/{area_id}/coordinators/{user_id}/assign",
+    description=operation_description(
+        "/api/v1/admin/administrative-areas/{area_id}/coordinators/{user_id}/assign",
+        "POST",
+    ),
+)
+async def manual_area(
+    area_id: uuid.UUID,
+    user_id: uuid.UUID,
+    data: ManualAssignment,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    return {
+        "data": await service.manual_assign(
+            db, actor, settings, user_id, area_id, area=True, primary=data.is_primary
+        )
+    }
+
+
+@router.post(
+    "/organization-coordinator-assignments/{assignment_id}/deactivate",
+    response_model=ApiResponse[AssignmentResponse],
+    summary="POST admin/organization-coordinator-assignments/{assignment_id}/deactivate",
+    description=operation_description(
+        "/api/v1/admin/organization-coordinator-assignments/{assignment_id}/deactivate",
+        "POST",
+    ),
+)
+async def deactivate_organization(
+    assignment_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.deactivate(db, actor, assignment_id, area=False)}
+
+
+@router.post(
+    "/administrative-area-coordinator-assignments/{assignment_id}/deactivate",
+    response_model=ApiResponse[AssignmentResponse],
+    summary="POST admin/administrative-area-coordinator-assignments/{assignment_id}/deactivate",
+    description=operation_description(
+        "/api/v1/admin/administrative-area-coordinator-assignments/{assignment_id}/deactivate",
+        "POST",
+    ),
+)
+async def deactivate_area(
+    assignment_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await service.deactivate(db, actor, assignment_id, area=True)}
