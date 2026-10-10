@@ -1,8 +1,11 @@
 # Private object storage and reusable Files module
 
-The Files module is infrastructure for future VMIS domains. It implements private
+> Current-reading note (10 October 2026): this guide began as the initial Files implementation and retains historical scope statements. Files is now used by onboarding, own-avatar and recognition-artwork workflows; durable audit/outbox and Celery notification infrastructure also exist. USER_AVATAR supports validated JPEG/PNG, and BADGE_ARTWORK supports validated PNG/static SVG under its strict policy. Read current [architecture](../../docs/ARCHITECTURE.md), [security](../../docs/SECURITY.md), [file policies](../app/modules/files/policies) and [notifications](notifications.md) alongside the lifecycle/configuration details below. Old statements about future-only domains, an avatar placeholder, no task queue, or SVG rejection describe the original scope, not every current purpose.
+
+The Files module is reusable infrastructure for VMIS domain attachments. It implements private
 upload sessions, verified file metadata, download authorization, lifecycle and
-cleanup. It does not implement consent, organization, coordinator or event workflows.
+cleanup. Owning modules implement consent, organization, coordinator, avatar and
+recognition-artwork workflows using this service; operational events remain planned.
 
 ## Architecture
 
@@ -17,10 +20,11 @@ routers layout, with server-side policies and lifecycle constants. Repositories
 use async SQLAlchemy and never call storage. Routers call `FileService`; future
 domains should also use that service instead of Boto3.
 
-There was no pre-existing Files model, integration directory, scheduler, durable
-audit service, rate limiter or metrics system. The implementation adds explicit
-health endpoints, structured file audit events and a cron-compatible cleanup CLI,
-without introducing a task queue or processing platform.
+The initial Files delivery added health endpoints, structured file audit events
+and a cron-compatible cleanup CLI without introducing a queue. The current
+application also has durable onboarding audit/outbox and Celery notification
+workers, described in [notifications.md](notifications.md). No shared API rate
+limiter or automatic file-cleanup deployment is established by this guide.
 
 ```mermaid
 sequenceDiagram
@@ -76,9 +80,11 @@ cleanup and pending physical purge. User deletion sets ownership references to
 null; it does not cascade-delete files. Upload-session references restrict deletion
 of file rows. There is no file-record hard-delete API.
 
-The existing `user_profiles.profile_image_file_id` placeholder is not turned into
-a profile workflow here. Future domain migrations should add restrictive foreign
-keys to `files.id` and enforce domain retention before logical deletion.
+The own-avatar workflow now links `user_profiles.profile_image_file_id` to
+`files.id` through migration 0016, with SET NULL on physical file deletion.
+The domain validates/promotes private USER_AVATAR files and enforces its own
+replacement/retention rules. Other attachments must likewise use explicit domain
+FKs and retention rules. See [account settings](../vmis-api-docs/account%20settings/README.md).
 
 ## Configuration
 
@@ -271,9 +277,9 @@ the expected digest. Only verified SHA-256 is stored on File. ETag is an object
 identity/concurrency token, **not** an MD5 claim.
 
 Signature detection is not a complete image/PDF structural validator and does not
-prove a document is benign. HTML, SVG, archives, Office documents and arbitrary
+prove a document is benign. HTML, archives, Office documents and arbitrary
 OTHER content are not supported by current policies. General downloads force attachment
-disposition and an octet-stream response override. USER_AVATAR additionally verifies structure and pixel decoding using Pillow and rejects animated or oversized images; only these verified images use inline disposition with the detected JPEG/PNG response MIME. Images remain private. See [avatar upload workflow](../vmis-api-docs/account%20settings/README.md). Filename control characters
+disposition and an octet-stream response override. General-purpose uploads reject SVG; the dedicated BADGE_ARTWORK purpose separately validates static SVG/PNG. USER_AVATAR additionally verifies structure and pixel decoding using Pillow and rejects animated or oversized images; only these verified images use inline disposition with the detected JPEG/PNG response MIME. Images remain private. See [avatar upload workflow](../vmis-api-docs/account%20settings/README.md). Filename control characters
 are rejected, path components removed and unsafe header characters sanitized;
 UTF-8 download names use RFC 5987 encoding.
 
@@ -497,8 +503,9 @@ not a promise of full AWS equivalence. Live validation must pass on your exact
 deployment before production rollout, including response overrides, copy
 preconditions, metadata, multipart listing and any optional encryption/versioning.
 
-See the **Files** Bruno folder and `postman/VMIS_Files.postman_collection.json`.
-The existing Locations collections are preserved. Prepare local sample PDF/part
+See the checked-in **Files** Bruno folder. The historically referenced
+`postman/VMIS_Files.postman_collection.json` export is absent in this checkout.
+Prepare local sample PDF/part
 files with `uv run python scripts/prepare_file_upload_samples.py`, then follow the
 collection Docs; byte transfers go directly to presigned URLs. Expiration tests
 require intentionally waiting beyond a test session expiry; they are not faked

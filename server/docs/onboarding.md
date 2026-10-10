@@ -1,5 +1,7 @@
 # Onboarding, organizations and coordinator applications
 
+> Current-reading note (10 October 2026): this guide documents the original backend delivery. The client now integrates these workflows; "outside this change" below describes that historical implementation scope. Read the current [business rules](../../docs/BUSINESS_RULES.md), [feature status](../../docs/PROJECT_STATUS.md) and [notification runtime](notifications.md) alongside it. Referenced Postman exports are not present in this checkout; use the checked-in Bruno collection.
+
 This backend implements the account, affiliation, consent and coordinator approval
 parts of the supplied `Flow.pdf` and pasted implementation request. It extends the
 existing FastAPI/SQLAlchemy/PostgreSQL backend; personal details remain in
@@ -218,11 +220,10 @@ requests save workflow IDs. Set `organization_type_id` from public types and
 `location_id` to an existing active Bhutan Dzongkhag UUID from Locations.
 Set `document_file_id`/`supporting_file_id` from completed uploads.
 
-Postman requests were appended to **Onboarding** inside the existing
-`postman/VMIS_Files.postman_collection.json`; its original Files folders remain.
-The existing Files environment is extended with empty onboarding variables.
-Existing Locations collections are preserved. No second onboarding collection is
-created. Neither client exports credentials or live signed URLs in repository assets.
+The original implementation described Postman exports under
+`postman/VMIS_Files.postman_collection.json`. That directory/export is not present
+in this checkout; the runnable onboarding reference is the Bruno collection above.
+Keep credentials and live signed URLs out of collection exports.
 
 Requests are an API reference menu. Review/approve/reject/cancel are mutually
 exclusive; run a scenario with fresh synthetic records, rather than executing every
