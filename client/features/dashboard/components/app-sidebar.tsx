@@ -15,6 +15,7 @@ import {
   FolderKanban,
   GraduationCap,
   Heart,
+  LibraryBig,
   LayoutDashboard,
   MapPinned,
   Megaphone,
@@ -73,11 +74,6 @@ const sections = [
     label: "Overview",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-      {
-        label: "Announcements",
-        href: "/dashboard/announcements",
-        icon: Megaphone,
-      },
       { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
       { label: "Vimo Assistant", href: "/dashboard/assistant", icon: Sparkles },
       { label: "Portfolio Directory", href: "#", icon: UsersRound },
@@ -175,6 +171,17 @@ const sections = [
         href: "/dashboard/organization-memberships",
         icon: UsersRound,
       },
+    ],
+  },
+  {
+    label: "Communication",
+    items: [
+      {
+        label: "Announcements",
+        href: "/dashboard/announcements",
+        icon: Megaphone,
+      },
+      { label: "Resource Library", href: "/resources", icon: LibraryBig },
     ],
   },
 ]
