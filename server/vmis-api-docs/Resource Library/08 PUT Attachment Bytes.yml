@@ -1,0 +1,38 @@
+info:
+  {
+    name: PUT Attachment Bytes,
+    type: http,
+    seq: 8,
+    description: "Upload bytes directly to private storage without VMIS authorization.",
+  }
+http:
+  method: PUT
+  url: "{{resource_upload_url}}"
+  body:
+    type: file
+    data:
+      [
+        {
+          filePath: "{{single_file_path}}",
+          contentType: application/pdf,
+          selected: true,
+        },
+      ]
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const headers = bru.getVar("resource_required_headers");
+        if (!headers) throw new Error("Run Initiate Attachment Upload first.");
+        for (const [name, value] of Object.entries(headers)) req.setHeader(name, value);
+    - type: after-response
+      code: 'bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));'
+settings:
+  {
+    encodeUrl: false,
+    timeout: 60000,
+    followRedirects: false,
+    maxRedirects: 5,
+    forwardAuthorizationHeader: false,
+  }
+docs: "Select the exact 608-byte sample PDF from the Files setup. Sends no VMIS bearer token or cookies. Never log the signed URL."

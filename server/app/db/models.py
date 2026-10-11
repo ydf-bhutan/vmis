@@ -25,6 +25,7 @@ def register_models() -> None:
         "occupations",
         "qualifications",
         "resource_categories",
+        "resources",
         "skills",
         "badge_rules",
         "focus_areas",

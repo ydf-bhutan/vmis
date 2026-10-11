@@ -37,6 +37,12 @@ type DashboardPage = {
 
 const dashboardPages: DashboardPage[] = [
   {
+    route: "/dashboard/resources",
+    title: "Resource Library",
+    add: "Add Resource",
+    edit: "Edit Resource",
+  },
+  {
     route: "/dashboard/announcements",
     title: "Announcements",
     add: "Create Announcement",

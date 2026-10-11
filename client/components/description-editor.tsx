@@ -52,6 +52,7 @@ export function DescriptionEditor({
   labelId,
   errorId,
   placeholder,
+  required = true,
 }: {
   initialHtml: string
   onChange: (html: string) => void
@@ -60,6 +61,7 @@ export function DescriptionEditor({
   labelId: string
   errorId: string
   placeholder: string
+  required?: boolean
 }) {
   const editor = useRef<HTMLDivElement>(null)
   const selection = useRef<Range | null>(null)
@@ -205,7 +207,7 @@ export function DescriptionEditor({
           role="textbox"
           aria-labelledby={labelId}
           aria-multiline="true"
-          aria-required="true"
+          aria-required={required}
           aria-invalid={invalid}
           aria-describedby={invalid ? errorId : undefined}
           contentEditable

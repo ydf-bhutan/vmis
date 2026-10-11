@@ -4,6 +4,10 @@
 
 The **Announcements** folder covers draft creation, immediate/scheduled publication, rescheduling, cancellation, editing, archiving, audience-filtered reads, and private attachment upload/download. See the [Announcement API contract](announcements/README.md). Run migration `20261011_0024`, use an account with the relevant `announcements.*` permissions for management requests, and keep signed storage transfers free of VMIS bearer credentials. No announcement DELETE request exists.
 
+## Resource Library
+
+The **Resource Library** folder covers management and role-filtered listing, detail, Draft/Active creation, update, private attachment upload/download, archive, restore, and an unauthenticated rejection check. See the [Resource Library contract](../docs/resources.md). Apply migration `20261011_0025`; no permanent-delete request exists.
+
 ## Notifications and Celery
 
 [Notifications API](notifications/README.md) contains own-inbox/read/dismiss/preferences/SSE and authorized admin sending for in-app only, email only or both, with separate email copy when needed. Existing **Emails** admin requests remain compatible. See [Celery/Redis setup and architecture](../docs/notifications.md) for managed API startup, standalone workers/Beat, templates, retention and migration prerequisites.
@@ -69,8 +73,7 @@ see [storage.md](../docs/storage.md) for IAM, CORS and backend configuration.
 
 **99 Manual Expiration** is deliberately outside the normal run. Create a separate
 single session, wait beyond its `session_expires_at`, set `expired_upload_session_id`
-and send that request. It asserts an actual expiry message, not just a missing-object
-409. Select the intended folders in the runner instead of running the whole collection.
+and send that request. It asserts an actual expiry message, not just a missing-object 409. Select the intended folders in the runner instead of running the whole collection.
 Signed URLs, tokens and captured IDs remain runtime variables; do not export them.
 
 The historical `../postman/VMIS_Files.postman_collection.json` export and environment
@@ -139,16 +142,16 @@ Interactive server-generated schemas are also available at
 
 ## Ordered QA workflow
 
-| Folder | What it exercises | Prerequisite |
-| --- | --- | --- |
-| 01 Authentication | Login, current user, cookie-based refresh | Active administrator credentials |
-| 02 Public Locations | Countries, types, hierarchy, roots, children, path, search | Country and Bhutan seeds |
-| 03 Admin Countries | List/create/get/PATCH/deactivate/activate a synthetic `ZZ` / `ZZZ` country | Administrator token |
-| 04 Admin Location Types | List, create REGION and LOCALITY, get/PATCH/deactivate/activate | `country_id` |
-| 05 Parent Rules | List, create, remove unused rule, restore REGION â†’ LOCALITY | Both type IDs; no QA nodes yet |
-| 06 Admin Locations | List, create two roots and a child, get/PATCH, move to the alternate root and back, children/tree/descendants, leaf lifecycle | QA country, types and restored rule |
-| 07 Validation and Authorization | Expected 401, 403, 409 and 422 cases | Active QA nodes; unprivileged token for the 403 case |
-| 08 Cleanup | Cascade-deactivate the QA subtree, deactivate alternate root and country, logout | QA IDs and administrator token |
+| Folder                          | What it exercises                                                                                                             | Prerequisite                                         |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| 01 Authentication               | Login, current user, cookie-based refresh                                                                                     | Active administrator credentials                     |
+| 02 Public Locations             | Countries, types, hierarchy, roots, children, path, search                                                                    | Country and Bhutan seeds                             |
+| 03 Admin Countries              | List/create/get/PATCH/deactivate/activate a synthetic `ZZ` / `ZZZ` country                                                    | Administrator token                                  |
+| 04 Admin Location Types         | List, create REGION and LOCALITY, get/PATCH/deactivate/activate                                                               | `country_id`                                         |
+| 05 Parent Rules                 | List, create, remove unused rule, restore REGION â†’ LOCALITY                                                                 | Both type IDs; no QA nodes yet                       |
+| 06 Admin Locations              | List, create two roots and a child, get/PATCH, move to the alternate root and back, children/tree/descendants, leaf lifecycle | QA country, types and restored rule                  |
+| 07 Validation and Authorization | Expected 401, 403, 409 and 422 cases                                                                                          | Active QA nodes; unprivileged token for the 403 case |
+| 08 Cleanup                      | Cascade-deactivate the QA subtree, deactivate alternate root and country, logout                                              | QA IDs and administrator token                       |
 
 The create requests capture IDs automatically. To call an operation individually,
 run its prerequisite discovery/creation requests first or set the corresponding
@@ -177,22 +180,22 @@ used rule and excessive tree depth are rejected.
 
 ## Variables
 
-| Variable | Source and use |
-| --- | --- |
-| `base_url` | Environment; API prefix including `/api/v1` |
-| `api_origin` | Environment; origin without `/api/v1` for cookie-auth requests |
-| `admin_email` | Locally configured administrator email |
-| `admin_password` | Bruno secret; locally configured administrator password |
+| Variable                    | Source and use                                                   |
+| --------------------------- | ---------------------------------------------------------------- |
+| `base_url`                  | Environment; API prefix including `/api/v1`                      |
+| `api_origin`                | Environment; origin without `/api/v1` for cookie-auth requests   |
+| `admin_email`               | Locally configured administrator email                           |
+| `admin_password`            | Bruno secret; locally configured administrator password          |
 | `unprivileged_access_token` | Bruno secret; only the permission-denial example uses this token |
-| `access_token` | Runtime; Admin Login / Refresh capture it; Logout removes it |
-| `bt_country_id` | Runtime; public country discovery finds ISO2 `BT` |
-| `bt_root_id` | Runtime; public roots discovery finds Thimphu |
-| `country_id` | Runtime; Create QA-only Country |
-| `location_type_id` | Runtime; Create Root Type (REGION) |
-| `child_type_id` | Runtime; Create Child Type (LOCALITY) |
-| `root_location_id` | Runtime; Create Root |
-| `alternate_root_id` | Runtime; Create Alternate Root |
-| `child_location_id` | Runtime; Create Child |
+| `access_token`              | Runtime; Admin Login / Refresh capture it; Logout removes it     |
+| `bt_country_id`             | Runtime; public country discovery finds ISO2 `BT`                |
+| `bt_root_id`                | Runtime; public roots discovery finds Thimphu                    |
+| `country_id`                | Runtime; Create QA-only Country                                  |
+| `location_type_id`          | Runtime; Create Root Type (REGION)                               |
+| `child_type_id`             | Runtime; Create Child Type (LOCALITY)                            |
+| `root_location_id`          | Runtime; Create Root                                             |
+| `alternate_root_id`         | Runtime; Create Alternate Root                                   |
+| `child_location_id`         | Runtime; Create Child                                            |
 
 The password and unprivileged token are declared with `secret: true`; enter their
 values in Bruno's local secret storage. Access tokens and captured IDs are set
@@ -245,13 +248,13 @@ them. Public children/search use `location_type_code`; admin children use
 
 Errors follow FastAPI's `detail` contract:
 
-| Status | Meaning |
-| --- | --- |
-| 401 | Missing/invalid/expired bearer token, login credentials or refresh session |
-| 403 | Missing permission, inactive-data access denied or invalid supplied Origin |
-| 404 | Referenced geography absent, or inactive geography hidden by public access |
-| 409 | Duplicate, invalid hierarchy/lifecycle, in-use configuration or traversal conflict |
-| 422 | UUID, JSON field, range, required-input or query validation error |
+| Status | Meaning                                                                            |
+| ------ | ---------------------------------------------------------------------------------- |
+| 401    | Missing/invalid/expired bearer token, login credentials or refresh session         |
+| 403    | Missing permission, inactive-data access denied or invalid supplied Origin         |
+| 404    | Referenced geography absent, or inactive geography hidden by public access         |
+| 409    | Duplicate, invalid hierarchy/lifecycle, in-use configuration or traversal conflict |
+| 422    | UUID, JSON field, range, required-input or query validation error                  |
 
 Business/auth errors have `{"detail": "reason"}`; validation errors have
 `{"detail": [{"loc": ["body", "field"], "msg": "reason", "type": "..."}]}`.
@@ -264,11 +267,11 @@ requires `locations.read_inactive`; use `include_inactive=true` for all records
 or `is_active=false` for inactive list results. Public APIs expose only active
 country/type/location records.
 
-| Operation | Permission |
-| --- | --- |
-| Country create / PATCH / activate / deactivate | `locations.countries.create` / `.update` / `.activate` / `.deactivate` |
-| Type create / PATCH / activate / deactivate | `locations.types.create` / `.update` / `.activate` / `.deactivate` |
-| Parent-rule create / remove | `locations.parent_rules.manage` |
+| Operation                                              | Permission                                                                   |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Country create / PATCH / activate / deactivate         | `locations.countries.create` / `.update` / `.activate` / `.deactivate`       |
+| Type create / PATCH / activate / deactivate            | `locations.types.create` / `.update` / `.activate` / `.deactivate`           |
+| Parent-rule create / remove                            | `locations.parent_rules.manage`                                              |
 | Location create / PATCH / move / activate / deactivate | `locations.areas.create` / `.update` / `.move` / `.activate` / `.deactivate` |
 
 `locations.areas.bulk_manage` is reserved; there is no bulk HTTP endpoint.
@@ -297,35 +300,35 @@ country/type/location records.
 
 Public prefix: `/api/v1/locations` (no bearer token).
 
-| Method | Path | Request folder |
-| --- | --- | --- |
-| GET | `/countries` | 02 Public Locations |
-| GET | `/countries/{country_id}` | 02 Public Locations |
-| GET | `/countries/{country_id}/types` | 02 Public Locations |
-| GET | `/countries/{country_id}/hierarchy` | 02 Public Locations |
-| GET | `/roots` | 02 Public Locations |
-| GET | `/search` | 02 Public Locations |
-| GET | `/{location_id}/children` | 02 Public Locations |
-| GET | `/{location_id}/path` | 02 Public Locations |
+| Method | Path                                | Request folder      |
+| ------ | ----------------------------------- | ------------------- |
+| GET    | `/countries`                        | 02 Public Locations |
+| GET    | `/countries/{country_id}`           | 02 Public Locations |
+| GET    | `/countries/{country_id}/types`     | 02 Public Locations |
+| GET    | `/countries/{country_id}/hierarchy` | 02 Public Locations |
+| GET    | `/roots`                            | 02 Public Locations |
+| GET    | `/search`                           | 02 Public Locations |
+| GET    | `/{location_id}/children`           | 02 Public Locations |
+| GET    | `/{location_id}/path`               | 02 Public Locations |
 
 Admin prefix: `/api/v1/admin/locations` (permission-protected bearer access).
 
-| Method | Path | Request folder |
-| --- | --- | --- |
-| GET, POST | `/countries` | 03 Admin Countries |
-| GET, PATCH | `/countries/{country_id}` | 03 Admin Countries |
-| POST | `/countries/{country_id}/activate`, `/countries/{country_id}/deactivate` | 03 Admin Countries |
-| GET, POST | `/types` | 04 Admin Location Types |
-| GET, PATCH | `/types/{type_id}` | 04 Admin Location Types |
-| POST | `/types/{type_id}/activate`, `/types/{type_id}/deactivate` | 04 Admin Location Types |
-| GET, POST | `/parent-rules` | 05 Parent Rules |
-| DELETE | `/parent-rules/{parent_type_id}/{child_type_id}` | 05 Parent Rules |
-| GET, POST | Empty suffix | 06 Admin Locations |
-| GET, PATCH | `/{location_id}` | 06 Admin Locations |
-| POST | `/{location_id}/move` | 06 Admin Locations |
-| POST | `/{location_id}/activate`, `/{location_id}/deactivate` | 06 Admin Locations |
-| GET | `/{location_id}/children`, `/{location_id}/descendants` | 06 Admin Locations |
-| GET | `/tree` | 06 Admin Locations |
+| Method     | Path                                                                     | Request folder          |
+| ---------- | ------------------------------------------------------------------------ | ----------------------- |
+| GET, POST  | `/countries`                                                             | 03 Admin Countries      |
+| GET, PATCH | `/countries/{country_id}`                                                | 03 Admin Countries      |
+| POST       | `/countries/{country_id}/activate`, `/countries/{country_id}/deactivate` | 03 Admin Countries      |
+| GET, POST  | `/types`                                                                 | 04 Admin Location Types |
+| GET, PATCH | `/types/{type_id}`                                                       | 04 Admin Location Types |
+| POST       | `/types/{type_id}/activate`, `/types/{type_id}/deactivate`               | 04 Admin Location Types |
+| GET, POST  | `/parent-rules`                                                          | 05 Parent Rules         |
+| DELETE     | `/parent-rules/{parent_type_id}/{child_type_id}`                         | 05 Parent Rules         |
+| GET, POST  | Empty suffix                                                             | 06 Admin Locations      |
+| GET, PATCH | `/{location_id}`                                                         | 06 Admin Locations      |
+| POST       | `/{location_id}/move`                                                    | 06 Admin Locations      |
+| POST       | `/{location_id}/activate`, `/{location_id}/deactivate`                   | 06 Admin Locations      |
+| GET        | `/{location_id}/children`, `/{location_id}/descendants`                  | 06 Admin Locations      |
+| GET        | `/tree`                                                                  | 06 Admin Locations      |
 
 Auth prefix `/api/v1/auth`: POST `/login`, GET `/me`, POST `/refresh` in
 01 Authentication; POST `/logout` in 08 Cleanup so the runner retains its token
@@ -337,6 +340,7 @@ throughout the mutation workflow.
 - [Implementation report](../docs/locations-implementation-report.md)
 - [Seed data sources and gaps](../app/seeders/data/README.md)
 - [Bruno YAML and scripting reference](https://github.com/bruno-collections/ai-assistant-prompts/blob/main/prompts/general/bruno-ai-context.md)
+
 ## Onboarding requests
 
 Select **onboarding local** and open **Onboarding** for the API reference and

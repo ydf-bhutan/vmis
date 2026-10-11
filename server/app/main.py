@@ -38,6 +38,7 @@ from app.modules.organizations.routers import router as organizations_router
 from app.modules.permissions.routers import router as permissions_router
 from app.modules.qualifications.routers import router as qualifications_router
 from app.modules.resource_categories.routers import router as resource_categories_router
+from app.modules.resources.routers import router as resources_router
 from app.modules.roles.routers import router as roles_router
 from app.modules.sdgs.routers import router as sdgs_router
 from app.modules.skills.routers import router as skills_router
@@ -105,6 +106,7 @@ app.include_router(gnh_pillars_router)
 app.include_router(sdgs_router)
 app.include_router(focus_areas_router)
 app.include_router(resource_categories_router)
+app.include_router(resources_router)
 app.include_router(volunteer_terms_router)
 app.include_router(public_catalogs_router)
 app.include_router(qualifications_router)
@@ -133,6 +135,7 @@ async def credential_validation_error(request: Request, exc: RequestValidationEr
                 "/api/v1/auth",
                 "/api/v1/admin/notifications",
                 "/api/v1/announcements",
+                "/api/v1/resources",
             )
         )
         or request.url.path == "/api/v1/volunteers/register"
@@ -162,6 +165,7 @@ async def file_cache_control(request: Request, call_next):
             "/api/v1/badge-rules",
             "/api/v1/admin/notifications",
             "/api/v1/announcements",
+            "/api/v1/resources",
             "/api/v1/skills",
             "/api/v1/occupations",
             "/api/v1/roles",
