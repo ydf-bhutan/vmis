@@ -2,29 +2,29 @@
 
 Base path: `/api/v1/announcements`. All endpoints require an active bearer-authenticated account. Success uses `{success,message,data}`; list adds `meta`. Errors use `{detail}`. Responses are private/no-store.
 
-| Method | Route | Authorization | Purpose |
-| --- | --- | --- | --- |
-| GET | `/announcements` | Authenticated; `announcements.read` sees all, others see their feed | Search/filter/sort/page |
-| GET | `/announcements/options` | create or update | Active roles, Dzongkhags, institutions, upload policy |
-| GET | `/announcements/{id}` | Management read or matching published audience | Detail |
-| POST | `/announcements` | `announcements.create` | Draft/publish/schedule |
-| PATCH | `/announcements/{id}` | `announcements.update` | Edit without resetting lifecycle timestamps |
-| POST | `/{id}/publish` | `announcements.publish` | Publish draft/scheduled now |
-| POST | `/{id}/schedule` | `announcements.publish` | Schedule/reschedule |
-| POST | `/{id}/cancel-schedule` | `announcements.publish` | Return schedule to draft |
-| POST | `/{id}/archive` | `announcements.archive` | Retire published record |
-| POST | `/{id}/attachments` | `announcements.update` | Attach owned verified upload |
-| GET | `/{id}/attachments/{attachment_id}` | Same visibility as announcement | Authorized signed download |
+| Method | Route                               | Authorization                                                       | Purpose                                               |
+| ------ | ----------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
+| GET    | `/announcements`                    | Authenticated; `announcements.read` sees all, others see their feed | Search/filter/sort/page                               |
+| GET    | `/announcements/options`            | create or update                                                    | Active roles, Dzongkhags, institutions, upload policy |
+| GET    | `/announcements/{id}`               | Management read or matching published audience                      | Detail                                                |
+| POST   | `/announcements`                    | `announcements.create`                                              | Draft/publish/schedule                                |
+| PATCH  | `/announcements/{id}`               | `announcements.update`                                              | Edit a draft                                          |
+| POST   | `/{id}/publish`                     | `announcements.publish`                                             | Publish draft/scheduled now                           |
+| POST   | `/{id}/schedule`                    | `announcements.publish`                                             | Schedule/reschedule                                   |
+| POST   | `/{id}/cancel-schedule`             | `announcements.publish`                                             | Return schedule to draft                              |
+| POST   | `/{id}/archive`                     | `announcements.archive`                                             | Retire published record                               |
+| POST   | `/{id}/attachments`                 | `announcements.update`                                              | Attach an owned verified upload to a draft            |
+| GET    | `/{id}/attachments/{attachment_id}` | Same visibility as announcement                                     | Authorized signed download                            |
 
-There is deliberately no DELETE endpoint, soft deletion, or bulk deletion.
+There is no announcement deletion endpoint or UI.
 
 ## Audience and validation
 
 `target_all: true` clears specific criteria. Otherwise at least one valid active role, Dzongkhag, or organization is required. Categories combine with AND: when roles and Dzongkhags are supplied, a user must match both. IDs within one category combine with OR. Effective, unexpired role assignments are used. Location eligibility includes the user's profile ancestry and live area assignment; institution eligibility includes active memberships and live coordinator assignments. Hidden details and attachments return 404.
 
-Title is trimmed and limited to 200 characters. Publication requires 3+ title characters and visible content. Rich HTML is server-sanitized to basic formatting, safe HTTP(S)/mailto links, and constrained alignment. Drafts may retain partial title/content. All request models reject extra fields.
+Title is trimmed and limited to 200 characters. Publication requires 3+ title characters and visible content. Rich HTML is server-sanitized to basic formatting, safe HTTP(S)/mailto links, and constrained alignment. Drafts may retain a partial title or partial content, but cannot be saved when both are empty. All request models reject extra fields.
 
-Status transitions are `DRAFT → PUBLISHED`, `DRAFT → SCHEDULED`, `SCHEDULED → DRAFT/PUBLISHED/SCHEDULED`, and `PUBLISHED → ARCHIVED`. Published edits retain the original `published_at`; archived edits cannot republish the record. Invalid transitions return 409.
+Status transitions are `DRAFT → PUBLISHED`, `DRAFT → SCHEDULED`, `SCHEDULED → DRAFT/PUBLISHED/SCHEDULED`, and `PUBLISHED → ARCHIVED`. Only drafts can be edited or receive new attachments. Published announcements are read-only and remain visible to their selected audience. Invalid transitions return 409.
 
 ## Scheduling and files
 
@@ -32,4 +32,4 @@ Clients submit timezone-aware ISO 8601 values (the dashboard labels Asia/Thimphu
 
 Attachments reuse `/files/uploads` with purpose `ANNOUNCEMENT_ATTACHMENT`; PDF/JPEG/PNG are limited to 10 MiB (or a lower global cap). Complete the signed storage upload before creating/attaching the announcement. Create accepts `attachment_file_ids`; later attachment uses the domain endpoint. Storage keys never appear in responses.
 
-Common errors: 400 malformed request, 401 auth, 403 permission, 404 hidden/unknown, 409 state/file conflict, 413 upload too large, 422 validation, 503 storage unavailable. Run migration `20261011_0024` and authenticate with an ADMIN account. Create requests capture `announcement_id`; attachment requests capture their IDs. Do not point Bruno at production records.
+Common errors: 400 malformed request, 401 auth, 403 permission, 404 hidden/unknown, 409 state/file conflict, 413 upload too large, 422 validation, 503 storage unavailable. Run migrations through `20261012_0027` and authenticate with an ADMIN account. Create requests capture `announcement_id`; attachment requests capture their IDs. Do not point Bruno at production records.

@@ -1,10 +1,20 @@
 "use client"
 
 import { useState } from "react"
-import type { ReactNode } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Archive, ArrowLeft, Download, FileImage, FileText } from "lucide-react"
+import {
+  ArrowLeft,
+  CalendarDays,
+  Download,
+  FileImage,
+  FileText,
+  Megaphone,
+  Paperclip,
+  Pencil,
+  Send,
+  Users,
+} from "lucide-react"
 import { toast } from "sonner"
 import {
   AlertDialog,
@@ -17,12 +27,16 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Textarea } from "@/components/ui/textarea"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   announcementAction,
   attachmentDownload,
   openTrustedDownload,
+  updateAnnouncement,
 } from "../api/announcements-api"
 import { AnnouncementStatusBadge } from "../components/status-badge"
 import { announcementKeys, useAnnouncement } from "../hooks/use-announcements"
@@ -52,17 +66,31 @@ function AudienceBadges({
       </Badge>
     )
 
-  const audience = [...roles, ...locations, ...organizations]
-  return audience.length ? (
-    <div className="flex flex-wrap gap-2">
-      {audience.map((item) => (
-        <Badge
-          key={`${item.code ?? "audience"}-${item.id}`}
-          variant="secondary"
-          className="h-7 px-3 font-normal"
-        >
-          {item.name}
-        </Badge>
+  const groups = [
+    { label: "Roles", items: roles },
+    { label: "Dzongkhags", items: locations },
+    { label: "Schools / Institutions", items: organizations },
+  ].filter((group) => group.items.length)
+
+  return groups.length ? (
+    <div className="space-y-3">
+      {groups.map((group) => (
+        <div key={group.label}>
+          <p className="mb-2 text-xs font-medium text-muted-foreground">
+            {group.label}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {group.items.map((item) => (
+              <Badge
+                key={item.id}
+                variant="secondary"
+                className="h-7 px-3 font-normal"
+              >
+                {item.name}
+              </Badge>
+            ))}
+          </div>
+        </div>
       ))}
     </div>
   ) : (
@@ -70,17 +98,13 @@ function AudienceBadges({
   )
 }
 
-function PublicationItem({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) {
+function PublicationItem({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 px-4 py-3 first:pl-0 sm:border-l sm:first:border-l-0 lg:px-5">
+    <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1.5 truncate text-sm font-medium">{children}</dd>
+      <dd className="mt-1.5 text-sm font-medium [overflow-wrap:anywhere]">
+        {value}
+      </dd>
     </div>
   )
 }
@@ -93,7 +117,11 @@ export function AnnouncementDetailPage({
   const query = useAnnouncement(announcementId)
   const queryClient = useQueryClient()
   const access = usePermissions()
-  const [confirmArchive, setConfirmArchive] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [title, setTitle] = useState("")
+  const [content, setContent] = useState("")
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [confirmPublish, setConfirmPublish] = useState(false)
 
   const download = useMutation({
     mutationFn: async (attachmentId: string) =>
@@ -101,11 +129,47 @@ export function AnnouncementDetailPage({
     onSuccess: (data) => openTrustedDownload(data.download_url),
     onError: (error) => toast.error(error.message),
   })
-  const archive = useMutation({
-    mutationFn: () => announcementAction(announcementId, "archive"),
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!query.data) throw new Error("Announcement is unavailable.")
+      if (query.data.status !== "DRAFT") {
+        throw new Error("Only draft announcements can be edited.")
+      }
+      const nextErrors: Record<string, string> = {}
+      const trimmedTitle = title.trim()
+      const hasContent = content.trim().length > 0
+      if (!trimmedTitle && !hasContent) {
+        nextErrors.form =
+          "Enter a title or some content before saving this draft."
+      }
+      setErrors(nextErrors)
+      if (Object.keys(nextErrors).length) {
+        throw new Error("Please correct the highlighted fields.")
+      }
+      return updateAnnouncement(announcementId, {
+        title: trimmedTitle,
+        content,
+        target_all: query.data.target_all,
+        role_ids: query.data.roles.map((item) => item.id),
+        location_ids: query.data.locations.map((item) => item.id),
+        organization_ids: query.data.organizations.map((item) => item.id),
+      })
+    },
     onSuccess: async () => {
-      setConfirmArchive(false)
-      toast.success("Announcement archived.")
+      setEditing(false)
+      setErrors({})
+      toast.success("Draft saved.")
+      await queryClient.invalidateQueries({ queryKey: announcementKeys.all })
+    },
+    onError: (error) => toast.error(error.message),
+  })
+
+  const lifecycle = useMutation({
+    mutationFn: () => announcementAction(announcementId, "publish"),
+    onSuccess: async () => {
+      setConfirmPublish(false)
+      setEditing(false)
+      toast.success("Announcement published.")
       await queryClient.invalidateQueries({ queryKey: announcementKeys.all })
     },
     onError: (error) => toast.error(error.message),
@@ -113,7 +177,7 @@ export function AnnouncementDetailPage({
 
   if (query.isPending)
     return (
-      <main className="mx-auto w-full max-w-[1200px] space-y-5 p-5 sm:p-7 lg:p-8">
+      <main className="mx-auto w-full max-w-5xl space-y-5 p-5 sm:p-7 lg:p-8">
         <Skeleton className="h-8 w-28" />
         <Skeleton className="h-16 w-full max-w-md" />
         <Skeleton className="h-[560px] w-full" />
@@ -121,7 +185,7 @@ export function AnnouncementDetailPage({
     )
   if (query.isError)
     return (
-      <main className="mx-auto w-full max-w-[1200px] p-5 sm:p-7 lg:p-8">
+      <main className="mx-auto w-full max-w-5xl p-5 sm:p-7 lg:p-8">
         <div role="alert" className="rounded-lg border bg-card p-5">
           <p>{query.error.message}</p>
           <Button
@@ -136,15 +200,25 @@ export function AnnouncementDetailPage({
     )
 
   const record = query.data
+  const busy = save.isPending || lifecycle.isPending
   const publishMethod =
     record.publish_method === "NOW"
       ? "Publish Now"
       : record.publish_method === "SCHEDULED"
         ? "Scheduled"
         : "—"
+  const primaryDateLabel = record.published_at
+    ? "Published Date"
+    : record.scheduled_at
+      ? "Scheduled Date"
+      : "Created Date"
+  const primaryDate = formatAnnouncementDate(
+    record.published_at ?? record.scheduled_at ?? record.created_at,
+    true
+  )
 
   return (
-    <main className="mx-auto w-full max-w-[1200px] p-5 sm:p-7 lg:p-8">
+    <main className="mx-auto w-full max-w-5xl p-5 sm:p-7 lg:p-8">
       <Button
         nativeButton={false}
         render={<Link href="/dashboard/announcements" />}
@@ -152,80 +226,234 @@ export function AnnouncementDetailPage({
         size="sm"
       >
         <ArrowLeft className="size-4" />
-        Back
+        Back to Announcements
       </Button>
 
       <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+            <Megaphone className="size-5" />
             Announcement Details
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            View the full announcement information.
+            Review the announcement, audience, attachments, and publication
+            information.
           </p>
         </div>
-        {record.status === "PUBLISHED" &&
-          access.can("announcements.archive") && (
-            <Button
-              variant="destructive"
-              onClick={() => setConfirmArchive(true)}
-              className="self-start sm:self-auto"
-            >
-              <Archive className="size-4" />
-              Archive Announcement
-            </Button>
-          )}
+        {record.status === "DRAFT" && !editing && (
+          <div className="flex flex-wrap gap-2">
+            {access.can("announcements.update") && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setTitle(record.title)
+                  setContent(record.content)
+                  setErrors({})
+                  setEditing(true)
+                }}
+              >
+                <Pencil className="size-4" /> Edit
+              </Button>
+            )}
+            {access.can("announcements.publish") && (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmPublish(true)}
+              >
+                <Send className="size-4" /> Publish
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <Card className="mt-5 gap-0 py-0">
-        <header className="border-b px-5 py-5 sm:px-7 sm:py-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+        <header className="border-b px-5 py-5 sm:px-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <AnnouncementStatusBadge status={record.status} />
+            <span className="text-xs text-muted-foreground">
+              {primaryDateLabel}: {primaryDate}
+            </span>
+          </div>
+          {editing ? (
+            <div className="mt-4 grid gap-2">
+              <Label htmlFor="edit-announcement-title">
+                Announcement Title
+              </Label>
+              <Input
+                id="edit-announcement-title"
+                value={title}
+                maxLength={200}
+                onChange={(event) => {
+                  setTitle(event.target.value)
+                  setErrors((current) => ({ ...current, title: "", form: "" }))
+                }}
+                aria-invalid={Boolean(errors.title)}
+                className="bg-background"
+              />
+              {errors.title && (
+                <p className="text-sm text-destructive">{errors.title}</p>
+              )}
+            </div>
+          ) : (
+            <h2 className="mt-3 text-xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
               {record.title || "Untitled draft"}
             </h2>
-            <AnnouncementStatusBadge status={record.status} />
-          </div>
+          )}
         </header>
 
-        <CardContent className="space-y-7 px-5 py-6 sm:px-7 sm:py-7">
-          <section aria-labelledby="announcement-content-heading">
-            <h3 id="announcement-content-heading" className="font-semibold">
+        <CardContent className="p-0">
+          <section
+            className="px-5 py-5 sm:px-6"
+            aria-labelledby="announcement-content-heading"
+          >
+            <h3
+              id="announcement-content-heading"
+              className="text-sm font-semibold"
+            >
               Content
             </h3>
-            <div className="mt-3 rounded-lg border bg-muted/35 p-4 sm:p-5">
-              {record.content ? (
+            <div className="mt-3 max-w-3xl">
+              {editing ? (
+                <div className="grid gap-2">
+                  <p className="text-xs text-muted-foreground">
+                    Enter at least a title or content to save this draft.
+                  </p>
+                  <Label
+                    htmlFor="edit-announcement-content"
+                    className="sr-only"
+                  >
+                    Announcement Content
+                  </Label>
+                  <Textarea
+                    id="edit-announcement-content"
+                    value={content}
+                    maxLength={100000}
+                    rows={7}
+                    onChange={(event) => {
+                      setContent(event.target.value)
+                      setErrors((current) => ({
+                        ...current,
+                        content: "",
+                        form: "",
+                      }))
+                    }}
+                    aria-invalid={Boolean(errors.content)}
+                    className="min-h-36 resize-y bg-background"
+                  />
+                  {errors.content && (
+                    <p className="text-sm text-destructive">{errors.content}</p>
+                  )}
+                  {errors.form && (
+                    <p className="text-sm text-destructive" role="alert">
+                      {errors.form}
+                    </p>
+                  )}
+                  <div className="mt-2 flex flex-wrap justify-end gap-2">
+                    <Button
+                      variant="outline"
+                      disabled={save.isPending}
+                      onClick={() => {
+                        setEditing(false)
+                        setTitle(record.title)
+                        setContent(record.content)
+                        setErrors({})
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      disabled={save.isPending}
+                      onClick={() => save.mutate()}
+                    >
+                      {save.isPending ? "Saving…" : "Save Draft"}
+                    </Button>
+                  </div>
+                </div>
+              ) : record.content ? (
                 <div
-                  className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap text-foreground [&_a]:text-primary-button [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-4 [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
+                  className="prose prose-sm dark:prose-invert max-w-none [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground [&_a]:text-primary-button [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-4 [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6"
                   dangerouslySetInnerHTML={{ __html: record.content }}
                 />
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  No description provided.
+                  No content provided.
                 </p>
               )}
             </div>
           </section>
 
-          <section aria-labelledby="target-audience-heading">
-            <h3 id="target-audience-heading" className="font-semibold">
-              Target Audience
-            </h3>
-            <div className="mt-3">
-              <AudienceBadges
-                targetAll={record.target_all}
-                roles={record.roles}
-                locations={record.locations}
-                organizations={record.organizations}
-              />
-            </div>
-          </section>
+          <div className="grid border-t md:grid-cols-2">
+            <section
+              className="px-5 py-5 sm:px-6 md:border-r"
+              aria-labelledby="target-audience-heading"
+            >
+              <h3
+                id="target-audience-heading"
+                className="flex items-center gap-2 text-sm font-semibold"
+              >
+                <Users className="size-4 text-muted-foreground" />
+                Target Audience
+              </h3>
+              <div className="mt-4">
+                <AudienceBadges
+                  targetAll={record.target_all}
+                  roles={record.roles}
+                  locations={record.locations}
+                  organizations={record.organizations}
+                />
+              </div>
+            </section>
 
-          <section aria-labelledby="attachments-heading">
-            <h3 id="attachments-heading" className="font-semibold">
+            <section
+              className="border-t px-5 py-5 sm:px-6 md:border-t-0"
+              aria-labelledby="publication-details-heading"
+            >
+              <h3
+                id="publication-details-heading"
+                className="flex items-center gap-2 text-sm font-semibold"
+              >
+                <CalendarDays className="size-4 text-muted-foreground" />
+                Publication Details
+              </h3>
+              <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+                <PublicationItem
+                  label="Status"
+                  value={
+                    record.status.charAt(0) +
+                    record.status.slice(1).toLowerCase()
+                  }
+                />
+                <PublicationItem label="Publish Method" value={publishMethod} />
+                <PublicationItem label={primaryDateLabel} value={primaryDate} />
+                <PublicationItem
+                  label="Last Updated"
+                  value={formatAnnouncementDate(record.updated_at, true)}
+                />
+              </dl>
+            </section>
+          </div>
+
+          <section
+            className="border-t px-5 py-5 sm:px-6"
+            aria-labelledby="attachments-heading"
+          >
+            <h3
+              id="attachments-heading"
+              className="flex items-center gap-2 text-sm font-semibold"
+            >
+              <Paperclip className="size-4 text-muted-foreground" />
               Attachments
+              {record.attachments.length > 0 && (
+                <span className="font-normal text-muted-foreground">
+                  ({record.attachments.length})
+                </span>
+              )}
             </h3>
             {record.attachments.length ? (
-              <ul className="mt-3 grid gap-3 md:grid-cols-2">
+              <ul className="mt-4 grid gap-3 md:grid-cols-2">
                 {record.attachments.map((item) => {
                   const ImageIcon = item.mime_type.startsWith("image/")
                     ? FileImage
@@ -262,68 +490,30 @@ export function AnnouncementDetailPage({
               </ul>
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">
-                No attachments.
+                No attachments added.
               </p>
             )}
-          </section>
-
-          <section aria-labelledby="publication-details-heading">
-            <h3 id="publication-details-heading" className="font-semibold">
-              Publication Details
-            </h3>
-            <dl className="mt-3 grid rounded-lg border bg-muted/20 px-4 sm:grid-cols-3">
-              <PublicationItem label="Publish Method">
-                {publishMethod}
-              </PublicationItem>
-              <PublicationItem
-                label={
-                  record.published_at
-                    ? "Published Date"
-                    : record.scheduled_at
-                      ? "Scheduled Date"
-                      : "Created Date"
-                }
-              >
-                {formatAnnouncementDate(
-                  record.published_at ??
-                    record.scheduled_at ??
-                    record.created_at,
-                  true
-                )}
-              </PublicationItem>
-              <PublicationItem label="Last Updated">
-                {formatAnnouncementDate(record.updated_at, true)}
-              </PublicationItem>
-            </dl>
           </section>
         </CardContent>
       </Card>
 
-      <AlertDialog
-        open={confirmArchive}
-        onOpenChange={(open) => !open && setConfirmArchive(false)}
-      >
+      <AlertDialog open={confirmPublish} onOpenChange={setConfirmPublish}>
         <AlertDialogPortal>
           <AlertDialogBackdrop />
           <AlertDialogPopup>
-            <AlertDialogTitle>Archive Announcement?</AlertDialogTitle>
+            <AlertDialogTitle>Publish Announcement?</AlertDialogTitle>
             <AlertDialogDescription>
-              This announcement will no longer be visible to its target
-              audience.
+              The announcement will become visible to its selected audience.
             </AlertDialogDescription>
             <div className="mt-5 flex justify-end gap-2">
               <Button
                 variant="outline"
-                onClick={() => setConfirmArchive(false)}
+                onClick={() => setConfirmPublish(false)}
               >
                 Cancel
               </Button>
-              <Button
-                variant="destructive"
-                disabled={archive.isPending}
-                onClick={() => archive.mutate()}
-              >
-                {archive.isPending ? "Archiving…" : "Archive Announcement"}
+              <Button disabled={busy} onClick={() => lifecycle.mutate()}>
+                {busy ? "Publishing…" : "Publish"}
               </Button>
             </div>
           </AlertDialogPopup>

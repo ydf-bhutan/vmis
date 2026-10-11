@@ -47,11 +47,19 @@ export function AnnouncementFormPage() {
   const mutation = useMutation({
     mutationFn: async (action: "DRAFT" | "PUBLISH_NOW") => {
       const nextErrors: Record<string, string> = {}
+      const hasTitle = title.trim().length > 0
+      const hasContent = description.trim().length > 0
+      if (action === "DRAFT" && !hasTitle && !hasContent) {
+        nextErrors.form =
+          "Enter an announcement title or some content before saving a draft."
+      }
       if (action === "PUBLISH_NOW") {
         const titleResult = titleSchema.safeParse(title)
         if (!titleResult.success)
           nextErrors.title =
             titleResult.error.issues[0]?.message ?? "Invalid title."
+        if (!hasContent)
+          nextErrors.content = "Announcement content is required to publish."
         if (
           !targetAll &&
           !roleIds.length &&
@@ -150,31 +158,51 @@ export function AnnouncementFormPage() {
         <div className="grid gap-2">
           <Label htmlFor="announcement-title">
             Announcement Title
-            <span aria-hidden="true" className="text-destructive">
+            <span aria-hidden="true" className="ml-1 text-destructive">
               *
             </span>
-            <span className="sr-only"> (required)</span>
+            <span className="font-normal text-muted-foreground">
+              {" "}
+              (required to publish)
+            </span>
           </Label>
           <Input
             id="announcement-title"
             value={title}
-            required
             maxLength={200}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => {
+              setTitle(event.target.value)
+              setErrors((current) => ({
+                ...current,
+                title: "",
+                form: "",
+              }))
+            }}
             placeholder="Enter announcement title"
             aria-invalid={Boolean(errors.title)}
+            aria-describedby={
+              errors.title ? "announcement-title-error" : undefined
+            }
             className="h-10 bg-card"
           />
           {errors.title && (
-            <p className="text-sm text-destructive">{errors.title}</p>
+            <p
+              id="announcement-title-error"
+              className="text-sm text-destructive"
+            >
+              {errors.title}
+            </p>
           )}
         </div>
 
         <div className="grid gap-2">
           <Label htmlFor="announcement-description">
-            Announcement Description{" "}
+            Announcement Content
+            <span aria-hidden="true" className="ml-1 text-destructive">
+              *
+            </span>{" "}
             <span className="font-normal text-muted-foreground">
-              (optional)
+              (required to publish)
             </span>
           </Label>
           <Textarea
@@ -182,10 +210,29 @@ export function AnnouncementFormPage() {
             value={description}
             maxLength={100000}
             rows={6}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="Add a short description"
+            onChange={(event) => {
+              setDescription(event.target.value)
+              setErrors((current) => ({
+                ...current,
+                content: "",
+                form: "",
+              }))
+            }}
+            placeholder="Write the announcement content"
+            aria-invalid={Boolean(errors.content)}
+            aria-describedby={
+              errors.content ? "announcement-content-error" : undefined
+            }
             className="min-h-32 resize-y bg-card"
           />
+          {errors.content && (
+            <p
+              id="announcement-content-error"
+              className="text-sm text-destructive"
+            >
+              {errors.content}
+            </p>
+          )}
         </div>
 
         <section className="space-y-4">
@@ -242,6 +289,11 @@ export function AnnouncementFormPage() {
         </section>
 
         <div className="flex flex-wrap gap-3 border-t pt-5">
+          {errors.form && (
+            <p className="w-full text-sm text-destructive" role="alert">
+              {errors.form}
+            </p>
+          )}
           <Button
             type="button"
             variant="outline"

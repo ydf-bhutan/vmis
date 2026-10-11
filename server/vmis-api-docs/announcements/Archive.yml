@@ -20,4 +20,4 @@ settings:
   maxRedirects: 5
   forwardAuthorizationHeader: false
 
-docs: Success 200 with ARCHIVED status and archived_at. Only PUBLISHED is valid. Archived records remain in management history and disappear from user feeds. No DELETE endpoint exists.
+docs: Success 200 with ARCHIVED status and archived_at. Only PUBLISHED is valid. Archived records remain in management history and disappear from user feeds. This endpoint remains available for API compatibility.
