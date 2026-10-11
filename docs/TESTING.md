@@ -70,7 +70,7 @@ Frontend fixtures, backend mocked integration and real provider tests are distin
 - `test_storage_live.py` requires RUN_STORAGE_INTEGRATION_TESTS=true and a dedicated configured private integration prefix; it writes/deletes real objects.
 - `scripts/prepare_location_test_db.py` creates a local validation DB and writes an ignored credential-bearing file.
 - `scripts/verify_*_migrations.py` execute upgrade/downgrade/check operations; inspect target guards and current downgrade refusal conditions.
-- `scripts/validate_merge_migrations.py` assumes the historical 0012 head and creates test databases/Git archives; not current turnkey validation at 0023.
+- `scripts/validate_merge_migrations.py` assumes the historical 0012 head and creates test databases/Git archives; not current turnkey validation at 0024.
 - `scripts/verify_notification_celery.py` uses isolated real API/worker/broker activity and synthetic data; not a read-only lint check.
 - Live registration/management scripts need their isolated validation API and test database, unlike ordinary controlled browser fixtures.
 

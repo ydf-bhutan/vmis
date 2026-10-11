@@ -2,7 +2,6 @@ info:
   name: Get Role
   type: http
   seq: 2
-  description: Retrieve one role and its assigned permission codes. Requires roles.read.
 
 http:
   method: GET
@@ -13,6 +12,11 @@ http:
   auth:
     type: bearer
     token: "{{access_token}}"
+
+runtime:
+  variables:
+    - name: role_id
+      value: 6621d6b2-6d64-487b-b531-83a62d2ba3df
 
 settings:
   encodeUrl: true

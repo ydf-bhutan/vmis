@@ -14,6 +14,7 @@ from app.modules.auth.services.security import hash_password
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.seeders.announcement_permissions import ANNOUNCEMENT_PERMISSIONS
 from app.seeders.badge_permissions import BADGE_PERMISSIONS
 from app.seeders.email_permissions import EMAIL_PERMISSIONS
 from app.seeders.event_skill_permissions import EVENT_SKILL_PERMISSIONS
@@ -21,18 +22,24 @@ from app.seeders.file_permissions import FILE_PERMISSIONS, OWN_FILE_PERMISSIONS
 from app.seeders.location_permissions import LOCATION_PERMISSIONS
 from app.seeders.notification_permissions import NOTIFICATION_PERMISSIONS
 from app.seeders.occupation_permissions import OCCUPATION_PERMISSIONS
-from app.seeders.opportunity_catalog_permissions import OPPORTUNITY_CATALOG_PERMISSIONS
 from app.seeders.onboarding_permissions import (
     ONBOARDING_PERMISSIONS,
     SCOPED_CONSENT_PERMISSIONS,
 )
+from app.seeders.opportunity_catalog_permissions import OPPORTUNITY_CATALOG_PERMISSIONS
 
 PERMISSIONS = {
-    "audit_logs.read": ("View audit logs", "Read retained audit history and deletion reasons."),
+    "audit_logs.read": (
+        "View audit logs",
+        "Read retained audit history and deletion reasons.",
+    ),
     "qualifications.read": ("Read qualifications", "View qualification catalog."),
     "qualifications.create": ("Create qualifications", "Create qualification choices."),
     "qualifications.update": ("Update qualifications", "Edit qualification choices."),
-    "qualifications.deactivate": ("Activate or deactivate qualifications", "Change qualification availability."),
+    "qualifications.deactivate": (
+        "Activate or deactivate qualifications",
+        "Change qualification availability.",
+    ),
     "users.read": ("View users", "View user accounts."),
     "users.create": ("Create users", "Create user accounts."),
     "users.update": (
@@ -114,6 +121,7 @@ PERMISSIONS = {
 
 ADMIN_ROLE = "ADMIN"
 PERMISSIONS.update(EVENT_SKILL_PERMISSIONS)
+PERMISSIONS.update(ANNOUNCEMENT_PERMISSIONS)
 PERMISSIONS.update(BADGE_PERMISSIONS)
 PERMISSIONS.update(NOTIFICATION_PERMISSIONS)
 PERMISSIONS.update(OCCUPATION_PERMISSIONS)
@@ -223,6 +231,7 @@ ROLE_DETAILS.update(
 )
 
 PERMISSION_CATEGORIES = {
+    "announcements": "Organization & Administration",
     "notifications": "Organization & Administration",
     "badge_rules": "Categories & Frameworks",
     "event_types": "Categories & Frameworks",

@@ -18,6 +18,7 @@
 | Catalogs / recognition rules                    | Split domain routers and [catalog public reads](../server/app/modules/catalogs/routers); named/opportunity/qualification/badge features                     |
 | Files                                           | [file routes](../server/app/modules/files/routers); registration/avatar/artwork and domain document controls                                                |
 | Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [onboarding audit](../server/app/modules/onboarding/routers/audit.py); notifications/audit UI |
+| Announcements                                   | [announcement routes](../server/app/modules/announcements/routers), [contract](../server/vmis-api-docs/announcements/README.md); management UI and audience-filtered authenticated feed |
 
 Paths are principally under `/api/v1`. Owner, admin and coordinator variants have distinct contracts. There is no implemented server Vimo endpoint or operational event/attendance API.
 

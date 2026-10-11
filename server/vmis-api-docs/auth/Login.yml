@@ -16,6 +16,9 @@ http:
   auth: inherit
 
 runtime:
+  variables:
+    - name: admin_password
+      value: vmis_admin@123
   scripts:
     - type: after-response
       code: |-

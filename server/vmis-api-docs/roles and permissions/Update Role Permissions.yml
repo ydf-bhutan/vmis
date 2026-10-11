@@ -2,7 +2,6 @@ info:
   name: Update Role Permissions
   type: http
   seq: 6
-  description: Replace the system permissions assigned to a role. Requires permissions.update.
 
 http:
   method: PUT
@@ -23,6 +22,13 @@ http:
   auth:
     type: bearer
     token: "{{access_token}}"
+
+runtime:
+  variables:
+    - name: permission_id
+      value: dfd4b334-ce18-436c-b84b-d9999066fdde
+    - name: role_id
+      value: 6621d6b2-6d64-487b-b531-83a62d2ba3df
 
 settings:
   encodeUrl: true

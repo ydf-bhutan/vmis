@@ -17,6 +17,7 @@ import {
   Heart,
   LayoutDashboard,
   MapPinned,
+  Megaphone,
   Network,
   NotebookTabs,
   ShieldCheck,
@@ -72,6 +73,11 @@ const sections = [
     label: "Overview",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      {
+        label: "Announcements",
+        href: "/dashboard/announcements",
+        icon: Megaphone,
+      },
       { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
       { label: "Vimo Assistant", href: "/dashboard/assistant", icon: Sparkles },
       { label: "Portfolio Directory", href: "#", icon: UsersRound },
@@ -104,7 +110,11 @@ const sections = [
         href: "/dashboard/qualifications",
         icon: GraduationCap,
       },
-      { label: "Occupations", href: "/dashboard/occupations", icon: BriefcaseBusiness },
+      {
+        label: "Occupations",
+        href: "/dashboard/occupations",
+        icon: BriefcaseBusiness,
+      },
       {
         label: "Volunteer Terms",
         href: "/dashboard/volunteer-terms",
@@ -115,7 +125,11 @@ const sections = [
         href: "/dashboard/resource-categories",
         icon: FolderKanban,
       },
-      { label: "Badge & Milestone Rules", href: "/dashboard/badge-rules", icon: Trophy },
+      {
+        label: "Badge & Milestone Rules",
+        href: "/dashboard/badge-rules",
+        icon: Trophy,
+      },
       {
         label: "Organization/Institution Type",
         href: "/dashboard/organization-types",
@@ -218,6 +232,7 @@ export function AppSidebar() {
                 const active =
                   item.href === "/dashboard/roles-permissions" ||
                   item.href === "/dashboard/users" ||
+                  item.href === "/dashboard/announcements" ||
                   item.href === "/dashboard/resource-categories" ||
                   item.href === "/dashboard/volunteer-terms"
                     ? pathname.startsWith(item.href)
