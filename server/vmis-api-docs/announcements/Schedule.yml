@@ -1,0 +1,29 @@
+info:
+  name: Schedule
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{base_url}}/announcements/{{announcement_id}}/schedule"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: '{"scheduled_at":"2026-12-01T10:00:00+06:00"}'
+  auth: inherit
+
+runtime:
+  variables:
+    - name: announcement_id
+      value: 4236ed2c-29f2-49ad-a040-d2f93053e2e5
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: "Success 200. Time must be future and timezone-aware; stored in UTC. DRAFT or SCHEDULED only. Errors: 401, 403, 404, 409, 422."

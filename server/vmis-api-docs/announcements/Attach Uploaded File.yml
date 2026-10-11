@@ -1,0 +1,35 @@
+info:
+  name: Attach Uploaded File
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{base_url}}/announcements/{{announcement_id}}/attachments"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: '{"file_id":"{{attachment_file_id}}"}'
+  auth: inherit
+
+runtime:
+  variables:
+    - name: announcement_id
+      value: 4236ed2c-29f2-49ad-a040-d2f93053e2e5
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        const item = body?.data?.attachments?.find(x => x.file_id === bru.getVar("attachment_file_id"));
+        if (item) bru.setVar("announcement_attachment_id", item.id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: "Success 201. Permission announcements.update plus ownership of a READY ANNOUNCEMENT_ATTACHMENT upload. Promotion and attachment reference commit atomically. Errors: 401, 403, 404, 409, 422."

@@ -36,6 +36,13 @@ type DashboardPage = {
 }
 
 const dashboardPages: DashboardPage[] = [
+  {
+    route: "/dashboard/announcements",
+    title: "Announcements",
+    add: "Create Announcement",
+    edit: "Edit Announcement",
+    details: "View Announcement",
+  },
   { route: "/dashboard/assistant", title: "Vimo Assistant" },
   { route: "/dashboard/notifications", title: "Notifications" },
   {
@@ -183,6 +190,11 @@ function DashboardHeader() {
   const isCreate = Boolean(page) && pathname.endsWith("/new")
   const isEdit = Boolean(page) && pathname.endsWith("/edit")
   const isNested = Boolean(page) && pathname !== page?.route
+  const isAnnouncementView =
+    page?.route === "/dashboard/announcements" &&
+    isNested &&
+    !isCreate &&
+    !isEdit
 
   const roleId =
     page?.route === "/dashboard/roles-permissions" && isEdit
@@ -218,6 +230,19 @@ function DashboardHeader() {
 
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap gap-2 text-[13px]">
+            {isAnnouncementView ? (
+              <>
+                <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbLink
+                    render={<Link href="/dashboard" />}
+                    className="truncate"
+                  >
+                    VMIS
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+              </>
+            ) : null}
             <BreadcrumbItem className="min-w-0">
               {isNested && page ? (
                 <BreadcrumbLink

@@ -1,5 +1,9 @@
 # VMIS API documentation for Bruno
 
+## Announcements
+
+The **Announcements** folder covers draft creation, immediate/scheduled publication, rescheduling, cancellation, editing, archiving, audience-filtered reads, and private attachment upload/download. See the [Announcement API contract](announcements/README.md). Run migration `20261011_0024`, use an account with the relevant `announcements.*` permissions for management requests, and keep signed storage transfers free of VMIS bearer credentials. No announcement DELETE request exists.
+
 ## Notifications and Celery
 
 [Notifications API](notifications/README.md) contains own-inbox/read/dismiss/preferences/SSE and authorized admin sending for in-app only, email only or both, with separate email copy when needed. Existing **Emails** admin requests remain compatible. See [Celery/Redis setup and architecture](../docs/notifications.md) for managed API startup, standalone workers/Beat, templates, retention and migration prerequisites.

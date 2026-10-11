@@ -67,6 +67,7 @@ class UploadPolicyRegistry:
             ),
         }
         for purpose in (
+            "ANNOUNCEMENT_ATTACHMENT",
             "GUARDIAN_CONSENT",
             "ORGANIZATION_DOCUMENT",
             "COORDINATOR_DOCUMENT",

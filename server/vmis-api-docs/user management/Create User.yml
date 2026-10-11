@@ -15,8 +15,8 @@ http:
     type: json
     data: |-
       {
-        "email": "lekiwangmo20052@gmail.com",
-        "full_name": "Invite Tester",
+        "email": "lekiw73@gmail.com",
+        "full_name": "leki",
         "cid": "10701001234",
         "date_of_birth": "2000-01-15",
         "gender": "FEMALE",

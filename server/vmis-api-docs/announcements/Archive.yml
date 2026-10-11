@@ -1,0 +1,23 @@
+info:
+  name: Archive
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{base_url}}/announcements/{{announcement_id}}/archive"
+  auth: inherit
+
+runtime:
+  variables:
+    - name: announcement_id
+      value: 4236ed2c-29f2-49ad-a040-d2f93053e2e5
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: Success 200 with ARCHIVED status and archived_at. Only PUBLISHED is valid. Archived records remain in management history and disappear from user feeds. No DELETE endpoint exists.

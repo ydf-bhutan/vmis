@@ -1,0 +1,16 @@
+info:
+  name: Announcements
+  type: folder
+  seq: 15
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs:
+  content: |
+    # Announcement Management
+
+    Read README.md for full contracts, permissions, audience semantics, storage workflow, and scheduling. Select an environment whose base_url ends in /api/v1, then run auth/Login. Apply migration 20261011_0024. There is intentionally no announcement DELETE request or endpoint.
+  type: text/markdown
