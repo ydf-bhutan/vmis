@@ -43,7 +43,7 @@ def payload(**changes):
     }
 
 
-async def test_draft_edit_publish_search_filter_and_archive(announcements):
+async def test_draft_edit_and_publish(announcements):
     w = announcements
     row = await flows.call(w, "POST", "/announcements", payload(), expected=201)
     assert row["status"] == "DRAFT" and row["published_at"] is None
@@ -78,13 +78,13 @@ async def test_draft_edit_publish_search_filter_and_archive(announcements):
     ] == "Edited announcement"
     published = await flows.call(w, "POST", path + "/publish")
     assert published["status"] == "PUBLISHED" and published["published_at"]
+    published_update = {**update, "title": "Published announcement"}
+    await flows.call(w, "PATCH", path, published_update, expected=409)
     assert (
         len(await flows.call(w, "GET", "/announcements?search=Edited&status=PUBLISHED"))
         == 1
     )
-    assert (await flows.call(w, "POST", path + "/archive"))["status"] == "ARCHIVED"
-    await flows.call(w, "POST", path + "/publish", expected=409)
-    await flows.call(w, "DELETE", path, expected=405)
+    assert len(await flows.call(w, "GET", "/announcements", as_user="volunteer")) == 1
 
 
 async def test_schedule_reschedule_cancel_and_automatic_publication(announcements):
@@ -104,6 +104,20 @@ async def test_schedule_reschedule_cancel_and_automatic_publication(announcement
             w, "POST", path + "/schedule", {"scheduled_at": later.isoformat()}
         )
     )["status"] == "SCHEDULED"
+    update = {
+        key: value
+        for key, value in payload(title="Scheduled edit").items()
+        if key
+        in {
+            "title",
+            "content",
+            "target_all",
+            "role_ids",
+            "location_ids",
+            "organization_ids",
+        }
+    }
+    await flows.call(w, "PATCH", path, update, expected=409)
     assert (await flows.call(w, "POST", path + "/cancel-schedule"))["status"] == "DRAFT"
     await flows.call(
         w, "POST", path + "/schedule", {"scheduled_at": future.isoformat()}
@@ -147,18 +161,25 @@ async def test_role_targeting_and_management_authorization(announcements):
 
 async def test_publish_validation_and_invalid_transitions(announcements):
     w = announcements
-    row = await flows.call(
+    empty = await flows.call(
         w,
         "POST",
         "/announcements",
-        payload(title="", content="", target_all=False),
+        payload(title="", content=""),
         expected=422,
     )
-    assert "detail" in row
-    draft = await flows.call(
-        w, "POST", "/announcements", payload(title="", content=""), expected=201
+    assert "detail" in empty
+    title_draft = await flows.call(
+        w, "POST", "/announcements", payload(content=""), expected=201
     )
-    path = "/announcements/" + draft["id"]
+    await flows.call(
+        w,
+        "POST",
+        "/announcements",
+        payload(title="", content="Partial content"),
+        expected=201,
+    )
+    path = "/announcements/" + title_draft["id"]
     await flows.call(w, "POST", path + "/publish", expected=422)
     await flows.call(
         w,
@@ -171,12 +192,12 @@ async def test_publish_validation_and_invalid_transitions(announcements):
     await flows.call(w, "POST", path + "/archive", expected=409)
 
 
-async def test_published_announcement_allows_an_empty_description(announcements):
-    row = await flows.call(
+async def test_published_announcement_requires_content(announcements):
+    error = await flows.call(
         announcements,
         "POST",
         "/announcements",
         payload(content="", action="PUBLISH_NOW"),
-        expected=201,
+        expected=422,
     )
-    assert row["status"] == "PUBLISHED" and row["content"] == ""
+    assert "detail" in error

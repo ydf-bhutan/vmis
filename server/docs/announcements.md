@@ -8,4 +8,4 @@ The shared Files domain owns upload verification and signed downloads. Announcem
 
 Scheduled publication is reconciled from PostgreSQL by the existing `vmis.notifications.tick` Celery Beat task. Each tick locks a bounded due batch using `SKIP LOCKED`; only `SCHEDULED` rows are changed, making retries safe. Production must run the existing Celery worker and Beat described in [notifications](notifications.md). Development can use the in-app notification worker. If notification workers are intentionally disabled, scheduled publication reconciliation is also disabled.
 
-Migration `20261011_0024` creates the five announcement tables and grants `announcements.read/create/update/publish/archive` to ADMIN. No announcement deletion model or endpoint exists.
+Migration `20261011_0024` creates the five announcement tables and grants the initial announcement permissions to ADMIN. Migration `20261012_0027` removes the superseded `announcements.delete` permission. Announcements do not expose permanent deletion. Only drafts can be edited; published announcements are read-only.

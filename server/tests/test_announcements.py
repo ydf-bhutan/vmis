@@ -3,11 +3,15 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.modules.announcements.models import Announcement
 from app.modules.announcements.schemas import AnnouncementCreate, ScheduleInput
-from app.modules.announcements.services.announcements import validate_publish
+from app.modules.announcements.services.announcements import (
+    validate_draft,
+    validate_publish,
+)
 from app.modules.announcements.services.sanitizer import sanitize_html, visible_text
 
 
@@ -67,11 +71,19 @@ def test_schedule_contract_requires_timezone():
     ).scheduled_at.tzinfo
 
 
-def test_publish_allows_an_empty_optional_description():
-    validate_publish(
-        cast(
-            Announcement,
-            SimpleNamespace(title="Service update", content="", target_all=True),
-        ),
-        has_audience=False,
-    )
+def test_draft_requires_a_title_or_visible_content():
+    with pytest.raises(HTTPException, match="title or content"):
+        validate_draft(" ", "<p><br></p>")
+    validate_draft("Partial title", "")
+    validate_draft("", "<p>Partial content</p>")
+
+
+def test_publish_requires_visible_content():
+    with pytest.raises(HTTPException, match="content is required"):
+        validate_publish(
+            cast(
+                Announcement,
+                SimpleNamespace(title="Service update", content="", target_all=True),
+            ),
+            has_audience=False,
+        )

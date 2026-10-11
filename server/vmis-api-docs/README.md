@@ -2,7 +2,7 @@
 
 ## Announcements
 
-The **Announcements** folder covers draft creation, immediate/scheduled publication, rescheduling, cancellation, editing, archiving, audience-filtered reads, and private attachment upload/download. See the [Announcement API contract](announcements/README.md). Run migration `20261011_0024`, use an account with the relevant `announcements.*` permissions for management requests, and keep signed storage transfers free of VMIS bearer credentials. No announcement DELETE request exists.
+The **Announcements** folder covers draft creation and editing, immediate/scheduled publication, rescheduling, cancellation, archiving, audience-filtered reads, and private attachment upload/download. See the [Announcement API contract](announcements/README.md). Run through migration `20261012_0027`, use an account with the relevant `announcements.*` permissions for management requests, and keep signed storage transfers free of VMIS bearer credentials.
 
 ## Resource Library
 

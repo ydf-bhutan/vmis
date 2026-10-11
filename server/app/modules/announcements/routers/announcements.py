@@ -385,6 +385,8 @@ async def add_attachment(
     private(response)
     async with service.write(files.db):
         row = await service.retrieve(files.db, announcement_id, lock=True)
+        if row.status != "DRAFT":
+            raise HTTPException(409, "Attachments can only be added to drafts")
         await service.attach(files, actor, row, data.file_id)
     return ApiResponse(
         data=await service.read(

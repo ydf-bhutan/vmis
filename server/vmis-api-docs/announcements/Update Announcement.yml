@@ -26,4 +26,4 @@ settings:
   maxRedirects: 5
   forwardAuthorizationHeader: false
 
-docs: "Success 200. Permission `announcements.update`. Published updates retain original published_at; archived records remain archived. Scheduled/published content must remain publication-valid. Errors: 401, 403, 404, 409, 422."
+docs: "Success 200. Permission `announcements.update`. Only DRAFT announcements can be edited; published and scheduled announcements are read-only and return 409. Errors: 401, 403, 404, 409, 422."

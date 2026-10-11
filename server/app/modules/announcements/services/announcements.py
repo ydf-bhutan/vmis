@@ -25,7 +25,7 @@ from app.modules.announcements.schemas import (
     AudienceReference,
     PublishMethod,
 )
-from app.modules.announcements.services.sanitizer import sanitize_html
+from app.modules.announcements.services.sanitizer import sanitize_html, visible_text
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
 from app.modules.locations.models import Location, LocationType
@@ -52,14 +52,27 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
+def validate_draft(title: str, content: str) -> None:
+    if not title.strip() and not visible_text(content):
+        raise HTTPException(
+            422, "Enter a title or content before saving an announcement draft"
+        )
+
+
+def validate_publish_content(title: str, content: str) -> None:
+    if not 3 <= len(title.strip()) <= 200:
+        raise HTTPException(422, "Title must contain 3 to 200 characters")
+    if not visible_text(content):
+        raise HTTPException(422, "Announcement content is required to publish")
+
+
 def validate_publish(
     row: Announcement,
     *,
     schedule: datetime | None = None,
     has_audience: bool | None = None,
 ) -> None:
-    if not 3 <= len(row.title.strip()) <= 200:
-        raise HTTPException(422, "Title must contain 3 to 200 characters")
+    validate_publish_content(row.title, row.content)
     if has_audience is None:
         has_audience = bool(row.roles or row.locations or row.organizations)
     if not row.target_all and not has_audience:
@@ -159,9 +172,7 @@ async def replace_audience(db: AsyncSession, row: Announcement, data) -> None:
                 for value in data.location_ids
             ]
             + [
-                AnnouncementOrganization(
-                    announcement_id=row.id, organization_id=value
-                )
+                AnnouncementOrganization(announcement_id=row.id, organization_id=value)
                 for value in data.organization_ids
             ]
         )
@@ -188,10 +199,15 @@ async def attach(
 async def create(service: FileService, actor: FileActor, data: AnnouncementCreate):
     actor.require("announcements.create")
     db = service.db
+    content = sanitize_html(data.content)
+    if data.action == "DRAFT":
+        validate_draft(data.title, content)
+    else:
+        validate_publish_content(data.title, content)
     async with write(db):
         row = Announcement(
             title=data.title,
-            content=sanitize_html(data.content),
+            content=content,
             created_by_user_id=actor.user_id,
             updated_by_user_id=actor.user_id,
         )
@@ -201,18 +217,14 @@ async def create(service: FileService, actor: FileActor, data: AnnouncementCreat
         await db.flush()
         for file_id in data.attachment_file_ids:
             await attach(service, actor, row, file_id)
-        has_audience = bool(
-            data.role_ids or data.location_ids or data.organization_ids
-        )
+        has_audience = bool(data.role_ids or data.location_ids or data.organization_ids)
         if data.action == "PUBLISH_NOW":
             validate_publish(row, has_audience=has_audience)
             row.status, row.publish_method, row.published_at = "PUBLISHED", "NOW", now()
         elif data.action == "SCHEDULE":
             if data.scheduled_at is None:
                 raise HTTPException(422, "Scheduled publication time is required")
-            validate_publish(
-                row, schedule=data.scheduled_at, has_audience=has_audience
-            )
+            validate_publish(row, schedule=data.scheduled_at, has_audience=has_audience)
             row.status, row.publish_method = "SCHEDULED", "SCHEDULED"
             row.scheduled_at = data.scheduled_at.astimezone(UTC)
         await db.flush()
@@ -236,19 +248,14 @@ async def update(
     actor.require("announcements.update")
     async with write(service.db):
         row = await retrieve(service.db, identifier, lock=True)
+        if row.status != "DRAFT":
+            raise HTTPException(409, "Only draft announcements can be edited")
         row.title = data.title
         row.content = sanitize_html(data.content)
         row.updated_by_user_id = actor.user_id
         await replace_audience(service.db, row, data)
         await service.db.flush()
-        if row.status in {"PUBLISHED", "SCHEDULED"}:
-            validate_publish(
-                row,
-                schedule=row.scheduled_at if row.status == "SCHEDULED" else None,
-                has_audience=bool(
-                    data.role_ids or data.location_ids or data.organization_ids
-                ),
-            )
+        validate_draft(row.title, row.content)
     return await retrieve(service.db, identifier)
 
 
