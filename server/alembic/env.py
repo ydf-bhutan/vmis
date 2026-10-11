@@ -26,6 +26,7 @@ from app.modules.qualifications import models as qualification_models  # noqa: F
 from app.modules.resource_categories import (
     models as resource_category_models,  # noqa: F401
 )
+from app.modules.resources import models as resource_models  # noqa: F401
 from app.modules.roles import models as role_models  # noqa: F401
 from app.modules.sdgs import models as sdg_models  # noqa: F401
 from app.modules.skills import models as skill_models  # noqa: F401

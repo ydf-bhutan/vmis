@@ -18,7 +18,7 @@ VMIS is the Volunteer Management Information System for YDF / Young Volunteers i
 
 `client/`: Next.js 16.2.6 / React 19.2.4 / strict TypeScript / Tailwind 4 / shadcn Base UI / TanStack Query / Zod. Use **pnpm**, respecting `pnpm-lock.yaml`.
 
-`server/`: Python 3.12+, FastAPI, Pydantic, async SQLAlchemy/asyncpg, PostgreSQL, Alembic, private S3-compatible storage, Celery/Redis and SMTP. Use **uv**, respecting `uv.lock`. Current backend catalogs are separate domain packages; there is no `app/modules/resources` package in this checkout.
+`server/`: Python 3.12+, FastAPI, Pydantic, async SQLAlchemy/asyncpg, PostgreSQL, Alembic, private S3-compatible storage, Celery/Redis and SMTP. Use **uv**, respecting `uv.lock`. Catalogs remain separate domain packages; `app/modules/resources` is the managed Resource Library domain, not a catalog aggregation package.
 
 `server/tests/` contains backend tests; `client/scripts/` contains contract/browser verification scripts. `server/vmis-api-docs/` contains runnable API requests. Existing dated implementation reports are historical evidence, not fresh validation.
 

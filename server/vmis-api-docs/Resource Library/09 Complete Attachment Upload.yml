@@ -1,0 +1,26 @@
+info:
+  {
+    name: Complete Attachment Upload,
+    type: http,
+    seq: 9,
+    description: "Verify and complete the uploaded object.",
+  }
+http:
+  {
+    method: POST,
+    url: "{{base_url}}/files/uploads/{{resource_upload_session_id}}/complete",
+    auth: inherit,
+  }
+runtime:
+  scripts:
+    - type: after-response
+      code: 'bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));'
+settings:
+  {
+    encodeUrl: true,
+    timeout: 0,
+    followRedirects: true,
+    maxRedirects: 5,
+    forwardAuthorizationHeader: false,
+  }
+docs: "Success 200. Verifies size, object identity, MIME signature and configured scan status. Errors: 409, 422, 503."

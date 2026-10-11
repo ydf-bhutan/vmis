@@ -14,11 +14,14 @@ ALLOWED_TAGS = {
     "i",
     "u",
     "s",
+    "strike",
     "ul",
     "ol",
     "li",
     "blockquote",
     "a",
+    "sub",
+    "sup",
     "div",
 }
 VOID_TAGS = {"br"}

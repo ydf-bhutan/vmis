@@ -1,6 +1,6 @@
 # Backend instructions
 
-Read [root instructions](../AGENTS.md) and the relevant domain before editing. This checkout uses split catalog packages such as `event_types`, `skills`, `qualifications`, `sdgs` and `badge_rules`; do not copy obsolete `app/modules/resources` imports from another branch or an old report.
+Read [root instructions](../AGENTS.md) and the relevant domain before editing. This checkout uses split catalog packages such as `event_types`, `skills`, `qualifications`, `sdgs` and `badge_rules`. `app/modules/resources` is specifically the managed Resource Library; do not treat it as the obsolete consolidated catalog package described by old reports.
 
 ## Architecture and requests
 

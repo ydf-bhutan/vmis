@@ -23,6 +23,11 @@ type CalendarProps = {
   disabled?: (date: Date) => boolean
   "aria-invalid"?: boolean
   "aria-describedby"?: string
+  placeholder?: string
+  triggerLabel?: string
+  helperText?: string
+  autoComplete?: string
+  futureYears?: number
 }
 
 const weekdays = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
@@ -76,9 +81,15 @@ export function Calendar({
   disabled,
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
+  placeholder = "DD/MM/YYYY",
+  triggerLabel = "Open date calendar",
+  helperText = "Choose a date",
+  autoComplete = "off",
+  futureYears = 0,
 }: CalendarProps) {
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(() => formatDate(value))
+  const [draft, setDraft] = useState<string | null>(null)
+  const displayedDraft = draft ?? formatDate(value)
   const selectedDate = value ? new Date(`${value}T00:00:00`) : new Date()
   const [month, setMonth] = useState(
     () => new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
@@ -99,7 +110,7 @@ export function Calendar({
   function selectDate(date: Date) {
     const isoDate = dateToIso(date)
     onValueChange(isoDate)
-    setDraft(formatDate(isoDate))
+    setDraft(null)
     onManualError?.(undefined)
     setOpen(false)
   }
@@ -120,19 +131,22 @@ export function Calendar({
 
     const nextCursor = Math.min(
       nextDraft.length,
-      digitsBeforeCursor + Number(digitsBeforeCursor > 2) + Number(digitsBeforeCursor > 4)
+      digitsBeforeCursor +
+        Number(digitsBeforeCursor > 2) +
+        Number(digitsBeforeCursor > 4)
     )
     requestAnimationFrame(() => {
-      if (document.activeElement === input) input.setSelectionRange(nextCursor, nextCursor)
+      if (document.activeElement === input)
+        input.setSelectionRange(nextCursor, nextCursor)
     })
   }
 
   function validateDraft() {
-    if (!draft) {
+    if (!displayedDraft) {
       onManualError?.(undefined)
       return
     }
-    const parsed = parseDate(draft)
+    const parsed = parseDate(displayedDraft)
     if (!parsed) {
       onManualError?.("Enter a real date in DD/MM/YYYY format.")
       return
@@ -144,11 +158,15 @@ export function Calendar({
       return
     }
     onValueChange(parsed)
+    setDraft(null)
     onManualError?.(undefined)
   }
 
   const currentYear = new Date().getFullYear()
-  const years = Array.from({ length: 121 }, (_, index) => currentYear - index)
+  const years = Array.from(
+    { length: 121 + futureYears },
+    (_, index) => currentYear + futureYears - index
+  )
 
   return (
     <div className="flex w-full">
@@ -156,12 +174,16 @@ export function Calendar({
         id={id}
         type="text"
         inputMode="numeric"
-        autoComplete="bday"
+        autoComplete={autoComplete}
         maxLength={10}
-        placeholder="DD/MM/YYYY"
-        value={draft}
+        placeholder={placeholder}
+        value={displayedDraft}
         onChange={(event) =>
-          updateDraft(event.currentTarget.value, event.currentTarget, event.currentTarget.selectionStart)
+          updateDraft(
+            event.currentTarget.value,
+            event.currentTarget,
+            event.currentTarget.selectionStart
+          )
         }
         onBlur={validateDraft}
         aria-invalid={ariaInvalid}
@@ -173,19 +195,21 @@ export function Calendar({
         onOpenChange={(nextOpen) => {
           setOpen(nextOpen)
           if (nextOpen) {
-            const typedDate = parseDate(draft)
+            const typedDate = parseDate(displayedDraft)
             const dateToShow = typedDate
               ? new Date(`${typedDate}T00:00:00`)
               : value
                 ? new Date(`${value}T00:00:00`)
                 : new Date()
-            setMonth(new Date(dateToShow.getFullYear(), dateToShow.getMonth(), 1))
+            setMonth(
+              new Date(dateToShow.getFullYear(), dateToShow.getMonth(), 1)
+            )
           }
         }}
       >
         <Popover.Trigger
           type="button"
-          aria-label="Open date of birth calendar"
+          aria-label={triggerLabel}
           aria-invalid={ariaInvalid}
           className={cn(
             "inline-flex h-9 w-10 shrink-0 items-center justify-center rounded-r-lg border border-l-0 border-input bg-card text-muted-foreground outline-none hover:bg-muted focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -204,8 +228,13 @@ export function Calendar({
                   size="icon-sm"
                   aria-label="Previous month"
                   onClick={() =>
-                    setMonth((current) =>
-                      new Date(current.getFullYear(), current.getMonth() - 1, 1)
+                    setMonth(
+                      (current) =>
+                        new Date(
+                          current.getFullYear(),
+                          current.getMonth() - 1,
+                          1
+                        )
                     )
                   }
                 >
@@ -215,13 +244,17 @@ export function Calendar({
                   value={String(month.getMonth())}
                   onValueChange={(nextMonth) => {
                     if (typeof nextMonth === "string") {
-                      setMonth((current) =>
-                        new Date(current.getFullYear(), Number(nextMonth), 1)
+                      setMonth(
+                        (current) =>
+                          new Date(current.getFullYear(), Number(nextMonth), 1)
                       )
                     }
                   }}
                 >
-                  <SelectTrigger aria-label="Select month" className="h-8 min-w-[112px] px-2 text-xs">
+                  <SelectTrigger
+                    aria-label="Select month"
+                    className="h-8 min-w-[112px] px-2 text-xs"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -236,13 +269,17 @@ export function Calendar({
                   value={String(month.getFullYear())}
                   onValueChange={(year) => {
                     if (typeof year === "string") {
-                      setMonth((current) =>
-                        new Date(Number(year), current.getMonth(), 1)
+                      setMonth(
+                        (current) =>
+                          new Date(Number(year), current.getMonth(), 1)
                       )
                     }
                   }}
                 >
-                  <SelectTrigger aria-label="Select year" className="h-8 min-w-[82px] px-2 text-xs">
+                  <SelectTrigger
+                    aria-label="Select year"
+                    className="h-8 min-w-[82px] px-2 text-xs"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -259,8 +296,13 @@ export function Calendar({
                   size="icon-sm"
                   aria-label="Next month"
                   onClick={() =>
-                    setMonth((current) =>
-                      new Date(current.getFullYear(), current.getMonth() + 1, 1)
+                    setMonth(
+                      (current) =>
+                        new Date(
+                          current.getFullYear(),
+                          current.getMonth() + 1,
+                          1
+                        )
                     )
                   }
                 >
@@ -268,7 +310,7 @@ export function Calendar({
                 </Button>
               </div>
               <p className="mb-2 text-center text-xs text-muted-foreground">
-                Choose a date of birth
+                {helperText}
               </p>
               <div role="grid" aria-label="Choose date">
                 <div role="row" className="mb-1 grid grid-cols-7">
@@ -295,13 +337,17 @@ export function Calendar({
                         type="button"
                         role="gridcell"
                         aria-selected={isSelected}
-                        aria-label={date.toLocaleDateString("en", { dateStyle: "full" })}
+                        aria-label={date.toLocaleDateString("en", {
+                          dateStyle: "full",
+                        })}
                         disabled={isDisabled}
                         onClick={() => selectDate(date)}
                         className={cn(
                           "mx-auto flex size-9 items-center justify-center rounded-md text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30",
                           !isCurrentMonth && "text-muted-foreground/50",
-                          isToday && !isSelected && "border border-primary-text",
+                          isToday &&
+                            !isSelected &&
+                            "border border-primary-text",
                           isSelected &&
                             "bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover hover:text-primary-button-foreground"
                         )}

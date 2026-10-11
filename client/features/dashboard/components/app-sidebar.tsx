@@ -181,7 +181,11 @@ const sections = [
         href: "/dashboard/announcements",
         icon: Megaphone,
       },
-      { label: "Resource Library", href: "/resources", icon: LibraryBig },
+      {
+        label: "Resource Library",
+        href: "/dashboard/resources",
+        icon: LibraryBig,
+      },
     ],
   },
 ]
@@ -240,6 +244,7 @@ export function AppSidebar() {
                   item.href === "/dashboard/roles-permissions" ||
                   item.href === "/dashboard/users" ||
                   item.href === "/dashboard/announcements" ||
+                  item.href === "/dashboard/resources" ||
                   item.href === "/dashboard/resource-categories" ||
                   item.href === "/dashboard/volunteer-terms"
                     ? pathname.startsWith(item.href)

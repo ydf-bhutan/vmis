@@ -6,19 +6,20 @@
 
 ## Endpoint families and consumers
 
-| Family                                          | Implementation / frontend consumer                                                                                                                          |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auth/accounts/profiles                          | [auth routers](../server/app/modules/auth/routers), [user routers](../server/app/modules/users/routers); client auth/users/account/registration             |
-| Roles/permissions                               | [roles](../server/app/modules/roles/routers), [permissions](../server/app/modules/permissions/routers); permissions UI                                      |
-| Public/onboarding policy and verification       | [onboarding routes](../server/app/modules/onboarding/routers); owner-aware registration                                                                     |
-| Organizations/proposals/memberships             | [organization routes](../server/app/modules/organizations/routers); organizations/types/requests/membership features                                        |
-| Coordinator applications/assignments            | [coordinator routes](../server/app/modules/coordinators/routers); application/assignment review                                                             |
-| Volunteer directory/profile/consent/eligibility | [volunteer routes](../server/app/modules/volunteers/routers); volunteers/consent/account/registration                                                       |
-| Geography                                       | [location routes](../server/app/modules/locations/routers); admin tree and public selectors                                                                 |
-| Catalogs / recognition rules                    | Split domain routers and [catalog public reads](../server/app/modules/catalogs/routers); named/opportunity/qualification/badge features                     |
-| Files                                           | [file routes](../server/app/modules/files/routers); registration/avatar/artwork and domain document controls                                                |
-| Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [onboarding audit](../server/app/modules/onboarding/routers/audit.py); notifications/audit UI |
+| Family                                          | Implementation / frontend consumer                                                                                                                                                      |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth/accounts/profiles                          | [auth routers](../server/app/modules/auth/routers), [user routers](../server/app/modules/users/routers); client auth/users/account/registration                                         |
+| Roles/permissions                               | [roles](../server/app/modules/roles/routers), [permissions](../server/app/modules/permissions/routers); permissions UI                                                                  |
+| Public/onboarding policy and verification       | [onboarding routes](../server/app/modules/onboarding/routers); owner-aware registration                                                                                                 |
+| Organizations/proposals/memberships             | [organization routes](../server/app/modules/organizations/routers); organizations/types/requests/membership features                                                                    |
+| Coordinator applications/assignments            | [coordinator routes](../server/app/modules/coordinators/routers); application/assignment review                                                                                         |
+| Volunteer directory/profile/consent/eligibility | [volunteer routes](../server/app/modules/volunteers/routers); volunteers/consent/account/registration                                                                                   |
+| Geography                                       | [location routes](../server/app/modules/locations/routers); admin tree and public selectors                                                                                             |
+| Catalogs / recognition rules                    | Split domain routers and [catalog public reads](../server/app/modules/catalogs/routers); named/opportunity/qualification/badge features                                                 |
+| Files                                           | [file routes](../server/app/modules/files/routers); registration/avatar/artwork and domain document controls                                                                            |
+| Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [onboarding audit](../server/app/modules/onboarding/routers/audit.py); notifications/audit UI                             |
 | Announcements                                   | [announcement routes](../server/app/modules/announcements/routers), [contract](../server/vmis-api-docs/announcements/README.md); management UI and audience-filtered authenticated feed |
+| Resource Library                                | [resource routes](../server/app/modules/resources/routers), [contract](../server/docs/resources.md); management UI, role-filtered authenticated library and private attachments         |
 
 Paths are principally under `/api/v1`. Owner, admin and coordinator variants have distinct contracts. There is no implemented server Vimo endpoint or operational event/attendance API.
 
