@@ -6,6 +6,7 @@ info:
 request:
   auth: inherit
 
+#docs
 docs:
   content: |-
     # Account settings
