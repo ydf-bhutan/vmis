@@ -58,8 +58,6 @@ export function AnnouncementFormPage() {
         if (!titleResult.success)
           nextErrors.title =
             titleResult.error.issues[0]?.message ?? "Invalid title."
-        if (!hasContent)
-          nextErrors.content = "Announcement content is required to publish."
         if (
           !targetAll &&
           !roleIds.length &&
@@ -161,10 +159,6 @@ export function AnnouncementFormPage() {
             <span aria-hidden="true" className="ml-1 text-destructive">
               *
             </span>
-            <span className="font-normal text-muted-foreground">
-              {" "}
-              (required to publish)
-            </span>
           </Label>
           <Input
             id="announcement-title"
@@ -197,12 +191,9 @@ export function AnnouncementFormPage() {
 
         <div className="grid gap-2">
           <Label htmlFor="announcement-description">
-            Announcement Content
-            <span aria-hidden="true" className="ml-1 text-destructive">
-              *
-            </span>{" "}
+            Announcement Description{" "}
             <span className="font-normal text-muted-foreground">
-              (required to publish)
+              (optional)
             </span>
           </Label>
           <Textarea
@@ -214,25 +205,12 @@ export function AnnouncementFormPage() {
               setDescription(event.target.value)
               setErrors((current) => ({
                 ...current,
-                content: "",
                 form: "",
               }))
             }}
-            placeholder="Write the announcement content"
-            aria-invalid={Boolean(errors.content)}
-            aria-describedby={
-              errors.content ? "announcement-content-error" : undefined
-            }
+            placeholder="Add a short description"
             className="min-h-32 resize-y bg-card"
           />
-          {errors.content && (
-            <p
-              id="announcement-content-error"
-              className="text-sm text-destructive"
-            >
-              {errors.content}
-            </p>
-          )}
         </div>
 
         <section className="space-y-4">

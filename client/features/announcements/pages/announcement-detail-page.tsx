@@ -313,7 +313,7 @@ export function AnnouncementDetailPage({
               id="announcement-content-heading"
               className="text-sm font-semibold"
             >
-              Content
+              Description
             </h3>
             <div className="mt-3 max-w-3xl">
               {editing ? (
@@ -325,7 +325,7 @@ export function AnnouncementDetailPage({
                     htmlFor="edit-announcement-content"
                     className="sr-only"
                   >
-                    Announcement Content
+                    Announcement Description
                   </Label>
                   <Textarea
                     id="edit-announcement-content"
@@ -336,16 +336,11 @@ export function AnnouncementDetailPage({
                       setContent(event.target.value)
                       setErrors((current) => ({
                         ...current,
-                        content: "",
                         form: "",
                       }))
                     }}
-                    aria-invalid={Boolean(errors.content)}
                     className="min-h-36 resize-y bg-background"
                   />
-                  {errors.content && (
-                    <p className="text-sm text-destructive">{errors.content}</p>
-                  )}
                   {errors.form && (
                     <p className="text-sm text-destructive" role="alert">
                       {errors.form}
@@ -379,7 +374,7 @@ export function AnnouncementDetailPage({
                 />
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  No content provided.
+                  No description provided.
                 </p>
               )}
             </div>

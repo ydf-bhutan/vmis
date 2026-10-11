@@ -20,4 +20,4 @@ settings:
   maxRedirects: 5
   forwardAuthorizationHeader: false
 
-docs: Success 200 with PUBLISHED status and actual UTC published_at. Only DRAFT/SCHEDULED is valid; other states return 409. Invalid publication content/audience returns 422. Also 401, 403, 404.
+docs: Success 200 with PUBLISHED status and actual UTC published_at. Only DRAFT/SCHEDULED is valid; other states return 409. Invalid title/audience returns 422. The description is optional. Also 401, 403, 404.

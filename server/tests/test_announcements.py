@@ -78,12 +78,11 @@ def test_draft_requires_a_title_or_visible_content():
     validate_draft("", "<p>Partial content</p>")
 
 
-def test_publish_requires_visible_content():
-    with pytest.raises(HTTPException, match="content is required"):
-        validate_publish(
-            cast(
-                Announcement,
-                SimpleNamespace(title="Service update", content="", target_all=True),
-            ),
-            has_audience=False,
-        )
+def test_publish_allows_an_empty_description():
+    validate_publish(
+        cast(
+            Announcement,
+            SimpleNamespace(title="Service update", content="", target_all=True),
+        ),
+        has_audience=False,
+    )
