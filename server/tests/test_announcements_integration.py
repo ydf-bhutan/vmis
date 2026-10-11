@@ -192,12 +192,12 @@ async def test_publish_validation_and_invalid_transitions(announcements):
     await flows.call(w, "POST", path + "/archive", expected=409)
 
 
-async def test_published_announcement_requires_content(announcements):
-    error = await flows.call(
+async def test_published_announcement_allows_empty_description(announcements):
+    row = await flows.call(
         announcements,
         "POST",
         "/announcements",
         payload(content="", action="PUBLISH_NOW"),
-        expected=422,
+        expected=201,
     )
-    assert "detail" in error
+    assert row["status"] == "PUBLISHED" and row["content"] == ""

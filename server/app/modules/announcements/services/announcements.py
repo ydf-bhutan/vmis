@@ -59,11 +59,9 @@ def validate_draft(title: str, content: str) -> None:
         )
 
 
-def validate_publish_content(title: str, content: str) -> None:
+def validate_publish_title(title: str) -> None:
     if not 3 <= len(title.strip()) <= 200:
         raise HTTPException(422, "Title must contain 3 to 200 characters")
-    if not visible_text(content):
-        raise HTTPException(422, "Announcement content is required to publish")
 
 
 def validate_publish(
@@ -72,7 +70,7 @@ def validate_publish(
     schedule: datetime | None = None,
     has_audience: bool | None = None,
 ) -> None:
-    validate_publish_content(row.title, row.content)
+    validate_publish_title(row.title)
     if has_audience is None:
         has_audience = bool(row.roles or row.locations or row.organizations)
     if not row.target_all and not has_audience:
@@ -203,7 +201,7 @@ async def create(service: FileService, actor: FileActor, data: AnnouncementCreat
     if data.action == "DRAFT":
         validate_draft(data.title, content)
     else:
-        validate_publish_content(data.title, content)
+        validate_publish_title(data.title)
     async with write(db):
         row = Announcement(
             title=data.title,

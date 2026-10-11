@@ -22,7 +22,7 @@ There is no announcement deletion endpoint or UI.
 
 `target_all: true` clears specific criteria. Otherwise at least one valid active role, Dzongkhag, or organization is required. Categories combine with AND: when roles and Dzongkhags are supplied, a user must match both. IDs within one category combine with OR. Effective, unexpired role assignments are used. Location eligibility includes the user's profile ancestry and live area assignment; institution eligibility includes active memberships and live coordinator assignments. Hidden details and attachments return 404.
 
-Title is trimmed and limited to 200 characters. Publication requires 3+ title characters and visible content. Rich HTML is server-sanitized to basic formatting, safe HTTP(S)/mailto links, and constrained alignment. Drafts may retain a partial title or partial content, but cannot be saved when both are empty. All request models reject extra fields.
+Title is trimmed and limited to 200 characters. Publication requires 3+ title characters; the description is optional. Rich HTML is server-sanitized to basic formatting, safe HTTP(S)/mailto links, and constrained alignment. Drafts may retain a partial title or partial description, but cannot be saved when both are empty. All request models reject extra fields.
 
 Status transitions are `DRAFT → PUBLISHED`, `DRAFT → SCHEDULED`, `SCHEDULED → DRAFT/PUBLISHED/SCHEDULED`, and `PUBLISHED → ARCHIVED`. Only drafts can be edited or receive new attachments. Published announcements are read-only and remain visible to their selected audience. Invalid transitions return 409.
 
