@@ -20,6 +20,7 @@ async def get_user_permission_codes(
         .where(
             UserRole.user_id == user_id,
             Role.is_active.is_(True),
+            Permission.is_active.is_(True),
             (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now),
         )
         .distinct()

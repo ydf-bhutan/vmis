@@ -1,0 +1,43 @@
+from enum import StrEnum
+
+
+class FileStatus(StrEnum):
+    PENDING_UPLOAD = "PENDING_UPLOAD"
+    UPLOADED = "UPLOADED"
+    VALIDATING = "VALIDATING"
+    READY = "READY"
+    REJECTED = "REJECTED"
+    FAILED = "FAILED"
+    DELETED = "DELETED"
+
+
+class FileVisibility(StrEnum):
+    PRIVATE = "PRIVATE"
+    INTERNAL = "INTERNAL"
+    PUBLIC = "PUBLIC"
+
+
+class UploadType(StrEnum):
+    SINGLE = "SINGLE"
+    MULTIPART = "MULTIPART"
+
+
+class UploadStatus(StrEnum):
+    INITIATED = "INITIATED"
+    UPLOADING = "UPLOADING"
+    COMPLETED = "COMPLETED"
+    ABORTED = "ABORTED"
+    EXPIRED = "EXPIRED"
+    FAILED = "FAILED"
+
+
+class ScanStatus(StrEnum):
+    NOT_CONFIGURED = "NOT_CONFIGURED"
+    PENDING = "PENDING"
+    CLEAN = "CLEAN"
+    INFECTED = "INFECTED"
+    ERROR = "ERROR"
+
+
+GENERAL_PRIVATE_DOCUMENT = "GENERAL_PRIVATE_DOCUMENT"
+GENERAL_PRIVATE_IMAGE = "GENERAL_PRIVATE_IMAGE"

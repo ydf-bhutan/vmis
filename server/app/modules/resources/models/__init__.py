@@ -1,4 +1,7 @@
-from app.modules.resources.models.resource_category import ResourceCategory
-from app.modules.resources.models.volunteer_term import VolunteerTerm
+from app.modules.resources.models.resource import (
+    Resource,
+    ResourceAttachment,
+    ResourceRole,
+)
 
-__all__ = ["ResourceCategory", "VolunteerTerm"]
+__all__ = ["Resource", "ResourceAttachment", "ResourceRole"]

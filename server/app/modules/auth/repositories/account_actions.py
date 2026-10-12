@@ -27,4 +27,5 @@ async def get_account_action_token_for_update(
         select(AccountActionToken)
         .where(AccountActionToken.token_hash == token_hash)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )

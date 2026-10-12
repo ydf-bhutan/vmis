@@ -1,0 +1,46 @@
+info:
+  name: List Occupations
+  type: http
+  seq: 1
+  description: Requires occupations.read. See folder README for the complete contract.
+
+http:
+  method: GET
+  url: "{{base_url}}/occupations?page=1&page_size=10&sort_by=name&sort_order=asc"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("Expected HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # List Occupations
+
+  `GET /api/v1/occupations?page=1&page_size=10&sort_by=name&sort_order=asc`. Permission: `occupations.read`. Success: `200`.
+
+  List supports bounded pagination, literal case-insensitive search on name/description, optional is_active=true/false, and allowlisted sorting. Get returns 404 for an unknown UUID.
+
+  Success uses `{ success: true, message, data }`; list also includes `meta`.
+  Record fields: `id`, `name`, `description`, `is_active`, `created_at`, `updated_at`.
+  Errors use `{ detail }`: 401 missing/expired authentication; 403 missing permission;
+  404 record not found; 409 duplicate trimmed/case-insensitive name or a referenced
+  record on deletion; 422 invalid UUID, body, pagination, filter or sort value.
+
+  Descriptions are plain text. The UI renders text safely, without HTML interpretation.
+  The server enforces permissions even if requests bypass the dashboard.

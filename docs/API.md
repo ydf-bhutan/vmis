@@ -1,0 +1,52 @@
+# API architecture and integration
+
+## Authoritative definitions
+
+[main.py](../server/app/main.py) mounts domain routers. With a configured running server, `/docs`, `/redoc` and `/openapi.json` expose generated contracts. [API collection guide](../server/vmis-api-docs/README.md) and focused module docs provide executable requests. Do not maintain a second exhaustive copied endpoint catalog here.
+
+## Endpoint families and consumers
+
+| Family                                          | Implementation / frontend consumer                                                                                                                                                      |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth/accounts/profiles                          | [auth routers](../server/app/modules/auth/routers), [user routers](../server/app/modules/users/routers); client auth/users/account/registration                                         |
+| Roles/permissions                               | [roles](../server/app/modules/roles/routers), [permissions](../server/app/modules/permissions/routers); permissions UI                                                                  |
+| Public/onboarding policy and verification       | [onboarding routes](../server/app/modules/onboarding/routers); owner-aware registration                                                                                                 |
+| Organizations/proposals/memberships             | [organization routes](../server/app/modules/organizations/routers); organizations/types/requests/membership features                                                                    |
+| Coordinator applications/assignments            | [coordinator routes](../server/app/modules/coordinators/routers); application/assignment review                                                                                         |
+| Volunteer directory/profile/consent/eligibility | [volunteer routes](../server/app/modules/volunteers/routers); volunteers/consent/account/registration                                                                                   |
+| Geography                                       | [location routes](../server/app/modules/locations/routers); admin tree and public selectors                                                                                             |
+| Catalogs / recognition rules                    | Split domain routers and [catalog public reads](../server/app/modules/catalogs/routers); named/opportunity/qualification/badge features                                                 |
+| Files                                           | [file routes](../server/app/modules/files/routers); registration/avatar/artwork and domain document controls                                                                            |
+| Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [onboarding audit](../server/app/modules/onboarding/routers/audit.py); notifications/audit UI                             |
+| Announcements                                   | [announcement routes](../server/app/modules/announcements/routers), [contract](../server/vmis-api-docs/announcements/README.md); management UI and audience-filtered authenticated feed |
+| Resource Library                                | [resource routes](../server/app/modules/resources/routers), [contract](../server/docs/resources.md); management UI, role-filtered authenticated library and private attachments         |
+
+Paths are principally under `/api/v1`. Owner, admin and coordinator variants have distinct contracts. There is no implemented server Vimo endpoint or operational event/attendance API.
+
+## Client transport
+
+[http.ts](../client/lib/api/http.ts) is the JSON transport; [authenticated-request.ts](../client/lib/api/authenticated-request.ts) supplies memory bearer/refresh-once behaviour. `NEXT_PUBLIC_API_BASE_URL` is an origin, embedded at build, never a credential. Origin validation requires HTTPS outside permitted development localhost cases.
+
+Most private requests send browser credentials for the refresh cookie and a bearer access token. Presigned storage PUT deliberately omits API credentials and uses signed headers. SSE deliberately uses a direct bearer streaming fetch with credentials omitted. Registration's owner-aware wrapper verifies the authenticated account when tokens change and reconciles uncertain submitted records.
+
+## Responses, errors and lists
+
+[Response models](../server/app/shared/responses.py) define success, optional message and data. Example structure:
+
+```json
+{ "success": true, "message": null, "data": {} }
+```
+
+Page lists have `data: []` and `meta` fields page/page_size/total_items/total_pages/has_next/has_previous. Page starts at 1; default 20 and maximum 100, while feature consumers may choose 10/20. Empty lists may have total_pages 0. Notifications use cursor metadata; small public catalogs can return arrays. Do not treat every list as the same contract.
+
+Errors use `detail` strings or validation arrays, not a universal success=false envelope. Common meanings: 401 identity, 403 permission, 404 missing/isolated record, 409 duplicate/state/FK/storage conflict, 422 validation, 429 specific cooldown/lockout, 503 unavailable capability. User deletion intentionally returns 204 without JSON; other deletes may return `ApiResponse[None]`.
+
+Validate search/filter/sort at the schema boundary, parameterize queries and preserve stable ordering. Do not silently map all domain methods to one CRUD convention: existing qualification/type/profile PATCH, named-catalog PUT/status and organization lifecycle actions differ.
+
+## Authorization and extension
+
+Inject current user/WorkflowActor and enforce the required permission plus ownership/target scope/current state. Hiding a control is insufficient. Generated OpenAPI describes shape; it does not prove a production account has permissions or the applied schema is current.
+
+For an endpoint change, inspect its consumer and tests, update schema/types together, preserve error/204/page behaviour, register the router if new, and update runnable request docs where materially needed. Trace transaction ownership and file/outbox side effects. [Business rules](BUSINESS_RULES.md), [security](SECURITY.md), [testing](TESTING.md).
+
+Known differences such as account-keyed versus older unscoped query families and incomplete audit coverage are documented in [status](PROJECT_STATUS.md). Do not invent API fields to fill UI columns; existing views sometimes explicitly label missing values.

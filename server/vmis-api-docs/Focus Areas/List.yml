@@ -1,0 +1,24 @@
+info:
+  name: List Focus Areas
+  type: http
+  seq: 1
+  description: Requires focus_areas.read.
+http:
+  method: GET
+  url: "{{base_url}}/focus-areas?page=1&page_size=20&sort_by=name&sort_order=asc"
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |-
+  # List Focus Areas
+
+  `GET /api/v1/focus-areas`. Requires `focus_areas.read`. Parameters: page (1+), page_size (1-100), search (name/description), is_active, sort_by (name, status, created_at), sort_order (asc/desc). Returns data array and pagination meta.
+
+  All routes require a bearer access token from **auth → Login** and the permission shown here. A 401 indicates missing/invalid authentication; 403 means the account lacks `focus_areas.read`; 404 means the ID does not exist; 409 indicates a duplicate or reference conflict; 422 indicates invalid body/query input. See the catalog folder Docs for the auth setup, role grant workflow, and response examples.

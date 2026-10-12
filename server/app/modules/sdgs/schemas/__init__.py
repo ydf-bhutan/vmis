@@ -1,8 +1,3 @@
-from app.modules.sdgs.schemas.sdg import (
-    SDGCreate,
-    SDGRead,
-    SDGStatusUpdate,
-    SDGUpdate,
-)
+from app.modules.sdgs.schemas.sdg import SdgCreate, SdgRead
 
-__all__ = ["SDGCreate", "SDGRead", "SDGStatusUpdate", "SDGUpdate"]
+__all__ = ["SdgCreate", "SdgRead"]

@@ -1,0 +1,12 @@
+info:
+  name: 06 Admin Locations
+  type: folder
+  seq: 6
+docs:
+  content: |
+    # 06 Admin Locations
+
+    Create QA roots/child, exercise real parent moves, read the tree, and change leaf lifecycle.
+
+    See each request's Docs tab for its contract and the Locations folder Docs for setup.
+  type: text/markdown

@@ -1,16 +1,18 @@
 import uuid
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
-from pydantic import SecretStr
 
 from app.core.config import Settings
 from app.modules.auth.models import AccountActionToken
+from app.modules.auth.services.account_link_tokens import token_for
 from app.modules.auth.services.auth import set_password_from_account_token
+from app.modules.emails.models import EmailJob
+from app.modules.emails.services.templates import SuppressedEmail, render
 from app.modules.users.models import User, UserStatus
-from app.modules.users.services.email import send_account_link
+from app.modules.users.services.management import _issue_account_link
 
 
 def settings(**overrides: object) -> Settings:
@@ -18,77 +20,50 @@ def settings(**overrides: object) -> Settings:
         "database_url": "postgresql+asyncpg://test:test@localhost/test",
         "jwt_secret_key": "test-secret-that-is-longer-than-32-characters",
         # Keep tests independent from SMTP values in the developer's .env file.
-        "from_email": None,
-        "smtp_host": None,
-        "smtp_username": None,
-        "smtp_password": None,
+        "email_from_address": None,
+        "email_smtp_host": "smtp.gmail.com",
+        "email_smtp_username": None,
+        "email_smtp_password": None,
+        "email_enabled": False,
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]
 
 
-def test_smtp_email_uses_configured_transport_without_exposing_token(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = MagicMock()
-    transport = MagicMock()
-    transport.return_value.__enter__.return_value = client
-    monkeypatch.setattr("app.modules.users.services.email.smtplib.SMTP", transport)
-
-    send_account_link(
-        settings(
-            from_email="no-reply@example.com",
-            smtp_host="smtp.example.com",
-            smtp_port=587,
-            smtp_username="smtp-user",
-            smtp_password=SecretStr("smtp-secret"),
-            frontend_url="http://localhost:3000/",
-        ),
-        "person@example.com",
-        "INVITATION",
-        "one-time-token",
+@pytest.mark.asyncio
+async def test_account_invitation_queues_only_reference_and_renders_valid_pending_user(
+    monkeypatch,
+):
+    config = settings(
+        email_from_address="no-reply@example.com", frontend_url="http://localhost:3000/"
     )
-
-    transport.assert_called_once_with("smtp.example.com", 587, timeout=30)
-    client.starttls.assert_called_once_with()
-    client.login.assert_called_once_with("smtp-user", "smtp-secret")
-    message = client.send_message.call_args.args[0]
+    user = User(id=uuid.uuid4(), email="person@example.com", status=UserStatus.PENDING)
+    session = AsyncMock()
+    captured = []
+    session.add = captured.append
+    enqueue = AsyncMock()
+    monkeypatch.setattr(
+        "app.modules.users.services.management.EmailService.enqueue", enqueue
+    )
+    await _issue_account_link(session, user, "INVITATION", config)
+    action = captured[0]
+    queued = enqueue.call_args.args[0]
+    assert queued.context == {"token_id": str(action.id)}
+    raw = token_for(action.id, config)
+    assert raw not in str(queued.model_dump())
+    assert action.token_hash != raw
+    session.get.side_effect = [user, action, user]
+    message = await render(
+        session, EmailJob(id=uuid.uuid4(), **queued.model_dump()), config
+    )
     assert (
-        "http://localhost:3000/set-password?token=one-time-token"
-        in message.get_content()
+        f"http://localhost:3000/set-password?token={raw}"
+        in message.get_body(preferencelist=("plain",)).get_content()
     )
-
-
-def test_email_requires_complete_configuration() -> None:
-    with pytest.raises(HTTPException) as error:
-        send_account_link(
-            settings(), "person@example.com", "RECOVERY", "one-time-token"
-        )
-    assert error.value.status_code == 503
-
-
-def test_gmail_app_password_display_spaces_are_removed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = MagicMock()
-    transport = MagicMock()
-    transport.return_value.__enter__.return_value = client
-    monkeypatch.setattr("app.modules.users.services.email.smtplib.SMTP", transport)
-
-    send_account_link(
-        settings(
-            from_email="no-reply@example.com",
-            smtp_host="smtp.gmail.com",
-            smtp_port=587,
-            smtp_username="smtp-user",
-            smtp_password=SecretStr("abcd efgh ijkl mnop"),
-        ),
-        "person@example.com",
-        "RECOVERY",
-        "one-time-token",
-    )
-
-    client.login.assert_called_once_with("smtp-user", "abcdefghijklmnop")
+    action.used_at = datetime.now(UTC)
+    session.get.side_effect = [user, action, user]
+    with pytest.raises(SuppressedEmail):
+        await render(session, EmailJob(id=uuid.uuid4(), **queued.model_dump()), config)
 
 
 @pytest.mark.asyncio
@@ -106,8 +81,10 @@ async def test_expired_account_token_is_rejected(
         AsyncMock(return_value=action),
     )
     with pytest.raises(HTTPException) as error:
+        session = AsyncMock()
+        session.scalar.return_value = action
         await set_password_from_account_token(
-            AsyncMock(), "expired-token", "a-long-new-password"
+            session, "expired-token", "a-long-new-password"
         )
     assert error.value.status_code == 400
 
@@ -130,6 +107,7 @@ async def test_recovery_token_is_single_use_and_preserves_status(
         expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
     session = AsyncMock()
+    session.scalar.side_effect = [action, user]
     monkeypatch.setattr(
         "app.modules.auth.services.auth.get_account_action_token_for_update",
         AsyncMock(return_value=action),

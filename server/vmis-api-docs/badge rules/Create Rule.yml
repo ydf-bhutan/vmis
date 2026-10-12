@@ -1,0 +1,66 @@
+info:
+  name: Create Rule
+  type: http
+  seq: 3
+  description: Requires badge_rules.create. Full contract is in the Badge Rules README.
+
+http:
+  method: POST
+  url: "{{base_url}}/badge-rules"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Bronze Volunteer",
+        "description": "Recognition for verified volunteer service.",
+        "badge_file_id": null,
+        "eligible_user_type": "VOLUNTEER",
+        "measurement_type": "VERIFIED_VOLUNTEER_HOURS",
+        "threshold_value": "100",
+        "award_method": "AUTOMATIC",
+        "effective_at": "2026-10-08T10:00:00+06:00",
+        "expires_at": null,
+        "display_order": 0
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 201", () => bru.expect(res.getStatus()).to.equal(201));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+        if (res.getStatus() === 201 && body?.data?.id) {
+          bru.setVar("badge_rule_id", body.data.id);
+          bru.setVar("recognition_level_id", body.data.recognition_level_id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Create Rule
+
+  `POST /api/v1/badge-rules`. Success: 201. Permission: `badge_rules.create`.
+
+  Creates one recognition level and its one rule in one transaction. Name is unique case-insensitively across active/inactive definitions. Omit is_active to create an Active rule, matching the dashboard add form. Availability can be changed afterward through Update Rule Status. The API still accepts an explicit initial boolean for existing clients. Artwork is optional; attach only an owned, verified BADGE_ARTWORK file. Create captures badge_rule_id.
+
+  Success uses `{success,message,data}`; List also returns `meta`.
+  Errors use `{detail}`: 401 missing/expired session; 403 insufficient permission;
+  404 unknown rule/file; 409 duplicate, in-use, expired or unavailable file;
+  413 excessive upload size; 422 invalid data or unsafe artwork; 503 unavailable storage.
+
+  This API configures recognition rules; automatic award processing and volunteer
+  award records are outside this management module. No awards or certificates are
+  issued by saving or activating a rule. See README for the exact fields, compatible
+  measurements, SVG restrictions, date semantics, upload steps and ERD decisions.

@@ -1,0 +1,49 @@
+info:
+  name: Mark Read
+  type: http
+  seq: 3
+
+http:
+  method: PATCH
+  url: "{{base_url}}/me/notifications/{{notification_id}}/read"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "is_read": true
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+
+docs: |
+  # Mark Read
+
+  `PATCH /api/v1/me/notifications/{{notification_id}}/read`. Success: 200.
+
+  Mark an owned inbox receipt read. Set false to mark unread. The ID is a recipient receipt ID, not a shared message ID. Foreign IDs return 404.
+
+  Use auth/Login and the inherited access_token. All own-inbox APIs require an
+  active account, and all queries derive the recipient from authentication.
+  Errors use {detail}: 401 invalid session; 403 insufficient admin permissions;
+  404 unavailable/foreign receipt; 409 idempotency content conflict; 422 invalid
+  cursor, fields, relative link or category; 429 excessive SSE streams.
+
+  Read README.md for channel semantics, batching, preferences, templates, delivery
+  guarantees, Celery/Redis deployment, retention, and full request/response fields.

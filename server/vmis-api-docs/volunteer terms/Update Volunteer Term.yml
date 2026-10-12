@@ -28,3 +28,19 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |
+  # Update Volunteer Term
+
+  Replace a volunteer term's editable fields. Requires volunteer_terms.update.
+
+  Method: `PUT`. URL: `{{base_url}}/volunteer-terms/{{volunteer_term_id}}`. Success: `200`.
+  Response: `{ success, message, data }`.
+  ## Request body
+
+  JSON fields: `name`, `description`, `duration_years`. Use the example above; field validation follows the OpenAPI schema.
+
+  ## Security
+
+  Supply the shared bearer access_token. Permissions are enforced on the server.
+  Errors: 401 for invalid sessions, 403 for missing permission, 404 for missing IDs, 409 for catalog conflicts and 422 for invalid fields.

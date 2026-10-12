@@ -1,0 +1,52 @@
+info:
+  name: Update Occupation Status
+  type: http
+  seq: 5
+  description: Requires occupations.deactivate. See folder README for the complete contract.
+
+http:
+  method: PATCH
+  url: "{{base_url}}/occupations/{{occupation_id}}/status"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "is_active": false
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("Expected HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Update Occupation Status
+
+  `PATCH /api/v1/occupations/{{occupation_id}}/status`. Permission: `occupations.deactivate`. Success: `200`.
+
+  Sets availability explicitly with a JSON boolean is_active. The deactivate permission grants both activation and deactivation. String booleans and unexpected properties are rejected. Repeating the same status is safe.
+
+  Success uses `{ success: true, message, data }`; list also includes `meta`.
+  Record fields: `id`, `name`, `description`, `is_active`, `created_at`, `updated_at`.
+  Errors use `{ detail }`: 401 missing/expired authentication; 403 missing permission;
+  404 record not found; 409 duplicate trimmed/case-insensitive name or a referenced
+  record on deletion; 422 invalid UUID, body, pagination, filter or sort value.
+
+  Descriptions are plain text. The UI renders text safely, without HTML interpretation.
+  The server enforces permissions even if requests bypass the dashboard.

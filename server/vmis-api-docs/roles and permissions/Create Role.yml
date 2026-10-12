@@ -26,6 +26,9 @@ http:
     token: "{{access_token}}"
 
 runtime:
+  variables:
+    - name: permission_id
+      value: dfd4b334-ce18-436c-b84b-d9999066fdde
   scripts:
     - type: after-response
       code: |-

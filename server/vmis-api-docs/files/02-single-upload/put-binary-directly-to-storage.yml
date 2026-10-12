@@ -1,0 +1,68 @@
+info:
+  name: PUT binary directly to storage
+  type: http
+  seq: 2
+http:
+  method: PUT
+  url: '{{upload_url}}'
+  headers:
+    - name: Content-Type
+      value: application/pdf
+    - name: x-amz-meta-file-id
+      value: '{{file_id}}'
+  body:
+    type: file
+    data:
+      - filePath: '{{single_file_path}}'
+        contentType: application/pdf
+        selected: true
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["single_file_path", "upload_url"];
+        for (const name of required) {
+         const value=bru.getVar(name) ?? bru.getEnvVar(name);
+         if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing " + name + "; configure Files environment or run the preceding request.");
+        }
+        const headers = bru.getVar('single_required_headers');
+        if (!headers) throw new Error('Create the single upload first.');
+        for (const [name, value] of Object.entries(headers)) req.setHeader(name, value);
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+settings:
+  encodeUrl: false
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # PUT binary directly to storage
+
+  `PUT {{upload_url}}`
+
+  Select the original PDF as the binary body. Before-request code sends every required signed header. No VMIS bearer auth or cookie is sent to storage. This request bypasses FastAPI.
+
+  ## Authorization and prerequisites
+
+  No VMIS Authorization header. The signed URL grants only the requested storage operation until its expiry.
+  Prerequisite variables: `single_file_path`, `upload_url`.
+
+  ## Request headers
+
+  Single PUT: send every `required_headers` value returned by Create Upload (Content-Type, x-amz-meta-file-id and encryption header if returned). Multipart part PUT: use the exact binary slice; normally no additional signed headers. Direct GET: use the captured signed URL unchanged. Do not add VMIS bearer authentication, re-encode the URL, or follow redirects.
+
+  ## Response
+
+  Expected **HTTP 200**. Direct storage responses are binary or empty, not the VMIS JSON envelope.
+
+  Direct S3 responses do not use the JSON envelope. Successful PUT is normally empty and includes ETag; successful GET returns raw file bytes with attachment disposition. The part scripts capture ETags automatically.
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

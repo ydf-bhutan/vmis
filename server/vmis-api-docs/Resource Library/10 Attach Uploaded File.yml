@@ -1,0 +1,29 @@
+info:
+  {
+    name: Attach Uploaded File,
+    type: http,
+    seq: 10,
+    description: "Promote and attach a completed owned upload.",
+  }
+http:
+  method: POST
+  url: "{{base_url}}/resources/{{resource_id}}/attachments"
+  headers: [{ name: Content-Type, value: application/json }]
+  body: { type: json, data: '{"file_id":"{{resource_file_id}}"}' }
+  auth: inherit
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        const item = body?.data?.attachments?.find(x => x.file_id === bru.getVar("resource_file_id"));
+        if (item) bru.setVar("resource_attachment_id", item.id);
+settings:
+  {
+    encodeUrl: true,
+    timeout: 0,
+    followRedirects: true,
+    maxRedirects: 5,
+    forwardAuthorizationHeader: false,
+  }
+docs: "Success 201. Requires resources.update. File promotion and the resource attachment reference commit atomically."

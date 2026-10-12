@@ -33,6 +33,16 @@ import type {
   ManagedUserInput,
 } from "@/features/users/types/managed-user"
 import { useVolunteerTerms } from "@/features/volunteer-terms/hooks/use-volunteer-terms"
+import { CountrySelect } from "@/features/locations/components/selectors/country-select"
+import {
+  useCountryHierarchy,
+  useCountryOptions,
+  useLocationChildren,
+  useRootLocations,
+} from "@/features/locations/hooks/use-public-locations"
+import type { LocationSummary } from "@/features/locations/types"
+import { useQualifications } from "@/features/qualifications/hooks/use-qualifications"
+import { useOrganizations } from "@/features/organizations/hooks/use-organizations"
 
 const emptyForm: ManagedUserInput = {
   fullName: "",
@@ -48,7 +58,7 @@ const emptyForm: ManagedUserInput = {
   organization: "",
   dzongkhag: "",
   gewog: "",
-  village: "",
+  chiwog: "",
   role: "",
   reasonForJoining: "",
 }
@@ -127,7 +137,7 @@ const userSchema = z.object({
   organization: z.string().trim(),
   dzongkhag: z.string().trim().min(1, "Dzongkhag is required."),
   gewog: z.string().trim().min(1, "Gewog is required."),
-  village: z.string().trim().min(1, "Village is required."),
+  chiwog: z.string().trim(),
   role: z.string().min(1, "Assigned role is required."),
   reasonForJoining: z.string(),
 })
@@ -144,6 +154,17 @@ export function UserForm({
   const queryClient = useQueryClient()
   const rolesQuery = useRoles()
   const volunteerTermsQuery = useVolunteerTerms()
+  const countriesQuery = useCountryOptions()
+  const qualificationsQuery = useQualifications({ page: 1, page_size: 100 })
+  const organizationsQuery = useOrganizations({
+    page: 1,
+    page_size: 100,
+    status: "ACTIVE",
+  })
+  const [selectedCountryId, setSelectedCountryId] = useState("")
+  const [selectedLocationPath, setSelectedLocationPath] = useState<
+    LocationSummary[]
+  >([])
   const initial = useMemo<ManagedUserInput>(
     () =>
       user
@@ -161,7 +182,7 @@ export function UserForm({
             organization: user.organization,
             dzongkhag: user.dzongkhag,
             gewog: user.gewog,
-            village: user.village,
+            chiwog: user.chiwog,
             role: user.role,
             reasonForJoining: user.reasonForJoining,
           }
@@ -170,6 +191,42 @@ export function UserForm({
   )
   const [values, setValues] = useState<ManagedUserInput>(initial)
   const [errors, setErrors] = useState<FormErrors>({})
+  const countryId =
+    selectedCountryId ||
+    countriesQuery.data?.find((country) => country.name === values.country)
+      ?.id ||
+    ""
+  const locationHierarchyQuery = useCountryHierarchy(countryId)
+  const locationTypes = locationHierarchyQuery.data?.types ?? []
+  const dzongkhagType = locationTypes.find((type) => type.code === "DZONGKHAG")
+  const gewogType = locationTypes.find((type) => type.code === "GEWOG")
+  const chiwogType = locationTypes.find((type) => type.code === "CHIWOG")
+  const rootLocationsQuery = useRootLocations(
+    countryId,
+    { page: 1, page_size: 100 },
+    Boolean(countryId)
+  )
+  const selectedDzongkhag = selectedLocationPath.find(
+    (location) => location.location_type_id === dzongkhagType?.id
+  )
+  const selectedGewog = selectedLocationPath.find(
+    (location) => location.location_type_id === gewogType?.id
+  )
+  const selectedChiwog = selectedLocationPath.find(
+    (location) => location.location_type_id === chiwogType?.id
+  )
+  const gewogsQuery = useLocationChildren(
+    countryId,
+    selectedDzongkhag?.id ?? "",
+    { location_type_code: "GEWOG", page: 1, page_size: 100 },
+    Boolean(selectedDzongkhag)
+  )
+  const chiwogsQuery = useLocationChildren(
+    countryId,
+    selectedGewog?.id ?? "",
+    { location_type_code: "CHIWOG", page: 1, page_size: 100 },
+    Boolean(selectedGewog)
+  )
   const createMutation = useMutation({
     mutationFn: createManagedUser,
     onSuccess: async (createdUser) => {
@@ -236,12 +293,22 @@ export function UserForm({
       marital_status: result.data.maritalStatus,
       phone: result.data.phone.trim() || null,
       qualification: result.data.qualification.trim() || null,
-      country: result.data.country,
+      country: selectedCountryId
+        ? (countriesQuery.data?.find(
+            (country) => country.id === selectedCountryId
+          )?.name ?? result.data.country)
+        : result.data.country,
       volunteer_term: result.data.volunteerTerm,
       organization: result.data.organization || null,
-      dzongkhag: result.data.dzongkhag,
-      gewog: result.data.gewog,
-      village: result.data.village,
+      dzongkhag: selectedLocationPath.length
+        ? (selectedLocationPath[0]?.name ?? "")
+        : result.data.dzongkhag,
+      gewog: selectedLocationPath.length
+        ? (selectedLocationPath[1]?.name ?? "")
+        : result.data.gewog,
+      chiwog: selectedLocationPath.length
+        ? (selectedLocationPath[2]?.name ?? "")
+        : result.data.chiwog,
       role_id: role.id,
     })
     if (mode === "create") createMutation.mutate(payload)
@@ -302,6 +369,7 @@ export function UserForm({
         >
           <SelectTrigger
             id={key}
+            className="w-full bg-card data-[size=default]:h-9"
             aria-invalid={Boolean(errors[key])}
             aria-describedby={errors[key] ? `${key}-error` : undefined}
           >
@@ -450,16 +518,73 @@ export function UserForm({
               "Select your marital status"
             )}
           </div>
-          <div className="lg:col-span-6">
-            {textField(
-              "qualification",
-              "Qualification",
-              false,
-              "Enter qualification"
-            )}
+          <div className="space-y-2 lg:col-span-6">
+            <Label htmlFor="qualification">Qualification</Label>
+            <Select
+              value={values.qualification || null}
+              onValueChange={(value) => update("qualification", value ?? "")}
+            >
+              <SelectTrigger
+                id="qualification"
+                className="w-full bg-card data-[size=default]:h-9"
+                aria-invalid={Boolean(errors.qualification)}
+              >
+                <SelectValue
+                  placeholder={
+                    qualificationsQuery.isPending
+                      ? "Loading qualifications…"
+                      : "Select qualification"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent searchable>
+                {values.qualification &&
+                !(qualificationsQuery.data?.data ?? []).some(
+                  (item) => item.name === values.qualification
+                ) ? (
+                  <SelectItem value={values.qualification}>
+                    {values.qualification}
+                  </SelectItem>
+                ) : null}
+                {(qualificationsQuery.data?.data ?? [])
+                  .filter(
+                    (item) =>
+                      item.is_active || item.name === values.qualification
+                  )
+                  .map((item) => (
+                    <SelectItem key={item.id} value={item.name}>
+                      {item.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            {errors.qualification ? (
+              <FieldError>{errors.qualification}</FieldError>
+            ) : null}
+            {qualificationsQuery.isError ? (
+              <p role="alert" className="text-xs text-destructive">
+                Could not load qualifications from the API.
+              </p>
+            ) : null}
           </div>
           <div className="lg:col-span-6">
-            {textField("country", "Country", true, "Enter country")}
+            <CountrySelect
+              label="Country"
+              required
+              value={countryId}
+              onValueChange={(id) => {
+                const country = countriesQuery.data?.find(
+                  (item) => item.id === id
+                )
+                setSelectedCountryId(id)
+                setSelectedLocationPath([])
+                update("country", country?.name ?? "")
+                update("dzongkhag", "")
+                update("gewog", "")
+                update("chiwog", "")
+              }}
+            />
+            {errors.country ? <FieldError>{errors.country}</FieldError> : null}
           </div>
           <div className="lg:col-span-6">
             {selectField(
@@ -469,23 +594,225 @@ export function UserForm({
               "Select volunteer term"
             )}
           </div>
-          <div className="lg:col-span-6">
-            {textField(
-              "organization",
-              "Organization",
-              false,
-              "Enter organization"
-            )}
+          <div className="space-y-2 lg:col-span-6">
+            <Label htmlFor="organization">Organization</Label>
+            <Select
+              value={values.organization || "none"}
+              onValueChange={(value) =>
+                update("organization", value === "none" ? "" : (value ?? ""))
+              }
+            >
+              <SelectTrigger
+                id="organization"
+                className="w-full bg-card data-[size=default]:h-9"
+              >
+                <SelectValue
+                  placeholder={
+                    organizationsQuery.isPending
+                      ? "Loading organizations…"
+                      : "Select organization (optional)"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent searchable>
+                <SelectItem value="none">No organization</SelectItem>
+                {[
+                  ...(values.organization &&
+                  !(organizationsQuery.data?.data ?? []).some(
+                    (item) => item.name === values.organization
+                  )
+                    ? [
+                        {
+                          id: `current-${values.organization}`,
+                          name: values.organization,
+                        },
+                      ]
+                    : []),
+                  ...(organizationsQuery.data?.data ?? []),
+                ].map((item) => (
+                  <SelectItem key={item.id} value={item.name}>
+                    {item.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {organizationsQuery.isError ? (
+              <p role="alert" className="text-xs text-destructive">
+                Could not load organizations from the API.
+              </p>
+            ) : null}
           </div>
-          <div className="lg:col-span-6">
-            {textField("dzongkhag", "Dzongkhag", true, "Enter dzongkhag")}
+          <div className="space-y-2 lg:col-span-6">
+            <Label htmlFor="dzongkhag">Dzongkhag *</Label>
+            <Select
+              value={selectedDzongkhag?.id ?? (values.dzongkhag || null)}
+              items={[
+                ...(values.dzongkhag && !selectedDzongkhag
+                  ? [{ value: values.dzongkhag, label: values.dzongkhag }]
+                  : []),
+                ...(rootLocationsQuery.data?.data ?? [])
+                  .filter(
+                    (location) =>
+                      !dzongkhagType ||
+                      location.location_type_id === dzongkhagType.id
+                  )
+                  .map((location) => ({
+                    value: location.id,
+                    label: location.name,
+                  })),
+              ]}
+              disabled={
+                rootLocationsQuery.isPending || rootLocationsQuery.isError
+              }
+              onValueChange={(id) => {
+                const row = rootLocationsQuery.data?.data.find(
+                  (location) => location.id === id
+                )
+                setSelectedLocationPath(row ? [row] : [])
+                update("dzongkhag", row?.name ?? "")
+                update("gewog", "")
+                update("chiwog", "")
+              }}
+            >
+              <SelectTrigger
+                id="dzongkhag"
+                className="w-full bg-card data-[size=default]:h-9"
+                aria-invalid={Boolean(errors.dzongkhag)}
+              >
+                <SelectValue placeholder="Select Dzongkhag" />
+              </SelectTrigger>
+              <SelectContent searchable>
+                {values.dzongkhag && !selectedDzongkhag ? (
+                  <SelectItem value={values.dzongkhag}>
+                    {values.dzongkhag}
+                  </SelectItem>
+                ) : null}
+                {(rootLocationsQuery.data?.data ?? [])
+                  .filter(
+                    (location) =>
+                      !dzongkhagType ||
+                      location.location_type_id === dzongkhagType.id
+                  )
+                  .map((location) => (
+                    <SelectItem key={location.id} value={location.id}>
+                      {location.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            {errors.dzongkhag ? (
+              <FieldError>{errors.dzongkhag}</FieldError>
+            ) : null}
           </div>
-          <div className="lg:col-span-6">
-            {textField("gewog", "Gewog", true, "Enter gewog")}
-          </div>
-          <div className="lg:col-span-6">
-            {textField("village", "Village", true, "Enter village")}
-          </div>
+          {(selectedDzongkhag || values.gewog) && (
+            <div className="space-y-2 lg:col-span-6">
+              <Label htmlFor="gewog">Gewog *</Label>
+              <Select
+                value={selectedGewog?.id ?? (values.gewog || null)}
+                items={[
+                  ...(values.gewog && !selectedGewog
+                    ? [{ value: values.gewog, label: values.gewog }]
+                    : []),
+                  ...(gewogsQuery.data?.data ?? []).map((location) => ({
+                    value: location.id,
+                    label: location.name,
+                  })),
+                ]}
+                disabled={
+                  !selectedDzongkhag ||
+                  gewogsQuery.isPending ||
+                  gewogsQuery.isError
+                }
+                onValueChange={(id) => {
+                  const row = gewogsQuery.data?.data.find(
+                    (location) => location.id === id
+                  )
+                  setSelectedLocationPath(
+                    selectedDzongkhag
+                      ? row
+                        ? [selectedDzongkhag, row]
+                        : [selectedDzongkhag]
+                      : []
+                  )
+                  update("gewog", row?.name ?? "")
+                  update("chiwog", "")
+                }}
+              >
+                <SelectTrigger
+                  id="gewog"
+                  className="w-full bg-card data-[size=default]:h-9"
+                  aria-invalid={Boolean(errors.gewog)}
+                >
+                  <SelectValue placeholder="Select Gewog" />
+                </SelectTrigger>
+                <SelectContent searchable>
+                  {values.gewog && !selectedGewog ? (
+                    <SelectItem value={values.gewog}>{values.gewog}</SelectItem>
+                  ) : null}
+                  {(gewogsQuery.data?.data ?? []).map((location) => (
+                    <SelectItem key={location.id} value={location.id}>
+                      {location.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {errors.gewog ? <FieldError>{errors.gewog}</FieldError> : null}
+            </div>
+          )}
+          {(selectedGewog || values.chiwog) && (
+            <div className="space-y-2 lg:col-span-6">
+              <Label htmlFor="chiwog">Chiwog</Label>
+              <Select
+                value={selectedChiwog?.id ?? (values.chiwog || null)}
+                items={[
+                  ...(values.chiwog && !selectedChiwog
+                    ? [{ value: values.chiwog, label: values.chiwog }]
+                    : []),
+                  ...(chiwogsQuery.data?.data ?? []).map((location) => ({
+                    value: location.id,
+                    label: location.name,
+                  })),
+                ]}
+                disabled={
+                  !selectedGewog ||
+                  chiwogsQuery.isPending ||
+                  chiwogsQuery.isError
+                }
+                onValueChange={(id) => {
+                  const row = chiwogsQuery.data?.data.find(
+                    (location) => location.id === id
+                  )
+                  setSelectedLocationPath(
+                    selectedGewog
+                      ? row
+                        ? [selectedDzongkhag!, selectedGewog, row]
+                        : [selectedDzongkhag!, selectedGewog]
+                      : []
+                  )
+                  update("chiwog", row?.name ?? "")
+                }}
+              >
+                <SelectTrigger
+                  id="chiwog"
+                  className="w-full bg-card data-[size=default]:h-9"
+                >
+                  <SelectValue placeholder="Select Chiwog (optional)" />
+                </SelectTrigger>
+                <SelectContent searchable>
+                  {values.chiwog && !selectedChiwog ? (
+                    <SelectItem value={values.chiwog}>
+                      {values.chiwog}
+                    </SelectItem>
+                  ) : null}
+                  {(chiwogsQuery.data?.data ?? []).map((location) => (
+                    <SelectItem key={location.id} value={location.id}>
+                      {location.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="lg:col-span-6">
             {selectField("role", "Assign role", true, "Assign a role")}
           </div>

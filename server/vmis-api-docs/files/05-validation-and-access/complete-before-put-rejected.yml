@@ -1,0 +1,74 @@
+info:
+  name: Complete before PUT rejected
+  type: http
+  seq: 6
+http:
+  method: POST
+  url: '{{base_url}}/files/uploads/{{pending_session_id}}/complete'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["access_token", "pending_session_id"];
+        for (const name of required) {
+         const value=bru.getVar(name) ?? bru.getEnvVar(name);
+         if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing " + name + "; configure Files environment or run the preceding request.");
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 409", function () { expect(res.getStatus()).to.equal(409); });
+        test("Error detail", function () { expect(res.getBody()).to.have.property("detail"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Complete before PUT rejected
+
+  `POST /api/v1/files/uploads/{{pending_session_id}}/complete`
+
+  A client claiming upload success is insufficient: HEAD must find the staged object. The session remains retryable until expiry.
+
+  ## Authorization and prerequisites
+
+  Requires `files.upload`. Existing sessions must belong to the current user; a caller with `files.manage` may manage another user's session, but still needs `files.upload`.
+  Send `Authorization: Bearer {{access_token}}`. Run Login first; refresh uses the cookie jar.
+  Prerequisite variables: `access_token`, `pending_session_id`.
+
+  ## Request headers
+
+  JSON bodies use `Content-Type: application/json`. Bodyless completion, abort, download-url, DELETE and purge requests require no JSON payload. Files API responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+  ## Parameters
+
+  | Name | Location | Required | Type and limits |
+  | --- | --- | --- | --- |
+  | `upload_session_id` | path | yes | uuid |
+
+  ## Response
+
+  Expected **HTTP 409**, with FastAPI detail. This is a deliberate negative example.
+
+  ### Example response
+
+  Illustrative values; IDs, timestamps, limits and permissions depend on the server. URL/JWT placeholders are not usable credentials.
+
+  ```json
+  {
+    "detail": "Upload object is missing; PUT the file before completing"
+  }
+  ```
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

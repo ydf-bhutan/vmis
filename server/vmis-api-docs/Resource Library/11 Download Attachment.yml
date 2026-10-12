@@ -1,0 +1,26 @@
+info:
+  {
+    name: Download Attachment,
+    type: http,
+    seq: 11,
+    description: "Authorize an exact attachment and return a short-lived signed URL.",
+  }
+http:
+  {
+    method: GET,
+    url: "{{base_url}}/resources/{{resource_id}}/attachments/{{resource_attachment_id}}",
+    auth: inherit,
+  }
+runtime:
+  scripts:
+    - type: after-response
+      code: 'bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));'
+settings:
+  {
+    encodeUrl: true,
+    timeout: 0,
+    followRedirects: true,
+    maxRedirects: 5,
+    forwardAuthorizationHeader: false,
+  }
+docs: "Success 200 with file_id, download_url and expires_at. Resource visibility and attachment ownership are rechecked. Errors: 401, 404, 409, 503."

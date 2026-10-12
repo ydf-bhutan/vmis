@@ -1,1 +1,1 @@
-"""Volunteer-term and resource-category management."""
+"""Managed resource-library domain."""

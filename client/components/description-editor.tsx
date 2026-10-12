@@ -12,6 +12,10 @@ import {
   Superscript,
   Undo2,
   Redo2,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Link as LinkIcon,
 } from "lucide-react"
 import {
   Select,
@@ -21,6 +25,7 @@ import {
   SelectItem,
 } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { cleanDescription } from "@/lib/description"
 
 const tools = [
@@ -34,6 +39,9 @@ const tools = [
   { label: "Superscript", command: "superscript", icon: Superscript },
   { label: "Undo", command: "undo", icon: Undo2 },
   { label: "Redo", command: "redo", icon: Redo2 },
+  { label: "Align left", command: "justifyLeft", icon: AlignLeft },
+  { label: "Align center", command: "justifyCenter", icon: AlignCenter },
+  { label: "Align right", command: "justifyRight", icon: AlignRight },
 ]
 
 export function DescriptionEditor({
@@ -44,6 +52,7 @@ export function DescriptionEditor({
   labelId,
   errorId,
   placeholder,
+  required = true,
 }: {
   initialHtml: string
   onChange: (html: string) => void
@@ -52,19 +61,32 @@ export function DescriptionEditor({
   labelId: string
   errorId: string
   placeholder: string
+  required?: boolean
 }) {
   const editor = useRef<HTMLDivElement>(null)
   const selection = useRef<Range | null>(null)
+  const lastLocalHtml = useRef<string | null>(null)
   const [empty, setEmpty] = useState(true)
+  const [linkOpen, setLinkOpen] = useState(false)
+  const [linkValue, setLinkValue] = useState("")
   useEffect(() => {
     if (!editor.current) return
+    if (initialHtml === lastLocalHtml.current) return
     const clean = cleanDescription(initialHtml)
-    editor.current.innerHTML = clean.html
+    // The parent echoes each edit back through `initialHtml`. Replacing the DOM
+    // in that case moves the contentEditable caret to the start, which makes
+    // ordinary typing appear in reverse order. Only write for a real external
+    // change, such as loading a saved description into the editor.
+    if (editor.current.innerHTML !== clean.html) {
+      editor.current.innerHTML = clean.html
+    }
+    lastLocalHtml.current = clean.html
     setEmpty(!clean.text)
   }, [initialHtml])
   function publish() {
     if (!editor.current) return
-    onChange(editor.current.innerHTML)
+    lastLocalHtml.current = editor.current.innerHTML
+    onChange(lastLocalHtml.current)
     setEmpty(!editor.current.textContent?.trim())
   }
   function rememberSelection() {
@@ -79,7 +101,10 @@ export function DescriptionEditor({
       current.removeAllRanges()
       current.addRange(selection.current)
     }
-    document.execCommand(command, false)
+    const separator = command.indexOf(":")
+    const name = separator === -1 ? command : command.slice(0, separator)
+    const argument = separator === -1 ? undefined : command.slice(separator + 1)
+    document.execCommand(name, false, argument)
     rememberSelection()
     publish()
   }
@@ -89,7 +114,7 @@ export function DescriptionEditor({
     >
       <div
         role="toolbar"
-        aria-label="Description formatting"
+        aria-label="Rich text formatting"
         className="flex flex-wrap items-center gap-0.5 border-b border-border bg-muted px-2 py-1.5"
       >
         <Select
@@ -130,6 +155,42 @@ export function DescriptionEditor({
             <tool.icon className="size-3.5" />
           </Button>
         ))}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Add link"
+          title="Add link"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setLinkOpen((open) => !open)}
+          className="size-7"
+        >
+          <LinkIcon className="size-3.5" />
+        </Button>
+        {linkOpen ? (
+          <div className="flex min-w-56 flex-1 items-center gap-1 pl-1">
+            <Input
+              value={linkValue}
+              onChange={(event) => setLinkValue(event.target.value)}
+              placeholder="https://example.org"
+              aria-label="Link URL"
+              className="h-7 min-w-36 bg-background text-xs"
+            />
+            <Button
+              type="button"
+              size="sm"
+              className="h-7"
+              disabled={!/^(https?:|mailto:)/i.test(linkValue.trim())}
+              onClick={() => {
+                format(`createLink:${linkValue.trim()}`)
+                setLinkValue("")
+                setLinkOpen(false)
+              }}
+            >
+              Apply
+            </Button>
+          </div>
+        ) : null}
       </div>
       <div className="relative">
         {empty ? (
@@ -146,7 +207,7 @@ export function DescriptionEditor({
           role="textbox"
           aria-labelledby={labelId}
           aria-multiline="true"
-          aria-required="true"
+          aria-required={required}
           aria-invalid={invalid}
           aria-describedby={invalid ? errorId : undefined}
           contentEditable

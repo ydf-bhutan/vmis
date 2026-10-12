@@ -2,7 +2,6 @@ info:
   name: Update Role Status
   type: http
   seq: 6
-  description: Activate or deactivate a role from the Roles & Permissions status toggle.
 
 http:
   method: PATCH
@@ -21,6 +20,11 @@ http:
   auth:
     type: bearer
     token: "{{access_token}}"
+
+runtime:
+  variables:
+    - name: role_id
+      value: 6621d6b2-6d64-487b-b531-83a62d2ba3df
 
 settings:
   encodeUrl: true

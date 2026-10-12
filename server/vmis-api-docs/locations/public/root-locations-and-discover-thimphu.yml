@@ -1,0 +1,129 @@
+info:
+  name: Root Locations and discover Thimphu
+  type: http
+  seq: 5
+http:
+  method: GET
+  url: '{{base_url}}/locations/roots?country_id={{bt_country_id}}&page_size=100'
+  headers:
+    - name: Accept
+      value: application/json
+  params:
+    - name: country_id
+      value: '{{bt_country_id}}'
+      type: query
+      description: uuid
+    - name: page
+      value: '1'
+      type: query
+      description: 'integer; minimum: `1`; default: `1`'
+      disabled: true
+    - name: page_size
+      value: '100'
+      type: query
+      description: 'integer; minimum: `1`; maximum: `100`; default: `20`'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["bt_country_id"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+    - type: after-response
+      code: |
+        bru.deleteVar("bt_root_id");
+        const rows = res.getBody()?.data;
+        const found = Array.isArray(rows) ? rows.find(row => row.name === "Thimphu") : null;
+        if (res.getStatus() !== 200 || !found) {
+          throw new Error("Seeded geography was not found. Run the country/Bhutan seeds before discovery.");
+        }
+        bru.setVar("bt_root_id", found.id);
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+        test("Pagination metadata", function () {
+          expect(res.getBody().data).to.be.an("array");
+          expect(res.getBody().meta).to.have.all.keys("page", "page_size", "total_items", "total_pages", "has_next", "has_previous");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Root Locations and discover Thimphu
+
+  `GET /api/v1/locations/roots`
+
+  Read active top-level locations in the selected country, ordered by sort order.
+
+  ## Authentication
+
+  No bearer token is sent. Public geography exposes active countries, types and locations only.
+
+  ## Workflow and example
+
+  Required variables: `bt_country_id`.
+  Earlier public discovery requests supply these UUIDs. No login is required. See the Locations folder Docs for the run order.
+  Seed Bhutan first. Finds Thimphu by name and saves `bt_root_id`. Additional administrator-created roots are allowed.
+
+  ## Parameters
+
+  | Name | In | Required | Type, limits and default |
+  | --- | --- | --- | --- |
+  | `country_id` | query | yes | uuid |
+  | `page` | query | no | integer; minimum: `1`; default: `1` |
+  | `page_size` | query | no | integer; minimum: `1`; maximum: `100`; default: `20` |
+
+  Query parameters used by this example are enabled in the Params tab; other optional filters are disabled. Enable a filter and supply its value to use it.
+
+  ## Response
+
+  This example expects **HTTP 200**.
+  Illustrative response (UUIDs, record values, timestamps and totals vary).
+  `success` is true; `message` is normally null for location endpoints; `data` has the documented response shape.
+  `meta` contains page, page_size, total_items, total_pages, has_next and has_previous. Empty pages have data=[]; a zero-result query has total_pages=0.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": [
+      {
+        "id": "0b7b7f15-a344-4c63-acec-a48caf1a51e5",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "location_type_id": "97e989ab-1edd-4af0-b0f4-33a8be5728ce",
+        "parent_id": null,
+        "name": "Wangdue Phodrang",
+        "code": "19",
+        "is_active": true
+      }
+    ],
+    "meta": {
+      "page": 1,
+      "page_size": 100,
+      "total_items": 1,
+      "total_pages": 1,
+      "has_next": false,
+      "has_previous": false
+    }
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 404 | A referenced record does not exist or is hidden by active-only access. |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |

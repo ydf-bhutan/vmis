@@ -1,0 +1,116 @@
+info:
+  name: Login
+  type: http
+  seq: 1
+http:
+  method: POST
+  url: '{{base_url}}/auth/login'
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Origin
+      value: '{{api_origin}}'
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{admin_email}}",
+        "password": "{{admin_password}}"
+      }
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        bru.deleteVar("access_token");
+        const required = ["admin_email", "admin_password"];
+        for (const name of required) {
+         const value=bru.getVar(name) ?? bru.getEnvVar(name);
+         if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing " + name + "; configure Files environment or run the preceding request.");
+        }
+        req.setBody({email:bru.getVar("admin_email") ?? bru.getEnvVar("admin_email"),password:bru.getVar("admin_password") ?? bru.getEnvVar("admin_password")});
+    - type: after-response
+      code: |
+        if (res.getStatus() === 200) {
+         const value=res.getBody()?.data.access_token;
+         if (value === undefined || value === null) { bru.deleteVar("access_token"); throw new Error("Missing captured access_token"); }
+         bru.setVar("access_token",value);
+        } else { bru.deleteVar("access_token"); }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("VMIS success envelope", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Login
+
+  `POST /api/v1/auth/login`
+
+  Set administrator credentials in the Files environment. Capture access_token; refresh remains in the native client's cookie jar.
+
+  ## Authorization and prerequisites
+
+  No bearer token: login uses email/password; refresh/logout use the HttpOnly `vmis_refresh` cookie in Bruno's cookie jar. Send `Origin: {{api_origin}}`.
+  Prerequisite variables: `admin_email`, `admin_password`.
+  Captures runtime variables: `access_token`. Saved values are cleared on failure; signed URLs are not environment-file credentials.
+
+  ## Request headers
+
+  JSON bodies use `Content-Type: application/json`. Bodyless completion, abort, download-url, DELETE and purge requests require no JSON payload. Files API responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+  Use `Origin: {{api_origin}}` (origin only, without /api/v1); keep the cookie jar enabled for refresh/logout.
+
+  ## JSON fields
+
+  | Field | Required | Type and limits |
+  | --- | --- | --- |
+  | `email` | yes | email |
+  | `password` | yes | string; min length 1; max length 128 |
+
+  The Files input schemas reject extra fields. Clients cannot set bucket/key/owner/status/visibility.
+
+  ## Response
+
+  Expected **HTTP 200**. VMIS success envelope: success=true, message (normally null), data; paginated lists additionally return meta.
+
+  | data field | Type |
+  | --- | --- |
+  | `access_token` | string |
+  | `token_type` | string; default "bearer" |
+  | `expires_in` | integer |
+
+  Configured Bruno body (variables are interpolated before sending):
+
+  ```json
+  {
+    "email": "{{admin_email}}",
+    "password": "{{admin_password}}"
+  }
+  ```
+
+  ### Example response
+
+  Illustrative values; IDs, timestamps, limits and permissions depend on the server. URL/JWT placeholders are not usable credentials.
+
+  ```json
+  {
+    "success": true,
+    "message": "Login successful",
+    "data": {
+      "access_token": "<access JWT saved at runtime>",
+      "token_type": "bearer",
+      "expires_in": 900
+    }
+  }
+  ```
+
+  ## Security and errors
+
+  Signed URLs are temporary bearer credentials: do not log, persist or share them. Downloads use attachment/octet-stream; uploaded objects are private. Malware scanning is NOT_CONFIGURED; signature validation is not an antivirus scan.
+
+  401: authentication; 403: permission/Origin denial; 404: missing or unauthorized private record; 409: lifecycle or object consistency; 413: size/part-count limit; 422: input/content validation; 503: storage unavailable. API failures use detail (validation errors may be an array). Direct S3 failures may be XML; inspect the status without exposing the signed URL.
+
+  See the Files folder Docs and server/docs/storage.md for setup, policies, multipart rules, temporary expiry, cleanup and deployment requirements.

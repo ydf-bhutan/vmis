@@ -1,15 +1,15 @@
 "use client"
 
-import { ChevronDown } from "lucide-react"
-
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import type { PermissionGroup } from "@/features/permissions/data/permission-groups"
 import type { PermissionCode } from "@/features/permissions/types/permission"
-
-type PermissionGroup = {
-  title: string
-  permissions: { code: PermissionCode; label: string }[]
-}
 
 type PermissionSelectorProps = {
   groups: PermissionGroup[]
@@ -27,7 +27,11 @@ export function PermissionSelector({
   const allPermissionCodes = groups.flatMap((group) =>
     group.permissions.map((permission) => permission.code)
   )
-  const allSelected = allPermissionCodes.length > 0 && allPermissionCodes.every((code) => value.includes(code))
+  const selectedCount = allPermissionCodes.filter((code) =>
+    value.includes(code)
+  ).length
+  const allSelected =
+    allPermissionCodes.length > 0 && selectedCount === allPermissionCodes.length
 
   function setSelection(codes: PermissionCode[], selected: boolean) {
     const codeSet = new Set(codes)
@@ -51,7 +55,7 @@ export function PermissionSelector({
         </div>
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
-            {value.length} of {allPermissionCodes.length} selected
+            {selectedCount} of {allPermissionCodes.length} selected
           </span>
           <Button
             type="button"
@@ -64,69 +68,69 @@ export function PermissionSelector({
           </Button>
         </div>
       </div>
-      <div
+      <Accordion
+        multiple
+        defaultValue={groups[0] ? [groups[0].module] : []}
         className={`overflow-hidden rounded-lg border bg-card ${error ? "border-destructive" : "border-border"}`}
       >
-        {groups.map((group, groupIndex) => {
+        {groups.map((group) => {
           const selectedInGroup = group.permissions.filter((item) =>
             value.includes(item.code)
           ).length
           return (
-            <details
-              key={group.title}
-              open={groupIndex === 0}
-              className="group/permissions"
+            <AccordionItem
+              key={group.module}
+              value={group.module}
+              className="border-border/70"
             >
-              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 border-b border-border/70 bg-muted/20 px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
-                <span className="flex min-w-0 items-center gap-2">
+              <AccordionTrigger className="min-h-12 cursor-pointer items-center gap-3 rounded-none bg-muted/20 px-4 text-sm font-semibold hover:no-underline focus-visible:ring-inset">
+                <span className="flex min-w-0 flex-wrap items-center gap-2">
                   {group.title}
                   <span className="shrink-0 rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
                     {selectedInGroup} / {group.permissions.length}
                   </span>
                 </span>
-                <ChevronDown className="size-4 text-muted-foreground transition-transform group-open/permissions:rotate-180" />
-              </summary>
-              <div className="flex justify-end px-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={group.permissions.length === 0}
-                  onClick={() =>
-                    setSelection(
-                      group.permissions.map((permission) => permission.code),
-                      selectedInGroup !== group.permissions.length
-                    )
-                  }
-                >
-                  {selectedInGroup === group.permissions.length
-                    ? "Clear section"
-                    : "Select all in section"}
-                </Button>
-              </div>
-              <div className="grid gap-x-8 px-3 pb-3 sm:grid-cols-2">
-                {group.permissions.map((permission) => (
-                  <label
-                    key={permission.code}
-                    className="flex min-h-11 cursor-pointer items-center gap-3 border-b border-border/60 px-2 text-sm"
+              </AccordionTrigger>
+              <AccordionContent className="pb-0">
+                <div className="flex justify-end px-3 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={group.permissions.length === 0}
+                    onClick={() =>
+                      setSelection(
+                        group.permissions.map((permission) => permission.code),
+                        selectedInGroup !== group.permissions.length
+                      )
+                    }
                   >
-                    <Checkbox
-                      checked={value.includes(permission.code)}
-                      onCheckedChange={(checked) => {
-                        const next = checked
-                          ? [...value, permission.code]
-                          : value.filter((code) => code !== permission.code)
-                        onChange(next)
-                      }}
-                    />
-                    <span className="leading-snug">{permission.label}</span>
-                  </label>
-                ))}
-              </div>
-            </details>
+                    {selectedInGroup === group.permissions.length
+                      ? "Clear section"
+                      : "Select all in section"}
+                  </Button>
+                </div>
+                <div className="grid gap-x-8 px-3 pb-3 sm:grid-cols-2">
+                  {group.permissions.map((permission) => (
+                    <label
+                      key={permission.code}
+                      className="flex min-h-11 cursor-pointer items-center gap-3 border-b border-border/60 px-2 text-sm"
+                    >
+                      <Checkbox
+                        checked={value.includes(permission.code)}
+                        onCheckedChange={(checked) =>
+                          setSelection([permission.code], Boolean(checked))
+                        }
+                      />
+                      <span className="leading-snug">{permission.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </AccordionContent>
+            </AccordionItem>
           )
         })}
-      </div>
+      </Accordion>
       {error ? (
         <p role="alert" className="mt-2 text-xs text-destructive">
           {error}

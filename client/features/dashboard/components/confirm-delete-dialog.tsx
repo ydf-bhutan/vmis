@@ -15,10 +15,16 @@ export function ConfirmDeleteDialog({
   target,
   onCancel,
   onConfirm,
+  title = "Delete this record?",
+  description,
+  confirmLabel = "Delete",
 }: {
   target: { id: string; name: string } | null
   onCancel: () => void
   onConfirm: () => void
+  title?: string
+  description?: string
+  confirmLabel?: string
 }) {
   return (
     <AlertDialog
@@ -30,9 +36,10 @@ export function ConfirmDeleteDialog({
       <AlertDialogPortal>
         <AlertDialogBackdrop />
         <AlertDialogPopup>
-          <AlertDialogTitle>Delete this record?</AlertDialogTitle>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>
-            “{target?.name}” will be removed from your demo records.
+            {description ??
+              `"${target?.name}" will be removed from your demo records.`}
           </AlertDialogDescription>
           <div className="flex justify-end gap-2">
             <AlertDialogCancel
@@ -43,7 +50,7 @@ export function ConfirmDeleteDialog({
               Cancel
             </AlertDialogCancel>
             <Button type="button" variant="destructive" onClick={onConfirm}>
-              Delete
+              {confirmLabel}
             </Button>
           </div>
         </AlertDialogPopup>

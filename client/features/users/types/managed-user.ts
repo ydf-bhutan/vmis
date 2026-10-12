@@ -1,6 +1,7 @@
 export type ManagedUserStatus = "ACTIVE" | "INACTIVE" | "PENDING"
 
-export type ApiManagedUserStatus = "PENDING" | "ACTIVE" | "SUSPENDED" | "DEACTIVATED"
+export type ApiManagedUserStatus =
+  "PENDING" | "ACTIVE" | "SUSPENDED" | "DEACTIVATED"
 
 export type ApiManagedUser = {
   id: string
@@ -18,7 +19,7 @@ export type ApiManagedUser = {
   organization: string | null
   dzongkhag: string | null
   gewog: string | null
-  village: string | null
+  chiwog: string | null
   roles: { id: string; code: string; name: string }[]
   email_verified_at: string | null
   last_login_at: string | null
@@ -40,7 +41,7 @@ export type CreateApiUserInput = {
   organization: string | null
   dzongkhag: string
   gewog: string
-  village: string
+  chiwog: string
   role_id: string
 }
 
@@ -69,13 +70,17 @@ export type ManagedUser = {
   organization: string
   dzongkhag: string
   gewog: string
-  village: string
+  chiwog: string
   role: string
   reasonForJoining: string
   status: ManagedUserStatus
   apiStatus?: ApiManagedUserStatus
+  roleCodes?: string[]
   activationSent: string
   lastLogin: string
 }
 
-export type ManagedUserInput = Omit<ManagedUser, "id" | "status" | "activationSent" | "lastLogin">
+export type ManagedUserInput = Omit<
+  ManagedUser,
+  "id" | "status" | "activationSent" | "lastLogin" | "roleCodes"
+>

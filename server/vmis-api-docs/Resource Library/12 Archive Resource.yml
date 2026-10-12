@@ -1,0 +1,26 @@
+info:
+  {
+    name: Archive Resource,
+    type: http,
+    seq: 12,
+    description: "Archive without deleting metadata or attachments.",
+  }
+http:
+  {
+    method: POST,
+    url: "{{base_url}}/resources/{{resource_id}}/archive",
+    auth: inherit,
+  }
+runtime:
+  scripts:
+    - type: after-response
+      code: 'bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));'
+settings:
+  {
+    encodeUrl: true,
+    timeout: 0,
+    followRedirects: true,
+    maxRedirects: 5,
+    forwardAuthorizationHeader: false,
+  }
+docs: "Success 200. Requires resources.archive. Records the prior Draft/Active state and archived timestamp."

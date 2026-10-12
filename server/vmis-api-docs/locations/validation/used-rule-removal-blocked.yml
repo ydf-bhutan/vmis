@@ -1,0 +1,87 @@
+info:
+  name: Used rule removal blocked
+  type: http
+  seq: 9
+http:
+  method: DELETE
+  url: '{{base_url}}/admin/locations/parent-rules/{{location_type_id}}/{{child_type_id}}'
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["access_token", "child_type_id", "location_type_id"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 409", function () {
+          expect(res.getStatus()).to.equal(409);
+        });
+        test("FastAPI error detail", function () {
+          expect(res.getBody()).to.have.property("detail");
+          expect(res.getBody().detail).to.be.a("string");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Used rule removal blocked
+
+  `DELETE /api/v1/admin/locations/parent-rules/{parent_type_id}/{child_type_id}`
+
+  Remove an unused parent/child rule; existing edges, including inactive ones, block removal.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.parent_rules.manage`.
+
+  ## Workflow and example
+
+  Required variables: `access_token`, `child_type_id`, `location_type_id`.
+  Login supplies `access_token`; earlier creation/discovery requests supply UUIDs. See the Locations folder Docs for the run order.
+  The configured REGION -> LOCALITY edge is in use and cannot be removed.
+
+  ## Parameters
+
+  | Name | In | Required | Type, limits and default |
+  | --- | --- | --- | --- |
+  | `parent_type_id` | path | yes | uuid |
+  | `child_type_id` | path | yes | uuid |
+
+  ## Response
+
+  This example expects **HTTP 409**.
+  Example error response; error wording may change when a different rule is violated.
+
+  ```json
+  {
+    "detail": "Parent rule is used by existing locations (including inactive records)"
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 401 | Missing, expired or invalid bearer token, or an inactive/missing user. |
+  | 403 | Required permission is missing; inactive reads additionally require locations.read_inactive. |
+  | 404 | A referenced record does not exist or is hidden by active-only access. |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |
+  | 409 | Duplicate data, invalid hierarchy/lifecycle, in-use configuration or traversal limit, as applicable. Business-error detail is a string. |
+
+  Country ownership is immutable. Parent and child must share a country and have increasing type levels. Once rules exist, every edge must be permitted. Active nodes require active ancestors, country and type. A type with an incoming rule cannot be a root.
+  Trees/descendants accept depth 1..10 (default 3), counting edges below the root, and at most 1,000 total nodes including roots. Overlarge results return 409; select a narrower root or depth. Maximum stored path is 64 nodes.
+  Countries, types and locations can be deleted only when completely unused, including inactive/historical references. Referenced records should be deactivated. Unused parent rules can also be removed.

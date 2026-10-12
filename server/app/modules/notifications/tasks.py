@@ -1,0 +1,148 @@
+"""Celery workers reuse one async event loop/pool per process, never per task."""
+
+import asyncio
+import logging
+import uuid
+
+from celery.signals import worker_process_shutdown, worker_shutdown
+from redis.asyncio import Redis
+from sqlalchemy import update
+
+from app.core.config import get_settings
+from app.db.session import close_database_connection, get_session_factory
+from app.integrations.celery import celery_app
+from app.integrations.email import SMTPTransport
+from app.modules.emails import repositories
+from app.modules.emails.models import EmailJob
+from app.modules.emails.services.worker import EmailWorker
+from app.modules.notifications.services.dispatch import dispatch_batch
+from app.modules.notifications.services.publisher import (
+    publish_email_jobs,
+    publish_signals,
+)
+from app.modules.onboarding.services.common import now
+
+logger = logging.getLogger("vmis.notifications")
+_runner = None
+_mail_worker = None
+
+
+def run(coroutine):
+    global _runner
+    if _runner is None:
+        _runner = asyncio.Runner()
+    return _runner.run(coroutine)
+
+
+async def tick():
+    settings = get_settings()
+    if not settings.notifications_enabled:
+        return
+    sessions = get_session_factory()
+    async with sessions() as db:
+        from app.modules.announcements.services.announcements import publish_due
+
+        await publish_due(db)
+        await dispatch_batch(db, settings)
+    await publish_email_jobs(sessions, settings, celery_app)
+    await publish_signals(sessions, settings)
+    from app.modules.notifications.services.cleanup import cleanup
+
+    await cleanup(sessions, settings)
+    redis = Redis.from_url(
+        settings.redis_url.get_secret_value(),
+        socket_connect_timeout=2,
+        socket_timeout=2,
+    )
+    try:
+        await redis.delete(f"{settings.notification_namespace}:tick-scheduled")
+    finally:
+        await redis.aclose()
+
+
+@celery_app.task(
+    name="vmis.notifications.tick",
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_jitter=True,
+    max_retries=5,
+)
+def notification_tick():
+    try:
+        run(tick())
+    except Exception:  # noqa: BLE001 - Replace sensitive driver/provider errors before Celery logs them.
+        # Keep database/provider messages, credentials and private context out of Celery logs.
+        raise RuntimeError(
+            "Notification reconciliation failed; durable work is retained"
+        ) from None
+
+
+async def deliver(identifier: uuid.UUID, token: uuid.UUID):
+    global _mail_worker
+    settings = get_settings()
+    if not settings.email_enabled:
+        return
+    if _mail_worker is None:
+        _mail_worker = EmailWorker(
+            get_session_factory(), settings, SMTPTransport(settings)
+        )
+    if _mail_worker.pause_until > now():
+        async with get_session_factory()() as db:
+            await db.execute(
+                update(EmailJob)
+                .where(
+                    EmailJob.id == identifier,
+                    EmailJob.broker_token == token,
+                    EmailJob.status == "PENDING",
+                )
+                .values(
+                    available_at=_mail_worker.pause_until,
+                    broker_token=None,
+                    broker_lease_until=None,
+                )
+            )
+            await db.commit()
+        return
+    async with get_session_factory()() as db:
+        claimed = await repositories.claim_one(
+            db,
+            identifier,
+            token,
+            owner=_mail_worker.owner,
+            lease_seconds=settings.email_job_lease_seconds,
+            max_attempts=settings.email_max_attempts,
+        )
+    if claimed:
+        await _mail_worker.deliver(identifier)
+
+
+@celery_app.task(
+    name="vmis.notifications.deliver_email",
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_jitter=True,
+    max_retries=5,
+)
+def deliver_email(identifier: str, token: str):
+    try:
+        run(deliver(uuid.UUID(identifier), uuid.UUID(token)))
+    except Exception:  # noqa: BLE001 - Replace sensitive driver/provider errors before Celery logs them.
+        raise RuntimeError(
+            "Email execution failed; database lease remains recoverable"
+        ) from None
+
+
+@worker_shutdown.connect
+@worker_process_shutdown.connect
+def shutdown(**kwargs):
+    global _runner, _mail_worker
+    if _runner:
+
+        async def close():
+            if _mail_worker:
+                await _mail_worker.transport.close()
+            await close_database_connection()
+
+        _runner.run(close())
+        _runner.close()
+        _runner, _mail_worker = None, None

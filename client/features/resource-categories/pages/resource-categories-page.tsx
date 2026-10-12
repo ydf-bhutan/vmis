@@ -231,7 +231,7 @@ export function ResourceCategoriesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-border">
-                {visible.map((category, index) => (
+                {visible.map((category) => (
                   <TableRow key={category.id} className="hover:bg-muted/30">
                     <TableCell
                       className="truncate px-4 py-2 font-medium"

@@ -18,3 +18,17 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |
+  # List Resource Categories
+
+  Search, filter, sort, and paginate resource categories. Requires resource_categories.read.
+
+  Method: `GET`. URL: `{{base_url}}/resource-categories?page=1&page_size=20&search=&sort_by=name&sort_order=asc`. Success: `200`.
+  Response: `{ success, message, data }`.
+  List requests return `data` and `meta` with page, page_size, total and has_next. Follow pagination to retrieve the complete catalog.
+
+  ## Security
+
+  Supply the shared bearer access_token. Permissions are enforced on the server.
+  Errors: 401 for invalid sessions, 403 for missing permission, 404 for missing IDs, 409 for catalog conflicts and 422 for invalid fields.

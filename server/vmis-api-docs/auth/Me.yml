@@ -31,6 +31,12 @@ docs: |-
 
   Response `data` includes the user identity, status, and a sorted `permissions` string array. Use those codes to hide or disable unauthorized frontend routes and controls, but never rely on frontend checks alone—the API enforces every permission again.
 
+  Identity also includes `first_name`, `middle_name`, `last_name` (nullable), and `full_name`. Display `full_name` in account menus and headers rather than username. Full name joins available split names, falls back to a retained legacy full name, then username. Missing personal profiles still return the account identity. Profile name edits are visible on the next request.
+
+  Identity includes nullable `avatar_file_id`. Use GET /api/v1/me/avatar for a short-lived private display URL; the identity does not include a signed or public URL. Avatar changes are visible on the next identity request.
+
+  Bearer tokens issued before `password_changed_at` are rejected after either an authenticated password change or an email-link password reset. Responses use `Cache-Control: no-store`.
+
   **Will not work:** sending the refresh token as the bearer token, omitting `Bearer`, or using an expired/deactivated user's access token.
 
   Error: `401` when the token is missing, invalid, expired, or belongs to an inactive account.

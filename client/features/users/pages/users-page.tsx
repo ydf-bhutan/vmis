@@ -34,6 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { UserStatusBadge } from "@/features/users/components/user-status-badge"
+import { DeleteUserButton } from "@/features/users/components/delete-user-button"
 import { useManagedUsers } from "@/features/users/hooks/use-managed-users"
 import { updateManagedUserStatus } from "@/features/users/api/users-api"
 import { userQueryKeys } from "@/features/users/api/query-keys"
@@ -212,12 +213,12 @@ export function UsersPage() {
           <div className="overflow-x-auto">
             <Table className="w-full min-w-[1050px] table-fixed border-collapse text-left text-sm">
               <colgroup>
-                <col className="w-[22%]" />
-                <col className="w-[20%]" />
-                <col className="w-[18%]" />
+                <col className="w-[21%]" />
+                <col className="w-[19%]" />
                 <col className="w-[18%]" />
                 <col className="w-[17%]" />
-                <col className="w-[5%]" />
+                <col className="w-[17%]" />
+                <col className="w-[8%]" />
               </colgroup>
               <TableHeader className="bg-muted/60 text-xs font-medium text-muted-foreground">
                 <TableRow>
@@ -227,7 +228,7 @@ export function UsersPage() {
                   <TableHead className="px-3 py-2">Last Login</TableHead>
                   <TableHead className="px-3 py-2">Status</TableHead>
                   <TableHead className="px-2 py-2">
-                    <span className="sr-only">Edit user</span>
+                    <span className="sr-only">User actions</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -273,15 +274,18 @@ export function UsersPage() {
                       </div>
                     </TableCell>
                     <TableCell className="px-2 py-2.5">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        nativeButton={false}
-                        render={<Link href={`/dashboard/users/${user.id}`} />}
-                        aria-label={`View ${user.fullName}`}
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          nativeButton={false}
+                          render={<Link href={`/dashboard/users/${user.id}`} />}
+                          aria-label={`View ${user.fullName}`}
+                        >
+                          <MoreHorizontal className="size-4" />
+                        </Button>
+                        <DeleteUserButton user={user} compact />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

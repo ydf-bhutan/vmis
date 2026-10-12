@@ -1,3 +1,3 @@
-from app.modules.sdgs.models.sdg import SDG
+from app.modules.sdgs.models.sdg import Sdg
 
-__all__ = ["SDG"]
+__all__ = ["Sdg"]

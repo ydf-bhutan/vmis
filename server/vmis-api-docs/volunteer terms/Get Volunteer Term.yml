@@ -18,3 +18,15 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |
+  # Get Volunteer Term
+
+  Retrieve one volunteer term. Requires volunteer_terms.read.
+
+  Method: `GET`. URL: `{{base_url}}/volunteer-terms/{{volunteer_term_id}}`. Success: `200`.
+  Response: `{ success, message, data }`.
+  ## Security
+
+  Supply the shared bearer access_token. Permissions are enforced on the server.
+  Errors: 401 for invalid sessions, 403 for missing permission, 404 for missing IDs, 409 for catalog conflicts and 422 for invalid fields.

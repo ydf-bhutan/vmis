@@ -18,6 +18,7 @@ export function cleanDescription(html: string): { html: string; text: string } {
     "LI",
     "H2",
     "H3",
+    "A",
     "SUB",
     "SUP",
   ])
@@ -36,6 +37,22 @@ export function cleanDescription(html: string): { html: string; text: string } {
     const destination = allowed.has(node.tagName)
       ? document.createElement(node.tagName.toLowerCase())
       : parent
+    if (destination !== parent && node.tagName === "A") {
+      const href = node.getAttribute("href")?.trim()
+      if (href && /^(https?:|mailto:)/i.test(href)) {
+        destination.setAttribute("href", href)
+        destination.setAttribute("target", "_blank")
+        destination.setAttribute("rel", "noopener noreferrer")
+      }
+    }
+    if (
+      destination !== parent &&
+      ["P", "DIV", "H2", "H3"].includes(node.tagName) &&
+      ["left", "center", "right", "justify"].includes(
+        (node as HTMLElement).style.textAlign
+      )
+    )
+      destination.style.textAlign = (node as HTMLElement).style.textAlign
     if (destination !== parent) parent.appendChild(destination)
     for (const child of node.childNodes) copy(child, destination)
   }

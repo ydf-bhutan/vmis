@@ -1,0 +1,21 @@
+info:
+  name: Event Types
+  type: folder
+  seq: 10
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs:
+  content: |
+    # Event Types Management
+
+    Authenticated master-data CRUD, using the inherited bearer access_token.
+    Select the same local environment used for auth/Login. base_url includes /api/v1.
+    Run Create before Get/Update/Status/Delete; Create stores event_type_id at runtime.
+    Each action requires its own event_types permission. Admin gets all five
+    permissions through migration 20261008_0018 or the idempotent RBAC seeder.
+    Read README.md for complete contracts, errors, and ERD decisions.
+  type: text/markdown

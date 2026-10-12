@@ -29,14 +29,22 @@ def hash_refresh_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def create_access_token(user_id: uuid.UUID, settings: Settings) -> str:
+def create_access_token(
+    user_id: uuid.UUID,
+    settings: Settings,
+    *,
+    password_changed_at: datetime | None = None,
+) -> str:
     now = datetime.now(UTC)
     return jwt.encode(
         {
             "sub": str(user_id),
             "typ": "access",
             "iss": settings.jwt_issuer,
-            "iat": now,
+            "iat": now.timestamp(),
+            "pwd_changed_at": password_changed_at.timestamp()
+            if password_changed_at
+            else None,
             "exp": now + timedelta(minutes=settings.access_token_minutes),
         },
         settings.jwt_secret_key,
@@ -44,7 +52,13 @@ def create_access_token(user_id: uuid.UUID, settings: Settings) -> str:
     )
 
 
-def decode_access_token(token: str, settings: Settings) -> uuid.UUID:
+def decode_access_token(
+    token: str,
+    settings: Settings,
+    *,
+    password_changed_at: datetime | None = None,
+    validate_password_version: bool = False,
+) -> uuid.UUID:
     claims = jwt.decode(
         token,
         settings.jwt_secret_key,
@@ -54,4 +68,13 @@ def decode_access_token(token: str, settings: Settings) -> uuid.UUID:
     )
     if claims["typ"] != "access":
         raise jwt.InvalidTokenError("Wrong token type")
+    if validate_password_version:
+        version = password_changed_at.timestamp() if password_changed_at else None
+        if "pwd_changed_at" in claims and claims["pwd_changed_at"] != version:
+            raise jwt.InvalidTokenError("Password credential version changed")
+        if (
+            password_changed_at
+            and float(claims["iat"]) < password_changed_at.timestamp()
+        ):
+            raise jwt.InvalidTokenError("Password changed after token was issued")
     return uuid.UUID(claims["sub"])

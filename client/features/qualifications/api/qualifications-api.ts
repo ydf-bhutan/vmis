@@ -1,0 +1,52 @@
+import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
+import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
+import { listQuery } from "@/features/management/lib/workflow"
+
+export type Qualification = {
+  id: string
+  name: string
+  description: string | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+export type QualificationInput = Pick<Qualification, "name" | "description">
+export const getQualifications = (
+  params: {
+    page: number
+    page_size: number
+    search?: string
+    is_active?: boolean
+  },
+  signal?: AbortSignal
+) =>
+  authenticatedApiRequest<PaginatedApiResponse<Qualification>>(
+    `/api/v1/admin/qualifications${listQuery(params)}`,
+    { signal }
+  )
+export const saveQualification = async ({
+  id,
+  input,
+}: {
+  id?: string
+  input: QualificationInput
+}) =>
+  (
+    await authenticatedApiRequest<ApiResponse<Qualification>>(
+      `/api/v1/admin/qualifications${id ? `/${encodeURIComponent(id)}` : ""}`,
+      { method: id ? "PATCH" : "POST", body: JSON.stringify(input) }
+    )
+  ).data
+export const setQualificationActive = async ({
+  id,
+  active,
+}: {
+  id: string
+  active: boolean
+}) =>
+  (
+    await authenticatedApiRequest<ApiResponse<Qualification>>(
+      `/api/v1/admin/qualifications/${encodeURIComponent(id)}/status`,
+      { method: "PATCH", body: JSON.stringify({ is_active: active }) }
+    )
+  ).data

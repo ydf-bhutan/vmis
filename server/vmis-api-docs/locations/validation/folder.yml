@@ -1,0 +1,12 @@
+info:
+  name: 07 Validation and Authorization
+  type: folder
+  seq: 7
+docs:
+  content: |
+    # 07 Validation and Authorization
+
+    Expected 401/403/409/422 examples. Run after QA data creation; use an active unprivileged account token for the 403 example.
+
+    See each request's Docs tab for its contract and the Locations folder Docs for setup.
+  type: text/markdown

@@ -1,3 +1,3 @@
-from app.modules.sdgs.routers.sdgs import router
+from app.modules.sdgs.routers.sdg import router
 
 __all__ = ["router"]

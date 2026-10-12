@@ -1,0 +1,183 @@
+import uuid
+from datetime import date, datetime
+from typing import Annotated, ClassVar, Literal
+
+from pydantic import ConfigDict, EmailStr, Field, StringConstraints, field_validator
+
+from app.modules.users.models import GenderCode
+from app.modules.users.schemas import VolunteerRegister
+from app.shared.dates import business_today
+from app.shared.workflow_schemas import ActionRead, Input, PatchInput, Read
+
+
+class BasicAccountRegister(VolunteerRegister):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PersonalProfileUpdate(PatchInput):
+    nullable_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "middle_name",
+            "last_name",
+            "gender",
+            "phone",
+            "location_id",
+            "country_id",
+            "qualification_id",
+            "marital_status",
+            "qualification",
+            "address_text",
+        }
+    )
+    first_name: (
+        Annotated[str, StringConstraints(min_length=1, max_length=100)] | None
+    ) = None
+    last_name: str | None = Field(None, max_length=100)
+    middle_name: str | None = Field(None, max_length=100)
+    date_of_birth: date | None = None
+    gender: GenderCode | None = None
+    phone: str | None = Field(None, min_length=1, max_length=30)
+    location_id: uuid.UUID | None = None
+    country_id: uuid.UUID | None = None
+    qualification_id: uuid.UUID | None = None
+    marital_status: (
+        Literal[
+            "Single",
+            "Married",
+            "Divorced",
+            "Widowed",
+            "Separated",
+            "Other",
+            "Prefer not to say",
+        ]
+        | None
+    ) = None
+    qualification: str | None = Field(None, max_length=255)
+    address_text: str | None = Field(None, max_length=2000)
+
+    @field_validator("middle_name", "last_name", mode="before")
+    @classmethod
+    def normalize_optional_name(cls, value: object) -> object:
+        return (value.strip() or None) if isinstance(value, str) else value
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def past_birth_date(cls, value: date | None) -> date | None:
+        if value is not None and value >= business_today():
+            raise ValueError("Date of birth must be in the past")
+        return value
+
+
+class PersonalProfileResponse(Input):
+    model_config = ConfigDict(from_attributes=True)
+    user_id: uuid.UUID
+    first_name: str | None
+    last_name: str | None
+    middle_name: str | None
+    date_of_birth: date | None
+    gender: GenderCode | None
+    phone: str | None
+    location_id: uuid.UUID | None
+    country_id: uuid.UUID | None
+    qualification_id: uuid.UUID | None
+    marital_status: str | None
+    qualification: str | None
+    address_text: str | None
+
+
+Skill = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+
+
+class VolunteerProfileUpdate(PatchInput):
+    nullable_fields: ClassVar[frozenset[str]] = frozenset(
+        {"education_details", "motivation", "volunteer_term", "volunteer_term_id"}
+    )
+    skills: list[Skill] | None = Field(None, max_length=50)
+    interests: list[Skill] | None = Field(None, max_length=50)
+    education_details: str | None = Field(None, max_length=2000)
+    motivation: str | None = Field(None, max_length=2000)
+    volunteer_term: str | None = Field(None, min_length=1, max_length=150)
+    volunteer_term_id: uuid.UUID | None = None
+
+
+class VolunteerProfileResponse(Read):
+    user_id: uuid.UUID
+    skills: list[str]
+    interests: list[str]
+    education_details: str | None
+    motivation: str | None
+    volunteer_term: str | None
+    volunteer_term_id: uuid.UUID | None
+
+
+class ConsentCreate(Input):
+    guardian_name: Annotated[str, StringConstraints(min_length=1, max_length=150)]
+    guardian_relationship: Annotated[
+        str, StringConstraints(min_length=1, max_length=100)
+    ]
+    guardian_phone: str = Field(min_length=1, max_length=30)
+    guardian_email: EmailStr | None = Field(None, max_length=255)
+    document_file_id: uuid.UUID
+    organization_id: uuid.UUID | None = None
+
+
+class ConsentUpdate(PatchInput):
+    nullable_fields: ClassVar[frozenset[str]] = frozenset({"guardian_email"})
+    guardian_name: (
+        Annotated[str, StringConstraints(min_length=1, max_length=150)] | None
+    ) = None
+    guardian_relationship: (
+        Annotated[str, StringConstraints(min_length=1, max_length=100)] | None
+    ) = None
+    guardian_phone: str | None = Field(None, min_length=1, max_length=30)
+    guardian_email: EmailStr | None = Field(None, max_length=255)
+    document_file_id: uuid.UUID | None = None
+
+
+class ConsentSummary(Read):
+    volunteer_user_id: uuid.UUID | None
+    organization_id: uuid.UUID | None
+    status: str
+    submitted_at: datetime
+    reviewed_at: datetime | None
+
+
+class ConsentResponse(ConsentSummary):
+    guardian_name: str
+    guardian_relationship: str
+    guardian_phone: str
+    guardian_email: str | None
+    document_file_id: uuid.UUID
+    reviewed_by_user_id: uuid.UUID | None
+    review_comment: str | None
+    actions: list[ActionRead] = Field(default_factory=list)
+
+
+class VolunteerDirectoryEntry(Input):
+    user_id: uuid.UUID
+    username: str
+    first_name: str | None
+    middle_name: str | None = None
+    last_name: str | None
+    account_status: str
+
+
+class VolunteerDirectoryDetail(VolunteerDirectoryEntry):
+    profile: PersonalProfileResponse | None
+    volunteering: VolunteerProfileResponse | None
+    eligibility: "VolunteerEligibility"
+
+
+class VolunteerEligibility(Input):
+    account_active: bool
+    email_verified: bool
+    volunteer_role: bool
+    profile_complete: bool
+    age: int | None
+    organization_membership_status: str | None
+    consent_required: bool
+    consent_status: str | None
+    eligible_for_participation: bool
+    blocking_reasons: list[str]

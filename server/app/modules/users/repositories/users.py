@@ -1,9 +1,11 @@
 import uuid
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.modules.locations.models import Location, LocationType
+from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
@@ -64,11 +66,19 @@ def managed_user_loads():
 
 
 async def get_managed_user(
-    session: AsyncSession, user_id: uuid.UUID, *, for_update: bool = False
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    for_update: bool = False,
+    include_deleted: bool = False,
 ) -> User | None:
     statement = select(User).where(User.id == user_id).options(*managed_user_loads())
+    if not include_deleted:
+        statement = statement.where(User.deleted_at.is_(None))
     if for_update:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(
+            populate_existing=True
+        )
     return await session.scalar(statement)
 
 
@@ -82,8 +92,14 @@ async def list_managed_users(
     organization: str | None,
     sort_by: str,
     sort_order: str,
+    *,
+    scoped_ids: list[uuid.UUID] | None = None,
 ) -> tuple[list[User], PaginationMeta]:
-    statement = select(User).options(*managed_user_loads())
+    statement = (
+        select(User).where(User.deleted_at.is_(None)).options(*managed_user_loads())
+    )
+    if scoped_ids is not None:
+        statement = statement.where(User.id.in_(scoped_ids))
     if search or dzongkhag is not None or organization is not None:
         statement = statement.join(UserProfile, UserProfile.user_id == User.id)
     if search:
@@ -91,7 +107,17 @@ async def list_managed_users(
         statement = statement.where(
             or_(
                 func.lower(User.email).like(pattern),
-                func.lower(UserProfile.full_name).like(pattern),
+                func.lower(
+                    func.coalesce(
+                        UserProfile.full_name,
+                        func.concat_ws(
+                            " ",
+                            UserProfile.first_name,
+                            UserProfile.middle_name,
+                            UserProfile.last_name,
+                        ),
+                    )
+                ).like(pattern),
                 func.lower(UserProfile.cid).like(pattern),
                 func.lower(UserProfile.phone).like(pattern),
             )
@@ -103,12 +129,51 @@ async def list_managed_users(
             UserRole.role_id == role_id
         )
     if dzongkhag is not None:
+        roots = (
+            select(Location.id)
+            .join(LocationType, Location.location_type_id == LocationType.id)
+            .where(
+                LocationType.code == "DZONGKHAG",
+                func.lower(Location.name) == dzongkhag.strip().lower(),
+            )
+            .cte("district_locations", recursive=True)
+        )
+        roots = roots.union_all(
+            select(Location.id).join(roots, Location.parent_id == roots.c.id)
+        )
         statement = statement.where(
-            func.lower(UserProfile.dzongkhag) == dzongkhag.strip().lower()
+            or_(
+                UserProfile.location_id.in_(select(roots.c.id)),
+                (UserProfile.location_id.is_(None))
+                & (func.lower(UserProfile.dzongkhag) == dzongkhag.strip().lower()),
+            )
         )
     if organization is not None:
+        current_membership = exists(
+            select(OrganizationMembership.id)
+            .join(
+                Organization, Organization.id == OrganizationMembership.organization_id
+            )
+            .where(
+                OrganizationMembership.user_id == User.id,
+                OrganizationMembership.is_primary.is_(True),
+                OrganizationMembership.status.in_(["ACTIVE", "PENDING"]),
+                func.lower(Organization.name) == organization.strip().lower(),
+            )
+        )
+        history = exists(
+            select(OrganizationMembership.id).where(
+                OrganizationMembership.user_id == User.id
+            )
+        )
         statement = statement.where(
-            func.lower(UserProfile.organization) == organization.strip().lower()
+            or_(
+                current_membership,
+                (~history)
+                & (
+                    func.lower(UserProfile.organization) == organization.strip().lower()
+                ),
+            )
         )
     sort_columns = {
         "created_at": User.created_at,

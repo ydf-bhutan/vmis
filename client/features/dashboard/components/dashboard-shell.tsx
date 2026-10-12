@@ -3,12 +3,15 @@
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Bell } from "lucide-react"
+import { NotificationBell } from "@/features/notifications/components/notification-bell"
+import { Button } from "@/components/ui/button"
+import { VimoAvatar } from "@/features/assistant/components/vimo-companion"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { userDisplayName } from "@/features/users/lib/user-identity"
 
 import { AppSidebar } from "@/features/dashboard/components/app-sidebar"
 import { useRoles } from "@/features/permissions/hooks/use-roles"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
+import { UserAvatar } from "@/features/users/components/user-avatar"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -33,6 +36,89 @@ type DashboardPage = {
 }
 
 const dashboardPages: DashboardPage[] = [
+  {
+    route: "/dashboard/resources",
+    title: "Resource Library",
+    add: "Add Resource",
+    edit: "Edit Resource",
+  },
+  {
+    route: "/dashboard/announcements",
+    title: "Announcements",
+    add: "Create Announcement",
+    edit: "Edit Announcement",
+    details: "View Announcement",
+  },
+  { route: "/dashboard/assistant", title: "Vimo Assistant" },
+  { route: "/dashboard/notifications", title: "Notifications" },
+  {
+    route: "/dashboard/badge-rules",
+    title: "Badge and Milestone Rule Management",
+    add: "Add Badge and Milestone Rule",
+    edit: "Edit Badge and Milestone Rule",
+  },
+  {
+    route: "/dashboard/occupations",
+    title: "Occupation Management",
+    add: "Add Occupation",
+    edit: "Edit Occupation",
+  },
+  {
+    route: "/dashboard/event-types",
+    title: "Event Type Management",
+    add: "Add Event Type",
+    edit: "Edit Event Type",
+  },
+  {
+    route: "/dashboard/skills",
+    title: "Skills Management",
+    add: "Add Skill",
+    edit: "Edit Skill",
+  },
+  {
+    route: "/dashboard/settings",
+    title: "Account Settings",
+    edit: "Edit profile",
+    details: "Security",
+  },
+  { route: "/dashboard/qualifications", title: "Qualifications" },
+  {
+    route: "/dashboard/organizations",
+    title: "Organization / Institution Management",
+    add: "Add Organization",
+    edit: "Edit Organization",
+    details: "Organization Details",
+  },
+  {
+    route: "/dashboard/organization-requests",
+    title: "Organization Registration Requests",
+    details: "Organization Request",
+  },
+  {
+    route: "/dashboard/coordinator-applications",
+    title: "Coordinator Applications",
+    details: "Coordinator Application",
+  },
+  {
+    route: "/dashboard/coordinators",
+    title: "Coordinators",
+    add: "Add Coordinator",
+    details: "Coordinator Details",
+  },
+  {
+    route: "/dashboard/volunteer-consents",
+    title: "Consent Verification",
+    details: "Consent Review",
+  },
+  {
+    route: "/dashboard/organization-memberships",
+    title: "Membership Requests",
+  },
+  {
+    route: "/dashboard/volunteers",
+    title: "Volunteers",
+    details: "Volunteer Profile",
+  },
   {
     route: "/dashboard/roles-permissions",
     title: "Roles & Permissions",
@@ -75,10 +161,10 @@ const dashboardPages: DashboardPage[] = [
   },
   {
     route: "/dashboard/organization-types",
-    title: "Organization Type Management",
-    add: "Add Organization Type",
-    edit: "Edit Organization Type",
-    details: "Organization Type Details",
+    title: "Organization/Institution Type",
+    add: "Add Organization/Institution Type",
+    edit: "Edit Organization/Institution Type",
+    details: "Organization/Institution Type Details",
   },
   {
     route: "/dashboard/resource-categories",
@@ -98,27 +184,30 @@ function formatRouteName(segment: string) {
 }
 
 function DashboardHeader() {
+  const { data: user } = useCurrentUser()
+  const name = userDisplayName(user)
   const pathname = usePathname().replace(/\/+$/, "") || "/"
   const rolesQuery = useRoles()
 
   const page = dashboardPages.find(
-    (item) =>
-      pathname === item.route ||
-      pathname.startsWith(`${item.route}/`)
+    (item) => pathname === item.route || pathname.startsWith(`${item.route}/`)
   )
 
   const isCreate = Boolean(page) && pathname.endsWith("/new")
   const isEdit = Boolean(page) && pathname.endsWith("/edit")
   const isNested = Boolean(page) && pathname !== page?.route
+  const isAnnouncementView =
+    page?.route === "/dashboard/announcements" &&
+    isNested &&
+    !isCreate &&
+    !isEdit
 
   const roleId =
     page?.route === "/dashboard/roles-permissions" && isEdit
       ? pathname.split("/").at(-2)
       : undefined
 
-  const roleName = rolesQuery.data?.find(
-    (role) => role.id === roleId
-  )?.name
+  const roleName = rolesQuery.data?.find((role) => role.id === roleId)?.name
 
   const sectionTitle =
     page?.title ??
@@ -127,25 +216,39 @@ function DashboardHeader() {
       : formatRouteName(pathname.split("/")[2] ?? "dashboard"))
 
   const nestedTitle = isCreate
-    ? page?.add ?? `Add ${sectionTitle}`
+    ? (page?.add ?? `Add ${sectionTitle}`)
     : isEdit
       ? roleName
         ? `Edit ${roleName}`
-        : page?.edit ?? `Edit ${sectionTitle}`
-      : page?.details ?? `${sectionTitle} Details`
+        : (page?.edit ?? `Edit ${sectionTitle}`)
+      : pathname === "/dashboard/settings/avatar"
+        ? "Profile photo"
+        : pathname === "/dashboard/settings/volunteer"
+          ? "Volunteer preferences"
+          : (page?.details ?? `${sectionTitle} Details`)
 
   return (
-    <header className="sticky top-0 z-20 flex h-[72px] shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground md:px-6">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground md:px-6">
       <div className="flex min-w-0 items-center gap-3">
-        <SidebarTrigger
-          aria-label="Toggle sidebar"
-          className="-ml-1"
-        />
+        <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1" />
 
         <Separator orientation="vertical" className="h-5" />
 
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap gap-2 text-[13px]">
+            {isAnnouncementView ? (
+              <>
+                <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbLink
+                    render={<Link href="/dashboard" />}
+                    className="truncate"
+                  >
+                    VMIS
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+              </>
+            ) : null}
             <BreadcrumbItem className="min-w-0">
               {isNested && page ? (
                 <BreadcrumbLink
@@ -176,29 +279,40 @@ function DashboardHeader() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        <Avatar className="size-7">
-          <AvatarFallback className="bg-accent text-[10px] text-accent-foreground">
-            VM
-          </AvatarFallback>
-        </Avatar>
-
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Notifications"
+        {pathname !== "/dashboard/assistant" && (
+          <Button
+            variant="ghost"
+            size="sm"
+            nativeButton={false}
+            role="link"
+            render={<Link href="/dashboard/assistant" />}
+            aria-label="Ask Vimo"
+            title="Ask Vimo"
+            className="gap-1 px-1.5"
+          >
+            <VimoAvatar className="size-7" />
+            <span className="hidden text-xs sm:inline">Ask Vimo</span>
+          </Button>
+        )}
+        <Link
+          href="/dashboard/settings"
+          aria-label={`Account settings for ${name}`}
+          className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          <Bell className="size-4" />
-        </Button>
+          <UserAvatar
+            user={user}
+            className="size-7"
+            fallbackClassName="bg-accent text-[10px] text-accent-foreground"
+          />
+        </Link>
+
+        <NotificationBell />
       </div>
     </header>
   )
 }
 
-export function DashboardShell({
-  children,
-}: {
-  children: ReactNode
-}) {
+export function DashboardShell({ children }: { children: ReactNode }) {
   return (
     <SidebarProvider defaultOpen>
       <AppSidebar />

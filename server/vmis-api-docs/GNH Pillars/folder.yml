@@ -1,0 +1,40 @@
+info:
+  name: GNH Pillars
+  type: folder
+  seq: 13
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs:
+  content: |
+    # GNH Pillars
+
+    Authenticated catalog API used by the matching dashboard screen. The `base_url` environment variable must end in `/api/v1`; request paths already include the catalog path. Requests inherit this folder's bearer `access_token`.
+
+    ## Authentication and permissions
+
+    Start with **auth → Login** to obtain the access token and **auth → Me** to check the current account. See the [auth folder](../auth/folder.yml) for login, refresh-cookie, and logout guidance. Every action also requires its catalog permission:
+
+    | Action | Permission |
+    | --- | --- |
+    | List and get | `gnh_pillars.read` |
+    | Create | `gnh_pillars.create` |
+    | Update | `gnh_pillars.update` |
+    | Activate/deactivate | `gnh_pillars.deactivate` |
+    | Delete | `gnh_pillars.delete` |
+
+    Migration `20261009_0023` grants these permissions to `ADMIN`. For other roles, see [roles and permissions](../roles%20and%20permissions/folder.yml): List Permissions returns permission IDs, Get Role shows current assignments, and Update Role Permissions replaces the role's permission set. Those endpoints require the corresponding roles/permissions management grants.
+
+    ## Data and requests
+
+    Create accepts a required `name` (1-120 characters) and optional plain-text `description` (up to 1,500 characters). Names are trimmed and unique case-insensitively. New entries are active. Update replaces name/description. Status uses a separate PATCH request with `is_active: true|false`; deletion returns 409 when another record references the catalog entry.
+
+    GNH Pillar requests and responses do not include the internal code field.
+
+    Run **Create** first to capture `gnh_pillar_id` for Get, Update, Status, and Delete. The List request supports page/page_size, search, is_active, sort_by, and sort_order. List results use a paginated `{success,message,data,meta}` envelope; successful mutations return `{success,message,data}`. Errors include 401 (authentication), 403 (permission), 404 (unknown ID), 409 (duplicate or referenced entry), and 422 (invalid input).
+
+    The contract and client behavior are maintained in [gnh-sdg-api.md](../../docs/gnh-sdg-api.md).
+  type: text/markdown

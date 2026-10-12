@@ -6,6 +6,7 @@ import { Toaster } from "sonner"
 
 import { ApiError } from "@/lib/api/http"
 import { ThemeProvider } from "@/components/theme-provider"
+import { SmoothScroll } from "@/components/smooth-scroll"
 
 function makeQueryClient() {
   return new QueryClient({
@@ -48,8 +49,8 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        {children}
-        <Toaster  position="top-right"/>
+        <SmoothScroll>{children}</SmoothScroll>
+        <Toaster position="top-right" />
       </ThemeProvider>
     </QueryClientProvider>
   )

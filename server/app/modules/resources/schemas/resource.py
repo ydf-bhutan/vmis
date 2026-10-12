@@ -1,0 +1,114 @@
+import uuid
+from datetime import date, datetime
+from enum import StrEnum
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+
+class ResourceStatus(StrEnum):
+    DRAFT = "DRAFT"
+    ACTIVE = "ACTIVE"
+    ARCHIVED = "ARCHIVED"
+
+
+ResourceName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
+
+
+class ResourceFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: ResourceName
+    resource_category_id: uuid.UUID
+    resource_date: date
+    description: str = Field(default="", max_length=100_000)
+    access_all: bool = True
+    role_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def valid_access(self):
+        if self.access_all and self.role_ids:
+            raise ValueError("Everyone cannot be combined with individual roles")
+        if not self.access_all and not self.role_ids:
+            raise ValueError("Select Everyone or at least one role")
+        if len(self.role_ids) != len(set(self.role_ids)):
+            raise ValueError("Access roles must not contain duplicates")
+        return self
+
+
+class ResourceCreate(ResourceFields):
+    action: Literal["DRAFT", "ACTIVE"] = "ACTIVE"
+    attachment_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def unique_attachments(self):
+        if len(self.attachment_file_ids) != len(set(self.attachment_file_ids)):
+            raise ValueError("Attachments must not contain duplicates")
+        return self
+
+
+class ResourceUpdate(ResourceFields):
+    status: Literal["DRAFT", "ACTIVE"] | None = None
+    attachment_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def unique_attachments(self):
+        if len(self.attachment_file_ids) != len(set(self.attachment_file_ids)):
+            raise ValueError("Attachments must not contain duplicates")
+        return self
+
+
+class AttachmentInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    file_id: uuid.UUID
+
+
+class ReferenceRead(BaseModel):
+    id: uuid.UUID
+    code: str | None = None
+    name: str
+
+
+class ResourceAttachmentRead(BaseModel):
+    id: uuid.UUID
+    file_id: uuid.UUID
+    file_name: str
+    file_size: int
+    mime_type: str
+    created_at: datetime
+
+
+class ResourceRead(BaseModel):
+    id: uuid.UUID
+    name: str
+    category: ReferenceRead
+    resource_date: date
+    description: str
+    status: ResourceStatus
+    access_all: bool
+    access_label: str
+    roles: list[ReferenceRead]
+    attachments: list[ResourceAttachmentRead]
+    archived_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ResourceSummary(BaseModel):
+    id: uuid.UUID
+    name: str
+    category: ReferenceRead
+    resource_date: date
+    status: ResourceStatus
+    access_label: str
+    attachment_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ResourceOptions(BaseModel):
+    categories: list[ReferenceRead]
+    roles: list[ReferenceRead]
+    attachment: dict[str, object]

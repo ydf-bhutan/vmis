@@ -16,6 +16,7 @@ class GenderCode(str, enum.Enum):
 
 
 class MaritalStatusCode(str, enum.Enum):
+    OTHER = "OTHER"
     SINGLE = "SINGLE"
     MARRIED = "MARRIED"
     DIVORCED = "DIVORCED"

@@ -10,20 +10,17 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.main import app
 from app.modules.auth.services.security import create_access_token
-from app.modules.resources.models import ResourceCategory, VolunteerTerm
-from app.modules.resources.schemas import (
-    ResourceCategoryCreate,
-    ResourceCategoryUpdate,
-    VolunteerTermCreate,
-    VolunteerTermUpdate,
-)
-from app.modules.resources.services.resource_categories import (
+from app.modules.resource_categories.models import ResourceCategory
+from app.modules.volunteer_terms.models import VolunteerTerm
+from app.modules.resource_categories.schemas import ResourceCategoryCreate, ResourceCategoryUpdate
+from app.modules.volunteer_terms.schemas import VolunteerTermCreate, VolunteerTermUpdate
+from app.modules.resource_categories.services.resource_categories import (
     create_resource_category,
     delete_resource_category,
     set_resource_category_status,
     update_resource_category,
 )
-from app.modules.resources.services.volunteer_terms import (
+from app.modules.volunteer_terms.services.volunteer_terms import (
     create_volunteer_term,
     delete_volunteer_term,
     get_volunteer_term,
@@ -39,7 +36,7 @@ async def test_create_volunteer_term(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: list[VolunteerTerm] = []
     session.add = captured.append
     monkeypatch.setattr(
-        "app.modules.resources.services.volunteer_terms.find_volunteer_term_by_name",
+        "app.modules.volunteer_terms.services.volunteer_terms.find_volunteer_term_by_name",
         AsyncMock(return_value=None),
     )
 
@@ -66,7 +63,7 @@ async def test_create_volunteer_term_rejects_duplicate(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "app.modules.resources.services.volunteer_terms.find_volunteer_term_by_name",
+        "app.modules.volunteer_terms.services.volunteer_terms.find_volunteer_term_by_name",
         AsyncMock(return_value=VolunteerTerm(name="Existing", duration_years=1)),
     )
     with pytest.raises(HTTPException) as error:
@@ -84,11 +81,11 @@ async def test_update_volunteer_term(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     session = AsyncMock()
     monkeypatch.setattr(
-        "app.modules.resources.services.volunteer_terms.find_volunteer_term",
+        "app.modules.volunteer_terms.services.volunteer_terms.find_volunteer_term",
         AsyncMock(return_value=term),
     )
     monkeypatch.setattr(
-        "app.modules.resources.services.volunteer_terms.find_volunteer_term_by_name",
+        "app.modules.volunteer_terms.services.volunteer_terms.find_volunteer_term_by_name",
         AsyncMock(return_value=None),
     )
 
@@ -109,7 +106,7 @@ async def test_update_volunteer_term(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.asyncio
 async def test_volunteer_term_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "app.modules.resources.services.volunteer_terms.find_volunteer_term",
+        "app.modules.volunteer_terms.services.volunteer_terms.find_volunteer_term",
         AsyncMock(return_value=None),
     )
     with pytest.raises(HTTPException) as error:
@@ -122,7 +119,7 @@ async def test_set_volunteer_term_status(monkeypatch: pytest.MonkeyPatch) -> Non
     term = VolunteerTerm(id=uuid.uuid4(), name="Term", duration_years=1, is_active=True)
     session = AsyncMock()
     monkeypatch.setattr(
-        "app.modules.resources.services.volunteer_terms.find_volunteer_term",
+        "app.modules.volunteer_terms.services.volunteer_terms.find_volunteer_term",
         AsyncMock(return_value=term),
     )
 
@@ -140,11 +137,11 @@ async def test_delete_unused_volunteer_term(
     term = VolunteerTerm(id=uuid.uuid4(), name="Unused", duration_years=1)
     session = AsyncMock()
     monkeypatch.setattr(
-        "app.modules.resources.services.volunteer_terms.find_volunteer_term",
+        "app.modules.volunteer_terms.services.volunteer_terms.find_volunteer_term",
         AsyncMock(return_value=term),
     )
     monkeypatch.setattr(
-        "app.modules.resources.services.volunteer_terms.volunteer_term_has_users",
+        "app.modules.volunteer_terms.services.volunteer_terms.volunteer_term_has_users",
         AsyncMock(return_value=False),
     )
 
@@ -160,11 +157,11 @@ async def test_delete_used_volunteer_term_is_blocked(
 ) -> None:
     term = VolunteerTerm(id=uuid.uuid4(), name="In use", duration_years=1)
     monkeypatch.setattr(
-        "app.modules.resources.services.volunteer_terms.find_volunteer_term",
+        "app.modules.volunteer_terms.services.volunteer_terms.find_volunteer_term",
         AsyncMock(return_value=term),
     )
     monkeypatch.setattr(
-        "app.modules.resources.services.volunteer_terms.volunteer_term_has_users",
+        "app.modules.volunteer_terms.services.volunteer_terms.volunteer_term_has_users",
         AsyncMock(return_value=True),
     )
 
@@ -180,7 +177,7 @@ async def test_create_resource_category(monkeypatch: pytest.MonkeyPatch) -> None
     captured: list[ResourceCategory] = []
     session.add = captured.append
     monkeypatch.setattr(
-        "app.modules.resources.services.resource_categories."
+        "app.modules.resource_categories.services.resource_categories."
         "find_resource_category_by_name",
         AsyncMock(return_value=None),
     )
@@ -205,11 +202,11 @@ async def test_update_resource_category(monkeypatch: pytest.MonkeyPatch) -> None
     category = ResourceCategory(id=uuid.uuid4(), name="Old category", is_active=True)
     session = AsyncMock()
     monkeypatch.setattr(
-        "app.modules.resources.services.resource_categories.find_resource_category",
+        "app.modules.resource_categories.services.resource_categories.find_resource_category",
         AsyncMock(return_value=category),
     )
     monkeypatch.setattr(
-        "app.modules.resources.services.resource_categories."
+        "app.modules.resource_categories.services.resource_categories."
         "find_resource_category_by_name",
         AsyncMock(return_value=None),
     )
@@ -236,7 +233,7 @@ async def test_set_resource_category_status(
     category = ResourceCategory(id=uuid.uuid4(), name="Category", is_active=True)
     session = AsyncMock()
     monkeypatch.setattr(
-        "app.modules.resources.services.resource_categories.find_resource_category",
+        "app.modules.resource_categories.services.resource_categories.find_resource_category",
         AsyncMock(return_value=category),
     )
 
@@ -252,7 +249,7 @@ async def test_delete_resource_category(monkeypatch: pytest.MonkeyPatch) -> None
     category = ResourceCategory(id=uuid.uuid4(), name="Unused")
     session = AsyncMock()
     monkeypatch.setattr(
-        "app.modules.resources.services.resource_categories.find_resource_category",
+        "app.modules.resource_categories.services.resource_categories.find_resource_category",
         AsyncMock(return_value=category),
     )
 
@@ -336,7 +333,5 @@ def test_resource_mutation_routes_are_registered() -> None:
 
     assert {"put", "delete"} <= set(paths["/api/v1/volunteer-terms/{term_id}"])
     assert "patch" in paths["/api/v1/volunteer-terms/{term_id}/status"]
-    assert {"put", "delete"} <= set(
-        paths["/api/v1/resource-categories/{category_id}"]
-    )
+    assert {"put", "delete"} <= set(paths["/api/v1/resource-categories/{category_id}"])
     assert "patch" in paths["/api/v1/resource-categories/{category_id}/status"]

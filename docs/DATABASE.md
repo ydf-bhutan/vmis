@@ -1,0 +1,125 @@
+# Database architecture and migration guide
+
+## Source of truth
+
+Async SQLAlchemy models define the current mapped schema; Alembic revisions define how it evolves. [Model registry](../server/app/db/models.py), [Base](../server/app/db/base.py), [sessions](../server/app/db/session.py), [migration environment](../server/alembic/env.py). The source inventory contains **53 mapped table declarations**; that count does not verify any live database schema.
+
+PostgreSQL/asyncpg is required. Setup documentation recommends PostgreSQL 17; identity indexes use PostgreSQL features such as NULLS NOT DISTINCT (15+). Do not claim compatibility with an arbitrary older server without checking migrations.
+
+## Entity groups
+
+| Tables                                                                                 | Relationships and purpose                                                                                                                 | Model source                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| users, user_profiles                                                                   | Account/status/retained deletion; one personal profile keyed by user; country/location, qualification and avatar references               | [users/models](../server/app/modules/users/models)                                                                                                                                                                                                                                                                                                    |
+| roles, user_roles, role_permissions, permissions                                       | Many-to-many user roles and role grants; active/expiry affects effective access                                                           | [roles/models](../server/app/modules/roles/models), [permissions/models](../server/app/modules/permissions/models)                                                                                                                                                                                                                                    |
+| auth_sessions, account_action_tokens                                                   | Hashed refresh and one-time invitation/recovery credentials                                                                               | [auth/models](../server/app/modules/auth/models)                                                                                                                                                                                                                                                                                                      |
+| countries, location_types, location_type_parent_rules, locations                       | Country-specific type/parent metadata and constrained parent tree                                                                         | [locations/models](../server/app/modules/locations/models)                                                                                                                                                                                                                                                                                            |
+| organization_types, organizations, organization_memberships                            | Canonical organization and historical user affiliations; primary/current uniqueness                                                       | [organizations/models](../server/app/modules/organizations/models)                                                                                                                                                                                                                                                                                    |
+| organization_registration_requests, organization_registration_request_actions          | Owner/reviewer/approved organization/private evidence and retained action history (application append-only, not DB-enforced immutability) | [organizations/models](../server/app/modules/organizations/models)                                                                                                                                                                                                                                                                                    |
+| volunteer_profiles, volunteer_consents, volunteer_consent_actions                      | One volunteer profile/user; JSONB declared skills/interests; term FK; private guardian evidence and review history                        | [volunteers/models](../server/app/modules/volunteers/models)                                                                                                                                                                                                                                                                                          |
+| coordinator_applications, coordinator_application_actions                              | Organization/proposal or area target, private supporting/PSEA files, approval history                                                     | [coordinators/models](../server/app/modules/coordinators/models)                                                                                                                                                                                                                                                                                      |
+| organization_coordinator_assignments, administrative_area_coordinator_assignments      | Appointed user→target, active/primary/dates/source application/provenance                                                                 | [coordinators/models](../server/app/modules/coordinators/models)                                                                                                                                                                                                                                                                                      |
+| audit_logs, workflow_events, email_verifications                                       | Actor/entity audit, durable dispatch progress, email-bound hashed challenge                                                               | [onboarding/models](../server/app/modules/onboarding/models)                                                                                                                                                                                                                                                                                          |
+| files, file_upload_sessions                                                            | Ownership/purpose, generated storage identities, verification/retention and durable upload lifecycle                                      | [files/models](../server/app/modules/files/models)                                                                                                                                                                                                                                                                                                    |
+| email_jobs, email_send_reservations                                                    | Durable rendered-message context, retry/lease/publication tokens and sender quotas                                                        | [emails/models](../server/app/modules/emails/models)                                                                                                                                                                                                                                                                                                  |
+| notification_messages, notification_receipts, notification_preferences                 | Idempotent content, per-user read/dismiss state and category delivery preferences                                                         | [notifications/models](../server/app/modules/notifications/models)                                                                                                                                                                                                                                                                                    |
+| announcements and three audience joins, announcement_attachments                       | Draft/scheduled/published/archived content, normalized role/location/organization targeting and private file references                   | [announcements/models](../server/app/modules/announcements/models)                                                                                                                                                                                                                                                                                    |
+| resources, resource_roles, resource_attachments                                        | Draft/active/archived learning resources, role targeting, categories and private file references                                          | [resources/models](../server/app/modules/resources/models)                                                                                                                                                                                                                                                                                            |
+| event_types, skills, occupations, qualifications, resource_categories, volunteer_terms | Reference catalogs; qualification/term profiles use IDs, declared skill strings are not verified Skill FKs                                | [event types](../server/app/modules/event_types/models), [skills](../server/app/modules/skills/models), [occupations](../server/app/modules/occupations/models), [qualifications](../server/app/modules/qualifications/models), [categories](../server/app/modules/resource_categories/models), [terms](../server/app/modules/volunteer_terms/models) |
+| gnh_pillars, sdgs, focus_areas                                                         | Framework reference catalogs, not implemented event join tables                                                                           | [GNH](../server/app/modules/gnh_pillars/models), [SDGs](../server/app/modules/sdgs/models), [focus](../server/app/modules/focus_areas/models)                                                                                                                                                                                                         |
+| recognition_levels, recognition_rules                                                  | Level/rule configuration, compatible recipients/thresholds/dates and artwork                                                              | [badge_rules/models](../server/app/modules/badge_rules/models)                                                                                                                                                                                                                                                                                        |
+
+Historical `legacy_*` tables may remain in migrated databases; Alembic excludes them from automatic schema-diff removal. No mapped operational event, attendance, verified-hour ledger, portfolio, issued award/certificate or GYA table was found.
+
+## Relationship overview
+
+```mermaid
+erDiagram
+    users ||--o| user_profiles : has
+    users ||--o| volunteer_profiles : has
+    users ||--o{ user_roles : receives
+    roles ||--o{ user_roles : assigned
+    roles ||--o{ role_permissions : grants
+    permissions ||--o{ role_permissions : included
+    users ||--o{ auth_sessions : authenticates
+    users o|--o{ organization_memberships : affiliates
+    organizations ||--o{ organization_memberships : contains
+    organization_types ||--o{ organizations : classifies
+    countries ||--o{ locations : organizes
+    location_types ||--o{ locations : types
+    locations o|--o{ locations : parent
+    organizations ||--o{ organization_coordinator_assignments : scoped
+    users o|--o{ organization_coordinator_assignments : appointed
+    locations ||--o{ administrative_area_coordinator_assignments : scoped
+    users o|--o{ volunteer_consents : submits
+    files ||--o{ volunteer_consents : evidence
+    files ||--o| file_upload_sessions : uploaded
+    resource_categories ||--o{ resources : classifies
+    resources ||--o{ resource_roles : targets
+    roles ||--o{ resource_roles : receives
+    resources ||--o{ resource_attachments : contains
+    files ||--o| resource_attachments : backs
+    notification_messages ||--o{ notification_receipts : delivered
+    users ||--o{ notification_receipts : receives
+    recognition_levels ||--o| recognition_rules : configures
+```
+
+This is a selected FK relationship diagram, not an exhaustive ERD or a claim of mandatory account completeness immediately after every creation path.
+
+## Constraints and persistence rules
+
+- UUID identity and timezone-aware timestamps are common; geography and simple reference tables have their own definitions. Follow the specific model rather than imposing uniform fields.
+- Normalized case-insensitive identity/name indexes and database unique constraints back service prechecks. A concurrent uniqueness race must still produce controlled rollback/conflict.
+- Composite country/location FKs prevent cross-country mismatches. Geography type/parent rules and active-state policies are validated in services under country locks.
+- Membership/assignment/consent partial uniqueness preserves current/primary invariants while retaining history.
+- File READY/deletion/purge/session/checksum states are constrained; physical JSONB `metadata` is exposed as `File.attributes` because SQLAlchemy reserves the name.
+- User deletion is retained soft deletion. Some FK ON DELETE behavior exists for physical deletion, but it does not authorize bypassing domain retention policies.
+- Service transactions own commits. Onboarding promotion, records, action histories, audit and outbox must commit together. Lock order and independent-session concurrency tests matter.
+
+See [business rules](BUSINESS_RULES.md) and exact model/migration definitions for deletion and scope.
+
+## Migration history
+
+The observed source head is **20261011_0025**, not an asserted applied DB revision.
+
+```mermaid
+flowchart LR
+    Initial[20260925_0001 identity/auth] --> RBAC[20260927_0002 RBAC]
+    RBAC --> Dash[dashboard/account revisions through 20261005_0011]
+    RBAC --> Geo[geography 20261004_0003]
+    Geo --> Files[files 20261005_0004]
+    Files --> Onboard[onboarding/email/registration through 20261006_0007]
+    Dash --> Merge[20261007_0012 merge]
+    Onboard --> Merge
+    Merge --> Canonical[0013 qualification/country relationships]
+    Canonical --> Accounts[0014 deletion / 0015 audit / 0016 avatar]
+    Accounts --> Catalogs[0017 location delete / 0018 skills-types / 0019 occupations / 0020 recognition]
+    Catalogs --> Notify[0021 notifications-Celery / 0022 retention]
+    Notify --> Framework[20261009_0023 GNH-SDG-focus]
+    Framework --> Announcements[20261011_0024 announcements]
+    Announcements --> Resources[20261011_0025 resource library]
+```
+
+Preserve the two-parent merge revision and archive compatibility helpers. Older validation harnesses may assume an earlier head; notably `scripts/validate_merge_migrations.py` targets 0012 and is not a current turnkey check.
+
+## Schema-change procedure
+
+From `server/`, inspect revision files/graph and the approved target before mutation:
+
+```sh
+uv run alembic heads
+uv run alembic history
+uv run alembic revision --autogenerate -m "describe schema change"
+```
+
+Autogeneration writes a candidate revision and can connect to the configured database; review constraints/indexes, rename versus drop/create, backfills, downgrade effects and imports. Register new models in `db/models.py` and `alembic/env.py`. Migrations should not import evolving application services/models for historical data transformations.
+
+Only against the explicitly approved development or disposable validation target:
+
+```sh
+uv run alembic current
+uv run alembic upgrade head
+uv run alembic check
+```
+
+Do not run these during a documentation-only review. Never use application `create_all` as a migration replacement. Downgrades/round trips can drop data and have explicit refusal conditions for retained deleted users or notification receipts. Existing `verify_*_migrations.py` scripts create/modify targets and need their own host/name guards reviewed. Do not run a historical harness blindly against today's schema.

@@ -24,6 +24,12 @@ variables:
   - name: resource_category_id
     value: 00000000-0000-0000-0000-000000000000
     description: Run Create Resource Category first; Bruno replaces this runtime variable with the created category ID.
-  - name: sdg_id
-    value: f75666dd-e50d-49f2-9729-6bd11c12b203
-    description: Seeded No Poverty SDG ID. Create SDG replaces this runtime variable with the newly created SDG ID.
+  - secret: true
+    name: admin_password
+    description: ""
+  - name: admin_email
+    value: admin@example.com
+    description: ""
+  - name: api_origin
+    value: http://localhost:8000
+    description: ""

@@ -1,0 +1,68 @@
+import { Compass, HeartHandshake } from "lucide-react"
+
+import { Card, CardContent } from "@/components/ui/card"
+
+export function PurposeSection() {
+  return (
+    <section
+      id="our-purpose"
+      aria-labelledby="our-purpose-title"
+      className="scroll-mt-28 bg-white px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
+    >
+      <div className="mx-auto w-full max-w-7xl">
+        <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
+          Our purpose
+        </p>
+        <h2
+          id="our-purpose-title"
+          className="mt-4 max-w-4xl text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
+        >
+          Guided by Gross National Happiness.
+          <br />
+          Put into practice through service.
+        </h2>
+
+        <div className="mt-10 grid gap-5 md:grid-cols-2">
+          <Card className="rounded-2xl border border-[#eadbc9] bg-[#fffdfa] shadow-none ring-0">
+            <CardContent className="p-6 sm:p-8">
+              <Compass
+                aria-hidden="true"
+                className="size-8 text-primary-text"
+              />
+              <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-primary-text uppercase">
+                Our vision
+              </p>
+              <h3 className="mt-3 text-2xl font-semibold">
+                Youth leadership for a happier Bhutan.
+              </h3>
+              <p className="mt-4 text-sm leading-7 text-[#50473d] sm:text-base">
+                To be recognized as Bhutan&apos;s leading youth network
+                dedicated to achieving Gross National Happiness through
+                volunteerism and leadership.
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="rounded-2xl border border-[#eadbc9] bg-[#fff7ec] shadow-none ring-0">
+            <CardContent className="p-6 sm:p-8">
+              <HeartHandshake
+                aria-hidden="true"
+                className="size-8 text-primary-text"
+              />
+              <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-primary-text uppercase">
+                Our mission
+              </p>
+              <h3 className="mt-3 text-2xl font-semibold">
+                Working together for people, culture and the environment.
+              </h3>
+              <p className="mt-4 text-sm leading-7 text-[#50473d] sm:text-base">
+                Through advocacy, active participation, capacity building and
+                volunteerism, we work with relevant agencies while building a
+                dynamic, strong and sustainable youth network.
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </section>
+  )
+}

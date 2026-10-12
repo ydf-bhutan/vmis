@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Geist_Mono, Inter } from "next/font/google"
 
+import "lenis/dist/lenis.css"
 import "./globals.css"
 import { Providers } from "@/app/providers"
 import { SiteHeader } from "@/components/site-header"
