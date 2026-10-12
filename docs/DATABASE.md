@@ -80,7 +80,7 @@ See [business rules](BUSINESS_RULES.md) and exact model/migration definitions fo
 
 ## Migration history
 
-The observed source head is **20261011_0025**, not an asserted applied DB revision.
+The source head is **20261012_0028**, not an asserted applied DB revision.
 
 ```mermaid
 flowchart LR
@@ -98,9 +98,25 @@ flowchart LR
     Notify --> Framework[20261009_0023 GNH-SDG-focus]
     Framework --> Announcements[20261011_0024 announcements]
     Announcements --> Resources[20261011_0025 resource library]
+    Resources --> AnnouncementPermissions[0026 / 0027 announcement permissions]
+    Dash --> LegacyFramework[legacy audit / focus / GNH and SDG branches]
+    LegacyFramework --> FrameworkMerge[20261008_0013 framework merge]
+    AnnouncementPermissions --> Unified[20261012_0028 merge]
+    FrameworkMerge --> Unified
 ```
 
 Preserve the two-parent merge revision and archive compatibility helpers. Older validation harnesses may assume an earlier head; notably `scripts/validate_merge_migrations.py` targets 0012 and is not a current turnkey check.
+
+The framework branch and application branch have overlapping table definitions.
+Compatibility guards skip obsolete table creation when the canonical schema already
+exists. When upgrading an older framework database, incompatible audit and catalog
+tables are retained as `legacy_*` archives, with their indexes renamed to release
+canonical names. Revision 0028 imports compatible catalog rows, preserves UUIDs,
+uses `LEGACY_<UUID>` codes for older GNH/focus records, and advances the SDG identity
+sequence. Conflicting or invalid catalog rows and the old audit representation remain
+available in the archives; historical audit records are not converted automatically.
+Use `upgrade head` with this unified graph rather than bypassing the conflict with
+`upgrade heads`.
 
 ## Schema-change procedure
 

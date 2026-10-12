@@ -37,6 +37,11 @@ type DashboardPage = {
 
 const dashboardPages: DashboardPage[] = [
   {
+    route: "/dashboard/testimonials/mine",
+    title: "My Testimonials",
+    details: "Testimonial Details",
+  },
+  {
     route: "/dashboard/resources",
     title: "Resource Library",
     add: "Add Resource",
@@ -48,6 +53,11 @@ const dashboardPages: DashboardPage[] = [
     add: "Create Announcement",
     edit: "Edit Announcement",
     details: "View Announcement",
+  },
+  {
+    route: "/dashboard/testimonials",
+    title: "Testimonials",
+    details: "Testimonial Details",
   },
   { route: "/dashboard/assistant", title: "Vimo Assistant" },
   { route: "/dashboard/notifications", title: "Notifications" },

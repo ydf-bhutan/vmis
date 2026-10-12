@@ -28,6 +28,7 @@ from app.seeders.onboarding_permissions import (
 )
 from app.seeders.opportunity_catalog_permissions import OPPORTUNITY_CATALOG_PERMISSIONS
 from app.seeders.resource_permissions import RESOURCE_PERMISSIONS
+from app.seeders.testimonial_permissions import TESTIMONIAL_PERMISSIONS
 
 PERMISSIONS = {
     "audit_logs.read": (
@@ -118,6 +119,14 @@ PERMISSIONS = {
         "Activate or deactivate resource categories",
         "Change resource-category availability.",
     ),
+    "sdgs.read": ("Read SDGs", "View Sustainable Development Goals."),
+    "sdgs.create": ("Create SDGs", "Create Sustainable Development Goals."),
+    "sdgs.update": ("Update SDGs", "Edit Sustainable Development Goals."),
+    "sdgs.delete": ("Delete SDGs", "Delete unused Sustainable Development Goals."),
+    "sdgs.deactivate": (
+        "Activate or deactivate SDGs",
+        "Change Sustainable Development Goal availability.",
+    ),
 }
 
 ADMIN_ROLE = "ADMIN"
@@ -129,6 +138,7 @@ PERMISSIONS.update(OCCUPATION_PERMISSIONS)
 PERMISSIONS.update(OPPORTUNITY_CATALOG_PERMISSIONS)
 PERMISSIONS.update(LOCATION_PERMISSIONS)
 PERMISSIONS.update(RESOURCE_PERMISSIONS)
+PERMISSIONS.update(TESTIMONIAL_PERMISSIONS)
 PERMISSIONS.update(FILE_PERMISSIONS)
 PERMISSIONS.update(ONBOARDING_PERMISSIONS)
 PERMISSIONS.update(EMAIL_PERMISSIONS)
@@ -159,6 +169,8 @@ ROLE_PERMISSIONS = {
         "profile.read",
         "profile.update",
         "hours.read",
+        "testimonials.read_own",
+        "testimonials.create_own",
     },
 }
 ROLE_PERMISSIONS.update(
@@ -169,6 +181,8 @@ ROLE_PERMISSIONS.update(
         | {
             "profile.read",
             "profile.update",
+            "testimonials.read_own",
+            "testimonials.create_own",
             "volunteers.read_scoped",
             "organizations.memberships.read_scoped",
             "organizations.memberships.review",
@@ -178,6 +192,8 @@ ROLE_PERMISSIONS.update(
         | {
             "profile.read",
             "profile.update",
+            "testimonials.read_own",
+            "testimonials.create_own",
             "volunteers.read_scoped",
             "organizations.requests.read_scoped",
             "organizations.requests.approve",
@@ -234,6 +250,7 @@ ROLE_DETAILS.update(
 
 PERMISSION_CATEGORIES = {
     "announcements": "Organization & Administration",
+    "testimonials": "Organization & Administration",
     "notifications": "Organization & Administration",
     "badge_rules": "Categories & Frameworks",
     "event_types": "Categories & Frameworks",
@@ -246,6 +263,9 @@ PERMISSION_CATEGORIES = {
     "permissions": "User Management",
     "settings": "Organization & Administration",
     "reports": "Organization & Administration",
+    "volunteer_terms": "Categories & Frameworks",
+    "resource_categories": "Categories & Frameworks",
+    "sdgs": "Categories & Frameworks",
     "activities": "Event Management",
     "registrations": "Event Management",
     "checkins": "Event Management",
