@@ -30,6 +30,7 @@ from app.modules.resources import models as resource_models  # noqa: F401
 from app.modules.roles import models as role_models  # noqa: F401
 from app.modules.sdgs import models as sdg_models  # noqa: F401
 from app.modules.skills import models as skill_models  # noqa: F401
+from app.modules.testimonials import models as testimonial_models  # noqa: F401
 from app.modules.users import models as user_models  # noqa: F401
 from app.modules.volunteer_terms import models as volunteer_term_models  # noqa: F401
 from app.modules.volunteers import models as volunteer_models  # noqa: F401

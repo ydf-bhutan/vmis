@@ -2,7 +2,6 @@ info:
   name: Resend Invitation
   type: http
   seq: 7
-  description: For a PENDING user, invalidate outstanding account-action tokens and send a new invitation. Requires users.update. The token is never returned.
 
 http:
   method: POST
@@ -13,6 +12,11 @@ http:
   auth:
     type: bearer
     token: "{{access_token}}"
+
+runtime:
+  variables:
+    - name: user_id
+      value: f4ecd19b-5f5f-4bfd-91c9-56b07dcc537b
 
 settings:
   encodeUrl: true

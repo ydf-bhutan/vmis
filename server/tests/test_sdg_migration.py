@@ -20,6 +20,7 @@ def test_sdg_seed_ids_are_bound_as_postgres_uuids(monkeypatch) -> None:
     spec.loader.exec_module(migration)
     operations = MagicMock()
     monkeypatch.setattr(migration, "op", operations)
+    monkeypatch.setattr(migration, "has_canonical_table", lambda *_: False)
 
     migration.upgrade()
 

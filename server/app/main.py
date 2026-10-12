@@ -42,6 +42,7 @@ from app.modules.resources.routers import router as resources_router
 from app.modules.roles.routers import router as roles_router
 from app.modules.sdgs.routers import router as sdgs_router
 from app.modules.skills.routers import router as skills_router
+from app.modules.testimonials.routers import router as testimonials_router
 from app.modules.users.routers.account import router as account_router
 from app.modules.users.routers.lookups import router as lookups_router
 from app.modules.users.routers.management import router as users_router
@@ -105,6 +106,7 @@ app.include_router(occupations_router)
 app.include_router(gnh_pillars_router)
 app.include_router(sdgs_router)
 app.include_router(focus_areas_router)
+app.include_router(testimonials_router)
 app.include_router(resource_categories_router)
 app.include_router(resources_router)
 app.include_router(volunteer_terms_router)
@@ -123,13 +125,6 @@ app.include_router(health_router)
 app.include_router(volunteers_router)
 app.include_router(roles_router)
 app.include_router(permissions_router)
-<<<<<<< HEAD
-app.include_router(users_router)
-app.include_router(lookups_router)
-app.include_router(volunteer_terms_router)
-app.include_router(resource_categories_router)
-app.include_router(sdgs_router)
-=======
 app.include_router(locations_router)
 app.include_router(admin_locations_router)
 
@@ -143,6 +138,7 @@ async def credential_validation_error(request: Request, exc: RequestValidationEr
                 "/api/v1/admin/notifications",
                 "/api/v1/announcements",
                 "/api/v1/resources",
+                "/api/v1/testimonials",
             )
         )
         or request.url.path == "/api/v1/volunteers/register"
@@ -173,6 +169,7 @@ async def file_cache_control(request: Request, call_next):
             "/api/v1/admin/notifications",
             "/api/v1/announcements",
             "/api/v1/resources",
+            "/api/v1/testimonials",
             "/api/v1/skills",
             "/api/v1/occupations",
             "/api/v1/roles",
@@ -210,7 +207,6 @@ async def storage_exception(request: Request, exc: ObjectStorageError):
         content={"detail": detail},
         headers={"Cache-Control": "no-store"},
     )
->>>>>>> 95f556c6697b877a26dd54355293a50f7cc55e87
 
 
 @app.get("/")

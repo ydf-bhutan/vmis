@@ -10,6 +10,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 from alembic import op
+from app.db.migration_compat import has_canonical_table
 
 revision = "20261008_0012"
 down_revision = "20261008_0011a"
@@ -100,6 +101,8 @@ SDGS = (
 
 
 def upgrade() -> None:
+    if has_canonical_table(op.get_bind(), "sdgs", "goal_number"):
+        return
     op.create_table(
         "sdgs",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
@@ -176,6 +179,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if has_canonical_table(op.get_bind(), "sdgs", "goal_number"):
+        return
     op.execute(
         "DELETE FROM permissions WHERE code IN "
         "('sdgs.read', 'sdgs.create', 'sdgs.update', 'sdgs.delete', 'sdgs.deactivate')"

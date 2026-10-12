@@ -28,6 +28,7 @@ from app.seeders.onboarding_permissions import (
 )
 from app.seeders.opportunity_catalog_permissions import OPPORTUNITY_CATALOG_PERMISSIONS
 from app.seeders.resource_permissions import RESOURCE_PERMISSIONS
+from app.seeders.testimonial_permissions import TESTIMONIAL_PERMISSIONS
 
 PERMISSIONS = {
     "audit_logs.read": (
@@ -137,6 +138,7 @@ PERMISSIONS.update(OCCUPATION_PERMISSIONS)
 PERMISSIONS.update(OPPORTUNITY_CATALOG_PERMISSIONS)
 PERMISSIONS.update(LOCATION_PERMISSIONS)
 PERMISSIONS.update(RESOURCE_PERMISSIONS)
+PERMISSIONS.update(TESTIMONIAL_PERMISSIONS)
 PERMISSIONS.update(FILE_PERMISSIONS)
 PERMISSIONS.update(ONBOARDING_PERMISSIONS)
 PERMISSIONS.update(EMAIL_PERMISSIONS)
@@ -167,6 +169,8 @@ ROLE_PERMISSIONS = {
         "profile.read",
         "profile.update",
         "hours.read",
+        "testimonials.read_own",
+        "testimonials.create_own",
     },
 }
 ROLE_PERMISSIONS.update(
@@ -177,6 +181,8 @@ ROLE_PERMISSIONS.update(
         | {
             "profile.read",
             "profile.update",
+            "testimonials.read_own",
+            "testimonials.create_own",
             "volunteers.read_scoped",
             "organizations.memberships.read_scoped",
             "organizations.memberships.review",
@@ -186,6 +192,8 @@ ROLE_PERMISSIONS.update(
         | {
             "profile.read",
             "profile.update",
+            "testimonials.read_own",
+            "testimonials.create_own",
             "volunteers.read_scoped",
             "organizations.requests.read_scoped",
             "organizations.requests.approve",
@@ -242,6 +250,7 @@ ROLE_DETAILS.update(
 
 PERMISSION_CATEGORIES = {
     "announcements": "Organization & Administration",
+    "testimonials": "Organization & Administration",
     "notifications": "Organization & Administration",
     "badge_rules": "Categories & Frameworks",
     "event_types": "Categories & Frameworks",
