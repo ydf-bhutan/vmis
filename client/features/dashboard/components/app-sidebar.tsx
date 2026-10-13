@@ -16,8 +16,11 @@ import {
   FolderKanban,
   GraduationCap,
   Heart,
+  LibraryBig,
   LayoutDashboard,
   MapPinned,
+  MessageSquareQuote,
+  Megaphone,
   Network,
   NotebookTabs,
   ShieldCheck,
@@ -77,6 +80,7 @@ const managementPermissions: Record<string, string[]> = {
     "organizations.memberships.read_scoped",
   ],
   "/dashboard/volunteers": ["volunteers.read_all", "volunteers.read_scoped"],
+  "/dashboard/testimonials": ["testimonials.read_all", "testimonials.read_own"],
 }
 
 const sections = [
@@ -86,6 +90,11 @@ const sections = [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
       { label: "Vimo Assistant", href: "/dashboard/assistant", icon: Sparkles },
+      {
+        label: "Testimonials",
+        href: "/dashboard/testimonials",
+        icon: MessageSquareQuote,
+      },
       { label: "Portfolio Directory", href: "#", icon: UsersRound },
     ],
   },
@@ -195,6 +204,21 @@ const sections = [
       },
     ],
   },
+  {
+    label: "Communication",
+    items: [
+      {
+        label: "Announcements",
+        href: "/dashboard/announcements",
+        icon: Megaphone,
+      },
+      {
+        label: "Resource Library",
+        href: "/dashboard/resources",
+        icon: LibraryBig,
+      },
+    ],
+  },
 ]
 
 export function AppSidebar() {
@@ -248,9 +272,21 @@ export function AppSidebar() {
             <SidebarMenu className="gap-0.5">
               {section.items.map((item) => {
                 const Icon = item.icon
+                const isParticipantTestimonials =
+                  item.href === "/dashboard/testimonials" &&
+                  !access.can("testimonials.read_all")
+                const label = isParticipantTestimonials
+                  ? "My Testimonials"
+                  : item.label
+                const href = isParticipantTestimonials
+                  ? "/dashboard/testimonials/mine"
+                  : item.href
                 const active =
                   item.href === "/dashboard/roles-permissions" ||
                   item.href === "/dashboard/users" ||
+                  item.href === "/dashboard/testimonials" ||
+                  item.href === "/dashboard/announcements" ||
+                  item.href === "/dashboard/resources" ||
                   item.href === "/dashboard/resource-categories" ||
                   item.href === "/dashboard/volunteer-terms"
                     ? pathname.startsWith(item.href)
@@ -259,12 +295,12 @@ export function AppSidebar() {
                   <SidebarMenuItem key={item.label}>
                     <SidebarMenuButton
                       isActive={active}
-                      tooltip={item.label}
-                      render={<Link href={item.href} />}
+                      tooltip={label}
+                      render={<Link href={href} />}
                       className="h-9 rounded-md px-2.5 text-[13px] data-[active=true]:bg-orange-50 data-[active=true]:font-medium data-[active=true]:text-orange-800 dark:data-[active=true]:bg-orange-950/40 dark:data-[active=true]:text-orange-200"
                     >
                       <Icon className="size-[17px]" />
-                      <span>{item.label}</span>
+                      <span>{label}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 )

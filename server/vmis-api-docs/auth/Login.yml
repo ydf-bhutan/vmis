@@ -16,6 +16,9 @@ http:
   auth: inherit
 
 runtime:
+  variables:
+    - name: admin_password
+      value: Explore_123456789
   scripts:
     - type: after-response
       code: |-

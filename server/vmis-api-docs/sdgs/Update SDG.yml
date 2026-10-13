@@ -1,0 +1,30 @@
+info:
+  name: Update SDG
+  type: http
+  seq: 4
+  description: Replace an SDG's editable fields. Requires sdgs.update.
+
+http:
+  method: PUT
+  url: "{{base_url}}/sdgs/{{sdg_id}}"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Affordable and Clean Energy",
+        "description": "Ensure access to affordable, reliable, sustainable, and modern energy for everyone.",
+        "is_active": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

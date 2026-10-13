@@ -1,0 +1,24 @@
+info:
+  {
+    name: Anonymous Access Rejected,
+    type: http,
+    seq: 14,
+    description: "Verify that the library API requires authentication.",
+  }
+http:
+  method: GET
+  url: "{{base_url}}/resources"
+  auth: { type: none }
+runtime:
+  scripts:
+    - type: after-response
+      code: 'bru.test("HTTP 401", () => bru.expect(res.getStatus()).to.equal(401));'
+settings:
+  {
+    encodeUrl: true,
+    timeout: 0,
+    followRedirects: true,
+    maxRedirects: 5,
+    forwardAuthorizationHeader: false,
+  }
+docs: "Expected 401. This proves authentication is required; use a separate authenticated low-privilege account to verify role filtering."

@@ -1,0 +1,19 @@
+info: { name: Save Draft, type: http, seq: 2, description: "Requires announcements.create. Drafts may preserve partial title/content." }
+http:
+  method: POST
+  url: "{{base_url}}/announcements"
+  headers: [{ name: Content-Type, value: application/json }]
+  body:
+    type: json
+    data: |-
+      {"title":"Planning draft","content":"","target_all":true,"role_ids":[],"location_ids":[],"organization_ids":[],"attachment_file_ids":[],"action":"DRAFT","scheduled_at":null}
+  auth: inherit
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("Draft created", () => { bru.expect(res.getStatus()).to.equal(201); bru.expect(body.data.status).to.equal("DRAFT"); });
+        if (body?.data?.id) bru.setVar("announcement_id", body.data.id);
+settings: { encodeUrl: true, timeout: 0, followRedirects: true, maxRedirects: 5, forwardAuthorizationHeader: false }
+docs: "Success 201. Permission `announcements.create`. Drafts do not require publication content or a schedule. Unknown fields return 422."

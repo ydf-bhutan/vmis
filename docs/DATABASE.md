@@ -2,7 +2,7 @@
 
 ## Source of truth
 
-Async SQLAlchemy models define the current mapped schema; Alembic revisions define how it evolves. [Model registry](../server/app/db/models.py), [Base](../server/app/db/base.py), [sessions](../server/app/db/session.py), [migration environment](../server/alembic/env.py). The source inventory contains **45 mapped table declarations**; that count does not verify any live database schema.
+Async SQLAlchemy models define the current mapped schema; Alembic revisions define how it evolves. [Model registry](../server/app/db/models.py), [Base](../server/app/db/base.py), [sessions](../server/app/db/session.py), [migration environment](../server/alembic/env.py). The source inventory contains **53 mapped table declarations**; that count does not verify any live database schema.
 
 PostgreSQL/asyncpg is required. Setup documentation recommends PostgreSQL 17; identity indexes use PostgreSQL features such as NULLS NOT DISTINCT (15+). Do not claim compatibility with an arbitrary older server without checking migrations.
 
@@ -23,6 +23,8 @@ PostgreSQL/asyncpg is required. Setup documentation recommends PostgreSQL 17; id
 | files, file_upload_sessions                                                            | Ownership/purpose, generated storage identities, verification/retention and durable upload lifecycle                                      | [files/models](../server/app/modules/files/models)                                                                                                                                                                                                                                                                                                    |
 | email_jobs, email_send_reservations                                                    | Durable rendered-message context, retry/lease/publication tokens and sender quotas                                                        | [emails/models](../server/app/modules/emails/models)                                                                                                                                                                                                                                                                                                  |
 | notification_messages, notification_receipts, notification_preferences                 | Idempotent content, per-user read/dismiss state and category delivery preferences                                                         | [notifications/models](../server/app/modules/notifications/models)                                                                                                                                                                                                                                                                                    |
+| announcements and three audience joins, announcement_attachments                       | Draft/scheduled/published/archived content, normalized role/location/organization targeting and private file references                   | [announcements/models](../server/app/modules/announcements/models)                                                                                                                                                                                                                                                                                    |
+| resources, resource_roles, resource_attachments                                        | Draft/active/archived learning resources, role targeting, categories and private file references                                          | [resources/models](../server/app/modules/resources/models)                                                                                                                                                                                                                                                                                            |
 | event_types, skills, occupations, qualifications, resource_categories, volunteer_terms | Reference catalogs; qualification/term profiles use IDs, declared skill strings are not verified Skill FKs                                | [event types](../server/app/modules/event_types/models), [skills](../server/app/modules/skills/models), [occupations](../server/app/modules/occupations/models), [qualifications](../server/app/modules/qualifications/models), [categories](../server/app/modules/resource_categories/models), [terms](../server/app/modules/volunteer_terms/models) |
 | gnh_pillars, sdgs, focus_areas                                                         | Framework reference catalogs, not implemented event join tables                                                                           | [GNH](../server/app/modules/gnh_pillars/models), [SDGs](../server/app/modules/sdgs/models), [focus](../server/app/modules/focus_areas/models)                                                                                                                                                                                                         |
 | events, event_required_skills, event_focus_areas, event_sdgs, event_gnh_pillars, event_files, event_approval_requests, event_approval_actions, event_registrations, event_reports, event_report_files, event_feedback, event_saved_events | Event lifecycle, audience targeting, registrations, attendance, post-completion reports and feedback, and volunteer saved-event bookmarks | [event models](../server/app/modules/events/models), [Events API](../server/docs/events-api.md) |
@@ -53,6 +55,11 @@ erDiagram
     users o|--o{ volunteer_consents : submits
     files ||--o{ volunteer_consents : evidence
     files ||--o| file_upload_sessions : uploaded
+    resource_categories ||--o{ resources : classifies
+    resources ||--o{ resource_roles : targets
+    roles ||--o{ resource_roles : receives
+    resources ||--o{ resource_attachments : contains
+    files ||--o| resource_attachments : backs
     notification_messages ||--o{ notification_receipts : delivered
     users ||--o{ notification_receipts : receives
     users ||--o{ events : creates
@@ -127,6 +134,17 @@ flowchart LR
 ```
 
 Preserve the two-parent merge revision and archive compatibility helpers. Older validation harnesses may assume an earlier head; notably `scripts/validate_merge_migrations.py` targets 0012 and is not a current turnkey check.
+
+The framework branch and application branch have overlapping table definitions.
+Compatibility guards skip obsolete table creation when the canonical schema already
+exists. When upgrading an older framework database, incompatible audit and catalog
+tables are retained as `legacy_*` archives, with their indexes renamed to release
+canonical names. Revision 0028 imports compatible catalog rows, preserves UUIDs,
+uses `LEGACY_<UUID>` codes for older GNH/focus records, and advances the SDG identity
+sequence. Conflicting or invalid catalog rows and the old audit representation remain
+available in the archives; historical audit records are not converted automatically.
+Use `upgrade head` with this unified graph rather than bypassing the conflict with
+`upgrade heads`.
 
 ## Schema-change procedure
 

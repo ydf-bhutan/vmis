@@ -14,6 +14,7 @@ from app.modules.auth.services.security import hash_password
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.seeders.announcement_permissions import ANNOUNCEMENT_PERMISSIONS
 from app.seeders.badge_permissions import BADGE_PERMISSIONS
 from app.seeders.email_permissions import EMAIL_PERMISSIONS
 from app.seeders.event_permissions import EVENT_PERMISSIONS
@@ -27,13 +28,24 @@ from app.seeders.onboarding_permissions import (
     SCOPED_CONSENT_PERMISSIONS,
 )
 from app.seeders.opportunity_catalog_permissions import OPPORTUNITY_CATALOG_PERMISSIONS
+<<<<<<< HEAD
+=======
+from app.seeders.resource_permissions import RESOURCE_PERMISSIONS
+from app.seeders.testimonial_permissions import TESTIMONIAL_PERMISSIONS
+>>>>>>> origin/development
 
 PERMISSIONS = {
-    "audit_logs.read": ("View audit logs", "Read retained audit history and deletion reasons."),
+    "audit_logs.read": (
+        "View audit logs",
+        "Read retained audit history and deletion reasons.",
+    ),
     "qualifications.read": ("Read qualifications", "View qualification catalog."),
     "qualifications.create": ("Create qualifications", "Create qualification choices."),
     "qualifications.update": ("Update qualifications", "Edit qualification choices."),
-    "qualifications.deactivate": ("Activate or deactivate qualifications", "Change qualification availability."),
+    "qualifications.deactivate": (
+        "Activate or deactivate qualifications",
+        "Change qualification availability.",
+    ),
     "users.read": ("View users", "View user accounts."),
     "users.create": ("Create users", "Create user accounts."),
     "users.update": (
@@ -111,6 +123,14 @@ PERMISSIONS = {
         "Activate or deactivate resource categories",
         "Change resource-category availability.",
     ),
+    "sdgs.read": ("Read SDGs", "View Sustainable Development Goals."),
+    "sdgs.create": ("Create SDGs", "Create Sustainable Development Goals."),
+    "sdgs.update": ("Update SDGs", "Edit Sustainable Development Goals."),
+    "sdgs.delete": ("Delete SDGs", "Delete unused Sustainable Development Goals."),
+    "sdgs.deactivate": (
+        "Activate or deactivate SDGs",
+        "Change Sustainable Development Goal availability.",
+    ),
 }
 
 ADMIN_ROLE = "ADMIN"
@@ -121,6 +141,8 @@ PERMISSIONS.update(NOTIFICATION_PERMISSIONS)
 PERMISSIONS.update(OCCUPATION_PERMISSIONS)
 PERMISSIONS.update(OPPORTUNITY_CATALOG_PERMISSIONS)
 PERMISSIONS.update(LOCATION_PERMISSIONS)
+PERMISSIONS.update(RESOURCE_PERMISSIONS)
+PERMISSIONS.update(TESTIMONIAL_PERMISSIONS)
 PERMISSIONS.update(FILE_PERMISSIONS)
 PERMISSIONS.update(ONBOARDING_PERMISSIONS)
 PERMISSIONS.update(EMAIL_PERMISSIONS)
@@ -151,6 +173,8 @@ ROLE_PERMISSIONS = {
         "profile.read",
         "profile.update",
         "hours.read",
+        "testimonials.read_own",
+        "testimonials.create_own",
     },
 }
 ROLE_PERMISSIONS.update(
@@ -161,6 +185,8 @@ ROLE_PERMISSIONS.update(
         | {
             "profile.read",
             "profile.update",
+            "testimonials.read_own",
+            "testimonials.create_own",
             "volunteers.read_scoped",
             "organizations.memberships.read_scoped",
             "organizations.memberships.review",
@@ -174,6 +200,8 @@ ROLE_PERMISSIONS.update(
         | {
             "profile.read",
             "profile.update",
+            "testimonials.read_own",
+            "testimonials.create_own",
             "volunteers.read_scoped",
             "organizations.requests.read_scoped",
             "organizations.requests.approve",
@@ -233,6 +261,8 @@ ROLE_DETAILS.update(
 )
 
 PERMISSION_CATEGORIES = {
+    "announcements": "Organization & Administration",
+    "testimonials": "Organization & Administration",
     "notifications": "Organization & Administration",
     "badge_rules": "Categories & Frameworks",
     "event_types": "Categories & Frameworks",
@@ -245,6 +275,9 @@ PERMISSION_CATEGORIES = {
     "permissions": "User Management",
     "settings": "Organization & Administration",
     "reports": "Organization & Administration",
+    "volunteer_terms": "Categories & Frameworks",
+    "resource_categories": "Categories & Frameworks",
+    "sdgs": "Categories & Frameworks",
     "activities": "Event Management",
     "registrations": "Event Management",
     "checkins": "Event Management",

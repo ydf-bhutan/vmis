@@ -1,0 +1,41 @@
+info:
+  {
+    name: Create Resource,
+    type: http,
+    seq: 2,
+    description: "Create an Active Everyone resource.",
+  }
+http:
+  method: POST
+  url: "{{base_url}}/resources"
+  headers: [{ name: Content-Type, value: application/json }]
+  body:
+    type: json
+    data: |-
+      {
+        "name": "VMIS Resource Library Test",
+        "resource_category_id": "{{resource_category_id}}",
+        "resource_date": "2026-10-11",
+        "description": "<p><strong>Test guidance</strong> for authorized users.</p>",
+        "access_all": true,
+        "role_ids": [],
+        "action": "ACTIVE",
+        "attachment_file_ids": []
+      }
+  auth: inherit
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 201", () => bru.expect(res.getStatus()).to.equal(201));
+        if (body?.data?.id) bru.setVar("resource_id", body.data.id);
+settings:
+  {
+    encodeUrl: true,
+    timeout: 0,
+    followRedirects: true,
+    maxRedirects: 5,
+    forwardAuthorizationHeader: false,
+  }
+docs: "Success 201. Requires resources.create and a valid active category/access selection. action is DRAFT or ACTIVE. Errors: 401, 403, 409, 422."

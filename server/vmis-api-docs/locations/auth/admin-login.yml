@@ -2,16 +2,17 @@ info:
   name: Admin Login
   type: http
   seq: 1
+
 http:
   method: POST
-  url: '{{base_url}}/auth/login'
+  url: "{{base_url}}/auth/login"
   headers:
     - name: Accept
       value: application/json
     - name: Content-Type
       value: application/json
     - name: Origin
-      value: '{{api_origin}}'
+      value: "{{api_origin}}"
   body:
     type: json
     data: |-
@@ -19,10 +20,11 @@ http:
         "email": "{{admin_email}}",
         "password": "{{admin_password}}"
       }
+
 runtime:
   scripts:
     - type: before-request
-      code: |
+      code: |-
         bru.deleteVar("access_token");
         const required = ["admin_email", "admin_password"];
         for (const name of required) {
@@ -36,7 +38,7 @@ runtime:
           password: bru.getVar("admin_password") ?? bru.getEnvVar("admin_password")
         });
     - type: after-response
-      code: |
+      code: |-
         const token = res.getBody()?.data?.access_token;
         if (res.getStatus() === 200 && typeof token === "string" && token.length > 0) {
           bru.setVar("access_token", token);
@@ -45,7 +47,7 @@ runtime:
           throw new Error("Authentication failed; runtime access_token was cleared.");
         }
     - type: tests
-      code: |
+      code: |-
         test("Expected HTTP 200", function () {
           expect(res.getStatus()).to.equal(200);
         });
@@ -53,12 +55,14 @@ runtime:
           expect(res.getBody().success).to.equal(true);
           expect(res.getBody()).to.have.property("data");
         });
+
 settings:
   encodeUrl: true
   timeout: 30000
   followRedirects: false
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
 docs: |
   # Admin Login
 

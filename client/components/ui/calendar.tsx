@@ -26,6 +26,11 @@ type CalendarProps = {
   timeLabel?: string
   "aria-invalid"?: boolean
   "aria-describedby"?: string
+  placeholder?: string
+  triggerLabel?: string
+  helperText?: string
+  autoComplete?: string
+  futureYears?: number
 }
 
 const weekdays = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
@@ -89,9 +94,15 @@ export function Calendar({
   timeLabel = "Select time",
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
+  placeholder = "DD/MM/YYYY",
+  triggerLabel = "Open date calendar",
+  helperText = "Choose a date",
+  autoComplete = "off",
+  futureYears = 0,
 }: CalendarProps) {
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(() => formatDate(value))
+  const [draft, setDraft] = useState<string | null>(null)
+  const displayedDraft = draft ?? formatDate(value)
   const selectedDate = value ? new Date(`${value}T00:00:00`) : new Date()
   const [month, setMonth] = useState(
     () => new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
@@ -112,7 +123,7 @@ export function Calendar({
   function selectDate(date: Date) {
     const isoDate = dateToIso(date)
     onValueChange(isoDate)
-    setDraft(formatDate(isoDate))
+    setDraft(null)
     onManualError?.(undefined)
     if (!onTimeChange) setOpen(false)
   }
@@ -144,11 +155,11 @@ export function Calendar({
   }
 
   function validateDraft() {
-    if (!draft) {
+    if (!displayedDraft) {
       onManualError?.(undefined)
       return
     }
-    const parsed = parseDate(draft)
+    const parsed = parseDate(displayedDraft)
     if (!parsed) {
       onManualError?.("Enter a real date in DD/MM/YYYY format.")
       return
@@ -160,6 +171,7 @@ export function Calendar({
       return
     }
     onValueChange(parsed)
+    setDraft(null)
     onManualError?.(undefined)
   }
 
@@ -196,7 +208,7 @@ export function Calendar({
         onOpenChange={(nextOpen) => {
           setOpen(nextOpen)
           if (nextOpen) {
-            const typedDate = parseDate(draft)
+            const typedDate = parseDate(displayedDraft)
             const dateToShow = typedDate
               ? new Date(`${typedDate}T00:00:00`)
               : value
@@ -325,7 +337,7 @@ export function Calendar({
                 </Button>
               </div>
               <p className="mb-2 text-center text-xs text-muted-foreground">
-                Choose a date of birth
+                {helperText}
               </p>
               <div role="grid" aria-label="Choose date">
                 <div role="row" className="mb-1 grid grid-cols-7">

@@ -36,6 +36,29 @@ type DashboardPage = {
 }
 
 const dashboardPages: DashboardPage[] = [
+  {
+    route: "/dashboard/testimonials/mine",
+    title: "My Testimonials",
+    details: "Testimonial Details",
+  },
+  {
+    route: "/dashboard/resources",
+    title: "Resource Library",
+    add: "Add Resource",
+    edit: "Edit Resource",
+  },
+  {
+    route: "/dashboard/announcements",
+    title: "Announcements",
+    add: "Create Announcement",
+    edit: "Edit Announcement",
+    details: "View Announcement",
+  },
+  {
+    route: "/dashboard/testimonials",
+    title: "Testimonials",
+    details: "Testimonial Details",
+  },
   { route: "/dashboard/assistant", title: "Vimo Assistant" },
   {
     route: "/dashboard/events",
@@ -190,6 +213,11 @@ function DashboardHeader() {
   const isCreate = Boolean(page) && pathname.endsWith("/new")
   const isEdit = Boolean(page) && pathname.endsWith("/edit")
   const isNested = Boolean(page) && pathname !== page?.route
+  const isAnnouncementView =
+    page?.route === "/dashboard/announcements" &&
+    isNested &&
+    !isCreate &&
+    !isEdit
 
   const roleId =
     page?.route === "/dashboard/roles-permissions" && isEdit
@@ -225,6 +253,19 @@ function DashboardHeader() {
 
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap gap-2 text-[13px]">
+            {isAnnouncementView ? (
+              <>
+                <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbLink
+                    render={<Link href="/dashboard" />}
+                    className="truncate"
+                  >
+                    VMIS
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+              </>
+            ) : null}
             <BreadcrumbItem className="min-w-0">
               {isNested && page ? (
                 <BreadcrumbLink

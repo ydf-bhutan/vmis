@@ -67,6 +67,7 @@ class UploadPolicyRegistry:
             ),
         }
         for purpose in (
+            "ANNOUNCEMENT_ATTACHMENT",
             "GUARDIAN_CONSENT",
             "ORGANIZATION_DOCUMENT",
             "COORDINATOR_DOCUMENT",
@@ -77,6 +78,21 @@ class UploadPolicyRegistry:
                 images | {"application/pdf"},
                 extensions,
             )
+        media_extensions = {
+            "application/pdf": extensions["application/pdf"],
+            "audio/mpeg": frozenset({"mp3"}),
+            "audio/mp4": frozenset({"m4a"}),
+            "audio/ogg": frozenset({"ogg"}),
+            "video/mp4": frozenset({"mp4"}),
+            "video/quicktime": frozenset({"mov"}),
+            "video/webm": frozenset({"webm"}),
+        }
+        self._policies["RESOURCE_ATTACHMENT"] = UploadPolicy(
+            "RESOURCE_ATTACHMENT",
+            min(10 * 1024**2, settings.file_max_upload_size_bytes),
+            frozenset(media_extensions),
+            media_extensions,
+        )
 
     def register(self, policy: UploadPolicy) -> None:
         """Internal startup extension point; not exposed to clients."""

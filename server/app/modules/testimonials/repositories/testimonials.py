@@ -1,0 +1,117 @@
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from sqlalchemy import asc, desc, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.modules.roles.models import UserRole
+from app.modules.testimonials.models import Testimonial
+from app.modules.testimonials.models.testimonial import TestimonialStatusEvent
+from app.modules.users.models import User
+from app.modules.users.models.user_profile import UserProfile
+from app.shared import PaginationMeta, PaginationParams, paginate_statement
+
+
+def eager(statement):
+    return statement.options(
+        selectinload(Testimonial.submitter).selectinload(User.profile),
+        selectinload(Testimonial.submitter)
+        .selectinload(User.roles)
+        .selectinload(UserRole.role),
+        selectinload(Testimonial.status_changed_by).selectinload(User.profile),
+        selectinload(Testimonial.status_events)
+        .selectinload(TestimonialStatusEvent.actor)
+        .selectinload(User.profile),
+    )
+
+
+async def get(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = False):
+    statement = eager(select(Testimonial).where(Testimonial.id == identifier))
+    if lock:
+        statement = statement.with_for_update()
+    return await db.scalar(statement.execution_options(populate_existing=True))
+
+
+def apply_filters(statement, *, search: str | None, status: str | None):
+    if status:
+        statement = statement.where(Testimonial.status == status)
+    if search:
+        escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        statement = statement.where(
+            or_(
+                Testimonial.title.ilike(pattern, escape="\\"),
+                Testimonial.related_activity.ilike(pattern, escape="\\"),
+                Testimonial.experience_description.ilike(pattern, escape="\\"),
+                Testimonial.lessons_learned.ilike(pattern, escape="\\"),
+                User.email.ilike(pattern, escape="\\"),
+                User.username.ilike(pattern, escape="\\"),
+                UserProfile.full_name.ilike(pattern, escape="\\"),
+                UserProfile.first_name.ilike(pattern, escape="\\"),
+                UserProfile.last_name.ilike(pattern, escape="\\"),
+            )
+        )
+    return statement
+
+
+async def list_own(
+    db: AsyncSession,
+    pagination: PaginationParams,
+    *,
+    submitter_user_id: uuid.UUID,
+    search: str | None,
+    status: str | None,
+) -> tuple[list[Testimonial], PaginationMeta]:
+    statement = (
+        eager(select(Testimonial))
+        .join(User, User.id == Testimonial.submitter_user_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .where(Testimonial.submitter_user_id == submitter_user_id)
+    )
+    statement = apply_filters(statement, search=search, status=status)
+    statement = statement.order_by(desc(Testimonial.created_at), desc(Testimonial.id))
+    return await paginate_statement(db, statement, pagination)
+
+
+async def list_admin(
+    db: AsyncSession,
+    pagination: PaginationParams,
+    *,
+    search: str | None,
+    status: str | None,
+    user_type: str | None,
+    sort_order: Literal["asc", "desc"],
+    submitted_from: datetime | None,
+    submitted_to: datetime | None,
+) -> tuple[list[Testimonial], PaginationMeta]:
+    statement = (
+        eager(select(Testimonial))
+        .join(User, User.id == Testimonial.submitter_user_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+    )
+    statement = apply_filters(statement, search=search, status=status)
+    if submitted_from:
+        statement = statement.where(Testimonial.created_at >= submitted_from)
+    if submitted_to:
+        statement = statement.where(Testimonial.created_at <= submitted_to)
+    if user_type:
+        from datetime import UTC
+
+        from app.modules.roles.models import Role
+
+        stamp = datetime.now(UTC)
+        statement = statement.join(
+            UserRole, UserRole.user_id == Testimonial.submitter_user_id
+        ).join(Role, Role.id == UserRole.role_id)
+        statement = statement.where(
+            Role.code == user_type,
+            Role.is_active.is_(True),
+            (UserRole.expires_at.is_(None)) | (UserRole.expires_at > stamp),
+        )
+    direction = asc if sort_order == "asc" else desc
+    statement = statement.order_by(
+        direction(Testimonial.created_at), desc(Testimonial.id)
+    )
+    return await paginate_statement(db, statement, pagination)

@@ -1,0 +1,29 @@
+info:
+  name: Update Announcement
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: "{{base_url}}/announcements/{{announcement_id}}"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: '{"title":"Updated announcement","content":"<p>Updated content.</p>","target_all":true,"role_ids":[],"location_ids":[],"organization_ids":[]}'
+  auth: inherit
+
+runtime:
+  variables:
+    - name: announcement_id
+      value: 4236ed2c-29f2-49ad-a040-d2f93053e2e5
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: "Success 200. Permission `announcements.update`. Only DRAFT announcements can be edited; published and scheduled announcements are read-only and return 409. Errors: 401, 403, 404, 409, 422."

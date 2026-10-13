@@ -28,30 +28,30 @@ Use this map to find authoritative code; avoid reading generated output, depende
 
 Each name below is a real directory under [client/features](../client/features). Thin route wrappers normally import its page/component.
 
-| Features                                                                       | Main responsibility / relevant backend                                                    |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `auth`, `permissions`, `dashboard`                                             | Session/guest gates, permission presentation, shell/navigation; auth/users/RBAC           |
-| `users`, `account`, `audit-logs`                                               | Account administration, own profile/security/avatar and audit access                      |
-| `registration`                                                                 | Multi-step volunteer/coordinator flows, catalogs, owner-aware recovery and private upload |
-| `management`                                                                   | Shared list/detail/editor/workflow presentation, query/mutation helpers and file actions  |
-| `organizations`, `organization-types`, `organization-requests`                 | Canonical organizations, type management and review proposals                             |
-| `coordinators`, `organization-memberships`, `volunteer-consents`, `volunteers` | Appointments, scoped review and directory                                                 |
-| `locations`                                                                    | Generic geography administration, lazy tree and reusable selectors                        |
-| `catalog-management`                                                           | Configurable event-type/skill/occupation pages                                            |
-| `opportunity-catalogs`, `gnh-pillars`, `sdgs`, `focus-areas`                   | Shared API adapter plus framework catalog pages                                           |
-| `qualifications`, `volunteer-terms`, `resource-categories`                     | Other reference catalogs with existing distinct contracts                                 |
-| `badges`                                                                       | Recognition rule configuration and private artwork; no awarding engine                    |
-| `notifications`                                                                | Own inbox/preferences, mutations and SSE reconciliation                                   |
-| `assistant`                                                                    | Vimo scripted UI, fixtures, motion and local draft export                                 |
-| `landing`, `about`, `gallery`, `resources`, `dzongkhags`                       | Public content, local downloads, district map and mock statistics                         |
-| `coordinators` public data/components                                          | Static supplied public profiles, separate from its administrative API consumers           |
-| `not-found`                                                                    | Shared global 404 presentation                                                            |
+| Features                                                                       | Main responsibility / relevant backend                                                                   |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `auth`, `permissions`, `dashboard`                                             | Session/guest gates, permission presentation, shell/navigation; auth/users/RBAC                          |
+| `users`, `account`, `audit-logs`                                               | Account administration, own profile/security/avatar and audit access                                     |
+| `registration`                                                                 | Multi-step volunteer/coordinator flows, catalogs, owner-aware recovery and private upload                |
+| `management`                                                                   | Shared list/detail/editor/workflow presentation, query/mutation helpers and file actions                 |
+| `organizations`, `organization-types`, `organization-requests`                 | Canonical organizations, type management and review proposals                                            |
+| `coordinators`, `organization-memberships`, `volunteer-consents`, `volunteers` | Appointments, scoped review and directory                                                                |
+| `locations`                                                                    | Generic geography administration, lazy tree and reusable selectors                                       |
+| `catalog-management`                                                           | Configurable event-type/skill/occupation pages                                                           |
+| `opportunity-catalogs`, `gnh-pillars`, `sdgs`, `focus-areas`                   | Shared API adapter plus framework catalog pages                                                          |
+| `qualifications`, `volunteer-terms`, `resource-categories`                     | Other reference catalogs with existing distinct contracts                                                |
+| `badges`                                                                       | Recognition rule configuration and private artwork; no awarding engine                                   |
+| `notifications`                                                                | Own inbox/preferences, mutations and SSE reconciliation                                                  |
+| `assistant`                                                                    | Vimo scripted UI, fixtures, motion and local draft export                                                |
+| `landing`, `about`, `gallery`, `resources`, `dzongkhags`                       | Public content plus authenticated resource management, local downloads, district map and mock statistics |
+| `coordinators` public data/components                                          | Static supplied public profiles, separate from its administrative API consumers                          |
+| `not-found`                                                                    | Shared global 404 presentation                                                                           |
 
 Existing READMEs in account, management, locations, badges, notifications, catalog-management and assistant should be read for changes to those families. Public map provenance is in [dzongkhags/data](../client/features/dzongkhags/data/README.md).
 
 ## Backend domains
 
-All names refer to directories under [server/app/modules](../server/app/modules). The current checkout intentionally uses split catalog domains, not a consolidated resources module.
+All names refer to directories under [server/app/modules](../server/app/modules). Catalogs intentionally remain split domains; `resources` is the managed Resource Library rather than a consolidated catalog module.
 
 | Domains                                                    | Main responsibility                                                                                     |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
+from app.modules.announcements import models as announcement_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.badge_rules import models as badge_rule_models  # noqa: F401
 from app.modules.coordinators import models as coordinator_models  # noqa: F401

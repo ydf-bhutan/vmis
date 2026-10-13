@@ -16,6 +16,7 @@ from app.integrations.object_storage.exceptions import (
     ObjectNotFound,
     ObjectStorageError,
 )
+from app.modules.announcements.routers import router as announcements_router
 from app.modules.auth.routers.auth import router as auth_router
 from app.modules.badge_rules.routers import router as badge_rules_router
 from app.modules.catalogs.routers import router as public_catalogs_router
@@ -94,6 +95,7 @@ app.add_middleware(
 )
 
 app.include_router(users_router)
+app.include_router(announcements_router)
 app.include_router(account_router)
 app.include_router(lookups_router)
 app.include_router(event_types_router)
@@ -104,7 +106,9 @@ app.include_router(occupations_router)
 app.include_router(gnh_pillars_router)
 app.include_router(sdgs_router)
 app.include_router(focus_areas_router)
+app.include_router(testimonials_router)
 app.include_router(resource_categories_router)
+app.include_router(resources_router)
 app.include_router(volunteer_terms_router)
 app.include_router(public_catalogs_router)
 app.include_router(qualifications_router)
@@ -128,7 +132,15 @@ app.include_router(admin_locations_router)
 @app.exception_handler(RequestValidationError)
 async def credential_validation_error(request: Request, exc: RequestValidationError):
     if (
-        request.url.path.startswith(("/api/v1/auth", "/api/v1/admin/notifications"))
+        request.url.path.startswith(
+            (
+                "/api/v1/auth",
+                "/api/v1/admin/notifications",
+                "/api/v1/announcements",
+                "/api/v1/resources",
+                "/api/v1/testimonials",
+            )
+        )
         or request.url.path == "/api/v1/volunteers/register"
     ):
         # FastAPI's default includes rejected input, which may contain passwords.
@@ -156,6 +168,9 @@ async def file_cache_control(request: Request, call_next):
             "/api/v1/events",
             "/api/v1/badge-rules",
             "/api/v1/admin/notifications",
+            "/api/v1/announcements",
+            "/api/v1/resources",
+            "/api/v1/testimonials",
             "/api/v1/skills",
             "/api/v1/occupations",
             "/api/v1/roles",

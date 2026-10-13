@@ -6,6 +6,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 from alembic import op
+from app.db.migration_compat import archive_conflicting_table
 
 revision = "20261009_0023"
 down_revision = "20261008_0022"
@@ -13,6 +14,12 @@ branch_labels = depends_on = None
 
 
 def upgrade() -> None:
+    for table, column in (
+        ("gnh_pillars", "code"),
+        ("sdgs", "goal_number"),
+        ("focus_areas", "code"),
+    ):
+        archive_conflicting_table(op.get_bind(), table, column)
     op.create_table(
         "gnh_pillars",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),

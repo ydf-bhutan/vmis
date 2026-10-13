@@ -1,0 +1,1 @@
+"""Managed resource-library domain."""

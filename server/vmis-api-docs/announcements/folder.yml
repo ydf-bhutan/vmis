@@ -1,0 +1,16 @@
+info:
+  name: Announcements
+  type: folder
+  seq: 15
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs:
+  content: |
+    # Announcement Management
+
+    Read README.md for full contracts, permissions, audience semantics, storage workflow, and scheduling. Select an environment whose base_url ends in /api/v1, then run auth/Login. Apply migrations through 20261012_0027. Only drafts can be edited; published announcements are read-only and announcements do not expose permanent deletion.
+  type: text/markdown

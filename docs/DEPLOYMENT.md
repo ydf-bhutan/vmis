@@ -34,7 +34,7 @@ uv run python -m app.scripts.notification_worker
 uv run python -m app.scripts.notification_worker --beat
 ```
 
-The compatibility email entry point forwards to the same worker CLI. `--once` publishes a reconciliation tick and exits; it is not a guarantee every job was synchronously delivered. See [notifications](../server/docs/notifications.md).
+The compatibility email entry point forwards to the same worker CLI. `--once` publishes a reconciliation tick and exits; it is not a guarantee every job was synchronously delivered. The same durable tick publishes due announcements, so deployments using scheduled announcements must supervise the worker and Beat even when email delivery is not needed. See [notifications](../server/docs/notifications.md) and [announcements](../server/docs/announcements.md).
 
 ## Release checks to establish, not claimed results
 

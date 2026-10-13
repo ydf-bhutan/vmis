@@ -22,6 +22,37 @@ def archive_minimal_catalog(connection, table, canonical_column):
         connection.execute(sa.text(f'ALTER TABLE "{table}" RENAME TO "legacy_{table}"'))
 
 
+def has_canonical_table(connection, table, canonical_column):
+    return sa.inspect(connection).has_table(table) and canonical_column in columns(
+        connection, table
+    )
+
+
+def archive_conflicting_table(connection, table, canonical_column):
+    inspector = sa.inspect(connection)
+    if not inspector.has_table(table) or canonical_column in columns(connection, table):
+        return
+    archive = f"legacy_{table}"
+    if inspector.has_table(archive):
+        raise RuntimeError(f"Cannot archive {table}: {archive} already exists")
+    # Renaming a table leaves index names occupied, including the primary key.
+    indexes = {index["name"] for index in inspector.get_indexes(table)}
+    indexes.update(
+        constraint["name"] for constraint in inspector.get_unique_constraints(table)
+    )
+    primary_key = inspector.get_pk_constraint(table)["name"]
+    if primary_key:
+        indexes.add(primary_key)
+    quote = connection.dialect.identifier_preparer.quote
+    connection.execute(
+        sa.text(f"ALTER TABLE {quote(table)} RENAME TO {quote(archive)}")
+    )
+    for index in sorted(indexes):
+        connection.execute(
+            sa.text(f"ALTER INDEX {quote(index)} RENAME TO {quote(f'legacy_{index}')}")
+        )
+
+
 def import_countries(connection):
     if not sa.inspect(connection).has_table("legacy_countries"):
         return

@@ -23,6 +23,9 @@ from app.modules.users.models.enums import GenderCode
 if TYPE_CHECKING:
     from app.modules.users.models.user import User
 
+if TYPE_CHECKING:
+    from app.modules.users.models.user import User
+
 
 class UserProfile(Base):
     __tablename__ = "user_profiles"

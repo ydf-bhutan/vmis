@@ -1,0 +1,15 @@
+info: { name: Initiate Attachment Upload, type: http, seq: 11, description: "Uses the shared private-file API; requires files.upload." }
+http:
+  method: POST
+  url: "{{base_url}}/files/uploads"
+  headers: [{ name: Content-Type, value: application/json }]
+  body: { type: json, data: '{"filename":"announcement.pdf","content_type":"application/pdf","size_bytes":49,"purpose":"ANNOUNCEMENT_ATTACHMENT"}' }
+  auth: inherit
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (body?.data) { bru.setVar("attachment_file_id", body.data.file_id); bru.setVar("attachment_upload_session_id", body.data.upload_session_id); bru.setVar("attachment_upload_url", body.data.upload_url); }
+settings: { encodeUrl: true, timeout: 0, followRedirects: true, maxRedirects: 5, forwardAuthorizationHeader: false }
+docs: "Success 201. Send actual bytes directly to the returned signed URL with required_headers and no VMIS bearer/cookies, then complete through the shared Files API. PDF/JPEG/PNG only, up to 10 MiB or the lower global limit. Errors: 401, 403, 413, 422, 503."
