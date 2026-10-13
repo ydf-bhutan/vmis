@@ -5,8 +5,8 @@ from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
-revision = "20261011_0026"
-down_revision = "20261011_0025"
+revision = "20261014_0035"
+down_revision = "20261014_0034"
 branch_labels = depends_on = None
 
 
