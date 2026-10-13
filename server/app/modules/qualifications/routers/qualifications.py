@@ -11,7 +11,6 @@ from app.modules.qualifications.schemas.qualification import (
     QualificationRead,
     QualificationUpdate,
 )
-from app.shared.catalog_schemas import ResourceStatusUpdate
 from app.modules.qualifications.services import qualifications as service
 from app.shared import (
     ApiResponse,
@@ -19,6 +18,7 @@ from app.shared import (
     PaginationParams,
     pagination_params,
 )
+from app.shared.catalog_schemas import ResourceStatusUpdate
 
 router = APIRouter(
     prefix="/api/v1/admin/qualifications", tags=["qualification management"]
@@ -45,6 +45,16 @@ async def create(
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.save(db, actor, data)}
+
+
+@router.get("/{identifier}", response_model=ApiResponse[QualificationRead])
+async def get_one(
+    identifier: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    actor.require("qualifications.read")
+    return {"data": await service.get_one(db, identifier)}
 
 
 @router.patch("/{identifier}", response_model=ApiResponse[QualificationRead])

@@ -2,16 +2,15 @@ info:
   name: Volunteer login
   type: http
   seq: 1
+
 http:
   method: POST
-  url: '{{base_url}}/auth/login'
+  url: "{{base_url}}/auth/login"
   headers:
     - name: Content-Type
       value: application/json
     - name: Origin
-      value: '{{api_origin}}'
-  auth:
-    type: none
+      value: "{{api_origin}}"
   body:
     type: json
     data: |-
@@ -19,27 +18,33 @@ http:
         "email": "{{user_email}}",
         "password": "{{user_password}}"
       }
+
 runtime:
+  variables:
+    - name: user_password
+      value: Pelden@w2002
   scripts:
     - type: before-request
-      code: |
+      code: |-
         bru.deleteVar("volunteer_token");
         const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
         for (const name of ["api_origin", "base_url", "user_email", "user_password"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
         function resolveBody(value) { if (typeof value === "string") return value.replace(/\{\{([^}]+)\}\}/g, (_, name) => String(lookup(name))); if (Array.isArray(value)) return value.map(resolveBody); if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, resolveBody(entry)])); return value; }
         req.setBody(resolveBody({"email": "{{user_email}}", "password": "{{user_password}}"}));
     - type: tests
-      code: |
+      code: |-
         test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
         test("VMIS success and required fields", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
         if (res.getStatus() === 200 && res.getBody().data?.access_token != null) { bru.setVar("volunteer_token", res.getBody().data.access_token); } else { bru.deleteVar("volunteer_token"); }
         test("Required access_token", function () { expect(res.getBody().data).to.have.property("access_token"); });
+
 settings:
   encodeUrl: true
   timeout: 60000
   followRedirects: false
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
 docs: |
   # POST /auth/login
 

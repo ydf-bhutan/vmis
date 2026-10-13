@@ -15,11 +15,12 @@
 | Coordinator applications/assignments            | [coordinator routes](../server/app/modules/coordinators/routers); application/assignment review                                                             |
 | Volunteer directory/profile/consent/eligibility | [volunteer routes](../server/app/modules/volunteers/routers); volunteers/consent/account/registration                                                       |
 | Geography                                       | [location routes](../server/app/modules/locations/routers); admin tree and public selectors                                                                 |
+| Event management                                | [Events API](../server/app/modules/events/routers); create/edit drafts, submission/review, list/detail and lifecycle actions                                |
 | Catalogs / recognition rules                    | Split domain routers and [catalog public reads](../server/app/modules/catalogs/routers); named/opportunity/qualification/badge features                     |
 | Files                                           | [file routes](../server/app/modules/files/routers); registration/avatar/artwork and domain document controls                                                |
 | Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [onboarding audit](../server/app/modules/onboarding/routers/audit.py); notifications/audit UI |
 
-Paths are principally under `/api/v1`. Owner, admin and coordinator variants have distinct contracts. There is no implemented server Vimo endpoint or operational event/attendance API.
+Paths are principally under `/api/v1`. Owner, admin and coordinator variants have distinct contracts. Event management, registration, attendance and post-completion event-report endpoints are implemented; service-hour endpoints are not. There is no server Vimo endpoint.
 
 ## Client transport
 

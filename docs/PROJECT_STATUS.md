@@ -1,6 +1,6 @@
 # Project status snapshot
 
-**Assessment:** 10 October 2026, Asia/Thimphu. **Application source revision:** `3581dd7028c2e2e3f992143b0d19ec99bc8d905d`, branch `feature/ai-agent-ui`. Documentation edits from this review are not part of that source commit. Reassess after material code changes; this file is not a live status dashboard.
+**Assessment:** 10 October 2026, Asia/Thimphu. **Development base:** `b6f8316a57afe42aa52b0bdd420533bbd10217d7`. The Events commit `2aa57e8` is staged without a new commit on `integrate-events`; it is not yet part of `development`. Reassess after material code changes; this file is not a live status dashboard.
 
 ## Meaning of status
 
@@ -12,15 +12,16 @@ Implemented below means identifiable backend/client integration and relevant con
 | Volunteer/applicant registration, email verification, profiles, affiliations and consent | Implemented in source                              | Registration UI and owner APIs, policies/status calculation; registration/onboarding integration/concurrency tests |
 | Canonical organizations, proposals, coordinator applications/assignments                 | Implemented in source                              | Domain services/locking/actions/outbox plus review UI; scope/policy tests                                          |
 | Geography and reference/framework catalogs                                               | Implemented in source                              | Models/migrations/routes and real API consumers; catalog/geography test families                                   |
+| Event authoring, registration, attendance and event reports                             | Implemented in staged integration                  | Event management, audience-scoped volunteer sign-up, persisted attendance, post-completion reports and private evidence; migrations `20261012_0028`–`0029` |
 | Own avatar and recognition artwork                                                       | Implemented in source                              | Files purpose validators + domain FKs/routes/client consumers; avatar/badge tests                                  |
 | Recognition/award feature                                                                | Partially implemented                              | Configuration exists; automatic issuance, user award records, hours computation and certificates do not            |
 | Storage/upload/download                                                                  | Implemented integration; live availability unknown | S3 adapter/private lifecycle and stub/integration tests; provider not contacted in this review                     |
 | Notifications/email                                                                      | Implemented integration; live delivery unknown     | Durable SQL/Celery/SSE/SMTP paths/tests; broker/worker/mailbox not verified here                                   |
 | Audit                                                                                    | Partially implemented coverage                     | Real audit model/service/UI; some older administrative mutations lack consistent audit                             |
-| Dashboard overview/portfolio/backups/event menu                                          | Prototype/scaffolding                              | Overview placeholder; several `href="#"` items; no respective operational domains                                  |
+| Dashboard overview/portfolio/backups                                                    | Prototype/scaffolding                              | Overview placeholder and several `href="#"` menu items; portfolio and backup domains remain absent                 |
 | Public national/district statistics                                                      | Prototype/demo                                     | Explicit map mock numbers, local GeoJSON; no programme statistics API                                              |
 | Vimo                                                                                     | Prototype/demo                                     | Local timers/sample records/metadata-only attachments; no AI service or actual tool execution                      |
-| Events, attendance, verified hours, portfolios, issued recognition and reports           | Planned                                            | CA2/research scope and seeded codes; absent from registered models/routers                                         |
+| Verified hours, portfolios, issued recognition and programme reporting                | Planned                                            | Event reports exist; verified-hour accounting, portfolio/recognition issuance and broader programme reporting are absent               |
 | GYA platform                                                                             | Unknown / not found in this repository             | No application/evaluation module or programme-specific schema identified                                           |
 | Production deployment, operator configuration and acceptance                             | Unknown                                            | Only local Redis compose; no running production environment or complete app deployment verified                    |
 | Backend CI                                                                               | Not implemented                                    | Workflow file is empty                                                                                             |
@@ -63,5 +64,5 @@ Known migration head is a source graph fact; applied DB revision is unknown. Con
 1. Validate and reconcile CI package manager/branch settings and implement backend CI under a separate authorized task.
 2. Establish reproducible disposable DB/browser harness setup and document portability requirements.
 3. Resolve owner-approved scope, age/date, email-change and retention rules before broad refactors.
-4. Deliver the documented event/attendance/ledger/portfolio foundations before representing Vimo as a real agent.
+4. Deliver event registration, attendance, ledger and portfolio foundations before representing Vimo as a real agent.
 5. Keep this snapshot, contracts and focused module docs aligned with material changes; avoid arbitrary deadlines.

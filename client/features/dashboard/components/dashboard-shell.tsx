@@ -37,6 +37,13 @@ type DashboardPage = {
 
 const dashboardPages: DashboardPage[] = [
   { route: "/dashboard/assistant", title: "Vimo Assistant" },
+  {
+    route: "/dashboard/events",
+    title: "Manage Events",
+    add: "Add Event",
+    edit: "Edit Event",
+    details: "Event Details",
+  },
   { route: "/dashboard/notifications", title: "Notifications" },
   {
     route: "/dashboard/badge-rules",

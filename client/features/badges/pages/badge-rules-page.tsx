@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
-  MoreVertical,
+  EllipsisVertical,
   Pencil,
   Plus,
   Search,
@@ -136,8 +136,8 @@ function Content() {
           <Button
             nativeButton={false}
             render={<Link href="/dashboard/badge-rules/new" />}
-            variant="outline"
-            className="h-9 bg-card sm:ml-auto"
+            variant="default"
+            className="h-9 sm:ml-auto"
           >
             <Plus className="size-4" />
             Add Rule
@@ -319,7 +319,7 @@ function Content() {
                             />
                           }
                         >
-                          <MoreVertical className="size-4" />
+                          <EllipsisVertical className="size-4" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           {canEdit && (

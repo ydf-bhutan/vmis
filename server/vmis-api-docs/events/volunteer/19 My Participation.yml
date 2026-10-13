@@ -1,0 +1,83 @@
+info:
+  name: 19 My Participation
+  type: http
+  seq: 19
+  description: Requires activities.read and an active VOLUNTEER role.
+
+http:
+  method: GET
+  url: "{{base_url}}/events/my-participation?period=ALL&page=1&page_size=100"
+  params:
+    - name: period
+      value: ALL
+      type: query
+      description: ALL, UPCOMING, or COMPLETED.
+    - name: page
+      value: "1"
+      type: query
+    - name: page_size
+      value: "100"
+      type: query
+    - name: search
+      value: ""
+      type: query
+      description: Optional event name, description, event type, or venue search.
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # My participation
+
+  `GET /api/v1/events/my-participation` returns only the authenticated volunteer's active event registrations, with event details, attendance timestamps/state, and their submitted feedback. Requires `activities.read` and an active `VOLUNTEER` role.
+
+  Query parameters: `period` (`ALL`, `UPCOMING`, or `COMPLETED`; default `ALL`), `page`, `page_size` (maximum 100), and optional `search` by event title, description, type, or venue. Upcoming is based on a future event start; completed includes an explicitly completed/archived event or an event whose end time has passed. Cancelled registrations, cancelled events, and unpublished events are omitted.
+
+  Response `data` contains the participant's record per event and `meta` contains normal page information. The My Participation UI fetches up to 100 items and does not show pagination controls. Scan attendance via **21 Scan Attendance QR** during the event; certificates become available after completion when attendance is `PRESENT`.
+
+  ## Authorization and workflow
+  Requires `activities.read` and an authenticated active account. Volunteer-only operations also require an active `VOLUNTEER` role. The endpoint-specific workflow and eligibility rules above apply.
+
+  ## Request details
+  Method and path: `GET /api/v1/events/my-participation?period=ALL&page=1&page_size=100`.
+
+  Query parameters:
+  | Parameter | Example | Description |
+  | --- | --- | --- |
+  | `period` | `ALL` | Filter or range input; accepted values and behavior are described above. |
+  | `page` | `1` | Pagination; page_size is limited to 100. |
+  | `page_size` | `100` | Pagination; page_size is limited to 100. |
+
+  Request body: none.
+
+  For JSON bodies, unknown request fields are rejected. Lifecycle and reviewer fields are controlled by the server.
+
+  ## Response
+  Expected HTTP **200**. Success uses `{success: true, message, data}`; paginated lists also include `meta`. The endpoint-specific response fields are described above.
+
+  ```json
+  {
+    "success": true,
+    "message": "Example",
+    "data": [],
+    "meta": {
+      "page": 1,
+      "page_size": 20,
+      "total_items": 0,
+      "total_pages": 0,
+      "has_next": false,
+      "has_previous": false
+    }
+  }
+  ```
+
+  ## Security and errors
+  Errors use a `detail` response. Common statuses: 401 unauthenticated or inactive account; 403 missing permission, role, audience, ownership, or scope; 404 missing or inaccessible event/file; 409 duplicate action, capacity conflict, or invalid workflow transition; 422 malformed input or policy validation; 503 required service unavailable. Endpoint-specific conditions above take precedence. Never submit storage paths or public URLs in place of file IDs; file download URLs are short-lived and authorized against the event attachment.

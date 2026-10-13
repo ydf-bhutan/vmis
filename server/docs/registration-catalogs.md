@@ -37,7 +37,7 @@ Migration `20261007_0013_registration_catalog_relationships.py` adds:
 - Country-aware organization and active-proposal identity indexes. Matching names in different countries are distinct; registered identities still enforce registration-number uniqueness.
 - `qualifications.read`, `.create`, `.update`, and `.deactivate`, granted to the existing ADMIN role.
 
-The existing volunteer-term FK and generic country/location hierarchy are reused. Qualification admin create/edit/status operations use `/api/v1/admin/qualifications`, require their respective permissions, and emit audit/workflow records. There is no hard-delete action.
+The existing volunteer-term FK and generic country/location hierarchy are reused. Qualification admin read-one, create, edit, and status operations use `/api/v1/admin/qualifications`, require their respective permissions, and emit audit/workflow records. There is no hard-delete action. The dashboard uses `/dashboard/qualifications/new` and `/dashboard/qualifications/{id}/edit` for its full-page forms; status is changed with the list toggle.
 
 Run `uv run alembic upgrade head` when deploying the code. Apply the migration before serving the updated models. Downgrade preserves current qualification labels and refuses incompatible old organization identities rather than deleting data.
 

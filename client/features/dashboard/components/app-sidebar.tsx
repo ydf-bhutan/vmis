@@ -11,6 +11,7 @@ import {
   BriefcaseBusiness,
   CalendarDays,
   ClipboardList,
+  Compass,
   FileClock,
   FolderKanban,
   GraduationCap,
@@ -44,12 +45,23 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
 
 const managementPermissions: Record<string, string[]> = {
+  "/dashboard/users": ["users.read"],
+  "/dashboard/roles-permissions": ["roles.read"],
+  "/dashboard/sdgs": ["sdgs.read"],
+  "/dashboard/gnh-pillars": ["gnh_pillars.read"],
+  "/dashboard/focus-areas": ["focus_areas.read"],
+  "/dashboard/locations": ["locations.read"],
+  "/dashboard/events": ["events.read"],
+  "/dashboard/volunteer-events": ["activities.read"],
+  "/dashboard/my-participation": ["activities.read"],
   "/dashboard/badge-rules": ["badge_rules.read"],
   "/dashboard/event-types": ["event_types.read"],
   "/dashboard/skills": ["skills.read"],
   "/dashboard/occupations": ["occupations.read"],
   "/dashboard/audit-logs": ["audit_logs.read"],
   "/dashboard/qualifications": ["qualifications.read"],
+  "/dashboard/volunteer-terms": ["volunteer_terms.read"],
+  "/dashboard/resource-categories": ["resource_categories.read"],
   "/dashboard/organizations": ["organizations.read"],
   "/dashboard/organization-requests": [
     "organizations.requests.read_all",
@@ -104,7 +116,11 @@ const sections = [
         href: "/dashboard/qualifications",
         icon: GraduationCap,
       },
-      { label: "Occupations", href: "/dashboard/occupations", icon: BriefcaseBusiness },
+      {
+        label: "Occupations",
+        href: "/dashboard/occupations",
+        icon: BriefcaseBusiness,
+      },
       {
         label: "Volunteer Terms",
         href: "/dashboard/volunteer-terms",
@@ -115,7 +131,11 @@ const sections = [
         href: "/dashboard/resource-categories",
         icon: FolderKanban,
       },
-      { label: "Badge & Milestone Rules", href: "/dashboard/badge-rules", icon: Trophy },
+      {
+        label: "Badge & Milestone Rules",
+        href: "/dashboard/badge-rules",
+        icon: Trophy,
+      },
       {
         label: "Organization/Institution Type",
         href: "/dashboard/organization-types",
@@ -125,7 +145,19 @@ const sections = [
   },
   {
     label: "Events & Classifications",
-    items: [{ label: "Manage Events", href: "#", icon: CalendarDays }],
+    items: [
+      {
+        label: "Discover Events",
+        href: "/dashboard/volunteer-events",
+        icon: Compass,
+      },
+      {
+        label: "My Participation",
+        href: "/dashboard/my-participation",
+        icon: CalendarDays,
+      },
+      { label: "Manage Events", href: "/dashboard/events", icon: CalendarDays },
+    ],
   },
   {
     label: "Programme Structure",
@@ -175,6 +207,7 @@ export function AppSidebar() {
       items: section.items.filter(
         (item) =>
           (!managementPermissions[item.href] ||
+            access.isLoading ||
             access.can(managementPermissions[item.href], "any")) &&
           (item.href !== "/dashboard/organization-memberships" ||
             directory.data?.policies.membership_requires_verification === true)

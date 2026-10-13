@@ -1,0 +1,61 @@
+info:
+  name: 06 Attendance QR
+  type: http
+  seq: 6
+  description: Requires events.read. Available for published OPEN, FULL, or COMPLETED events.
+
+http:
+  method: GET
+  url: "{{base_url}}/events/{{event_id}}/attendance-qr"
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Get event attendance QR codes
+
+  `GET /api/v1/events/{event_id}/attendance-qr` generates distinct check-in and check-out PNG QR codes for a published event. Requires `events.read` and event visibility for the caller. Codes are generated from the event ID and action when requested; an event does not need a separate QR upload.
+
+  The response contains `event_id`, each action's `payload`, and a base64 PNG `image_data_url`. Display or download the correct code for event participants. This endpoint only retrieves codes and does not mark a volunteer present. Volunteers record their own attendance by scanning with **21 Scan Attendance QR** during scheduled event hours. Draft, pending-review, rejected, cancelled, or archived events are not eligible.
+
+  ## Authorization and workflow
+  Requires `events.read` and an authenticated active account. Volunteer-only operations also require an active `VOLUNTEER` role. The endpoint-specific workflow and eligibility rules above apply.
+
+  ## Request details
+  Method and path: `GET /api/v1/events/{{event_id}}/attendance-qr`.
+
+  Request body: none.
+
+  For JSON bodies, unknown request fields are rejected. Lifecycle and reviewer fields are controlled by the server.
+
+  ## Response
+  Expected HTTP **200**. Success uses `{success: true, message, data}`; paginated lists also include `meta`. The endpoint-specific response fields are described above.
+
+  ```json
+  {
+    "success": true,
+    "message": "Example",
+    "data": {
+      "event_id": "<event-uuid>",
+      "check_in": {
+        "payload": "<qr-payload>",
+        "image_data_url": "data:image/png;base64,..."
+      },
+      "check_out": {
+        "payload": "<qr-payload>",
+        "image_data_url": "data:image/png;base64,..."
+      }
+    }
+  }
+  ```
+
+  ## Security and errors
+  Errors use a `detail` response. Common statuses: 401 unauthenticated or inactive account; 403 missing permission, role, audience, ownership, or scope; 404 missing or inaccessible event/file; 409 duplicate action, capacity conflict, or invalid workflow transition; 422 malformed input or policy validation; 503 required service unavailable. Endpoint-specific conditions above take precedence. Never submit storage paths or public URLs in place of file IDs; file download URLs are short-lived and authorized against the event attachment.

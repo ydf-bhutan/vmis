@@ -1,0 +1,15 @@
+info:
+  name: Reporting and Feedback
+  type: folder
+  seq: 3
+
+request:
+  auth: inherit
+
+docs:
+  content: |
+    # Event Reporting and Feedback
+
+    Organizers submit one post-completion report with results and evidence attachments. Volunteers marked present can submit feedback once after the event ends.
+    Submitted feedback is read-only for the volunteer; event viewers with the required permission can list feedback.
+    Report and feedback endpoints have separate ownership, permission, attendance and completion checks; inspect each request's Docs tab before sending.

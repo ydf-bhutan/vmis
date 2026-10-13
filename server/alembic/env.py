@@ -11,23 +11,26 @@ from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.badge_rules import models as badge_rule_models  # noqa: F401
 from app.modules.coordinators import models as coordinator_models  # noqa: F401
 from app.modules.emails import models as email_models  # noqa: F401
+from app.modules.event_types import models as event_type_models  # noqa: F401
+from app.modules.events import models as event_models  # noqa: F401
 from app.modules.files import models as file_models  # noqa: F401
 from app.modules.focus_areas import models as focus_area_models  # noqa: F401
 from app.modules.gnh_pillars import models as gnh_pillar_models  # noqa: F401
 from app.modules.locations import models as location_models  # noqa: F401
+from app.modules.occupations import models as occupation_models  # noqa: F401
 from app.modules.onboarding import models as onboarding_models  # noqa: F401
 from app.modules.organizations import models as organization_models  # noqa: F401
 from app.modules.permissions import models as permission_models  # noqa: F401
-from app.modules.event_types import models as event_type_models  # noqa: F401
-from app.modules.occupations import models as occupation_models  # noqa: F401
 from app.modules.qualifications import models as qualification_models  # noqa: F401
-from app.modules.resource_categories import models as resource_category_models  # noqa: F401
-from app.modules.skills import models as skill_models  # noqa: F401
+from app.modules.resource_categories import (
+    models as resource_category_models,  # noqa: F401
+)
 from app.modules.roles import models as role_models  # noqa: F401
 from app.modules.sdgs import models as sdg_models  # noqa: F401
+from app.modules.skills import models as skill_models  # noqa: F401
 from app.modules.users import models as user_models  # noqa: F401
-from app.modules.volunteers import models as volunteer_models  # noqa: F401
 from app.modules.volunteer_terms import models as volunteer_term_models  # noqa: F401
+from app.modules.volunteers import models as volunteer_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

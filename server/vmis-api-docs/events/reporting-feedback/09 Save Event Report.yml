@@ -1,0 +1,85 @@
+info:
+  name: 09 Save Event Report
+  type: http
+  seq: 9
+
+http:
+  method: PUT
+  url: "{{base_url}}/events/{{event_id}}/report"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "event_summary": "Describe what happened during the event.",
+        "results_challenges": "Describe the results, challenges and lessons learned.",
+        "attachment_file_ids": []
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: event_id
+      value: 679036e2-5060-4b68-af14-a7796e904803
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Submit or update an event report
+
+  `PUT /api/v1/events/{event_id}/report` submits the organizer's post-event report or replaces the existing report. Requires `events.update` and event ownership or active `ADMIN` access. The event must be published, completed, and not cancelled.
+
+  `event_summary` and `results_challenges` are required strings of 1–10,000 characters. `attachment_file_ids` is optional and supports up to 10 verified PNG/JPEG evidence file IDs uploaded through Files. The response contains the saved report and attachment metadata. Repeating this request replaces the existing report contents. Ineligible event state returns 409; invalid or unavailable files return 422.
+
+  ## Authorization and workflow
+  Requires `events.update` and an authenticated active account. Volunteer-only operations also require an active `VOLUNTEER` role. The endpoint-specific workflow and eligibility rules above apply.
+
+  ## Request details
+  Method and path: `PUT /api/v1/events/{{event_id}}/report`.
+
+  Request body fields:
+  | Field | Required | Type and constraints |
+  | --- | --- | --- |
+  | `event_summary` | Yes | 1-10,000 characters |
+  | `results_challenges` | Yes | 1-10,000 characters |
+  | `attachment_file_ids` | No / defaulted | UUID array; max 10 |
+
+  ```json
+  {
+    "event_summary": "Describe what happened during the event.",
+    "results_challenges": "Describe the results, challenges and lessons learned.",
+    "attachment_file_ids": []
+  }
+  ```
+
+  For JSON bodies, unknown request fields are rejected. Lifecycle and reviewer fields are controlled by the server.
+
+  ## Response
+  Expected HTTP **200**. Success uses `{success: true, message, data}`; paginated lists also include `meta`. The endpoint-specific response fields are described above.
+
+  ```json
+  {
+    "success": true,
+    "message": "Example",
+    "data": {
+      "id": "<report-uuid>",
+      "event_id": "<event-uuid>",
+      "event_summary": "Example summary",
+      "results_challenges": "Example results and challenges",
+      "submitted_at": "<timestamp>",
+      "attachments": []
+    }
+  }
+  ```
+
+  ## Security and errors
+  Errors use a `detail` response. Common statuses: 401 unauthenticated or inactive account; 403 missing permission, role, audience, ownership, or scope; 404 missing or inaccessible event/file; 409 duplicate action, capacity conflict, or invalid workflow transition; 422 malformed input or policy validation; 503 required service unavailable. Endpoint-specific conditions above take precedence. Never submit storage paths or public URLs in place of file IDs; file download URLs are short-lived and authorized against the event attachment.

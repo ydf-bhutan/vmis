@@ -1,0 +1,15 @@
+info:
+  name: Attendance
+  type: folder
+  seq: 2
+
+request:
+  auth: inherit
+
+docs:
+  content: |
+    # Event Attendance
+
+    Event coordinators with event visibility can retrieve separate check-in and check-out QR images for a published event.
+    A registered volunteer scans one during event hours while authenticated; the API records attendance only against that volunteer's own registration.
+    Check-out requires a recorded check-in. QR payloads identify an event and action; authentication and registration ownership are still verified server-side.

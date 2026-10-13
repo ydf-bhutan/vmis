@@ -30,6 +30,15 @@ Each folder documents the Login/Me workflow and points to **auth** and **roles a
 Areas` API backs the existing Focus Areas screen; the ERD does not define a
 separate focus-area-type lookup.
 
+## Events
+
+The **Events** folder contains Bruno requests for creating a draft, listing and
+retrieving events, submitting for approval, and reviewing a pending event. The
+API also supports draft updates, cancellation, archive, and draft deletion. See
+[Events API](events/README.md) and the complete contract in
+[server/docs/events-api.md](../docs/events-api.md). Registration, attendance,
+and volunteer-hour tracking are outside this management API.
+
 ## Files setup
 
 The **Files** folder adds 47 documented requests for private single/multipart

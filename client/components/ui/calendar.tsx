@@ -21,6 +21,9 @@ type CalendarProps = {
   onValueChange: (value: string) => void
   onManualError?: (message: string | undefined) => void
   disabled?: (date: Date) => boolean
+  timeValue?: string
+  onTimeChange?: (value: string) => void
+  timeLabel?: string
   "aria-invalid"?: boolean
   "aria-describedby"?: string
 }
@@ -68,12 +71,22 @@ function parseDate(value: string): string | undefined {
   return dateToIso(date)
 }
 
+function formatTime(value: string) {
+  if (!value) return ""
+  const [hourText, minute] = value.split(":")
+  const hour = Number(hourText)
+  return `${String(hour % 12 || 12).padStart(2, "0")}:${minute} ${hour >= 12 ? "PM" : "AM"}`
+}
+
 export function Calendar({
   id,
   value,
   onValueChange,
   onManualError,
   disabled,
+  timeValue,
+  onTimeChange,
+  timeLabel = "Select time",
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
 }: CalendarProps) {
@@ -101,7 +114,7 @@ export function Calendar({
     onValueChange(isoDate)
     setDraft(formatDate(isoDate))
     onManualError?.(undefined)
-    setOpen(false)
+    if (!onTimeChange) setOpen(false)
   }
 
   function updateDraft(
@@ -120,10 +133,13 @@ export function Calendar({
 
     const nextCursor = Math.min(
       nextDraft.length,
-      digitsBeforeCursor + Number(digitsBeforeCursor > 2) + Number(digitsBeforeCursor > 4)
+      digitsBeforeCursor +
+        Number(digitsBeforeCursor > 2) +
+        Number(digitsBeforeCursor > 4)
     )
     requestAnimationFrame(() => {
-      if (document.activeElement === input) input.setSelectionRange(nextCursor, nextCursor)
+      if (document.activeElement === input)
+        input.setSelectionRange(nextCursor, nextCursor)
     })
   }
 
@@ -149,25 +165,32 @@ export function Calendar({
 
   const currentYear = new Date().getFullYear()
   const years = Array.from({ length: 121 }, (_, index) => currentYear - index)
+  const hasTimePicker = onTimeChange !== undefined
 
   return (
-    <div className="flex w-full">
-      <Input
-        id={id}
-        type="text"
-        inputMode="numeric"
-        autoComplete="bday"
-        maxLength={10}
-        placeholder="DD/MM/YYYY"
-        value={draft}
-        onChange={(event) =>
-          updateDraft(event.currentTarget.value, event.currentTarget, event.currentTarget.selectionStart)
-        }
-        onBlur={validateDraft}
-        aria-invalid={ariaInvalid}
-        aria-describedby={ariaDescribedBy}
-        className="h-9 rounded-r-none bg-card"
-      />
+    <div className={cn("flex w-full", hasTimePicker && "block")}>
+      {!hasTimePicker && (
+        <Input
+          id={id}
+          type="text"
+          inputMode="numeric"
+          autoComplete="bday"
+          maxLength={10}
+          placeholder="DD/MM/YYYY"
+          value={draft}
+          onChange={(event) =>
+            updateDraft(
+              event.currentTarget.value,
+              event.currentTarget,
+              event.currentTarget.selectionStart
+            )
+          }
+          onBlur={validateDraft}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          className="h-9 rounded-r-none bg-card"
+        />
+      )}
       <Popover.Root
         open={open}
         onOpenChange={(nextOpen) => {
@@ -179,19 +202,35 @@ export function Calendar({
               : value
                 ? new Date(`${value}T00:00:00`)
                 : new Date()
-            setMonth(new Date(dateToShow.getFullYear(), dateToShow.getMonth(), 1))
+            setMonth(
+              new Date(dateToShow.getFullYear(), dateToShow.getMonth(), 1)
+            )
           }
         }}
       >
         <Popover.Trigger
           type="button"
-          aria-label="Open date of birth calendar"
+          aria-label={
+            hasTimePicker
+              ? "Select date and time"
+              : "Open date of birth calendar"
+          }
           aria-invalid={ariaInvalid}
           className={cn(
-            "inline-flex h-9 w-10 shrink-0 items-center justify-center rounded-r-lg border border-l-0 border-input bg-card text-muted-foreground outline-none hover:bg-muted focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/50",
+            "inline-flex h-9 shrink-0 items-center justify-center border border-input bg-card text-muted-foreground outline-none hover:bg-muted focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/50",
+            hasTimePicker
+              ? "w-full justify-between rounded-lg px-3 text-sm"
+              : "w-10 rounded-r-lg border-l-0",
             ariaInvalid && "border-destructive"
           )}
         >
+          {hasTimePicker && (
+            <span className={cn(!value && "text-muted-foreground")}>
+              {value
+                ? `${formatDate(value)}${timeValue ? `, ${formatTime(timeValue)}` : ""}`
+                : "Select date and time"}
+            </span>
+          )}
           <CalendarDays className="size-4" />
         </Popover.Trigger>
         <Popover.Portal>
@@ -204,8 +243,13 @@ export function Calendar({
                   size="icon-sm"
                   aria-label="Previous month"
                   onClick={() =>
-                    setMonth((current) =>
-                      new Date(current.getFullYear(), current.getMonth() - 1, 1)
+                    setMonth(
+                      (current) =>
+                        new Date(
+                          current.getFullYear(),
+                          current.getMonth() - 1,
+                          1
+                        )
                     )
                   }
                 >
@@ -215,13 +259,17 @@ export function Calendar({
                   value={String(month.getMonth())}
                   onValueChange={(nextMonth) => {
                     if (typeof nextMonth === "string") {
-                      setMonth((current) =>
-                        new Date(current.getFullYear(), Number(nextMonth), 1)
+                      setMonth(
+                        (current) =>
+                          new Date(current.getFullYear(), Number(nextMonth), 1)
                       )
                     }
                   }}
                 >
-                  <SelectTrigger aria-label="Select month" className="h-8 min-w-[112px] px-2 text-xs">
+                  <SelectTrigger
+                    aria-label="Select month"
+                    className="h-8 min-w-[112px] px-2 text-xs"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -236,13 +284,17 @@ export function Calendar({
                   value={String(month.getFullYear())}
                   onValueChange={(year) => {
                     if (typeof year === "string") {
-                      setMonth((current) =>
-                        new Date(Number(year), current.getMonth(), 1)
+                      setMonth(
+                        (current) =>
+                          new Date(Number(year), current.getMonth(), 1)
                       )
                     }
                   }}
                 >
-                  <SelectTrigger aria-label="Select year" className="h-8 min-w-[82px] px-2 text-xs">
+                  <SelectTrigger
+                    aria-label="Select year"
+                    className="h-8 min-w-[82px] px-2 text-xs"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -259,8 +311,13 @@ export function Calendar({
                   size="icon-sm"
                   aria-label="Next month"
                   onClick={() =>
-                    setMonth((current) =>
-                      new Date(current.getFullYear(), current.getMonth() + 1, 1)
+                    setMonth(
+                      (current) =>
+                        new Date(
+                          current.getFullYear(),
+                          current.getMonth() + 1,
+                          1
+                        )
                     )
                   }
                 >
@@ -295,13 +352,17 @@ export function Calendar({
                         type="button"
                         role="gridcell"
                         aria-selected={isSelected}
-                        aria-label={date.toLocaleDateString("en", { dateStyle: "full" })}
+                        aria-label={date.toLocaleDateString("en", {
+                          dateStyle: "full",
+                        })}
                         disabled={isDisabled}
                         onClick={() => selectDate(date)}
                         className={cn(
                           "mx-auto flex size-9 items-center justify-center rounded-md text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30",
                           !isCurrentMonth && "text-muted-foreground/50",
-                          isToday && !isSelected && "border border-primary-text",
+                          isToday &&
+                            !isSelected &&
+                            "border border-primary-text",
                           isSelected &&
                             "bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover hover:text-primary-button-foreground"
                         )}
@@ -312,6 +373,25 @@ export function Calendar({
                   })}
                 </div>
               </div>
+              {hasTimePicker && (
+                <div className="mt-3 border-t pt-3">
+                  <label
+                    htmlFor={`${id ?? "calendar"}-time`}
+                    className="mb-1.5 block text-xs font-medium"
+                  >
+                    {timeLabel}
+                  </label>
+                  <Input
+                    id={`${id ?? "calendar"}-time`}
+                    type="time"
+                    required
+                    aria-label={timeLabel}
+                    value={timeValue ?? ""}
+                    onChange={(event) => onTimeChange?.(event.target.value)}
+                    className="bg-card"
+                  />
+                </div>
+              )}
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>

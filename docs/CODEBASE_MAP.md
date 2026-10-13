@@ -66,7 +66,8 @@ All names refer to directories under [server/app/modules](../server/app/modules)
 | `catalogs`                                                 | Public catalog routing/aggregation; not a second full catalog persistence system                        |
 | `event_types`, `skills`, `occupations`                     | Domain-owned named reference catalogs using shared helpers                                              |
 | `qualifications`, `volunteer_terms`, `resource_categories` | Existing reference catalog contracts and persistence                                                    |
-| `gnh_pillars`, `sdgs`, `focus_areas`                       | Framework reference catalogs, independent from operational event linkage                                |
+| `gnh_pillars`, `sdgs`, `focus_areas`                       | Framework reference catalogs linked to events through event-owned association tables                   |
+| `events`                                                    | Event drafting, impact alignment, approval, and event management API/UI                                 |
 | `badge_rules`                                              | Recognition levels/rules and artwork                                                                    |
 
 `app/db/models.py` and `alembic/env.py` register the mapped schema. New tables need both registrations where applicable, migration evidence and appropriate domain permissions.

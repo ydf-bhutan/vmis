@@ -377,7 +377,11 @@ export function CoordinatorApplicationForm({
           <p className="mt-4 text-xs break-all text-muted-foreground">
             Application reference: {saved.id}
           </p>
-          <Button className="mt-5" render={<Link href="/dashboard" />}>
+          <Button
+            className="mt-5"
+            nativeButton={false}
+            render={<Link href="/dashboard" />}
+          >
             Go to your account
           </Button>
         </CardContent>

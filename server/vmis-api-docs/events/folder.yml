@@ -1,0 +1,19 @@
+info:
+  name: Events
+  type: folder
+  seq: 21
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+docs:
+  content: |
+    # Events API
+
+    Event APIs are grouped into Management, Attendance, Reporting & Feedback, and Volunteer Operations.
+    Requests inherit the collection bearer token. Set `base_url` to the API root ending in `/api/v1`.
+    Each request's Docs tab describes its permission, input fields, preconditions, success response and common errors.
+    The detailed contract is in `../../docs/events-api.md` (server/docs/events-api.md).
+  type: text/markdown

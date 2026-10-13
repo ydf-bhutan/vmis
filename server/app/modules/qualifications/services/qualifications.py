@@ -17,6 +17,12 @@ from app.modules.qualifications.schemas.qualification import (
 )
 
 
+async def get_one(
+    db: AsyncSession, identifier: uuid.UUID
+) -> Qualification:
+    return found(await repo.get(db, identifier), "Qualification")
+
+
 async def save(
     db: AsyncSession,
     actor: WorkflowActor,
