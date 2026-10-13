@@ -28,11 +28,6 @@ from app.seeders.onboarding_permissions import (
     SCOPED_CONSENT_PERMISSIONS,
 )
 from app.seeders.opportunity_catalog_permissions import OPPORTUNITY_CATALOG_PERMISSIONS
-<<<<<<< HEAD
-=======
-from app.seeders.resource_permissions import RESOURCE_PERMISSIONS
-from app.seeders.testimonial_permissions import TESTIMONIAL_PERMISSIONS
->>>>>>> origin/development
 
 PERMISSIONS = {
     "audit_logs.read": (
