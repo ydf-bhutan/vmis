@@ -27,11 +27,30 @@ def eager(statement):
     )
 
 
+async def load_submitters(db: AsyncSession, rows: list[Testimonial]) -> None:
+    submitter_ids = {row.submitter_user_id for row in rows}
+    if not submitter_ids:
+        return
+    result = await db.scalars(
+        select(User)
+        .options(
+            selectinload(User.profile),
+            selectinload(User.roles).selectinload(UserRole.role),
+        )
+        .where(User.id.in_(submitter_ids))
+        .execution_options(populate_existing=True)
+    )
+    result.all()
+
+
 async def get(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = False):
     statement = eager(select(Testimonial).where(Testimonial.id == identifier))
     if lock:
         statement = statement.with_for_update()
-    return await db.scalar(statement.execution_options(populate_existing=True))
+    row = await db.scalar(statement.execution_options(populate_existing=True))
+    if row is not None:
+        await load_submitters(db, [row])
+    return row
 
 
 def apply_filters(statement, *, search: str | None, status: str | None):
@@ -72,7 +91,9 @@ async def list_own(
     )
     statement = apply_filters(statement, search=search, status=status)
     statement = statement.order_by(desc(Testimonial.created_at), desc(Testimonial.id))
-    return await paginate_statement(db, statement, pagination)
+    rows, meta = await paginate_statement(db, statement, pagination)
+    await load_submitters(db, rows)
+    return rows, meta
 
 
 async def list_admin(
@@ -114,4 +135,6 @@ async def list_admin(
     statement = statement.order_by(
         direction(Testimonial.created_at), desc(Testimonial.id)
     )
-    return await paginate_statement(db, statement, pagination)
+    rows, meta = await paginate_statement(db, statement, pagination)
+    await load_submitters(db, rows)
+    return rows, meta

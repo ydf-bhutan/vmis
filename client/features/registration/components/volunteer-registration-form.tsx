@@ -356,7 +356,11 @@ export function VolunteerRegistrationForm() {
               ? "You meet the current participation requirements."
               : "Participation becomes available once the required membership and consent reviews are complete."}
           </p>
-          <Button className="mt-5" render={<Link href="/dashboard" />}>
+          <Button
+            className="mt-5"
+            nativeButton={false}
+            render={<Link href="/dashboard" />}
+          >
             Go to your account
           </Button>
         </CardContent>

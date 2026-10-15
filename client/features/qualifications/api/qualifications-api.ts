@@ -11,6 +11,13 @@ export type Qualification = {
   updated_at: string
 }
 export type QualificationInput = Pick<Qualification, "name" | "description">
+export const getQualification = async (id: string, signal?: AbortSignal) =>
+  (
+    await authenticatedApiRequest<ApiResponse<Qualification>>(
+      `/api/v1/admin/qualifications/${encodeURIComponent(id)}`,
+      { signal }
+    )
+  ).data
 export const getQualifications = (
   params: {
     page: number

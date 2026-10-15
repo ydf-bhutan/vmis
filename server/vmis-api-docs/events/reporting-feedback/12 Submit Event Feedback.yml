@@ -1,0 +1,75 @@
+info:
+  name: 12 Submit Event Feedback
+  type: http
+  seq: 12
+  description: One-time feedback submission. Requires registrations.create, active VOLUNTEER role, PRESENT attendance, and a completed event; existing feedback cannot be edited.
+
+http:
+  method: PUT
+  url: "{{base_url}}/events/{{event_id}}/feedback/me"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "content": "The event was well organized and the activities were useful."
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Submit event feedback
+
+  `PUT /api/v1/events/{event_id}/feedback/me` creates the signed-in volunteer's feedback for one event. Requires `registrations.create`, an active `VOLUNTEER` role, a registered participation marked `PRESENT`, and a completed event (explicitly completed or past its scheduled end).
+
+  Send `content` with 1–2,000 characters. The response contains the saved content and submission timestamp. Each volunteer can submit once per event; a repeat attempt returns `409` and does not change the saved feedback. Use **11 My Feedback Events** or **14 Volunteer Event Details** to read the submitted response. Missing eligibility returns 403/409; invalid content returns 422.
+
+  ## Authorization and workflow
+  Requires `registrations.create` and an authenticated active account. Volunteer-only operations also require an active `VOLUNTEER` role. The endpoint-specific workflow and eligibility rules above apply.
+
+  ## Request details
+  Method and path: `PUT /api/v1/events/{{event_id}}/feedback/me`.
+
+  Request body fields:
+  | Field | Required | Type and constraints |
+  | --- | --- | --- |
+  | `content` | Yes | 1-2,000 characters |
+
+  ```json
+  {
+    "content": "The event was well organized and the activities were useful."
+  }
+  ```
+
+  For JSON bodies, unknown request fields are rejected. Lifecycle and reviewer fields are controlled by the server.
+
+  ## Response
+  Expected HTTP **200**. Success uses `{success: true, message, data}`; paginated lists also include `meta`. The endpoint-specific response fields are described above.
+
+  ```json
+  {
+    "success": true,
+    "message": "Example",
+    "data": {
+      "id": "<feedback-uuid>",
+      "event_id": "<event-uuid>",
+      "volunteer_user_id": "<user-uuid>",
+      "volunteer_name": "Example Volunteer",
+      "content": "Example feedback",
+      "submitted_at": "<timestamp>"
+    }
+  }
+  ```
+
+  ## Security and errors
+  Errors use a `detail` response. Common statuses: 401 unauthenticated or inactive account; 403 missing permission, role, audience, ownership, or scope; 404 missing or inaccessible event/file; 409 duplicate action, capacity conflict, or invalid workflow transition; 422 malformed input or policy validation; 503 required service unavailable. Endpoint-specific conditions above take precedence. Never submit storage paths or public URLs in place of file IDs; file download URLs are short-lived and authorized against the event attachment.

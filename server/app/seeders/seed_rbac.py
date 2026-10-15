@@ -17,6 +17,7 @@ from app.modules.users.models import User, UserProfile, UserStatus
 from app.seeders.announcement_permissions import ANNOUNCEMENT_PERMISSIONS
 from app.seeders.badge_permissions import BADGE_PERMISSIONS
 from app.seeders.email_permissions import EMAIL_PERMISSIONS
+from app.seeders.event_permissions import EVENT_PERMISSIONS
 from app.seeders.event_skill_permissions import EVENT_SKILL_PERMISSIONS
 from app.seeders.file_permissions import FILE_PERMISSIONS, OWN_FILE_PERMISSIONS
 from app.seeders.location_permissions import LOCATION_PERMISSIONS
@@ -131,12 +132,13 @@ PERMISSIONS = {
 
 ADMIN_ROLE = "ADMIN"
 PERMISSIONS.update(EVENT_SKILL_PERMISSIONS)
-PERMISSIONS.update(ANNOUNCEMENT_PERMISSIONS)
+PERMISSIONS.update(EVENT_PERMISSIONS)
 PERMISSIONS.update(BADGE_PERMISSIONS)
 PERMISSIONS.update(NOTIFICATION_PERMISSIONS)
 PERMISSIONS.update(OCCUPATION_PERMISSIONS)
 PERMISSIONS.update(OPPORTUNITY_CATALOG_PERMISSIONS)
 PERMISSIONS.update(LOCATION_PERMISSIONS)
+PERMISSIONS.update(ANNOUNCEMENT_PERMISSIONS)
 PERMISSIONS.update(RESOURCE_PERMISSIONS)
 PERMISSIONS.update(TESTIMONIAL_PERMISSIONS)
 PERMISSIONS.update(FILE_PERMISSIONS)
@@ -146,6 +148,13 @@ COORDINATOR_ROLE = "COORDINATOR"
 VOLUNTEER_ROLE = "VOLUNTEER"
 
 ALL_PERMISSIONS = set(PERMISSIONS)
+EVENT_EDITOR_CATALOG_PERMISSIONS = {
+    "event_types.read",
+    "skills.read",
+    "focus_areas.read",
+    "sdgs.read",
+    "gnh_pillars.read",
+}
 ROLE_PERMISSIONS = {
     ADMIN_ROLE: ALL_PERMISSIONS,
     COORDINATOR_ROLE: OWN_FILE_PERMISSIONS
@@ -178,6 +187,7 @@ ROLE_PERMISSIONS.update(
         "APPLICANT": OWN_FILE_PERMISSIONS | {"profile.read", "profile.update"},
         "CLUSTER_COORDINATOR": OWN_FILE_PERMISSIONS
         | SCOPED_CONSENT_PERMISSIONS
+        | EVENT_EDITOR_CATALOG_PERMISSIONS
         | {
             "profile.read",
             "profile.update",
@@ -186,9 +196,14 @@ ROLE_PERMISSIONS.update(
             "volunteers.read_scoped",
             "organizations.memberships.read_scoped",
             "organizations.memberships.review",
+            "events.read",
+            "events.create",
+            "events.update",
+            "events.publish",
         },
         "DZONGKHAG_COORDINATOR": OWN_FILE_PERMISSIONS
         | SCOPED_CONSENT_PERMISSIONS
+        | EVENT_EDITOR_CATALOG_PERMISSIONS
         | {
             "profile.read",
             "profile.update",
@@ -216,6 +231,10 @@ ROLE_PERMISSIONS.update(
             "hours.read",
             "hours.verify",
             "reports.read",
+            "events.read",
+            "events.create",
+            "events.update",
+            "events.publish",
         },
     }
 )

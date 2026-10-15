@@ -1,0 +1,372 @@
+"use client"
+
+import { useDeferredValue, useEffect, useRef, useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import Link from "next/link"
+import {
+  Bookmark,
+  BookmarkCheck,
+  CalendarDays,
+  Compass,
+  MapPin,
+  Search,
+} from "lucide-react"
+import { toast } from "sonner"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import {
+  eventKeys,
+  removeSavedVolunteerEvent,
+  registerForEvent,
+  saveVolunteerEvent,
+  type VolunteerEventView,
+} from "@/features/events/api/events-api"
+import { useVolunteerOpportunities } from "@/features/events/hooks/use-events"
+
+function dateLabel(value: string | null) {
+  if (!value) return "Schedule to be announced"
+  return new Date(value).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  })
+}
+
+function dateParts(value: string | null) {
+  if (!value) return { month: "TBA", day: "—" }
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return { month: "TBA", day: "—" }
+  return {
+    month: date.toLocaleDateString(undefined, { month: "short" }),
+    day: date.toLocaleDateString(undefined, { day: "2-digit" }),
+  }
+}
+
+export function VolunteerEventsPage() {
+  return (
+    <PermissionGate permissions="activities.read">
+      <VolunteerEventsContent />
+    </PermissionGate>
+  )
+}
+
+function VolunteerEventsContent() {
+  const [view, setView] = useState<VolunteerEventView>("ALL")
+  const [search, setSearch] = useState("")
+  const deferredSearch = useDeferredValue(search)
+  const loadMoreRef = useRef<HTMLDivElement>(null)
+  const queryClient = useQueryClient()
+  const query = useVolunteerOpportunities(view, deferredSearch)
+  const events = query.data?.pages.flatMap((page) => page.data) ?? []
+  const {
+    hasNextPage,
+    isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = query
+  useEffect(() => {
+    const sentinel = loadMoreRef.current
+    if (!sentinel || !hasNextPage || isFetching || isFetchNextPageError) return
+    if (!("IntersectionObserver" in window)) {
+      void fetchNextPage()
+      return
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void fetchNextPage()
+      },
+      { rootMargin: "300px" }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
+  const mutation = useMutation({
+    mutationFn: ({ id }: { id: string }) => registerForEvent(id),
+    onSuccess: async () => {
+      toast.success("You are registered for this event.")
+      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+    },
+    onError: (error: Error) =>
+      toast.error(error.message || "Could not update your registration."),
+  })
+  const savedMutation = useMutation({
+    mutationFn: ({ id, saved }: { id: string; saved: boolean }) =>
+      saved ? removeSavedVolunteerEvent(id) : saveVolunteerEvent(id),
+    onSuccess: async (_result, variables) => {
+      toast.success(
+        variables.saved ? "Event removed from saved events." : "Event saved."
+      )
+      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+    },
+    onError: (error: Error) =>
+      toast.error(error.message || "Could not update saved events."),
+  })
+
+  return (
+    <main className="w-full min-w-0 p-5 sm:p-7 lg:p-8">
+      <div className="mb-6">
+        <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
+          <Compass className="size-5" /> Discover events
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Browse published events across organizations and Dzongkhags.
+        </p>
+      </div>
+      <Tabs
+        value={view}
+        onValueChange={(value) => {
+          if (value === "ALL" || value === "DESIGNATED" || value === "SAVED") {
+            setView(value)
+          }
+        }}
+        className="mb-4"
+      >
+        <TabsList aria-label="Event views">
+          <TabsTrigger value="ALL">All events</TabsTrigger>
+          <TabsTrigger value="DESIGNATED">My organizations</TabsTrigger>
+          <TabsTrigger value="SAVED">Saved</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <div className="relative w-full max-w-md">
+          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(change) => {
+              setSearch(change.target.value)
+            }}
+            placeholder="Search events by name or keyword"
+            aria-label="Search events by name or keyword"
+            className="h-10 pl-9"
+          />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {view === "DESIGNATED"
+            ? "Events designated for your active primary organization."
+            : view === "SAVED"
+              ? "Events you have saved."
+              : "All upcoming events, including national, organization and Dzongkhag events."}
+        </p>
+      </div>
+      {query.isError && !query.data ? (
+        <div role="alert" className="rounded-xl border bg-card p-5">
+          <p>{query.error.message || "Could not load events."}</p>
+          <Button
+            variant="outline"
+            className="mt-3"
+            onClick={() => void query.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : query.isPending ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 12 }, (_, index) => (
+            <Skeleton key={index} className="h-48 rounded-xl" />
+          ))}
+        </div>
+      ) : events.length === 0 ? (
+        <div className="rounded-xl border bg-card px-5 py-14 text-center">
+          <CalendarDays className="mx-auto mb-3 size-8 text-muted-foreground" />
+          <p className="font-medium">
+            {view === "SAVED"
+              ? "You have no saved events"
+              : view === "DESIGNATED"
+                ? "No events are designated for your organization"
+                : "No events are open for registration"}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {view === "SAVED"
+              ? "Save an event to find it here later."
+              : view === "DESIGNATED"
+                ? "Organization events will appear here when registration opens."
+                : "New published events will appear here when registration opens."}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {events.map((event) => (
+              <article
+                key={event.id}
+                className="flex flex-col overflow-hidden rounded-xl border bg-card"
+              >
+                <div className="relative h-36 overflow-hidden bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200">
+                  <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-r from-orange-600/80 via-orange-400/30 to-transparent [clip-path:polygon(0_40%,25%_12%,52%_85%,78%_38%,100%_5%,100%_100%,0_100%)]" />
+                  <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
+                    <span className="text-[10px] leading-none font-semibold uppercase">
+                      {dateParts(event.start_at).month}
+                    </span>
+                    <span className="text-lg leading-tight font-semibold">
+                      {dateParts(event.start_at).day}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon"
+                    className="absolute top-3 right-14 size-9 rounded-md bg-background/90 shadow-sm hover:bg-background"
+                    aria-label={
+                      event.is_saved ? "Remove saved event" : "Save event"
+                    }
+                    title={event.is_saved ? "Remove saved event" : "Save event"}
+                    disabled={savedMutation.isPending}
+                    onClick={() =>
+                      savedMutation.mutate({
+                        id: event.id,
+                        saved: event.is_saved,
+                      })
+                    }
+                  >
+                    {event.is_saved ? (
+                      <BookmarkCheck className="size-4" />
+                    ) : (
+                      <Bookmark className="size-4" />
+                    )}
+                  </Button>
+                </div>
+                <div className="flex flex-1 flex-col p-4">
+                  <div className="flex flex-wrap gap-2">
+                    <Badge variant="secondary">{event.event_type_name}</Badge>
+                    <Badge>
+                      {event.current_user_registered
+                        ? "Registered"
+                        : event.status === "COMPLETED" ||
+                            event.status === "ARCHIVED"
+                          ? "Completed"
+                          : event.status === "FULL"
+                            ? "Full"
+                            : "Registration open"}
+                    </Badge>
+                    {event.audience_scope === "ALL_VOLUNTEERS" && (
+                      <Badge variant="outline">National</Badge>
+                    )}
+                    {!event.audience_matches &&
+                      !event.current_user_registered && (
+                        <Badge variant="outline">Registration restricted</Badge>
+                      )}
+                  </div>
+                  <h2 className="mt-3 text-lg font-semibold">{event.title}</h2>
+                  {event.description && (
+                    <div
+                      className="mt-1 line-clamp-2 min-h-10 text-sm text-muted-foreground [&_*]:inline"
+                      dangerouslySetInnerHTML={{ __html: event.description }}
+                    />
+                  )}
+                  <div className="mt-4 grid gap-2 text-sm text-muted-foreground">
+                    <p className="flex items-center gap-2">
+                      <CalendarDays className="size-4 shrink-0" />
+                      {dateLabel(event.start_at)}
+                    </p>
+                    <div className="flex items-start gap-2">
+                      <MapPin className="size-4 shrink-0" />
+                      {event.venue_name ? (
+                        <div
+                          className="line-clamp-2 min-w-0 [&_*]:inline"
+                          dangerouslySetInnerHTML={{ __html: event.venue_name }}
+                        />
+                      ) : event.participation_format === "VIRTUAL" ? (
+                        "Online"
+                      ) : (
+                        "Location to be announced"
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-4">
+                    <div className="flex justify-between text-xs text-muted-foreground">
+                      <span>{event.registered_count} registered</span>
+                      <span>
+                        {event.capacity === null
+                          ? "No capacity limit"
+                          : `${Math.max(event.capacity - event.registered_count, 0)} spots left`}
+                      </span>
+                    </div>
+                    {event.capacity !== null && (
+                      <div
+                        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
+                        role="img"
+                        aria-label={`${event.registered_count} of ${event.capacity} spots filled`}
+                      >
+                        <div
+                          className="h-full rounded-full bg-primary"
+                          style={{
+                            width: `${Math.min((event.registered_count / event.capacity) * 100, 100)}%`,
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
+                    <Button
+                      variant="outline"
+                      className={
+                        event.current_user_registered ||
+                        event.status !== "OPEN" ||
+                        !event.audience_matches
+                          ? "col-span-2"
+                          : undefined
+                      }
+                      nativeButton={false}
+                      render={
+                        <Link
+                          href={`/dashboard/volunteer-events/${event.id}`}
+                        />
+                      }
+                    >
+                      View details
+                    </Button>
+                    {!event.current_user_registered &&
+                      event.audience_matches &&
+                      event.status === "OPEN" && (
+                        <Button
+                          disabled={
+                            mutation.isPending ||
+                            (event.capacity !== null &&
+                              event.registered_count >= event.capacity)
+                          }
+                          onClick={() => mutation.mutate({ id: event.id })}
+                        >
+                          {event.capacity !== null &&
+                          event.registered_count >= event.capacity
+                            ? "Full"
+                            : "Participate"}
+                        </Button>
+                      )}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+          {hasNextPage && (
+            <div ref={loadMoreRef} aria-hidden="true" className="h-px" />
+          )}
+          {isFetchingNextPage && (
+            <p
+              role="status"
+              className="mt-4 text-center text-sm text-muted-foreground"
+            >
+              Loading more events…
+            </p>
+          )}
+          {isFetchNextPageError && (
+            <div role="alert" className="mt-4 text-center text-sm">
+              <p>Could not load more events.</p>
+              <Button
+                variant="outline"
+                className="mt-2"
+                onClick={() => void fetchNextPage()}
+              >
+                Retry
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </main>
+  )
+}

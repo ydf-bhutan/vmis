@@ -41,7 +41,7 @@ The actors, preconditions, transitions, failure cases and invariants are describ
 
 ## Intended future programme journey
 
-Published events → eligible registration → QR/manual attendance → coordinator verification → service-hour ledger → portfolio/recognition → event and programme reporting is documented in the project proposal/research. Those operational domains are not implemented in the current registered model/router inventory. Event-type/skill catalogs, eligibility calculation and recognition configuration are foundations, not substitutes for that journey.
+Event authoring, impact alignment, draft publication approval, volunteer registration, QR/manual attendance and post-completion event reports are implemented in the staged Events integration. Verified service-hour ledger, portfolio/recognition and broader programme reporting remain planned. Event-type/skill catalogs, eligibility calculation and recognition configuration do not implement those follow-on workflows.
 
 ## Boundaries and external dependencies
 

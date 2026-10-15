@@ -1,16 +1,20 @@
 "use client"
 import { useId, useRef, useState } from "react"
-import { Plus } from "lucide-react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { EllipsisVertical, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { Switch } from "@/components/ui/switch"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   useQualifications,
+  useQualification,
   useSaveQualification,
   useQualificationStatus,
 } from "../hooks/use-qualifications"
@@ -24,8 +28,6 @@ import {
   RecordsTable,
   TableRow,
   TableCell,
-  ActionMenu,
-  ReviewConfirmation,
 } from "@/features/management/components/workflow-ui"
 import { StatusBadge } from "@/features/locations/components/management-controls"
 import { managementError } from "@/features/management/lib/workflow"
@@ -117,8 +119,6 @@ function Content() {
   const [search, setSearch] = useState(""),
     [status, setStatus] = useState("all"),
     [page, setPage] = useState(1)
-  const [editing, setEditing] = useState<Qualification | "new" | null>(null),
-    [changing, setChanging] = useState<Qualification | null>(null)
   const term = useDebouncedValue(search.trim())
   const query = useQualifications({
     page,
@@ -127,23 +127,16 @@ function Content() {
     is_active: status === "all" ? undefined : status === "active",
   })
   const mutation = useQualificationStatus()
-  if (editing)
-    return (
-      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
-        <QualificationForm
-          key={editing === "new" ? "new" : editing.id}
-          record={editing === "new" ? undefined : editing}
-          onClose={() => setEditing(null)}
-        />
-      </main>
-    )
   return (
     <ManagementPage
       title="Qualifications"
       description="Manage highest qualification choices available to volunteers and coordinator applicants."
       action={
         access.can("qualifications.create") && (
-          <Button onClick={() => setEditing("new")}>
+          <Button
+            nativeButton={false}
+            render={<Link href="/dashboard/qualifications/new" />}
+          >
             <Plus /> Add Qualification
           </Button>
         )
@@ -197,50 +190,44 @@ function Content() {
                 {record.description ?? "—"}
               </TableCell>
               <TableCell>
-                <StatusBadge active={record.is_active} />
+                <div className="flex items-center gap-2">
+                  <Switch
+                    checked={record.is_active}
+                    disabled={
+                      !access.can("qualifications.deactivate") ||
+                      mutation.isPending
+                    }
+                    aria-label={`${record.is_active ? "Deactivate" : "Activate"} ${record.name}`}
+                    onCheckedChange={(active) =>
+                      mutation.mutate({ id: record.id, active })
+                    }
+                  />
+                  <StatusBadge active={record.is_active} />
+                </div>
               </TableCell>
               <TableCell>
-                <ActionMenu
-                  name={record.name}
-                  actions={[
-                    ...(access.can("qualifications.update")
-                      ? [{ label: "Edit", run: () => setEditing(record) }]
-                      : []),
-                    ...(access.can("qualifications.deactivate")
-                      ? [
-                          {
-                            label: record.is_active ? "Deactivate" : "Activate",
-                            run: () => setChanging(record),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
+                {access.can("qualifications.update") ? (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    nativeButton={false}
+                    render={
+                      <Link
+                        href={`/dashboard/qualifications/${record.id}/edit`}
+                      />
+                    }
+                    aria-label={`Edit ${record.name}`}
+                  >
+                    <EllipsisVertical className="size-4" />
+                  </Button>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
               </TableCell>
             </TableRow>
           ))}
         </RecordsTable>
       </QueryState>
-      {changing && (
-        <ReviewConfirmation
-          title={`${changing.is_active ? "Deactivate" : "Activate"} Qualification`}
-          description={
-            changing.is_active
-              ? "Remove this choice from new registrations. Existing profiles keep their qualification."
-              : "Make this choice available in registration."
-          }
-          confirmLabel={changing.is_active ? "Deactivate" : "Activate"}
-          pending={mutation.isPending}
-          withComment={false}
-          onCancel={() => setChanging(null)}
-          onConfirm={async () => {
-            await mutation.mutateAsync({
-              id: changing.id,
-              active: !changing.is_active,
-            })
-          }}
-        />
-      )}
     </ManagementPage>
   )
 }
@@ -248,6 +235,53 @@ export function QualificationsPage() {
   return (
     <PermissionGate permissions="qualifications.read">
       <Content />
+    </PermissionGate>
+  )
+}
+
+function QualificationEditor({ recordId }: { recordId?: string }) {
+  const router = useRouter()
+  const query = useQualification(recordId ?? "")
+  if (recordId && query.isPending)
+    return (
+      <main className="mx-auto w-full max-w-[900px] space-y-5 p-5 sm:p-7">
+        <p role="status">Loading qualification…</p>
+      </main>
+    )
+  if (recordId && query.isError)
+    return (
+      <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7">
+        <RecordPage
+          title="Qualification unavailable"
+          description={query.error.message}
+          onClose={() => router.push("/dashboard/qualifications")}
+          pending={false}
+        >
+          <Button onClick={() => void query.refetch()}>Retry</Button>
+        </RecordPage>
+      </main>
+    )
+  return (
+    <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7">
+      <QualificationForm
+        key={recordId ?? "new"}
+        record={recordId ? query.data : undefined}
+        onClose={() => router.push("/dashboard/qualifications")}
+      />
+    </main>
+  )
+}
+
+export function QualificationFormPage({ recordId }: { recordId?: string }) {
+  return (
+    <PermissionGate
+      permissions={
+        recordId
+          ? ["qualifications.read", "qualifications.update"]
+          : "qualifications.create"
+      }
+    >
+      <QualificationEditor key={recordId ?? "new"} recordId={recordId} />
     </PermissionGate>
   )
 }

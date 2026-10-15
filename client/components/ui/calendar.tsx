@@ -21,6 +21,9 @@ type CalendarProps = {
   onValueChange: (value: string) => void
   onManualError?: (message: string | undefined) => void
   disabled?: (date: Date) => boolean
+  timeValue?: string
+  onTimeChange?: (value: string) => void
+  timeLabel?: string
   "aria-invalid"?: boolean
   "aria-describedby"?: string
   placeholder?: string
@@ -73,12 +76,22 @@ function parseDate(value: string): string | undefined {
   return dateToIso(date)
 }
 
+function formatTime(value: string) {
+  if (!value) return ""
+  const [hourText, minute] = value.split(":")
+  const hour = Number(hourText)
+  return `${String(hour % 12 || 12).padStart(2, "0")}:${minute} ${hour >= 12 ? "PM" : "AM"}`
+}
+
 export function Calendar({
   id,
   value,
   onValueChange,
   onManualError,
   disabled,
+  timeValue,
+  onTimeChange,
+  timeLabel = "Select time",
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
   placeholder = "DD/MM/YYYY",
@@ -112,7 +125,7 @@ export function Calendar({
     onValueChange(isoDate)
     setDraft(null)
     onManualError?.(undefined)
-    setOpen(false)
+    if (!onTimeChange) setOpen(false)
   }
 
   function updateDraft(
@@ -163,33 +176,33 @@ export function Calendar({
   }
 
   const currentYear = new Date().getFullYear()
-  const years = Array.from(
-    { length: 121 + futureYears },
-    (_, index) => currentYear + futureYears - index
-  )
+  const years = Array.from({ length: 121 }, (_, index) => currentYear - index)
+  const hasTimePicker = onTimeChange !== undefined
 
   return (
-    <div className="flex w-full">
-      <Input
-        id={id}
-        type="text"
-        inputMode="numeric"
-        autoComplete={autoComplete}
-        maxLength={10}
-        placeholder={placeholder}
-        value={displayedDraft}
-        onChange={(event) =>
-          updateDraft(
-            event.currentTarget.value,
-            event.currentTarget,
-            event.currentTarget.selectionStart
-          )
-        }
-        onBlur={validateDraft}
-        aria-invalid={ariaInvalid}
-        aria-describedby={ariaDescribedBy}
-        className="h-9 rounded-r-none bg-card"
-      />
+    <div className={cn("flex w-full", hasTimePicker && "block")}>
+      {!hasTimePicker && (
+        <Input
+          id={id}
+          type="text"
+          inputMode="numeric"
+          autoComplete="bday"
+          maxLength={10}
+          placeholder="DD/MM/YYYY"
+          value={displayedDraft}
+          onChange={(event) =>
+            updateDraft(
+              event.currentTarget.value,
+              event.currentTarget,
+              event.currentTarget.selectionStart
+            )
+          }
+          onBlur={validateDraft}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          className="h-9 rounded-r-none bg-card"
+        />
+      )}
       <Popover.Root
         open={open}
         onOpenChange={(nextOpen) => {
@@ -209,13 +222,27 @@ export function Calendar({
       >
         <Popover.Trigger
           type="button"
-          aria-label={triggerLabel}
+          aria-label={
+            hasTimePicker
+              ? "Select date and time"
+              : "Open date of birth calendar"
+          }
           aria-invalid={ariaInvalid}
           className={cn(
-            "inline-flex h-9 w-10 shrink-0 items-center justify-center rounded-r-lg border border-l-0 border-input bg-card text-muted-foreground outline-none hover:bg-muted focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/50",
+            "inline-flex h-9 shrink-0 items-center justify-center border border-input bg-card text-muted-foreground outline-none hover:bg-muted focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/50",
+            hasTimePicker
+              ? "w-full justify-between rounded-lg px-3 text-sm"
+              : "w-10 rounded-r-lg border-l-0",
             ariaInvalid && "border-destructive"
           )}
         >
+          {hasTimePicker && (
+            <span className={cn(!value && "text-muted-foreground")}>
+              {value
+                ? `${formatDate(value)}${timeValue ? `, ${formatTime(timeValue)}` : ""}`
+                : "Select date and time"}
+            </span>
+          )}
           <CalendarDays className="size-4" />
         </Popover.Trigger>
         <Popover.Portal>
@@ -358,6 +385,25 @@ export function Calendar({
                   })}
                 </div>
               </div>
+              {hasTimePicker && (
+                <div className="mt-3 border-t pt-3">
+                  <label
+                    htmlFor={`${id ?? "calendar"}-time`}
+                    className="mb-1.5 block text-xs font-medium"
+                  >
+                    {timeLabel}
+                  </label>
+                  <Input
+                    id={`${id ?? "calendar"}-time`}
+                    type="time"
+                    required
+                    aria-label={timeLabel}
+                    value={timeValue ?? ""}
+                    onChange={(event) => onTimeChange?.(event.target.value)}
+                    className="bg-card"
+                  />
+                </div>
+              )}
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>

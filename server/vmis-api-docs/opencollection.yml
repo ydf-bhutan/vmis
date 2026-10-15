@@ -21,6 +21,12 @@ docs: |
   validation, response envelopes, errors, setup, and draft-ERD decisions. Run Create
   before the detail/mutation requests; it captures the record ID automatically.
 
+  **Events** is grouped into Event Management, Attendance, Reporting and Feedback,
+  and Volunteer Event Operations. It covers publishing/review, volunteer QR scan
+  attendance, one-time feedback, report evidence downloads, and participation
+  certificate data. Open the Events README for the workflow and folder map; the
+  full contract is in `../docs/events-api.md`.
+
   **GNH Pillars**, **SDGs**, and **Focus Areas** provide authenticated management
   APIs for the opportunity catalogs shown in the client. SDG goal numbers are
   assigned by the database; GNH and Focus Areas use codes. See

@@ -1,0 +1,59 @@
+info:
+  name: 03 Get Event
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{base_url}}/events/{{event_id}}"
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+runtime:
+  variables:
+    - name: event_id
+      value: 0005fe48-32e5-4e6e-86ee-22e18b7c2908
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Get an event
+
+  `GET /api/v1/events/{event_id}` retrieves one event and its related event type, audience targets, skills, impact frameworks, attachment metadata, lifecycle status and approval state. Requires `events.read` and the caller must be allowed to view this record.
+
+  `event_id` comes from **01 Create Draft** or an event list response. Event scope is enforced independently of permission: owners can read their own events, reviewers can read pending events, and active administrators can read all events. An unavailable or out-of-scope ID returns 404. This endpoint is for event management; volunteers use **14 Volunteer Event Details**.
+
+  ## Authorization and workflow
+  Requires `events.read` and an authenticated active account. Volunteer-only operations also require an active `VOLUNTEER` role. The endpoint-specific workflow and eligibility rules above apply.
+
+  ## Request details
+  Method and path: `GET /api/v1/events/{{event_id}}`.
+
+  Request body: none.
+
+  For JSON bodies, unknown request fields are rejected. Lifecycle and reviewer fields are controlled by the server.
+
+  ## Response
+  Expected HTTP **200**. Success uses `{success: true, message, data}`; paginated lists also include `meta`. The endpoint-specific response fields are described above.
+
+  ```json
+  {
+    "success": true,
+    "message": "Example",
+    "data": {
+      "id": "<event-uuid>",
+      "title": "Community Water Awareness Day",
+      "status": "OPEN"
+    }
+  }
+  ```
+
+  ## Security and errors
+  Errors use a `detail` response. Common statuses: 401 unauthenticated or inactive account; 403 missing permission, role, audience, ownership, or scope; 404 missing or inaccessible event/file; 409 duplicate action, capacity conflict, or invalid workflow transition; 422 malformed input or policy validation; 503 required service unavailable. Endpoint-specific conditions above take precedence. Never submit storage paths or public URLs in place of file IDs; file download URLs are short-lived and authorized against the event attachment.

@@ -301,7 +301,7 @@ cleanup and deployment verification. Storage defaults to disabled until configur
 enabled storage requires a private bucket and separate internal/public endpoints.
 Files were introduced in migration `20261005_0004`, after `20261004_0003`.
 These are historical introduction revisions; current setup uses `alembic upgrade head`
-and the source graph currently ends at `20261011_0025`.
+and the unified source graph currently ends at `20261014_0043`.
 
 Bruno requests are in [vmis-api-docs/files](vmis-api-docs/files/); the collection
 [setup guide](vmis-api-docs/README.md) explains the **files local** environment and

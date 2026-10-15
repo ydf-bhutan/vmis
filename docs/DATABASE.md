@@ -27,9 +27,10 @@ PostgreSQL/asyncpg is required. Setup documentation recommends PostgreSQL 17; id
 | resources, resource_roles, resource_attachments                                        | Draft/active/archived learning resources, role targeting, categories and private file references                                          | [resources/models](../server/app/modules/resources/models)                                                                                                                                                                                                                                                                                            |
 | event_types, skills, occupations, qualifications, resource_categories, volunteer_terms | Reference catalogs; qualification/term profiles use IDs, declared skill strings are not verified Skill FKs                                | [event types](../server/app/modules/event_types/models), [skills](../server/app/modules/skills/models), [occupations](../server/app/modules/occupations/models), [qualifications](../server/app/modules/qualifications/models), [categories](../server/app/modules/resource_categories/models), [terms](../server/app/modules/volunteer_terms/models) |
 | gnh_pillars, sdgs, focus_areas                                                         | Framework reference catalogs, not implemented event join tables                                                                           | [GNH](../server/app/modules/gnh_pillars/models), [SDGs](../server/app/modules/sdgs/models), [focus](../server/app/modules/focus_areas/models)                                                                                                                                                                                                         |
+| events, event_required_skills, event_focus_areas, event_sdgs, event_gnh_pillars, event_files, event_approval_requests, event_approval_actions, event_registrations, event_reports, event_report_files, event_feedback, event_saved_events | Event lifecycle, audience targeting, registrations, attendance, post-completion reports and feedback, and volunteer saved-event bookmarks | [event models](../server/app/modules/events/models), [Events API](../server/docs/events-api.md) |
 | recognition_levels, recognition_rules                                                  | Level/rule configuration, compatible recipients/thresholds/dates and artwork                                                              | [badge_rules/models](../server/app/modules/badge_rules/models)                                                                                                                                                                                                                                                                                        |
 
-Historical `legacy_*` tables may remain in migrated databases; Alembic excludes them from automatic schema-diff removal. No mapped operational event, attendance, verified-hour ledger, portfolio, issued award/certificate or GYA table was found.
+Historical `legacy_*` tables may remain in migrated databases; Alembic excludes them from automatic schema-diff removal. Event management, registration, and attendance tables are implemented; verified-hour ledger, portfolio, issued award/certificate and GYA tables are not.
 
 ## Relationship overview
 
@@ -61,6 +62,31 @@ erDiagram
     files ||--o| resource_attachments : backs
     notification_messages ||--o{ notification_receipts : delivered
     users ||--o{ notification_receipts : receives
+    users ||--o{ events : creates
+    event_types ||--o{ events : classifies
+    events ||--o{ event_required_skills : requires
+    skills ||--o{ event_required_skills : identifies
+    events ||--o{ event_focus_areas : aligns
+    focus_areas ||--o{ event_focus_areas : identifies
+    events ||--o{ event_sdgs : aligns
+    sdgs ||--o{ event_sdgs : identifies
+    events ||--o{ event_gnh_pillars : aligns
+    gnh_pillars ||--o{ event_gnh_pillars : identifies
+    events ||--o{ event_files : attaches
+    files ||--o{ event_files : references
+    events ||--o{ event_approval_requests : submits
+    events ||--o{ event_registrations : receives
+    events ||--o{ event_saved_events : bookmarked
+    users ||--o{ event_saved_events : saves
+    events ||--o{ event_feedback : receives
+    users ||--o{ event_feedback : writes
+    events ||--o| event_reports : documents
+    users ||--o{ event_reports : submits
+    event_reports ||--o{ event_report_files : attaches
+    files ||--o{ event_report_files : references
+    users ||--o{ event_report_files : uploads
+    users ||--o{ event_registrations : registers
+    event_approval_requests ||--o{ event_approval_actions : records
     recognition_levels ||--o| recognition_rules : configures
 ```
 
@@ -80,7 +106,7 @@ See [business rules](BUSINESS_RULES.md) and exact model/migration definitions fo
 
 ## Migration history
 
-The source head is **20261012_0028**, not an asserted applied DB revision.
+The observed source head is **20261014_0043**, not an asserted applied DB revision.
 
 ```mermaid
 flowchart LR
@@ -96,14 +122,34 @@ flowchart LR
     Accounts --> Catalogs[0017 location delete / 0018 skills-types / 0019 occupations / 0020 recognition]
     Catalogs --> Notify[0021 notifications-Celery / 0022 retention]
     Notify --> Framework[20261009_0023 GNH-SDG-focus]
+    Framework --> Events[20261009_0024 event management]
+    Events --> Allowance[20261014_0034 allowance details]
+    Allowance --> Audience[20261014_0035 audience targets]
+    Audience --> Coordinator[20261014_0036 coordinator event permissions]
+    Coordinator --> Participation[20261014_0037 registrations and attendance]
+    Participation --> Reports[20261014_0038 event reports]
+    Reports --> Completed[20261014_0039 completed status]
+    Completed --> Feedback[20261014_0040 event feedback]
+    Feedback --> Saved[20261014_0041 saved events]
+    Saved --> Withdrawal[20261014_0042 withdrawal reasons]
+    Withdrawal --> RichReports[20261015_0045 rich event reports]
     Framework --> Announcements[20261011_0024 announcements]
     Announcements --> Resources[20261011_0025 resource library]
-    Resources --> AnnouncementPermissions[0026 / 0027 announcement permissions]
-    Dash --> LegacyFramework[legacy audit / focus / GNH and SDG branches]
-    LegacyFramework --> FrameworkMerge[20261008_0013 framework merge]
-    AnnouncementPermissions --> Unified[20261012_0028 merge]
-    FrameworkMerge --> Unified
+    Resources --> AnnouncementPermission[20261011_0026 announcement permission]
+    AnnouncementPermission --> RemovePermission[20261012_0027 remove announcement permission]
+    Framework --> ApplicationMerge[20261012_0028 framework/application merge]
+    RemovePermission --> ApplicationMerge
+    ApplicationMerge --> Testimonials[20261012_0029 testimonials]
+    Withdrawal --> LegacyEventHead[20261013_0033 applied-revision bridge]
+    LegacyEventHead --> UnifiedHead[20261014_0043 merge histories]
+    Testimonials --> UnifiedHead
 ```
+
+Revision `20261013_0033` is a no-op bridge for databases that applied the event
+branch before its revision IDs were renumbered. Its schema is equivalent to the
+renumbered event head `20261014_0042`; the bridge lets Alembic recognize the
+recorded revision and apply the remaining application branch, including the
+resource-library migration. It must not run the event DDL again.
 
 Preserve the two-parent merge revision and archive compatibility helpers. Older validation harnesses may assume an earlier head; notably `scripts/validate_merge_migrations.py` targets 0012 and is not a current turnkey check.
 

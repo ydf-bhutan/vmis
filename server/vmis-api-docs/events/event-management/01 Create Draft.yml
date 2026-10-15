@@ -1,0 +1,152 @@
+info:
+  name: 01 Create Draft
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{base_url}}/events"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "title": "Community Water Awareness Day",
+        "event_type_id": "{{event_type_id}}",
+        "description": "Help the community learn about safe water practices.",
+        "start_at": "2026-11-20T09:00:00+06:00",
+        "end_at": "2026-11-20T13:00:00+06:00",
+        "registration_closes_at": "2026-11-18T23:59:00+06:00",
+        "participation_format": "IN_PERSON",
+        "venue_name": "Paro Community Hall",
+        "capacity": 30,
+        "min_age": 16,
+        "max_age": 30,
+        "allowed_gender": "ALL",
+        "allowance_provided": false,
+        "allowance_amount": null,
+        "allowance_payment_basis": null,
+        "visibility_scope": "ALL_VOLUNTEERS",
+        "organization_ids": [],
+        "dzongkhag_ids": [],
+        "skill_ids": [],
+        "focus_area_ids": [],
+        "sdg_ids": [],
+        "gnh_pillar_ids": [],
+        "attachment_file_ids": []
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: event_type_id
+      value: b9a4bbdc-dbe1-4c16-9ce8-3f5a1ba0e798
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        test("Expected HTTP 201", function () {
+          expect(res.getStatus()).to.equal(201);
+        });
+        if (res.getStatus() === 201 && body?.data?.id) bru.setVar("event_id", body.data.id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Create an event draft
+
+  `POST /api/v1/events` creates an event in `DRAFT` status and returns the complete event representation. Requires `events.create`.
+
+  `title` and `event_type_id` are required. Use an active event type UUID. Datetimes must include a timezone offset. The body also accepts description, schedule/deadline, format, venue, capacity, volunteer age/gender requirements, allowance settings, visibility/audience targets, required skills, impact catalog IDs, and already uploaded attachment IDs. Drafts can omit fields required later for publication.
+
+  A successful response is HTTP 201 and contains `data.id`; the after-response script stores it as `event_id` for subsequent requests. Validation errors return 422; unknown or inactive related catalog IDs are rejected. See `../../docs/events-api.md` for field constraints and publication rules.
+
+  ## Authorization and workflow
+  Requires `events.create` and an authenticated active account. Volunteer-only operations also require an active `VOLUNTEER` role. The endpoint-specific workflow and eligibility rules above apply.
+
+  ## Request details
+  Method and path: `POST /api/v1/events`.
+
+  Request body fields:
+  | Field | Required | Type and constraints |
+  | --- | --- | --- |
+  | `title` | Yes | 1?255 characters |
+  | `event_type_id` | Yes | UUID of an active event type |
+  | `description` | No / defaulted | Optional; max 10,000 characters |
+  | `start_at` | No / defaulted | Optional timezone-aware datetime |
+  | `end_at` | No / defaulted | Optional timezone-aware datetime; after start_at |
+  | `registration_closes_at` | No / defaulted | Optional timezone-aware datetime; on or before start_at |
+  | `participation_format` | No / defaulted | IN_PERSON, VIRTUAL, or HYBRID |
+  | `venue_name` | No / defaulted | Optional string; max 255 characters |
+  | `capacity` | No / defaulted | Optional integer, 1?50,000 |
+  | `min_age` | No / defaulted | Optional integer, 0?120 |
+  | `max_age` | No / defaulted | Optional integer, 0?120; must be at least min_age |
+  | `allowed_gender` | No / defaulted | ALL, FEMALE, MALE, or OTHER |
+  | `allowance_provided` | No / defaulted | boolean; amount and payment basis required when true |
+  | `allowance_amount` | No / defaulted | Optional positive decimal; max 10 digits, 2 decimal places |
+  | `allowance_payment_basis` | No / defaulted | FIXED_AMOUNT, PER_DAY, or PER_HOUR when allowance is enabled |
+  | `visibility_scope` | No / defaulted | ALL_VOLUNTEERS or RESTRICTED |
+  | `organization_ids` | No / defaulted | UUID array; max 100 |
+  | `dzongkhag_ids` | No / defaulted | UUID array; max 100 |
+  | `skill_ids` | No / defaulted | UUID array; max 50 |
+  | `focus_area_ids` | No / defaulted | UUID array; max 50 |
+  | `sdg_ids` | No / defaulted | UUID array; max 30 |
+  | `gnh_pillar_ids` | No / defaulted | UUID array; max 30 |
+  | `attachment_file_ids` | No / defaulted | UUID array; max 10 |
+
+  ```json
+  {
+    "title": "Community Water Awareness Day",
+    "event_type_id": "{{event_type_id}}",
+    "description": "Help the community learn about safe water practices.",
+    "start_at": "2026-11-20T09:00:00+06:00",
+    "end_at": "2026-11-20T13:00:00+06:00",
+    "registration_closes_at": "2026-11-18T23:59:00+06:00",
+    "participation_format": "IN_PERSON",
+    "venue_name": "Paro Community Hall",
+    "capacity": 30,
+    "min_age": 16,
+    "max_age": 30,
+    "allowed_gender": "ALL",
+    "allowance_provided": false,
+    "allowance_amount": null,
+    "allowance_payment_basis": null,
+    "visibility_scope": "ALL_VOLUNTEERS",
+    "organization_ids": [],
+    "dzongkhag_ids": [],
+    "skill_ids": [],
+    "focus_area_ids": [],
+    "sdg_ids": [],
+    "gnh_pillar_ids": [],
+    "attachment_file_ids": []
+  }
+  ```
+
+  For JSON bodies, unknown request fields are rejected. Lifecycle and reviewer fields are controlled by the server.
+
+  ## Response
+  Expected HTTP **201**. Success uses `{success: true, message, data}`; paginated lists also include `meta`. The endpoint-specific response fields are described above.
+
+  ```json
+  {
+    "success": true,
+    "message": "Example",
+    "data": {
+      "id": "<event-uuid>",
+      "title": "Community Water Awareness Day",
+      "status": "DRAFT"
+    }
+  }
+  ```
+
+  ## Security and errors
+  Errors use a `detail` response. Common statuses: 401 unauthenticated or inactive account; 403 missing permission, role, audience, ownership, or scope; 404 missing or inaccessible event/file; 409 duplicate action, capacity conflict, or invalid workflow transition; 422 malformed input or policy validation; 503 required service unavailable. Endpoint-specific conditions above take precedence. Never submit storage paths or public URLs in place of file IDs; file download URLs are short-lived and authorized against the event attachment.

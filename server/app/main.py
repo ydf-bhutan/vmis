@@ -23,6 +23,7 @@ from app.modules.catalogs.routers import router as public_catalogs_router
 from app.modules.coordinators.routers import router as coordinators_router
 from app.modules.emails.routers import router as emails_router
 from app.modules.event_types.routers import router as event_types_router
+from app.modules.events.routers import router as events_router
 from app.modules.files.routers import router as files_router
 from app.modules.files.services.logging import configure_file_logging
 from app.modules.focus_areas.routers import router as focus_areas_router
@@ -38,17 +39,18 @@ from app.modules.organizations.routers import router as organizations_router
 from app.modules.permissions.routers import router as permissions_router
 from app.modules.qualifications.routers import router as qualifications_router
 from app.modules.resource_categories.routers import router as resource_categories_router
-from app.modules.resources.routers import router as resources_router
 from app.modules.roles.routers import router as roles_router
 from app.modules.sdgs.routers import router as sdgs_router
 from app.modules.skills.routers import router as skills_router
-from app.modules.testimonials.routers import router as testimonials_router
 from app.modules.users.routers.account import router as account_router
 from app.modules.users.routers.lookups import router as lookups_router
 from app.modules.users.routers.management import router as users_router
 from app.modules.users.routers.volunteers import router as volunteers_router
 from app.modules.volunteer_terms.routers import router as volunteer_terms_router
 from app.modules.volunteers.routers import router as volunteer_onboarding_router
+from app.modules.testimonials.routers import router as testimonials_router
+from app.modules.resources.routers.resources import router as resources_router
+
 from app.shared import ApiResponse
 
 settings = get_settings()
@@ -100,6 +102,7 @@ app.include_router(announcements_router)
 app.include_router(account_router)
 app.include_router(lookups_router)
 app.include_router(event_types_router)
+app.include_router(events_router)
 app.include_router(badge_rules_router)
 app.include_router(skills_router)
 app.include_router(occupations_router)
@@ -165,6 +168,7 @@ async def file_cache_control(request: Request, call_next):
             "/api/v1/users",
             "/api/v1/auth",
             "/api/v1/event-types",
+            "/api/v1/events",
             "/api/v1/badge-rules",
             "/api/v1/admin/notifications",
             "/api/v1/announcements",

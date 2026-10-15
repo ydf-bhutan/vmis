@@ -1,0 +1,15 @@
+info:
+  name: Volunteer Event Operations
+  type: folder
+  seq: 4
+
+request:
+  auth: inherit
+
+docs:
+  content: |
+    # Volunteer Event Operations
+
+    Audience-filtered event discovery, saved events, registration, My Participation, withdrawals, and participation certificates.
+    These requests require an active `VOLUNTEER` role and relevant `activities.read`, `registrations.create`, or `registrations.cancel` permission.
+    Registration eligibility and event audience are checked by the API. Withdrawals require a reason; certificates are available only after a completed event and attendance marked present.

@@ -6,31 +6,20 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   BadgeCheck,
   BriefcaseBusiness,
-  MoreVertical,
-  Pencil,
+  EllipsisVertical,
   Plus,
   Search,
   Shapes,
   SlidersHorizontal,
-  Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
 
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogDescription,
-  AlertDialogPopup,
-  AlertDialogPortal,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -50,7 +39,6 @@ import { PermissionGate } from "@/features/permissions/components/permission-gat
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   catalogKeys,
-  deleteCatalogRecord,
   setCatalogStatus,
   type CatalogFilters,
 } from "../api/catalog-api"
@@ -74,7 +62,6 @@ function Content({ kind }: { kind: CatalogKind }) {
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState<CatalogFilters["status"]>("all")
   const [page, setPage] = useState(1)
-  const [deleting, setDeleting] = useState<CatalogRecord | null>(null)
   const debouncedSearch = useDebouncedSearch(search.trim())
   const query = useCatalog(kind, { page, search: debouncedSearch, status })
   const totalPages = Math.max(1, query.data?.meta.total_pages ?? 1)
@@ -98,19 +85,9 @@ function Content({ kind }: { kind: CatalogKind }) {
     },
     onError: (error) => toast.error(error.message),
   })
-  const deleteMutation = useMutation({
-    mutationFn: (record: CatalogRecord) => deleteCatalogRecord(kind, record.id),
-    onSuccess: async () => {
-      setDeleting(null)
-      toast.success(`${config.singular} deleted.`)
-      await invalidate()
-    },
-    onError: (error) => toast.error(error.message),
-  })
   const canEdit = access.can(`${config.permission}.update`)
-  const canDelete = access.can(`${config.permission}.delete`)
   const canStatus = access.can(`${config.permission}.deactivate`)
-  const busy = statusMutation.isPending || deleteMutation.isPending
+  const busy = statusMutation.isPending
 
   return (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
@@ -242,60 +219,24 @@ function Content({ kind }: { kind: CatalogKind }) {
                         }
                         aria-label={`${record.is_active ? "Deactivate" : "Activate"} ${record.name}`}
                       />
-                      <Badge
-                        variant="outline"
-                        className={
-                          record.is_active
-                            ? "text-foreground"
-                            : "text-muted-foreground"
-                        }
-                      >
+                      <Badge variant={record.is_active ? "active" : "inactive"}>
                         {record.is_active ? "Active" : "Inactive"}
                       </Badge>
                     </div>
                   </TableCell>
                   <TableCell>
-                    {canEdit || canDelete ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Actions for ${record.name}`}
-                              disabled={busy}
-                            />
-                          }
-                        >
-                          <MoreVertical className="size-4" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {canEdit && (
-                            <DropdownMenuItem
-                              render={
-                                <Link
-                                  href={`/dashboard/${kind}/${record.id}/edit`}
-                                />
-                              }
-                            >
-                              <Pencil className="size-4" />
-                              Edit
-                            </DropdownMenuItem>
-                          )}
-                          {canDelete && (
-                            <DropdownMenuItem
-                              onClick={() => {
-                                deleteMutation.reset()
-                                setDeleting(record)
-                              }}
-                              className="text-destructive"
-                            >
-                              <Trash2 className="size-4" />
-                              Delete
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                    {canEdit ? (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        nativeButton={false}
+                        render={
+                          <Link href={`/dashboard/${kind}/${record.id}/edit`} />
+                        }
+                        aria-label={`Edit ${record.name}`}
+                      >
+                        <EllipsisVertical className="size-4" />
+                      </Button>
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}
@@ -325,44 +266,6 @@ function Content({ kind }: { kind: CatalogKind }) {
           />
         </div>
       )}
-      <AlertDialog
-        open={Boolean(deleting)}
-        onOpenChange={(open) => {
-          if (!open && !deleteMutation.isPending) setDeleting(null)
-        }}
-      >
-        <AlertDialogPortal>
-          <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>Delete {config.singular}?</AlertDialogTitle>
-            <AlertDialogDescription className="wrap-anywhere">
-              Permanently delete “{deleting?.name}”? This cannot be undone. You
-              can deactivate it to keep the record instead.
-            </AlertDialogDescription>
-            {deleteMutation.isError && (
-              <p role="alert" className="text-sm text-destructive">
-                {deleteMutation.error.message}
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                disabled={deleteMutation.isPending}
-                onClick={() => setDeleting(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={deleteMutation.isPending}
-                onClick={() => deleting && deleteMutation.mutate(deleting)}
-              >
-                {deleteMutation.isPending ? "Deleting…" : "Delete"}
-              </Button>
-            </div>
-          </AlertDialogPopup>
-        </AlertDialogPortal>
-      </AlertDialog>
     </main>
   )
 }

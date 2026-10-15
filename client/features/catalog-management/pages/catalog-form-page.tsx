@@ -8,6 +8,14 @@ import { ArrowLeft, BadgeCheck, BriefcaseBusiness, Shapes } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogDescription,
+  AlertDialogPopup,
+  AlertDialogPortal,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -15,8 +23,13 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
-import { catalogKeys, saveCatalogRecord } from "../api/catalog-api"
+import {
+  catalogKeys,
+  deleteCatalogRecord,
+  saveCatalogRecord,
+} from "../api/catalog-api"
 import { useCatalogRecord } from "../hooks/use-catalog"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   catalogConfig,
   type CatalogInput,
@@ -34,6 +47,8 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
         : BadgeCheck
   const router = useRouter()
   const queryClient = useQueryClient()
+  const access = usePermissions()
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [name, setName] = useState(record?.name ?? "")
   const [description, setDescription] = useState(record?.description ?? "")
   const [errors, setErrors] = useState<{ name?: string; description?: string }>(
@@ -58,6 +73,15 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
       saveCatalogRecord(kind, input, record?.id),
     onSuccess: async () => {
       toast.success(`${config.singular} ${record ? "updated" : "created"}.`)
+      await queryClient.invalidateQueries({ queryKey: catalogKeys.all(kind) })
+      router.push(`/dashboard/${kind}`)
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteCatalogRecord(kind, record!.id),
+    onSuccess: async () => {
+      toast.success(`${config.singular} deleted.`)
       await queryClient.invalidateQueries({ queryKey: catalogKeys.all(kind) })
       router.push(`/dashboard/${kind}`)
     },
@@ -157,19 +181,73 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
           </p>
         )}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          {record && access.can(`${config.permission}.delete`) && (
+            <Button
+              type="button"
+              variant="destructive"
+              className="sm:mr-auto"
+              disabled={mutation.isPending || deleteMutation.isPending}
+              onClick={() => {
+                deleteMutation.reset()
+                setConfirmDelete(true)
+              }}
+            >
+              Delete {config.singular}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
-            disabled={mutation.isPending}
+            disabled={mutation.isPending || deleteMutation.isPending}
             onClick={() => router.push(`/dashboard/${kind}`)}
           >
             Cancel
           </Button>
-          <Button type="submit" disabled={mutation.isPending}>
+          <Button
+            type="submit"
+            disabled={mutation.isPending || deleteMutation.isPending}
+          >
             {mutation.isPending ? "Saving…" : record ? "Save Changes" : "Add"}
           </Button>
         </div>
       </form>
+      <AlertDialog
+        open={confirmDelete}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setConfirmDelete(false)
+        }}
+      >
+        <AlertDialogPortal>
+          <AlertDialogBackdrop />
+          <AlertDialogPopup>
+            <AlertDialogTitle>Delete {config.singular}?</AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">
+              Permanently delete “{record?.name}”? This cannot be undone.
+            </AlertDialogDescription>
+            {deleteMutation.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {deleteMutation.error.message}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                disabled={deleteMutation.isPending}
+                onClick={() => setConfirmDelete(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={deleteMutation.isPending}
+                onClick={() => deleteMutation.mutate()}
+              >
+                {deleteMutation.isPending ? "Deleting…" : "Delete"}
+              </Button>
+            </div>
+          </AlertDialogPopup>
+        </AlertDialogPortal>
+      </AlertDialog>
     </main>
   )
 }

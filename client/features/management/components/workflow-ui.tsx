@@ -250,7 +250,14 @@ export function ManagementPage({
   )
 }
 export function WorkflowStatus({ status }: { status: string }) {
-  const color = ["ACTIVE", "APPROVED", "VERIFIED"].includes(status)
+  if (status === "ACTIVE" || status === "INACTIVE") {
+    return (
+      <Badge variant={status === "ACTIVE" ? "active" : "inactive"}>
+        {workflowLabel(status)}
+      </Badge>
+    )
+  }
+  const color = ["APPROVED", "VERIFIED"].includes(status)
     ? "border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300"
     : ["PENDING", "REVISION_REQUIRED"].includes(status)
       ? "border-amber-200/70 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"

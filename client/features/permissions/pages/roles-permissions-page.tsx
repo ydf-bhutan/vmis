@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import Link from "next/link"
 import { MoreHorizontal, Plus, Search, SlidersHorizontal } from "lucide-react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Input } from "@/components/ui/input"
@@ -219,14 +220,7 @@ export function RolesPermissionsPage() {
                       scope="row"
                       className="min-w-0 px-4 py-2.5 font-medium"
                     >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate">{role.name}</span>
-                        {role.is_system_role ? (
-                          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground">
-                            System
-                          </span>
-                        ) : null}
-                      </span>
+                      <span className="block truncate">{role.name}</span>
                     </TableHead>
                     <TableCell className="truncate px-4 py-2.5 text-muted-foreground">
                       {role.description || "—"}
@@ -249,11 +243,9 @@ export function RolesPermissionsPage() {
                           }
                           aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
                         />
-                        <span
-                          className={`w-[76px] shrink-0 rounded-full border px-2 py-0.5 text-center text-xs ${role.is_active ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-border bg-muted/30 text-muted-foreground"}`}
-                        >
+                        <Badge variant={role.is_active ? "active" : "inactive"}>
                           {role.is_active ? "Active" : "Inactive"}
-                        </span>
+                        </Badge>
                       </div>
                     </TableCell>
                     <TableCell className="px-3 py-2">

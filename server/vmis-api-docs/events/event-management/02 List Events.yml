@@ -1,0 +1,69 @@
+info:
+  name: 02 List Events
+  type: http
+  seq: 2
+  description: Requires events.read.
+
+http:
+  method: GET
+  url: "{{base_url}}/events?page=1&page_size=20&sort_by=start_at&sort_order=asc"
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # List events
+
+  `GET /api/v1/events` lists events visible to the caller. Requires `events.read`; ordinary users see their own records, approvers also see events awaiting review, and administrators see all events.
+
+  Query parameters: `page` (default 1), `page_size` (default 20, maximum 100), `search`, `status`, `approval_status`, `sort_by` (`start_at` or `created_at`), and `sort_order` (`asc` or `desc`). The paginated response returns event records in `data` and page counts in `meta`. Status may be `DRAFT`, `PENDING_APPROVAL`, `OPEN`, `FULL`, `REJECTED`, `COMPLETED`, `CANCELLED`, or `ARCHIVED`.
+
+  Invalid filters return 422; missing `events.read` returns 403. Volunteer discovery uses **15 Discover Volunteer Events** instead of this management list.
+
+  ## Authorization and workflow
+  Requires `events.read` and an authenticated active account. Volunteer-only operations also require an active `VOLUNTEER` role. The endpoint-specific workflow and eligibility rules above apply.
+
+  ## Request details
+  Method and path: `GET /api/v1/events?page=1&page_size=20&sort_by=start_at&sort_order=asc`.
+
+  Query parameters:
+  | Parameter | Example | Description |
+  | --- | --- | --- |
+  | `page` | `1` | Pagination; page_size is limited to 100. |
+  | `page_size` | `20` | Pagination; page_size is limited to 100. |
+  | `sort_by` | `start_at` | Filter or range input; accepted values and behavior are described above. |
+  | `sort_order` | `asc` | Filter or range input; accepted values and behavior are described above. |
+
+  Request body: none.
+
+  For JSON bodies, unknown request fields are rejected. Lifecycle and reviewer fields are controlled by the server.
+
+  ## Response
+  Expected HTTP **200**. Success uses `{success: true, message, data}`; paginated lists also include `meta`. The endpoint-specific response fields are described above.
+
+  ```json
+  {
+    "success": true,
+    "message": "Example",
+    "data": [],
+    "meta": {
+      "page": 1,
+      "page_size": 20,
+      "total_items": 0,
+      "total_pages": 0,
+      "has_next": false,
+      "has_previous": false
+    }
+  }
+  ```
+
+  ## Security and errors
+  Errors use a `detail` response. Common statuses: 401 unauthenticated or inactive account; 403 missing permission, role, audience, ownership, or scope; 404 missing or inaccessible event/file; 409 duplicate action, capacity conflict, or invalid workflow transition; 422 malformed input or policy validation; 503 required service unavailable. Endpoint-specific conditions above take precedence. Never submit storage paths or public URLs in place of file IDs; file download URLs are short-lived and authorized against the event attachment.

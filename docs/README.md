@@ -21,6 +21,7 @@ Do not read every document for a small change. [Root AGENTS.md](../AGENTS.md) co
 
 ## Existing detailed references
 
+- [Certificate, PDF, and QR tool report](TOOL_REPORT.md).
 - Backend: [onboarding](../server/docs/onboarding.md), [registration relationships](../server/docs/registration-catalogs.md), [private storage](../server/docs/storage.md), [notifications](../server/docs/notifications.md), [email](../server/docs/email.md), [locations](../server/docs/locations.md), [user deletion](../server/docs/user-deletion.md), [framework catalogs](../server/docs/gnh-sdg-api.md).
 - Frontend: [management](../client/features/management/README.md), [locations](../client/features/locations/README.md), [account](../client/features/account/README.md), [notifications](../client/features/notifications/README.md), [catalogs](../client/features/catalog-management/README.md), [badge rules](../client/features/badges/README.md), [Vimo](../client/features/assistant/README.md).
 - API requests: [collection guide](../server/vmis-api-docs/README.md), [admin API](../server/vmis-api-docs/ADMIN_API.md). Running FastAPI exposes `/docs`, `/redoc`, `/openapi.json`.
