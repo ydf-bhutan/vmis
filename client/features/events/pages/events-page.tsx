@@ -54,6 +54,8 @@ import {
 } from "@/components/ui/select"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { richTextToPlainText } from "@/lib/description"
 import {
   archiveEvent,
   cancelEvent,
@@ -132,6 +134,7 @@ export function EventsPage() {
 
 function EventsContent() {
   const access = usePermissions()
+  const currentUser = useCurrentUser()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState<EventStatus | "ALL">("ALL")
@@ -412,7 +415,9 @@ function EventsContent() {
                       <Link
                         href={
                           event.status === "DRAFT" ||
-                          event.status === "REJECTED"
+                          (event.status === "REJECTED" &&
+                            access.can("events.update") &&
+                            currentUser.data?.id === event.created_by_user_id)
                             ? `/dashboard/events/${event.id}/edit`
                             : `/dashboard/events/${event.id}`
                         }
@@ -425,11 +430,19 @@ function EventsContent() {
                     <TableCell className="whitespace-nowrap">
                       {dateLabel(event.start_at)}
                     </TableCell>
-                    <TableCell className="max-w-[180px] truncate">
-                      {event.venue_name ||
-                        (event.participation_format === "VIRTUAL"
-                          ? "Online"
-                          : "—")}
+                    <TableCell className="max-w-[180px]">
+                      {event.venue_name ? (
+                        <span
+                          className="block truncate"
+                          title={richTextToPlainText(event.venue_name)}
+                        >
+                          {richTextToPlainText(event.venue_name)}
+                        </span>
+                      ) : event.participation_format === "VIRTUAL" ? (
+                        "Online"
+                      ) : (
+                        "—"
+                      )}
                     </TableCell>
                     <TableCell>
                       {access.can("registrations.read") ? (
@@ -483,7 +496,9 @@ function EventsContent() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           {(event.status === "DRAFT" ||
-                            event.status === "REJECTED") &&
+                            (event.status === "REJECTED" &&
+                              currentUser.data?.id ===
+                                event.created_by_user_id)) &&
                             access.can("events.update") && (
                               <DropdownMenuItem
                                 render={
@@ -492,7 +507,9 @@ function EventsContent() {
                                   />
                                 }
                               >
-                                Edit draft
+                                {event.status === "REJECTED"
+                                  ? "Revise event"
+                                  : "Edit draft"}
                               </DropdownMenuItem>
                             )}
                           {event.status === "PENDING_APPROVAL" &&

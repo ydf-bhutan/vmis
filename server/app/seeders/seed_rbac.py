@@ -28,6 +28,8 @@ from app.seeders.onboarding_permissions import (
     SCOPED_CONSENT_PERMISSIONS,
 )
 from app.seeders.opportunity_catalog_permissions import OPPORTUNITY_CATALOG_PERMISSIONS
+from app.seeders.resource_permissions import RESOURCE_PERMISSIONS
+from app.seeders.testimonial_permissions import TESTIMONIAL_PERMISSIONS
 
 PERMISSIONS = {
     "audit_logs.read": (
@@ -136,6 +138,7 @@ PERMISSIONS.update(NOTIFICATION_PERMISSIONS)
 PERMISSIONS.update(OCCUPATION_PERMISSIONS)
 PERMISSIONS.update(OPPORTUNITY_CATALOG_PERMISSIONS)
 PERMISSIONS.update(LOCATION_PERMISSIONS)
+PERMISSIONS.update(ANNOUNCEMENT_PERMISSIONS)
 PERMISSIONS.update(RESOURCE_PERMISSIONS)
 PERMISSIONS.update(TESTIMONIAL_PERMISSIONS)
 PERMISSIONS.update(FILE_PERMISSIONS)
@@ -145,6 +148,13 @@ COORDINATOR_ROLE = "COORDINATOR"
 VOLUNTEER_ROLE = "VOLUNTEER"
 
 ALL_PERMISSIONS = set(PERMISSIONS)
+EVENT_EDITOR_CATALOG_PERMISSIONS = {
+    "event_types.read",
+    "skills.read",
+    "focus_areas.read",
+    "sdgs.read",
+    "gnh_pillars.read",
+}
 ROLE_PERMISSIONS = {
     ADMIN_ROLE: ALL_PERMISSIONS,
     COORDINATOR_ROLE: OWN_FILE_PERMISSIONS
@@ -177,6 +187,7 @@ ROLE_PERMISSIONS.update(
         "APPLICANT": OWN_FILE_PERMISSIONS | {"profile.read", "profile.update"},
         "CLUSTER_COORDINATOR": OWN_FILE_PERMISSIONS
         | SCOPED_CONSENT_PERMISSIONS
+        | EVENT_EDITOR_CATALOG_PERMISSIONS
         | {
             "profile.read",
             "profile.update",
@@ -192,6 +203,7 @@ ROLE_PERMISSIONS.update(
         },
         "DZONGKHAG_COORDINATOR": OWN_FILE_PERMISSIONS
         | SCOPED_CONSENT_PERMISSIONS
+        | EVENT_EDITOR_CATALOG_PERMISSIONS
         | {
             "profile.read",
             "profile.update",

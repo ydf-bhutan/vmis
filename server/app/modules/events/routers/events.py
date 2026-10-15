@@ -38,6 +38,7 @@ from app.modules.files.routers.dependencies import get_file_actor, get_file_serv
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.permissions.services import require_permission
+from app.modules.permissions.services.authorization import get_current_user
 from app.modules.users.models import User
 from app.shared import (
     ApiResponse,
@@ -192,7 +193,7 @@ async def volunteer_event_opportunities(
     session: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
     search: str | None = Query(default=None, max_length=255),
-    audience: Literal["ALL", "DESIGNATED"] = Query(default="ALL"),
+    audience: Literal["ALL", "DESIGNATED", "ORGANIZATION"] = Query(default="ALL"),
 ) -> PaginatedApiResponse[EventOpportunityRead]:
     response.headers["Cache-Control"] = "no-store"
     from app.modules.onboarding.services.common import active_roles
@@ -204,7 +205,7 @@ async def volunteer_event_opportunities(
         actor.id,
         pagination,
         search,
-        designated_only=audience == "DESIGNATED",
+        audience=audience,
     )
     return PaginatedApiResponse(
         message="Event opportunities retrieved successfully",
@@ -292,6 +293,7 @@ async def event_participants(
     pagination: PaginationParams = Depends(pagination_params),
     search: str | None = Query(default=None, max_length=255),
     attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"] | None = None,
+    registration_status: Literal["REGISTERED", "CANCELLED"] | None = None,
 ) -> PaginatedApiResponse[EventRegistrationRead]:
     response.headers["Cache-Control"] = "no-store"
     from app.modules.permissions.repositories import get_user_permission_codes
@@ -306,7 +308,12 @@ async def event_participants(
         event, actor.id, is_admin=is_admin, can_review=can_review
     )
     participants, meta = await service.list_event_participants(
-        session, event, pagination, search=search, attendance_status=attendance_status
+        session,
+        event,
+        pagination,
+        search=search,
+        attendance_status=attendance_status,
+        registration_status=registration_status,
     )
     return PaginatedApiResponse(
         message="Event participants retrieved successfully",
@@ -603,7 +610,7 @@ async def get_event_attachment_download_url(
     event_id: uuid.UUID,
     file_id: uuid.UUID,
     response: Response,
-    user: User = Depends(require_permission("events.read")),
+    user: User = Depends(get_current_user),
     actor: FileActor = Depends(get_file_actor),
     files: FileService = Depends(get_file_service),
     session: AsyncSession = Depends(get_db),
@@ -615,10 +622,23 @@ async def get_event_attachment_download_url(
         for link in event.file_links
     ):
         raise HTTPException(404, "Event attachment not found")
+    from app.modules.onboarding.services.common import active_roles
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    permissions = await get_user_permission_codes(session, user.id)
     is_admin, can_review = await service.event_visibility_context(session, user.id)
-    service.require_event_visible(
-        event, user.id, is_admin=is_admin, can_review=can_review
+    can_manage = "events.read" in permissions and (
+        is_admin
+        or event.created_by_user_id == user.id
+        or (can_review and event.status == "PENDING_APPROVAL")
     )
+    if not can_manage:
+        if (
+            "activities.read" not in permissions
+            or "VOLUNTEER" not in await active_roles(session, user.id)
+        ):
+            raise HTTPException(404, "Event attachment not found")
+        service.require_volunteer_event_visible(event)
 
     async def is_event_attachment(file: File) -> bool:
         return file.id == file_id and file.deleted_at is None
@@ -700,9 +720,14 @@ async def update_event_draft(
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[EventRead]:
     response.headers["Cache-Control"] = "no-store"
+    event = await service.update_draft(session, event_id, data, actor.id)
     return ApiResponse(
-        message="Event draft updated successfully",
-        data=await service.update_draft(session, event_id, data, actor.id),
+        message=(
+            "Rejected event changes saved successfully"
+            if event.status == "REJECTED"
+            else "Event draft updated successfully"
+        ),
+        data=event,
     )
 
 

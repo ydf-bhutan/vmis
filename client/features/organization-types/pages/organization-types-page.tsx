@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
+import { Badge } from "@/components/ui/badge"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -262,11 +263,9 @@ export function OrganizationTypesPage() {
                             }
                           }}
                         />
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-xs ${organizationType.active ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground"}`}
-                        >
+                        <Badge variant={organizationType.active ? "active" : "inactive"}>
                           {organizationType.active ? "Active" : "Inactive"}
-                        </span>
+                        </Badge>
                       </div>
                     </TableCell>
                     <TableCell className="px-3 py-2">

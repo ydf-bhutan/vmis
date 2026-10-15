@@ -53,7 +53,7 @@ class Event(IdentityTimestamps, Base):
     participation_format: Mapped[str] = mapped_column(
         String(20), default="IN_PERSON", server_default="IN_PERSON"
     )
-    venue_name: Mapped[str | None] = mapped_column(String(255))
+    venue_name: Mapped[str | None] = mapped_column(Text)
     address: Mapped[str | None] = mapped_column(Text)
     capacity: Mapped[int | None] = mapped_column(Integer)
     min_age: Mapped[int | None] = mapped_column(Integer)
@@ -345,11 +345,11 @@ class EventReport(IdentityTimestamps, Base):
 
     __table_args__ = (
         CheckConstraint(
-            "length(btrim(event_summary)) BETWEEN 1 AND 10000",
+            "length(btrim(event_summary)) BETWEEN 1 AND 100000",
             name="ck_event_reports_summary",
         ),
         CheckConstraint(
-            "length(btrim(results_challenges)) BETWEEN 1 AND 10000",
+            "length(btrim(results_challenges)) BETWEEN 1 AND 100000",
             name="ck_event_reports_results",
         ),
     )

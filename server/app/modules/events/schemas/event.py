@@ -3,7 +3,16 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+
+from app.modules.announcements.services.sanitizer import sanitize_html, visible_text
 
 
 class EventDraftInput(BaseModel):
@@ -11,12 +20,12 @@ class EventDraftInput(BaseModel):
 
     title: str = Field(min_length=1, max_length=255)
     event_type_id: uuid.UUID
-    description: str | None = Field(default=None, max_length=10000)
+    description: str | None = Field(default=None, max_length=20000)
     start_at: datetime | None = None
     end_at: datetime | None = None
     registration_closes_at: datetime | None = None
     participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"] = "IN_PERSON"
-    venue_name: str | None = Field(default=None, max_length=255)
+    venue_name: str | None = Field(default=None, max_length=4000)
     capacity: int | None = Field(default=None, ge=1, le=50000)
     min_age: int | None = Field(default=None, ge=0, le=120)
     max_age: int | None = Field(default=None, ge=0, le=120)
@@ -36,6 +45,20 @@ class EventDraftInput(BaseModel):
     sdg_ids: list[uuid.UUID] = Field(default_factory=list, max_length=30)
     gnh_pillar_ids: list[uuid.UUID] = Field(default_factory=list, max_length=30)
     attachment_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
+
+    @field_validator("description", "venue_name")
+    @classmethod
+    def sanitize_rich_text(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is None:
+            return None
+        cleaned = sanitize_html(value)
+        text = visible_text(cleaned)
+        limit = 255 if info.field_name == "venue_name" else 10000
+        if len(text) > limit:
+            raise ValueError(f"Visible text must be {limit} characters or fewer")
+        if info.field_name == "venue_name" and not text:
+            return None
+        return cleaned if text else None
 
     @model_validator(mode="after")
     def validate_dates_and_ranges(self):
@@ -177,9 +200,22 @@ class EventAttendanceQrs(BaseModel):
 
 class EventReportInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    event_summary: str = Field(min_length=1, max_length=10000)
-    results_challenges: str = Field(min_length=1, max_length=10000)
+    event_summary: str = Field(min_length=1, max_length=100000)
+    results_challenges: str = Field(min_length=1, max_length=100000)
     attachment_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
+
+    @field_validator("event_summary", "results_challenges")
+    @classmethod
+    def sanitize_report_text(cls, value: str) -> str:
+        cleaned = sanitize_html(value)
+        if len(cleaned) > 100000:
+            raise ValueError("Report markup must be 100,000 characters or fewer")
+        text = visible_text(cleaned)
+        if not text:
+            raise ValueError("Report text must contain visible text")
+        if len(text) > 10000:
+            raise ValueError("Report text must be 10,000 characters or fewer")
+        return cleaned
 
     @model_validator(mode="after")
     def validate_unique_attachments(self):
@@ -246,7 +282,10 @@ class EventMyParticipationRead(BaseModel):
 
 class EventVolunteerDetailRead(EventRead):
     current_user_registration_status: Literal["REGISTERED", "CANCELLED"] | None
+    current_user_audience_matches: bool
     current_user_attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"] | None
+    current_user_withdrawn_at: datetime | None
+    current_user_withdrawal_reason: str | None
     current_user_feedback: EventFeedbackRead | None
 
 
@@ -264,6 +303,7 @@ class EventOpportunityRead(BaseModel):
     registered_count: int
     current_user_registered: bool
     is_saved: bool
+    audience_matches: bool
     status: Literal["OPEN", "FULL", "COMPLETED", "ARCHIVED"]
     audience_scope: Literal["ALL_VOLUNTEERS", "RESTRICTED"]
 
@@ -279,6 +319,8 @@ class EventRegistrationRead(BaseModel):
     status: str
     attendance_status: str
     registered_at: datetime
+    cancelled_at: datetime | None
+    cancellation_reason: str | None
     check_in_at: datetime | None
     check_out_at: datetime | None
 

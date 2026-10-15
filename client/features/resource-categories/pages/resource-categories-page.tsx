@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
@@ -257,11 +258,9 @@ export function ResourceCategoriesPage() {
                           disabled={statusMutation.isPending}
                           aria-label={`${category.is_active ? "Deactivate" : "Activate"} ${category.name}`}
                         />
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-xs ${category.is_active ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-border bg-muted text-muted-foreground"}`}
-                        >
+                        <Badge variant={category.is_active ? "active" : "inactive"}>
                           {category.is_active ? "Active" : "Inactive"}
-                        </span>
+                        </Badge>
                       </div>
                     </TableCell>
                     <TableCell className="px-2 py-2">

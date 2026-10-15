@@ -219,14 +219,7 @@ function Content({ kind }: { kind: CatalogKind }) {
                         }
                         aria-label={`${record.is_active ? "Deactivate" : "Activate"} ${record.name}`}
                       />
-                      <Badge
-                        variant="outline"
-                        className={
-                          record.is_active
-                            ? "text-foreground"
-                            : "text-muted-foreground"
-                        }
-                      >
+                      <Badge variant={record.is_active ? "active" : "inactive"}>
                         {record.is_active ? "Active" : "Inactive"}
                       </Badge>
                     </div>

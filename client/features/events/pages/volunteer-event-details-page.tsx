@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Download, Eye, MapPin } from "lucide-react"
+import { Download, Eye, FileText, MapPin } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -31,12 +31,14 @@ import { PermissionGate } from "@/features/permissions/components/permission-gat
 import {
   cancelMyEventRegistration,
   eventKeys,
+  getEventAttachmentDownloadUrl,
   getMyEventCertificate,
   registerForEvent,
   submitEventFeedback,
 } from "@/features/events/api/events-api"
 import { useVolunteerEventDetail } from "@/features/events/hooks/use-events"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { validateDownloadUrl } from "@/features/management/lib/workflow"
 import type { EventCatalogItem } from "@/features/events/api/events-api"
 
 function formatDate(value: string | null) {
@@ -84,6 +86,9 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
   const [certificateLoading, setCertificateLoading] = useState(false)
   const [certificateError, setCertificateError] = useState("")
   const [certificatePreviewOpen, setCertificatePreviewOpen] = useState(false)
+  const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<
+    string | null
+  >(null)
   const [withdrawDialogOpen, setWithdrawDialogOpen] = useState(false)
   const [withdrawalReason, setWithdrawalReason] = useState("")
   const registrationMutation = useMutation({
@@ -163,11 +168,13 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
       ? "Participated"
       : registered
         ? "Registered"
-        : event.status === "COMPLETED" || event.status === "ARCHIVED"
-          ? "Completed"
-          : event.status === "FULL"
-            ? "Full"
-            : "Registration open"
+        : event.current_user_registration_status === "CANCELLED"
+          ? "Withdrawn"
+          : event.status === "COMPLETED" || event.status === "ARCHIVED"
+            ? "Completed"
+            : event.status === "FULL"
+              ? "Full"
+              : "Registration open"
   const registrationOpen =
     event.status === "OPEN" &&
     Boolean(
@@ -243,6 +250,29 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
     }
   }
 
+  async function downloadAttachment(fileId: string) {
+    const tab = window.open("about:blank", "_blank")
+    if (!tab) {
+      toast.error("Allow pop-ups to download this attachment.")
+      return
+    }
+    tab.opener = null
+    setDownloadingAttachmentId(fileId)
+    try {
+      const result = await getEventAttachmentDownloadUrl(eventId, fileId)
+      tab.location.href = validateDownloadUrl(result.download_url)
+    } catch (error) {
+      tab.close()
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not download this attachment."
+      )
+    } finally {
+      setDownloadingAttachmentId(null)
+    }
+  }
+
   return (
     <main className="mx-auto w-full max-w-5xl space-y-4 p-5 sm:p-7 lg:p-8">
       <Button
@@ -273,9 +303,14 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
               <CardTitle>About this event</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-sm whitespace-pre-wrap">
-                {event.description || "No description provided."}
-              </p>
+              {event.description ? (
+                <div
+                  className="text-sm break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                  dangerouslySetInnerHTML={{ __html: event.description }}
+                />
+              ) : (
+                <p className="text-sm">No description provided.</p>
+              )}
               <div className="text-sm">
                 <p className="font-medium">Event type</p>
                 <p className="text-muted-foreground">{event.event_type_name}</p>
@@ -333,33 +368,45 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
               <CardTitle>Schedule &amp; location</CardTitle>
               <CardDescription>Event timing and meeting point.</CardDescription>
             </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <p className="text-xs text-muted-foreground">Starts</p>
-                <p className="mt-1 text-sm">{formatDate(event.start_at)}</p>
+            <CardContent className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs text-muted-foreground">Starts</p>
+                  <p className="mt-1 text-sm">{formatDate(event.start_at)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Ends</p>
+                  <p className="mt-1 text-sm">{formatDate(event.end_at)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Format</p>
+                  <p className="mt-1 text-sm">
+                    {event.participation_format.replaceAll("_", " ")}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">
+                    Venue or meeting point
+                  </p>
+                  <div className="mt-1 flex items-start gap-1 text-sm">
+                    <MapPin className="size-4" />
+                    {event.venue_name ? (
+                      <div
+                        className="min-w-0 break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                        dangerouslySetInnerHTML={{ __html: event.venue_name }}
+                      />
+                    ) : event.participation_format === "VIRTUAL" ? (
+                      "Online"
+                    ) : (
+                      "Not provided"
+                    )}
+                  </div>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Ends</p>
-                <p className="mt-1 text-sm">{formatDate(event.end_at)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Format</p>
-                <p className="mt-1 text-sm">
-                  {event.participation_format.replaceAll("_", " ")}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Venue or meeting point
-                </p>
-                <p className="mt-1 flex items-center gap-1 text-sm">
-                  <MapPin className="size-4" />
-                  {event.venue_name ||
-                    (event.participation_format === "VIRTUAL"
-                      ? "Online"
-                      : "Not provided")}
-                </p>
-              </div>
+              <p className="rounded-lg bg-orange-50 p-3 text-sm dark:bg-orange-950/20">
+                Volunteer hours are added to your portfolio after attendance is
+                recorded and verified by the coordinator.
+              </p>
             </CardContent>
           </Card>
           <Card>
@@ -387,6 +434,45 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
               </div>
             </CardContent>
           </Card>
+          {event.attachments.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <FileText className="size-4" />
+                  Attachments
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-2">
+                  {event.attachments.map((file) => (
+                    <li
+                      key={file.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm"
+                    >
+                      <span className="min-w-0 break-all">
+                        {file.original_filename}{" "}
+                        <span className="text-muted-foreground">
+                          ({Math.ceil((file.size_bytes ?? 0) / 1024)} KB)
+                        </span>
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={downloadingAttachmentId === file.id}
+                        onClick={() => void downloadAttachment(file.id)}
+                        className="gap-2"
+                      >
+                        <Download className="size-4" />
+                        {downloadingAttachmentId === file.id
+                          ? "Preparing…"
+                          : "Download"}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-5">
@@ -402,13 +488,15 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                   <p className="text-sm text-muted-foreground">
                     Your attendance is confirmed. Share how the event went.
                   </p>
-                  <Button
-                    className="w-full"
-                    nativeButton={false}
-                    render={<a href="#participation-feedback" />}
-                  >
-                    {event.current_user_feedback ? "View feedback" : "Feedback"}
-                  </Button>
+                  {!event.current_user_feedback && (
+                    <Button
+                      className="w-full"
+                      nativeButton={false}
+                      render={<a href="#participation-feedback" />}
+                    >
+                      Feedback
+                    </Button>
+                  )}
                 </>
               ) : registered ? (
                 <>
@@ -465,7 +553,24 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                         : "Unpaid"}
                     </p>
                   </div>
-                  {registrationOpen && (
+                  {event.current_user_registration_status === "CANCELLED" && (
+                    <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                      <Badge variant="inactive">Withdrawn</Badge>
+                      <p className="text-sm text-muted-foreground">
+                        You withdrew from this event
+                        {event.current_user_withdrawn_at
+                          ? ` on ${formatDate(event.current_user_withdrawn_at)}`
+                          : ""}
+                        .
+                      </p>
+                      <p className="text-sm font-medium">Your reason</p>
+                      <p className="max-h-40 overflow-y-auto text-sm break-words whitespace-pre-wrap">
+                        {event.current_user_withdrawal_reason ||
+                          "No reason recorded."}
+                      </p>
+                    </div>
+                  )}
+                  {registrationOpen && event.current_user_audience_matches && (
                     <Button
                       className="w-full"
                       disabled={
@@ -475,8 +580,17 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                         registrationMutation.mutate({ action: "REGISTER" })
                       }
                     >
-                      Register for event
+                      {event.current_user_registration_status === "CANCELLED"
+                        ? "Register again"
+                        : "Register for event"}
                     </Button>
+                  )}
+                  {registrationOpen && !event.current_user_audience_matches && (
+                    <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+                      Registration is limited to volunteers designated by this
+                      event&apos;s organization or Dzongkhag. You can still view
+                      and save the event.
+                    </p>
                   )}
                   {!registrationOpen && (
                     <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">

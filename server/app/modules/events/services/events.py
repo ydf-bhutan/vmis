@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
+from app.modules.announcements.services.sanitizer import sanitize_html
 from app.modules.coordinators.services.scope import area_scope, organization_scope
 from app.modules.event_types.models.event_type import EventType
 from app.modules.events import repositories as repo
@@ -83,6 +84,10 @@ MAX_EVENT_FILE_SIZE = 10 * 1024 * 1024
 MAX_EVENT_REPORT_IMAGE_SIZE = 5 * 1024 * 1024
 
 
+def _rich_text(value: str | None) -> str | None:
+    return sanitize_html(value) if value else None
+
+
 def _registration_result(registration: EventRegistration) -> EventRegistrationResult:
     return EventRegistrationResult(
         id=registration.id,
@@ -119,6 +124,8 @@ def _participant_read(registration: EventRegistration) -> EventRegistrationRead:
         status=registration.status,
         attendance_status=registration.attendance_status,
         registered_at=registration.registered_at,
+        cancelled_at=registration.cancelled_at,
+        cancellation_reason=registration.cancellation_reason,
         check_in_at=registration.check_in_at,
         check_out_at=registration.check_out_at,
     )
@@ -169,7 +176,7 @@ async def list_volunteer_opportunities(
     pagination: PaginationParams,
     search: str | None = None,
     *,
-    designated_only: bool = False,
+    audience: str = "ALL",
     saved_only: bool = False,
 ) -> tuple[list[EventOpportunityRead], PaginationMeta]:
     profile = await db.get(UserProfile, user_id)
@@ -202,7 +209,7 @@ async def list_volunteer_opportunities(
         organization_id=membership_row.organization_id if membership_row else None,
         location_ids=location_ids,
         search=search,
-        designated_only=designated_only,
+        audience=audience,
         saved_only=saved_only,
     )
     counts = await participant_counts(db, [event.id for event in opportunities])
@@ -216,21 +223,33 @@ async def list_volunteer_opportunities(
     for event in opportunities:
         registered_count, _ = counts.get(event.id, (0, 0))
         status = event_read(event, registered_count=registered_count).status
+        audience_matches = (
+            event.visibility_scope == "ALL_VOLUNTEERS"
+            or (
+                membership_row is not None
+                and any(
+                    link.organization_id == membership_row.organization_id
+                    for link in event.organization_links
+                )
+            )
+            or any(link.dzongkhag_id in location_ids for link in event.dzongkhag_links)
+        )
         result.append(
             EventOpportunityRead(
                 id=event.id,
                 title=event.title,
-                description=event.description,
+                description=_rich_text(event.description),
                 event_type_name=event.event_type.name,
                 start_at=event.start_at,
                 end_at=event.end_at,
                 registration_closes_at=event.registration_closes_at,
                 participation_format=event.participation_format,
-                venue_name=event.venue_name,
+                venue_name=_rich_text(event.venue_name),
                 capacity=event.capacity,
                 registered_count=registered_count,
                 current_user_registered=event.id in registered_ids,
                 is_saved=event.id in saved_ids,
+                audience_matches=audience_matches,
                 status=status,
                 audience_scope=event.visibility_scope,
             )
@@ -249,7 +268,6 @@ async def save_volunteer_event(
         or event.start_at is None
         or event.start_at <= datetime.now(UTC)
         or event.cancelled_at is not None
-        or not await _volunteer_audience_matches(db, event, user_id)
     ):
         raise HTTPException(404, "Event is not available to save")
     registration = await user_event_registration(db, event_id, user_id)
@@ -283,18 +301,10 @@ async def volunteer_event_detail(
     db: AsyncSession, event_id: uuid.UUID, user_id: uuid.UUID
 ) -> EventVolunteerDetailRead:
     event = await get_event(db, event_id)
-    if (
-        event is None
-        or event.published_at is None
-        or event.status not in {"OPEN", "COMPLETED", "ARCHIVED"}
-        or event.cancelled_at is not None
-    ):
-        raise HTTPException(404, "Event is not available")
+    require_volunteer_event_visible(event)
+    assert event is not None
     registration = await user_event_registration(db, event_id, user_id)
-    if not await _volunteer_audience_matches(db, event, user_id) and not (
-        registration and registration.status == "REGISTERED"
-    ):
-        raise HTTPException(404, "Event is not available")
+    audience_matches = await _volunteer_audience_matches(db, event, user_id)
     counts = await participant_counts(db, [event_id])
     registered_count, participated_count = counts.get(event_id, (0, 0))
     event_data = event_read(
@@ -314,11 +324,32 @@ async def volunteer_event_detail(
     return EventVolunteerDetailRead(
         **event_data.model_dump(),
         current_user_registration_status=registration.status if registration else None,
+        current_user_audience_matches=audience_matches,
         current_user_attendance_status=(
             registration.attendance_status if registration else None
         ),
+        current_user_withdrawn_at=(
+            registration.cancelled_at
+            if registration and registration.status == "CANCELLED"
+            else None
+        ),
+        current_user_withdrawal_reason=(
+            registration.cancellation_reason
+            if registration and registration.status == "CANCELLED"
+            else None
+        ),
         current_user_feedback=feedback,
     )
+
+
+def require_volunteer_event_visible(event: Event | None) -> None:
+    if (
+        event is None
+        or event.published_at is None
+        or event.status not in {"OPEN", "COMPLETED", "ARCHIVED"}
+        or event.cancelled_at is not None
+    ):
+        raise HTTPException(404, "Event is not available")
 
 
 async def register_for_event(
@@ -412,6 +443,7 @@ async def list_event_participants(
     *,
     search: str | None,
     attendance_status: str | None,
+    registration_status: str | None,
 ):
     registrations, meta = await event_participants(
         db,
@@ -419,6 +451,7 @@ async def list_event_participants(
         pagination,
         search=search,
         attendance_status=attendance_status,
+        registration_status=registration_status,
     )
     return [_participant_read(row) for row in registrations], meta
 
@@ -620,8 +653,8 @@ def event_report_read(report: EventReport) -> EventReportRead:
         id=report.id,
         event_id=report.event_id,
         submitted_by_user_id=report.submitted_by_user_id,
-        event_summary=report.event_summary,
-        results_challenges=report.results_challenges,
+        event_summary=sanitize_html(report.event_summary),
+        results_challenges=sanitize_html(report.results_challenges),
         submitted_at=report.submitted_at,
         attachments=[
             {
@@ -714,11 +747,11 @@ async def list_my_participation(
             EventMyParticipationRead(
                 event_id=event.id,
                 event_title=event.title,
-                event_description=event.description,
+                event_description=_rich_text(event.description),
                 event_type_name=event.event_type.name,
                 event_start_at=event.start_at,
                 event_end_at=event.end_at,
-                venue_name=event.venue_name or event.address,
+                venue_name=_rich_text(event.venue_name or event.address),
                 capacity=event.capacity,
                 registered_count=registered_count,
                 event_status=status,
@@ -962,7 +995,7 @@ def event_read(
     return EventRead(
         id=event.id,
         title=event.title,
-        description=event.description,
+        description=_rich_text(event.description),
         event_type_id=event.event_type_id,
         event_type_name=event.event_type.name,
         created_by_user_id=event.created_by_user_id,
@@ -970,7 +1003,7 @@ def event_read(
         end_at=event.end_at,
         registration_closes_at=event.registration_closes_at,
         participation_format=event.participation_format,
-        venue_name=event.venue_name or event.address,
+        venue_name=_rich_text(event.venue_name or event.address),
         capacity=event.capacity,
         registered_count=registered_count,
         participated_count=participated_count,
@@ -1253,6 +1286,8 @@ async def update_draft(
     event = await get_event(db, event_id, lock=True)
     if event is None:
         raise HTTPException(404, "Event not found")
+    if event.status == "REJECTED" and event.created_by_user_id != actor_id:
+        raise HTTPException(404, "Event not found")
     await _require_owner_or_admin(db, event, actor_id)
     if event.status not in {"DRAFT", "REJECTED"}:
         raise HTTPException(409, "Only draft or rejected events can be edited")
@@ -1305,6 +1340,8 @@ async def publish_event(
         raise HTTPException(404, "Event not found")
     if event.status not in {"DRAFT", "REJECTED"}:
         raise HTTPException(409, "Only a draft or rejected event can be submitted")
+    if event.status == "REJECTED" and event.created_by_user_id != actor_id:
+        raise HTTPException(404, "Event not found")
     await _require_owner_or_admin(db, event, actor_id)
     _validate_publish_ready(event)
     now = datetime.now(UTC)

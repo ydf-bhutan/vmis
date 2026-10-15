@@ -149,13 +149,17 @@ export type EventOpportunity = {
   registered_count: number
   current_user_registered: boolean
   is_saved: boolean
+  audience_matches: boolean
   status: "OPEN" | "FULL" | "COMPLETED" | "ARCHIVED"
   audience_scope: "ALL_VOLUNTEERS" | "RESTRICTED"
 }
 export type VolunteerEventView = "ALL" | "DESIGNATED" | "SAVED"
 export type VolunteerEventDetail = EventRecord & {
   current_user_registration_status: "REGISTERED" | "CANCELLED" | null
+  current_user_audience_matches: boolean
   current_user_attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT" | null
+  current_user_withdrawn_at: string | null
+  current_user_withdrawal_reason: string | null
   current_user_feedback: EventFeedbackRecord | null
 }
 export type EventParticipant = {
@@ -166,9 +170,11 @@ export type EventParticipant = {
   email: string
   phone: string | null
   gender: string | null
-  status: string
+  status: "REGISTERED" | "CANCELLED"
   attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT"
   registered_at: string
+  cancelled_at: string | null
+  cancellation_reason: string | null
   check_in_at: string | null
   check_out_at: string | null
 }
@@ -223,12 +229,15 @@ export type EventCalendarRange = {
   range_start: string
   range_end: string
 }
+export type EventCatalogKey =
+  "eventTypes" | "skills" | "focusAreas" | "sdgs" | "gnhPillars"
 export type EventOptions = {
   eventTypes: EventCatalogItem[]
   skills: EventCatalogItem[]
   focusAreas: EventCatalogItem[]
   sdgs: EventCatalogItem[]
   gnhPillars: EventCatalogItem[]
+  failedCatalogs: EventCatalogKey[]
 }
 
 const eventRootKey = ["events"] as const
@@ -246,14 +255,32 @@ export const eventKeys = {
   myParticipation: (
     userId: string,
     period: EventParticipationPeriod,
+    search: string,
+    page: number,
+    pageSize: number
+  ) =>
+    [
+      ...eventRootKey,
+      "my-participation",
+      userId,
+      period,
+      search,
+      page,
+      pageSize,
+    ] as const,
+  myParticipationFeed: (
+    userId: string,
+    period: EventParticipationPeriod,
     search: string
-  ) => [...eventRootKey, "my-participation", userId, period, search] as const,
+  ) =>
+    [...eventRootKey, "my-participation-feed", userId, period, search] as const,
   participants: (
     id: string,
     userId: string,
     page: number,
     search: string,
-    attendance: string
+    attendance: string,
+    registrationStatus: string
   ) =>
     [
       ...eventRootKey,
@@ -263,6 +290,7 @@ export const eventKeys = {
       page,
       search,
       attendance,
+      registrationStatus,
     ] as const,
   opportunities: (userId: string, view: VolunteerEventView, search: string) =>
     [...eventRootKey, "opportunities", userId, view, search] as const,
@@ -396,12 +424,14 @@ export async function getMyEventFeedback(page: number, signal?: AbortSignal) {
 export async function getMyEventParticipation(
   period: EventParticipationPeriod,
   search: string,
+  page: number,
+  pageSize: number,
   signal?: AbortSignal
 ) {
   const params = new URLSearchParams({
     period,
-    page: "1",
-    page_size: "100",
+    page: String(page),
+    page_size: String(pageSize),
   })
   if (search.trim()) params.set("search", search.trim())
   return authenticatedApiRequest<
@@ -434,12 +464,17 @@ export async function saveEventReport(
 export async function getVolunteerOpportunities(
   search: string,
   view: VolunteerEventView,
+  page: number,
   signal?: AbortSignal
 ) {
-  const params = new URLSearchParams({ page: "1", page_size: "100" })
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: "12",
+  })
   if (search.trim()) params.set("search", search.trim())
   const path = view === "SAVED" ? "/saved" : "/opportunities"
-  if (view !== "SAVED") params.set("audience", view)
+  if (view !== "SAVED")
+    params.set("audience", view === "DESIGNATED" ? "ORGANIZATION" : view)
   return authenticatedApiRequest<PaginatedApiResponse<EventOpportunity>>(
     `/api/v1/events${path}?${params}`,
     { signal }
@@ -493,11 +528,14 @@ export async function getEventParticipants(
   page: number,
   search: string,
   attendance: string,
+  registrationStatus: string,
   signal?: AbortSignal
 ) {
   const params = new URLSearchParams({ page: String(page), page_size: "20" })
   if (search.trim()) params.set("search", search.trim())
   if (attendance !== "ALL") params.set("attendance_status", attendance)
+  if (registrationStatus !== "ALL")
+    params.set("registration_status", registrationStatus)
   return authenticatedApiRequest<PaginatedApiResponse<EventParticipant>>(
     `/api/v1/events/${encodeURIComponent(id)}/participants?${params}`,
     { signal }
@@ -635,12 +673,32 @@ async function listActiveOptions(
 export async function getEventOptions(
   signal?: AbortSignal
 ): Promise<EventOptions> {
-  const [eventTypes, skills, focusAreas, sdgs, gnhPillars] = await Promise.all([
-    listActiveOptions("event-types", signal),
-    listActiveOptions("skills", signal),
-    listActiveOptions("focus-areas", signal),
-    listActiveOptions("sdgs", signal),
-    listActiveOptions("gnh-pillars", signal),
-  ])
-  return { eventTypes, skills, focusAreas, sdgs, gnhPillars }
+  const [eventTypes, skills, focusAreas, sdgs, gnhPillars] =
+    await Promise.allSettled([
+      listActiveOptions("event-types", signal),
+      listActiveOptions("skills", signal),
+      listActiveOptions("focus-areas", signal),
+      listActiveOptions("sdgs", signal),
+      listActiveOptions("gnh-pillars", signal),
+    ])
+  if (signal?.aborted) throw signal.reason ?? new Error("Request cancelled")
+
+  const results = { eventTypes, skills, focusAreas, sdgs, gnhPillars }
+  const failedCatalogs = (Object.keys(results) as EventCatalogKey[]).filter(
+    (key) => results[key].status === "rejected"
+  )
+  if (failedCatalogs.length === 5) {
+    throw eventTypes.status === "rejected"
+      ? eventTypes.reason
+      : new Error("Could not load event catalogs")
+  }
+
+  return {
+    eventTypes: eventTypes.status === "fulfilled" ? eventTypes.value : [],
+    skills: skills.status === "fulfilled" ? skills.value : [],
+    focusAreas: focusAreas.status === "fulfilled" ? focusAreas.value : [],
+    sdgs: sdgs.status === "fulfilled" ? sdgs.value : [],
+    gnhPillars: gnhPillars.status === "fulfilled" ? gnhPillars.value : [],
+    failedCatalogs,
+  }
 }

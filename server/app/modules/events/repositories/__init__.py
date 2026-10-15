@@ -363,7 +363,7 @@ async def volunteer_opportunities(
     organization_id: uuid.UUID | None,
     location_ids: set[uuid.UUID],
     search: str | None,
-    designated_only: bool = False,
+    audience: str = "ALL",
     saved_only: bool = False,
 ):
     now = datetime.now(UTC)
@@ -383,6 +383,7 @@ async def volunteer_opportunities(
         query = query.where(
             Event.status == "OPEN",
             Event.published_at.is_not(None),
+            Event.cancelled_at.is_(None),
             Event.start_at > now,
             or_(
                 Event.registration_closes_at >= now,
@@ -402,23 +403,27 @@ async def volunteer_opportunities(
                 EventType.name.ilike(term),
             )
         )
-    audience_matches = (
-        [] if designated_only else [Event.visibility_scope == "ALL_VOLUNTEERS"]
-    )
-    if organization_id:
-        audience_matches.append(
+    if audience == "ORGANIZATION":
+        query = query.where(
             Event.organization_links.any(
                 EventOrganization.organization_id == organization_id
             )
+            if organization_id
+            else False
         )
-    if location_ids:
-        audience_matches.append(
-            Event.dzongkhag_links.any(EventDzongkhag.dzongkhag_id.in_(location_ids))
-        )
-    if not audience_matches:
-        query = query.where(False)
-    else:
-        query = query.where(or_(*audience_matches))
+    elif audience == "DESIGNATED":
+        audience_matches = []
+        if organization_id:
+            audience_matches.append(
+                Event.organization_links.any(
+                    EventOrganization.organization_id == organization_id
+                )
+            )
+        if location_ids:
+            audience_matches.append(
+                Event.dzongkhag_links.any(EventDzongkhag.dzongkhag_id.in_(location_ids))
+            )
+        query = query.where(or_(*audience_matches) if audience_matches else False)
     return await paginate_statement(db, query, pagination)
 
 
@@ -487,6 +492,7 @@ async def event_participants(
     *,
     search: str | None,
     attendance_status: str | None,
+    registration_status: str | None,
 ):
     query = (
         select(EventRegistration)
@@ -494,12 +500,16 @@ async def event_participants(
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .where(
             EventRegistration.event_id == event_id,
-            EventRegistration.status == "REGISTERED",
             User.deleted_at.is_(None),
         )
     )
+    if registration_status:
+        query = query.where(EventRegistration.status == registration_status)
     if attendance_status:
-        query = query.where(EventRegistration.attendance_status == attendance_status)
+        query = query.where(
+            EventRegistration.status == "REGISTERED",
+            EventRegistration.attendance_status == attendance_status,
+        )
     if search and search.strip():
         term = f"%{search.strip()}%"
         query = query.where(
@@ -512,5 +522,10 @@ async def event_participants(
         )
     query = query.options(
         selectinload(EventRegistration.volunteer).selectinload(User.profile)
-    ).order_by(UserProfile.last_name, UserProfile.first_name, User.email)
+    ).order_by(
+        EventRegistration.status.desc(),
+        UserProfile.last_name,
+        UserProfile.first_name,
+        User.email,
+    )
     return await paginate_statement(db, query, pagination)

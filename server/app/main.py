@@ -48,6 +48,9 @@ from app.modules.users.routers.management import router as users_router
 from app.modules.users.routers.volunteers import router as volunteers_router
 from app.modules.volunteer_terms.routers import router as volunteer_terms_router
 from app.modules.volunteers.routers import router as volunteer_onboarding_router
+from app.modules.testimonials.routers import router as testimonials_router
+from app.modules.resources.routers.resources import router as resources_router
+
 from app.shared import ApiResponse
 
 settings = get_settings()

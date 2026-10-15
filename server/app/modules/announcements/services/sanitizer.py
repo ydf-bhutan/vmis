@@ -1,3 +1,4 @@
+import re
 from html import escape
 from html.parser import HTMLParser
 from urllib.parse import urlparse
@@ -23,9 +24,27 @@ ALLOWED_TAGS = {
     "sub",
     "sup",
     "div",
+    "span",
+    "font",
 }
 VOID_TAGS = {"br"}
 DROP_CONTENT_TAGS = {"script", "style", "iframe", "object", "svg", "math"}
+
+
+def _safe_color(value: str | None) -> str | None:
+    if not value:
+        return None
+    color = value.strip().lower()
+    if re.fullmatch(r"#[0-9a-f]{3}(?:[0-9a-f]{3})?", color):
+        return color
+    match = re.fullmatch(
+        r"rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)", color
+    )
+    if match:
+        values = [int(part) for part in match.groups()]
+        if all(part <= 255 for part in values):
+            return "#" + "".join(f"{part:02x}" for part in values)
+    return None
 
 
 class _Sanitizer(HTMLParser):
@@ -55,6 +74,30 @@ class _Sanitizer(HTMLParser):
                 "text-align:justify",
             }:
                 rendered = f' style="{normalized}"'
+        if tag in {"span", "font"}:
+            declarations = {
+                name.strip(): value.strip()
+                for declaration in (style or "").lower().split(";")
+                if ":" in declaration
+                for name, value in [declaration.split(":", 1)]
+            }
+            color = _safe_color(
+                next((value for key, value in attrs if key.lower() == "color"), None)
+                if tag == "font"
+                else declarations.get("color")
+            )
+            highlight = _safe_color(declarations.get("background-color"))
+            if tag == "font" and color:
+                rendered = f' color="{color}"'
+            elif tag == "span" and (color or highlight):
+                safe_style = "".join(
+                    part
+                    for part in (
+                        f"color:{color};" if color else "",
+                        f"background-color:{highlight};" if highlight else "",
+                    )
+                )
+                rendered = f' style="{safe_style}"'
         if tag == "a":
             href = next((value for key, value in attrs if key.lower() == "href"), None)
             if href:

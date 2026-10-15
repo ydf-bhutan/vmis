@@ -6,6 +6,8 @@ import {
   Italic,
   Underline,
   Strikethrough,
+  Baseline,
+  Highlighter,
   List,
   ListOrdered,
   Subscript,
@@ -15,6 +17,8 @@ import {
   AlignLeft,
   AlignCenter,
   AlignRight,
+  IndentDecrease,
+  IndentIncrease,
   Link as LinkIcon,
 } from "lucide-react"
 import {
@@ -35,6 +39,8 @@ const tools = [
   { label: "Strikethrough", command: "strikeThrough", icon: Strikethrough },
   { label: "Bullet list", command: "insertUnorderedList", icon: List },
   { label: "Numbered list", command: "insertOrderedList", icon: ListOrdered },
+  { label: "Decrease indent", command: "outdent", icon: IndentDecrease },
+  { label: "Increase indent", command: "indent", icon: IndentIncrease },
   { label: "Subscript", command: "subscript", icon: Subscript },
   { label: "Superscript", command: "superscript", icon: Superscript },
   { label: "Undo", command: "undo", icon: Undo2 },
@@ -64,6 +70,8 @@ export function DescriptionEditor({
   required?: boolean
 }) {
   const editor = useRef<HTMLDivElement>(null)
+  const textColorInput = useRef<HTMLInputElement>(null)
+  const highlightInput = useRef<HTMLInputElement>(null)
   const selection = useRef<Range | null>(null)
   const lastLocalHtml = useRef<string | null>(null)
   const [empty, setEmpty] = useState(true)
@@ -121,11 +129,7 @@ export function DescriptionEditor({
           defaultValue="p"
           items={{ p: "Normal", h2: "Heading", h3: "Subheading" }}
           onValueChange={(value) => {
-            if (value) {
-              editor.current?.focus()
-              document.execCommand("formatBlock", false, value)
-              publish()
-            }
+            if (value) format(`formatBlock:${value}`)
           }}
         >
           <SelectTrigger
@@ -155,6 +159,46 @@ export function DescriptionEditor({
             <tool.icon className="size-3.5" />
           </Button>
         ))}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Text color"
+          title="Text color"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => textColorInput.current?.click()}
+          className="size-7"
+        >
+          <Baseline className="size-3.5" />
+        </Button>
+        <Input
+          ref={textColorInput}
+          type="color"
+          defaultValue="#000000"
+          aria-label="Choose text color"
+          className="sr-only"
+          onChange={(event) => format(`foreColor:${event.target.value}`)}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Highlight color"
+          title="Highlight color"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => highlightInput.current?.click()}
+          className="size-7"
+        >
+          <Highlighter className="size-3.5" />
+        </Button>
+        <Input
+          ref={highlightInput}
+          type="color"
+          defaultValue="#ffff00"
+          aria-label="Choose highlight color"
+          className="sr-only"
+          onChange={(event) => format(`hiliteColor:${event.target.value}`)}
+        />
         <Button
           type="button"
           variant="ghost"
@@ -225,7 +269,7 @@ export function DescriptionEditor({
             )
             publish()
           }}
-          className="min-h-28 p-3 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring/50 focus:ring-inset [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+          className="min-h-28 p-3 text-sm leading-relaxed whitespace-pre-wrap outline-none focus:ring-2 focus:ring-ring/50 focus:ring-inset [&_blockquote]:ml-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
         />
       </div>
     </div>

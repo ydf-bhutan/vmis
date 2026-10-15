@@ -1,6 +1,6 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   eventKeys,
@@ -32,16 +32,40 @@ export function useEvents(filters: EventFilters) {
 }
 export function useMyEventParticipation(
   period: EventParticipationPeriod,
-  search: string
+  search: string,
+  page: number,
+  pageSize: number
 ) {
   const currentUser = useCurrentUser()
   return useQuery({
     queryKey: eventKeys.myParticipation(
       currentUser.data?.id ?? "signed-out",
       period,
+      search,
+      page,
+      pageSize
+    ),
+    queryFn: ({ signal }) =>
+      getMyEventParticipation(period, search, page, pageSize, signal),
+    enabled: Boolean(currentUser.data?.id),
+  })
+}
+export function useMyEventParticipationFeed(
+  period: EventParticipationPeriod,
+  search: string
+) {
+  const currentUser = useCurrentUser()
+  return useInfiniteQuery({
+    queryKey: eventKeys.myParticipationFeed(
+      currentUser.data?.id ?? "signed-out",
+      period,
       search
     ),
-    queryFn: ({ signal }) => getMyEventParticipation(period, search, signal),
+    queryFn: ({ pageParam, signal }) =>
+      getMyEventParticipation(period, search, pageParam, 12, signal),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.has_next ? lastPage.meta.page + 1 : undefined,
     enabled: Boolean(currentUser.data?.id),
   })
 }
@@ -102,13 +126,17 @@ export function useVolunteerOpportunities(
   search: string
 ) {
   const currentUser = useCurrentUser()
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: eventKeys.opportunities(
       currentUser.data?.id ?? "signed-out",
       view,
       search
     ),
-    queryFn: ({ signal }) => getVolunteerOpportunities(search, view, signal),
+    queryFn: ({ pageParam, signal }) =>
+      getVolunteerOpportunities(search, view, pageParam, signal),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.has_next ? lastPage.meta.page + 1 : undefined,
     enabled: Boolean(currentUser.data?.id),
   })
 }
@@ -127,7 +155,8 @@ export function useEventParticipants(
   id: string,
   page: number,
   search: string,
-  attendance: string
+  attendance: string,
+  registrationStatus: string
 ) {
   const currentUser = useCurrentUser()
   return useQuery({
@@ -136,10 +165,18 @@ export function useEventParticipants(
       currentUser.data?.id ?? "signed-out",
       page,
       search,
-      attendance
+      attendance,
+      registrationStatus
     ),
     queryFn: ({ signal }) =>
-      getEventParticipants(id, page, search, attendance, signal),
+      getEventParticipants(
+        id,
+        page,
+        search,
+        attendance,
+        registrationStatus,
+        signal
+      ),
     enabled: Boolean(id && currentUser.data?.id),
   })
 }

@@ -189,7 +189,7 @@ export function Calendar({
           autoComplete="bday"
           maxLength={10}
           placeholder="DD/MM/YYYY"
-          value={draft}
+          value={displayedDraft}
           onChange={(event) =>
             updateDraft(
               event.currentTarget.value,

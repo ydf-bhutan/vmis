@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
@@ -264,11 +265,9 @@ export function VolunteerTermsPage() {
                           disabled={statusMutation.isPending}
                           aria-label={`${term.is_active ? "Deactivate" : "Activate"} ${term.name}`}
                         />
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-xs ${term.is_active ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-border bg-muted text-muted-foreground"}`}
-                        >
+                        <Badge variant={term.is_active ? "active" : "inactive"}>
                           {term.is_active ? "Active" : "Inactive"}
-                        </span>
+                        </Badge>
                       </div>
                     </TableCell>
                     <TableCell className="px-2 py-2">

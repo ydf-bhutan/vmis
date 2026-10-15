@@ -106,7 +106,7 @@ See [business rules](BUSINESS_RULES.md) and exact model/migration definitions fo
 
 ## Migration history
 
-The observed source head is **20261012_0032**, not an asserted applied DB revision.
+The observed source head is **20261014_0043**, not an asserted applied DB revision.
 
 ```mermaid
 flowchart LR
@@ -123,15 +123,33 @@ flowchart LR
     Catalogs --> Notify[0021 notifications-Celery / 0022 retention]
     Notify --> Framework[20261009_0023 GNH-SDG-focus]
     Framework --> Events[20261009_0024 event management]
-    Events --> Allowance[20261011_0025 allowance details]
-    Allowance --> Audience[20261011_0026 audience targets]
-    Audience --> Coordinator[20261011_0027 coordinator event permissions]
-    Coordinator --> Participation[20261012_0028 registrations and attendance]
-    Participation --> Reports[20261012_0029 event reports]
-    Reports --> Completed[20261012_0030 completed status]
-    Completed --> Feedback[20261012_0031 event feedback]
-    Feedback --> Saved[20261012_0032 saved events]
+    Events --> Allowance[20261014_0034 allowance details]
+    Allowance --> Audience[20261014_0035 audience targets]
+    Audience --> Coordinator[20261014_0036 coordinator event permissions]
+    Coordinator --> Participation[20261014_0037 registrations and attendance]
+    Participation --> Reports[20261014_0038 event reports]
+    Reports --> Completed[20261014_0039 completed status]
+    Completed --> Feedback[20261014_0040 event feedback]
+    Feedback --> Saved[20261014_0041 saved events]
+    Saved --> Withdrawal[20261014_0042 withdrawal reasons]
+    Withdrawal --> RichReports[20261015_0045 rich event reports]
+    Framework --> Announcements[20261011_0024 announcements]
+    Announcements --> Resources[20261011_0025 resource library]
+    Resources --> AnnouncementPermission[20261011_0026 announcement permission]
+    AnnouncementPermission --> RemovePermission[20261012_0027 remove announcement permission]
+    Framework --> ApplicationMerge[20261012_0028 framework/application merge]
+    RemovePermission --> ApplicationMerge
+    ApplicationMerge --> Testimonials[20261012_0029 testimonials]
+    Withdrawal --> LegacyEventHead[20261013_0033 applied-revision bridge]
+    LegacyEventHead --> UnifiedHead[20261014_0043 merge histories]
+    Testimonials --> UnifiedHead
 ```
+
+Revision `20261013_0033` is a no-op bridge for databases that applied the event
+branch before its revision IDs were renumbered. Its schema is equivalent to the
+renumbered event head `20261014_0042`; the bridge lets Alembic recognize the
+recorded revision and apply the remaining application branch, including the
+resource-library migration. It must not run the event DDL again.
 
 Preserve the two-parent merge revision and archive compatibility helpers. Older validation harnesses may assume an earlier head; notably `scripts/validate_merge_migrations.py` targets 0012 and is not a current turnkey check.
 

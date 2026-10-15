@@ -18,7 +18,7 @@ http:
 runtime:
   variables:
     - name: admin_password
-      value: Explore_123456789
+      value: Pelden@w2002
   scripts:
     - type: after-response
       code: |-
