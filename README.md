@@ -50,11 +50,24 @@ Frontend: localhost:3000. Backend generated API documentation: localhost:8000/do
 
 ## Development checks
 
-From `client/`: `pnpm typecheck`, targeted ESLint/Prettier, `pnpm build`. From `server/`: Ruff and mypy, then appropriate pytest selections under isolated test configuration. There is no client package test runner; checked-in contract/browser scripts exist. Some tests/harnesses create disposable records, run local listeners or contact opt-in services. Read [TESTING.md](docs/TESTING.md) before execution.
+From `client/`: `pnpm typecheck`, targeted ESLint/Prettier, `pnpm build`, and the Vitest auth unit suite. From `server/`: Ruff and mypy, then the isolated pytest unit suite.
+
+```sh
+# From client/
+pnpm test:unit
+pnpm test:integration
+pnpm test:coverage
+
+# From server/
+uv run pytest tests/unit -q
+uv run pytest tests/unit --cov --cov-report=term-missing --cov-report=html
+```
+
+See the [frontend test guide](client/tests/README.md), [backend test guide](server/tests/README.md), and [testing overview](docs/TESTING.md) for placement, focused runs, coverage, fixtures and execution limits. Server unit, HTTP/database integration, concurrency, migration, contract and provider tests are organized by suite/domain. [Frontend auth integration](client/tests/integration/auth/README.md) uses real components/hooks/transport with MSW; [backend auth integration](server/tests/integration/auth/README.md) exercises HTTP and migrated PostgreSQL. [Playwright E2E](client/tests/e2e/README.md) currently has scaffolding only; selecting that empty suite fails. Database/provider tests require explicit disposable infrastructure and must never use application data.
 
 ## Known configuration limits
 
-The client workflow uses npm/package-lock assumptions although the repository uses pnpm, and targets develop/main rather than development. The server workflow is empty. Only local Redis compose is supplied; a complete production deployment was not verified. These are documented limitations, not changes made by the knowledge-base setup.
+Client CI uses pnpm and runs unit/integration auth coverage, lint, typecheck and build. Server CI runs all organized unit tests, test-infrastructure Ruff checks and scoped auth/authorization coverage, plus a separate auth HTTP/PostgreSQL integration job. Other database domains and live providers are not covered by that job. Both workflows include the development branch. Local Redis and [disposable test services](compose.test.yml) are supplied; a complete production deployment has not been verified. See [testing limitations](docs/TESTING.md) for suite prerequisites and skipped integration boundaries.
 
 Existing implementation reports and the [AI research proposal](VMIS_AI_FEATURE_RESEARCH_AND_RECOMMENDATIONS.md) retain historical scope/validation and should not be confused with current source or fresh test results.
 

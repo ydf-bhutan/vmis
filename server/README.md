@@ -288,10 +288,27 @@ Run these from `server/`:
 uv run ruff check app alembic tests
 uv run ruff format --check app alembic tests
 uv run mypy app
-uv run pytest tests
+uv run pytest tests/unit -q
 ```
 
-Tests include schema/auth/adapter checks, disposable PostgreSQL/API workflows, concurrency and optional external integration. Conftest does not overwrite inherited environment values; isolate configuration before running. The full suite also includes a local SMTP listener. Real private-storage tests explicitly opt in with `RUN_STORAGE_INTEGRATION_TESTS=true`. Read [TESTING.md](../docs/TESTING.md) for actual prerequisites and report skipped/live layers separately.
+## Running tests
+
+After `uv sync --locked`, run from `server/`:
+
+```powershell
+uv run pytest tests/unit -q
+uv run pytest tests/unit/auth -q
+uv run pytest tests/unit/auth/test_auth_services.py -q
+uv run pytest tests/unit --cov --cov-report=term-missing --cov-report=html
+```
+
+The unit suite covers isolated services, schemas, validation and adapters across domains, including auth and test-environment guards. It blocks outgoing connections and needs no database, Redis, storage or SMTP service. Root conftest disables dotenv loading and replaces inherited application settings with synthetic values. Coverage currently measures auth and permission services; open `htmlcov/index.html` for the report. This is scoped unit coverage, not whole-server/API integration coverage.
+
+Tests belong in `tests/unit/<domain>/` or `tests/integration/<domain>/`; separate concurrency, migration, contract and provider directories hold those suites too. See [tests/README.md](tests/README.md) for directory conventions, fixtures, the guarded migration command, disposable database setup, and exact prerequisites. Database-backed integration tests require a migrated local `TEST_DATABASE_URL` named `vmis_test` or `vmis_test_<suffix>`; they must never fall back to an application database. HTTP tests using mocked persistence can run without a database via `uv run pytest tests/integration -m "not database"`.
+
+After migrating the disposable database, run `uv run pytest tests/integration/auth -q` for real auth HTTP/database workflows. See the [auth integration guide](tests/integration/auth/README.md) for login, refresh/logout, account links, password changes and rollback coverage. Server CI provisions PostgreSQL 17 and runs this suite separately from unit tests.
+
+All tests now live in the appropriate suite/domain folders; run `uv run pytest tests --collect-only -q` to inspect collection or `uv run pytest tests` to run all eligible cases. SDG imports/contracts and the migration-head assertion have been updated. The provider suite includes a local SMTP listener; live storage requires explicit provider configuration. Tests cannot implicitly reuse developer `.env` credentials. Read [TESTING.md](../docs/TESTING.md) before running broader suites and report skipped/live layers separately.
 
 ## Private Files infrastructure
 

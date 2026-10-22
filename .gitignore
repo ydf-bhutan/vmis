@@ -74,6 +74,7 @@ pytest-cache-files-*/
 .coverage.*
 htmlcov/
 coverage.xml
+/server/test-results/
 *.cover
 *.py,cover
 .hypothesis/

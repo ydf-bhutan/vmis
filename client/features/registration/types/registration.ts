@@ -1,3 +1,5 @@
+import type { CountryCode } from "libphonenumber-js/max"
+
 export type PersonalDraft = {
   firstName: string
   middleName: string
@@ -5,6 +7,7 @@ export type PersonalDraft = {
   gender: string
   dateOfBirth: string
   phone: string
+  phoneCountry: CountryCode
   maritalStatus: string
   qualification: string
   username: string
@@ -24,6 +27,7 @@ export type OrganizationDraft = {
   organizationAddress: string
   organizationEmail: string
   organizationPhone: string
+  organizationPhoneCountry: CountryCode
   referenceNumber: string
 }
 export type RegistrationDraft = PersonalDraft &
@@ -34,6 +38,7 @@ export type RegistrationDraft = PersonalDraft &
     guardianName: string
     guardianRelationship: string
     guardianPhone: string
+    guardianPhoneCountry: CountryCode
     guardianEmail: string
   }
 export type RegistrationErrors = Partial<

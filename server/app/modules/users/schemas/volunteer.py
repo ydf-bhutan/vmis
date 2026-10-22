@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.modules.users.models import GenderCode, UserStatus
+from app.shared.phone import RegistrationPhone
 
 
 class VolunteerRegister(BaseModel):
@@ -15,7 +16,7 @@ class VolunteerRegister(BaseModel):
     last_name: str | None = Field(default=None, max_length=100)
     date_of_birth: date | None = None
     gender: GenderCode | None = None
-    phone: str | None = Field(default=None, max_length=30)
+    phone: RegistrationPhone | None = None
 
     @field_validator("email")
     @classmethod

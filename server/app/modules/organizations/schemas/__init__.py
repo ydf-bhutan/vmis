@@ -6,6 +6,7 @@ from typing import Annotated, ClassVar
 from pydantic import EmailStr, Field, StringConstraints
 
 from app.modules.locations.schemas.location import Latitude, Longitude
+from app.shared.phone import RegistrationPhone
 from app.shared.workflow_schemas import ActionRead, Input, Name255, PatchInput, Read
 
 
@@ -102,6 +103,7 @@ class OrganizationResponse(OrganizationSummary):
 
 class OrganizationRequestCreate(OrganizationFields):
     organization_name: Name255
+    phone: RegistrationPhone | None = None
     supporting_file_id: uuid.UUID | None = None
 
 
@@ -121,7 +123,7 @@ class OrganizationRequestUpdate(PatchInput):
     organization_type_id: uuid.UUID | None = None
     registration_number: str | None = Field(None, min_length=1, max_length=100)
     email: EmailStr | None = Field(None, max_length=255)
-    phone: str | None = Field(None, min_length=1, max_length=30)
+    phone: RegistrationPhone | None = None
     location_id: uuid.UUID | None = None
     country_id: uuid.UUID | None = None
     address_text: str | None = Field(None, min_length=1, max_length=2000)

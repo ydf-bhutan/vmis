@@ -5,7 +5,10 @@ import type {
   RegistrationErrors,
 } from "@/features/registration/types/registration"
 import type { RegistrationOptions } from "@/features/registration/types/api"
-import { isPossibleRegistrationPhone } from "@/features/registration/lib/phone"
+import {
+  isValidRegistrationPhone,
+  registrationPhoneError,
+} from "@/features/registration/lib/phone"
 
 export function todayDate(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -17,7 +20,7 @@ export function todayDate(): string {
 }
 export const validEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
-export const validPhone = isPossibleRegistrationPhone
+export const validPhone = isValidRegistrationPhone
 export const validId = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
 function validateNames(draft: PersonalDraft): Record<string, string> {
@@ -39,7 +42,8 @@ export function validatePersonal(draft: PersonalDraft): Record<string, string> {
     draft.dateOfBirth >= todayDate()
   )
     errors.dateOfBirth = "Enter a valid date of birth in the past."
-  if (!validPhone(draft.phone)) errors.phone = "Enter a valid phone number."
+  const phoneError = registrationPhoneError(draft.phone, draft.phoneCountry)
+  if (phoneError) errors.phone = phoneError
   if (draft.qualification && !validId(draft.qualification))
     errors.qualification = "Select an available qualification."
   return errors
@@ -81,8 +85,13 @@ export function validateOrganization(
       errors.organizationAddress = "Enter the organization address."
     if (draft.organizationEmail && !validEmail(draft.organizationEmail))
       errors.organizationEmail = "Enter a valid contact email."
-    if (draft.organizationPhone && !validPhone(draft.organizationPhone))
-      errors.organizationPhone = "Enter a valid contact number."
+    if (draft.organizationPhone) {
+      const phoneError = registrationPhoneError(
+        draft.organizationPhone,
+        draft.organizationPhoneCountry
+      )
+      if (phoneError) errors.organizationPhone = phoneError
+    }
   }
   return errors
 }
@@ -150,8 +159,11 @@ export function validateStep(
       errors.guardianName = "Enter the parent or guardian's name."
     if (!draft.guardianRelationship.trim())
       errors.guardianRelationship = "Enter their relationship to you."
-    if (!validPhone(draft.guardianPhone))
-      errors.guardianPhone = "Enter a valid guardian phone number."
+    const phoneError = registrationPhoneError(
+      draft.guardianPhone,
+      draft.guardianPhoneCountry
+    )
+    if (phoneError) errors.guardianPhone = phoneError
     if (draft.guardianEmail && !validEmail(draft.guardianEmail))
       errors.guardianEmail = "Enter a valid guardian email."
   }

@@ -1,7 +1,8 @@
 "use client"
 
-import { useRef, useState } from "react"
-import type { CountryCode } from "libphonenumber-js/min"
+import { useMemo, useRef, useState } from "react"
+import type { CountryCode } from "libphonenumber-js/max"
+import { Button } from "@/components/ui/button"
 import {
   Combobox,
   ComboboxContent,
@@ -28,7 +29,21 @@ import {
 type PhoneInputProps = Omit<
   React.ComponentProps<"input">,
   "value" | "onChange" | "type"
-> & { value: string; onChange: (value: string) => void; label: string }
+> & {
+  value: string
+  onChange: (value: string) => void
+  label: string
+  country?: CountryCode
+  onCountryChange?: (country: CountryCode) => void
+}
+
+const countryPageSize = 20
+
+function matchesCountry(item: (typeof phoneCountries)[number], query: string) {
+  return searchable(
+    item.name + " " + item.country + " +" + item.callingCode
+  ).includes(searchable(query.trim()))
+}
 
 function searchable(value: string): string {
   return value
@@ -43,38 +58,73 @@ export function PhoneInput({
   label,
   disabled,
   placeholder,
+  country: selectedCountryCode,
+  onCountryChange,
   ...props
 }: PhoneInputProps) {
   const [country, setCountry] = useState<CountryCode>(defaultPhoneCountry)
+  const [search, setSearch] = useState("")
+  const [visibleCount, setVisibleCount] = useState(countryPageSize)
   const inputRef = useRef<HTMLInputElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const selectedCountry = countryForPhone(value, country)
+  const listRef = useRef<HTMLDivElement>(null)
+  const selectedCountry = countryForPhone(value, selectedCountryCode ?? country)
   const selected = phoneCountries.find(
     (item) => item.country === selectedCountry
   )!
   const national = nationalPhone(value, selectedCountry)
+  // Keep the current choice reachable on the first page when reopening.
+  const countries = useMemo(
+    () => [selected, ...phoneCountries.filter((item) => item !== selected)],
+    [selected]
+  )
+  const matchCount = countries.filter((item) =>
+    matchesCountry(item, search)
+  ).length
+  const shownCount = Math.min(visibleCount, matchCount)
+  const hasMore = shownCount < matchCount
+
+  function loadMore() {
+    setVisibleCount((count) => Math.min(count + countryPageSize, matchCount))
+  }
+
+  function resetResults(query: string) {
+    setSearch(query)
+    setVisibleCount(countryPageSize)
+    if (listRef.current) listRef.current.scrollTop = 0
+  }
 
   return (
     <Combobox
-      items={phoneCountries}
+      items={countries}
+      limit={visibleCount}
       value={selected}
       disabled={disabled}
       autoHighlight
       itemToStringLabel={(item) => item.name}
       itemToStringValue={(item) => item.country}
-      filter={(item, query) =>
-        searchable(
-          item.name + " " + item.country + " +" + item.callingCode
-        ).includes(searchable(query.trim()))
-      }
+      filter={matchesCountry}
+      onInputValueChange={resetResults}
+      onOpenChange={(open) => {
+        if (open) resetResults("")
+      }}
+      onItemHighlighted={(_, details) => {
+        if (
+          details.reason === "keyboard" &&
+          details.index >= shownCount - 1 &&
+          hasMore
+        )
+          loadMore()
+      }}
       onValueChange={(item) => {
         if (!item) return
         setCountry(item.country)
+        onCountryChange?.(item.country)
         onChange(composePhone(national, item.country))
       }}
     >
       <InputGroup
-        className="h-10 sm:h-8"
+        className="h-10 overflow-hidden sm:h-8"
         data-disabled={disabled || undefined}
         aria-label={label}
       >
@@ -111,6 +161,7 @@ export function PhoneInput({
         <InputGroupInput
           {...props}
           ref={inputRef}
+          className="h-full"
           type="tel"
           inputMode="tel"
           autoComplete="tel-national"
@@ -124,15 +175,16 @@ export function PhoneInput({
           onChange={(event) => {
             const next = event.target.value.replace(/[^+\d\s().-]/g, "")
             if (next.trim().startsWith("+")) {
-              const detected = countryForPhone(next, selectedCountry)
+              const detected = countryForPhone(next)
               setCountry(detected)
+              onCountryChange?.(detected)
               onChange(next.replace(/[^+\d]/g, ""))
             } else onChange(composePhone(next, selectedCountry))
           }}
         />
       </InputGroup>
       <ComboboxContent
-        className="w-80 max-w-[calc(100vw-2rem)]"
+        className="flex max-h-[min(24rem,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col"
         initialFocus={searchRef}
         finalFocus={inputRef}
       >
@@ -144,7 +196,19 @@ export function PhoneInput({
           autoComplete="off"
         />
         <ComboboxEmpty>No country matches your search.</ComboboxEmpty>
-        <ComboboxList>
+        <ComboboxList
+          ref={listRef}
+          className="max-h-none min-h-0 flex-1"
+          data-lenis-prevent
+          onScroll={(event) => {
+            const list = event.currentTarget
+            if (
+              hasMore &&
+              list.scrollHeight - list.scrollTop - list.clientHeight < 48
+            )
+              loadMore()
+          }}
+        >
           {(item) => (
             <ComboboxItem
               key={item.country}
@@ -164,6 +228,30 @@ export function PhoneInput({
             </ComboboxItem>
           )}
         </ComboboxList>
+        {matchCount > 0 && (
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2">
+            <p
+              role="status"
+              aria-live="polite"
+              className="text-xs text-muted-foreground"
+            >
+              {shownCount} of {matchCount} countries
+            </p>
+            {hasMore && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  loadMore()
+                  searchRef.current?.focus()
+                }}
+              >
+                Load more
+              </Button>
+            )}
+          </div>
+        )}
       </ComboboxContent>
     </Combobox>
   )

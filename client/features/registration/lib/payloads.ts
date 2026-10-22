@@ -3,7 +3,7 @@ import type {
   PersonalDraft,
 } from "@/features/registration/types/registration"
 import type { PersonalProfile } from "@/features/registration/types/api"
-import { phoneForApi } from "@/features/registration/lib/phone"
+import { countryForPhone, phoneForApi } from "@/features/registration/lib/phone"
 const genders: Record<string, string> = {
   Male: "MALE",
   Female: "FEMALE",
@@ -38,6 +38,7 @@ export function profileDraft(profile: PersonalProfile): Partial<PersonalDraft> {
         ([, code]) => code === profile.gender
       )?.[0] ?? "",
     phone: profile.phone ?? "",
+    phoneCountry: countryForPhone(profile.phone ?? ""),
     maritalStatus: profile.marital_status ?? "",
     qualification: profile.qualification_id ?? "",
   }

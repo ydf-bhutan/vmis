@@ -1,0 +1,3 @@
+# Concurrency tests
+
+Add tests here when proving locking, uniqueness races, and idempotency. Use separate database connections/sessions and real commits in a dedicated migrated `vmis_test_<run>` database. Do not reuse the integration suite's outer-transaction fixture: it cannot establish visibility between independent transactions. Coordinate races with barriers/events rather than sleeps and clean up only this run's data. Tests receive the `concurrency` marker automatically. Existing race tests are organized under `users/`, `locations/`, `catalogs/`, `files/`, `emails/` and `onboarding/`. They also receive the `database` marker and retain explicit missing-database skips.

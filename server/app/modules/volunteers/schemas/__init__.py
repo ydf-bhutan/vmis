@@ -7,6 +7,7 @@ from pydantic import ConfigDict, EmailStr, Field, StringConstraints, field_valid
 from app.modules.users.models import GenderCode
 from app.modules.users.schemas import VolunteerRegister
 from app.shared.dates import business_today
+from app.shared.phone import RegistrationPhone
 from app.shared.workflow_schemas import ActionRead, Input, PatchInput, Read
 
 
@@ -36,7 +37,7 @@ class PersonalProfileUpdate(PatchInput):
     middle_name: str | None = Field(None, max_length=100)
     date_of_birth: date | None = None
     gender: GenderCode | None = None
-    phone: str | None = Field(None, min_length=1, max_length=30)
+    phone: RegistrationPhone | None = None
     location_id: uuid.UUID | None = None
     country_id: uuid.UUID | None = None
     qualification_id: uuid.UUID | None = None
@@ -117,7 +118,7 @@ class ConsentCreate(Input):
     guardian_relationship: Annotated[
         str, StringConstraints(min_length=1, max_length=100)
     ]
-    guardian_phone: str = Field(min_length=1, max_length=30)
+    guardian_phone: RegistrationPhone
     guardian_email: EmailStr | None = Field(None, max_length=255)
     document_file_id: uuid.UUID
     organization_id: uuid.UUID | None = None
@@ -131,7 +132,7 @@ class ConsentUpdate(PatchInput):
     guardian_relationship: (
         Annotated[str, StringConstraints(min_length=1, max_length=100)] | None
     ) = None
-    guardian_phone: str | None = Field(None, min_length=1, max_length=30)
+    guardian_phone: RegistrationPhone | None = None
     guardian_email: EmailStr | None = Field(None, max_length=255)
     document_file_id: uuid.UUID | None = None
 

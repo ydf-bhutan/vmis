@@ -13,6 +13,7 @@ import { CoordinatorReview } from "@/features/registration/components/coordinato
 import { CoordinatorScope } from "@/features/registration/components/coordinator-scope"
 import { DocumentUpload } from "@/features/registration/components/document-upload"
 import { RegistrationField } from "@/features/registration/components/registration-field"
+import { phoneCountryField } from "@/features/registration/lib/phone"
 import type { RenderCoordinatorField } from "@/features/registration/components/coordinator-fields"
 import {
   applicationSteps,
@@ -340,18 +341,31 @@ export function CoordinatorApplicationForm({
       setBusy(false)
     }
   }
-  const field: RenderCoordinatorField = (name, label, options = {}) => (
-    <RegistrationField
-      key={name}
-      {...options}
-      disabled={busy}
-      name={name}
-      label={label}
-      value={draft[name]}
-      error={errors[name]}
-      onChange={update}
-    />
-  )
+  const field: RenderCoordinatorField = (name, label, options = {}) => {
+    const countryField = phoneCountryField(name)
+    return (
+      <RegistrationField
+        key={name}
+        {...options}
+        disabled={busy}
+        name={name}
+        label={label}
+        value={draft[name]}
+        error={errors[name]}
+        onChange={update}
+        phoneCountry={
+          countryField && countryField !== "guardianPhoneCountry"
+            ? draft[countryField]
+            : undefined
+        }
+        onPhoneCountryChange={
+          countryField && countryField !== "guardianPhoneCountry"
+            ? (country) => update(countryField, country)
+            : undefined
+        }
+      />
+    )
+  }
   const districtName =
     directory.data?.districts.find((row) => row.id === draft.dzongkhag)?.name ??
     ""

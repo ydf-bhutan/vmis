@@ -51,7 +51,7 @@ pnpm exec prettier --check <changed-files>
 pnpm build
 ```
 
-`pnpm format` rewrites TS/TSX. There is no package `test` script. Checked-in Node/Playwright verification scripts have different fixture/live requirements; inspect them and [TESTING.md](../docs/TESTING.md) before running. Some depend on ignored local Playwright files and Windows Chrome.
+`pnpm format` rewrites TS/TSX. Colocate `*.unit.test.ts(x)` with their feature; place `*.integration.test.ts(x)` in `tests/integration/`. Use `pnpm test:unit`, `pnpm test:integration`, or `pnpm test:coverage`; shared setup is in `tests/`. Auth integration tests use real components/hooks/transport with MSW. Playwright discovers `tests/e2e/**/*.spec.ts` via `pnpm test:e2e`; E2E currently has scaffolding only. See [test conventions](tests/README.md), [E2E prerequisites](tests/e2e/README.md), and [TESTING.md](../docs/TESTING.md). Legacy verification scripts retain separate fixture/live requirements; some depend on ignored local Playwright files and Windows Chrome.
 
 ## Read next
 

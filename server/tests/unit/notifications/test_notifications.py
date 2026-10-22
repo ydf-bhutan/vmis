@@ -1,0 +1,118 @@
+import uuid
+from unittest.mock import MagicMock
+
+import pytest
+from pydantic import ValidationError
+
+from app.core.config import Settings
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.email_template import email_html
+from app.modules.notifications.services.runtime import (
+    app_notification_workers,
+    worker_environment,
+)
+
+
+def data(**values):
+    return {
+        "type": "events.changed",
+        "category": "EVENT",
+        "title": "Event update",
+        "body": "An update is available",
+        "recipient_ids": [str(uuid.uuid4())],
+        "idempotency_key": "test-event",
+        **values,
+    }
+
+
+def settings(**values):
+    return Settings(
+        _env_file=None,
+        database_url="postgresql+asyncpg://local:local@127.0.0.1/vmis",
+        jwt_secret_key="synthetic-key-that-is-at-least-32-characters",
+        **values,
+    )
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"channels": []},
+        {"channels": ["IN_APP", "IN_APP"]},
+        {"title": "Header\nInjected"},
+        {"action_path": "https://evil.test"},
+        {"action_path": "//evil.test"},
+        {"action_path": "/%5c%5cevil.test"},
+        {"action_path": "/dashboard?%74oken=private"},
+        {"body": "x" * 10001},
+        {"body": "Invalid\x00text"},
+        {"body": "Invalid\ud800text"},
+        {"user_id": str(uuid.uuid4())},
+    ],
+)
+def test_notification_payload_rejects_unsafe_content(values):
+    with pytest.raises(ValidationError):
+        NotificationSend(**data(**values))
+
+
+def test_channel_defaults_and_safe_email_template():
+    assert NotificationSend(**data()).channels == ["IN_APP", "EMAIL"]
+    html = email_html(
+        "<script>bad</script>",
+        "Plain <b>text</b>",
+        action_url="https://vmis.test/dashboard",
+    )
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    assert "&lt;b&gt;text&lt;/b&gt;" in html
+    assert "Bhutan Youth Development Fund" in html
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"notifications_enabled": False},
+        {"notifications_worker_in_app": False},
+        {"app_env": "test"},
+    ],
+)
+async def test_disabled_runtime_starts_no_processes(monkeypatch, values):
+    spawn = MagicMock(side_effect=AssertionError("No child should start"))
+    monkeypatch.setattr(
+        "app.modules.notifications.services.runtime.subprocess.Popen", spawn
+    )
+    async with app_notification_workers(settings(**values)):
+        pass
+    spawn.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_managed_celery_child_lifecycle_and_secret_environment(monkeypatch):
+    process = MagicMock()
+    process.poll.return_value = None
+    spawn = MagicMock(return_value=process)
+    started = []
+
+    async def schedule(stop, configured):
+        started.append(True)
+        await stop.wait()
+
+    monkeypatch.setattr(
+        "app.modules.notifications.services.runtime.subprocess.Popen", spawn
+    )
+    monkeypatch.setattr("app.modules.notifications.services.runtime.schedule", schedule)
+    configured = settings(
+        app_env="development",
+        notifications_worker_in_app=True,
+        notifications_enabled=True,
+    )
+    async with app_notification_workers(configured):
+        import asyncio
+
+        await asyncio.sleep(0)
+        assert started
+    spawn.assert_called_once()
+    assert "app.scripts.managed_notification_worker" in spawn.call_args.args[0]
+    assert "--pool=solo" in spawn.call_args.args[0]
+    process.terminate.assert_called_once()
+    assert worker_environment(configured)["NOTIFICATIONS_WORKER_IN_APP"] == "false"

@@ -1,10 +1,8 @@
 """Explicitly isolated browser test API; never import this module in the main API."""
 
 import os
-import sys
 import uuid
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import Depends, HTTPException, Request, Response
 from sqlalchemy import delete, select
@@ -44,8 +42,7 @@ if (
     )
 if settings.email_enabled or settings.storage_enabled:
     raise RuntimeError("Live SMTP and storage must be disabled for browser validation")
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
-from fake_object_storage import FakeObjectStorage
+from tests.support.fake_object_storage import FakeObjectStorage
 
 storage = FakeObjectStorage()
 configured = settings.model_copy(
@@ -74,7 +71,7 @@ async def storage_put(bucket: str, key: str, request: Request):
     query = request.query_params
     if "uploadId" in query:
         storage.parts[query["uploadId"]][int(query["partNumber"])] = data
-        from fake_object_storage import Stored
+        from tests.support.fake_object_storage import Stored
 
         etag = Stored(data, "", {}).etag
     else:

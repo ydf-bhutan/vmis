@@ -42,6 +42,8 @@ Errors use `detail` strings or validation arrays, not a universal success=false 
 
 Validate search/filter/sort at the schema boundary, parameterize queries and preserve stable ordering. Do not silently map all domain methods to one CRUD convention: existing qualification/type/profile PATCH, named-catalog PUT/status and organization lifecycle actions differ.
 
+Registration phone inputs on volunteer/basic-account registration, own-profile updates, guardian consent and organization proposals use [shared numbering-plan validation](../server/app/shared/phone.py). Valid international numbers normalize to E.164; Bhutan national numbers remain accepted for existing consumers and normalize with `+975`. Invalid digit patterns/lengths, unknown calling codes, extensions and alphabetic input return 422. Optional fields retain their existing omission/null rules. Client [registration controls](../client/features/registration/README.md) additionally match the exact selected phone country, including shared calling codes; that phone selection is independent of residence geography. Number validation does not establish ownership or reachability.
+
 ## Authorization and extension
 
 Inject current user/WorkflowActor and enforce the required permission plus ownership/target scope/current state. Hiding a control is insufficient. Generated OpenAPI describes shape; it does not prove a production account has permissions or the applied schema is current.

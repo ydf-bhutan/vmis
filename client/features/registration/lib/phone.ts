@@ -2,7 +2,7 @@ import parsePhoneNumber, {
   getCountries,
   getCountryCallingCode,
   type CountryCode,
-} from "libphonenumber-js/min"
+} from "libphonenumber-js/max"
 
 export const defaultPhoneCountry: CountryCode = "BT"
 const sharedCodeDefaults: CountryCode[] = [
@@ -70,7 +70,8 @@ export function composePhone(national: string, country: CountryCode): string {
     defaultCountry: country,
     extract: false,
   })
-  if (parsed?.isPossible()) return parsed.number
+  if (parsed?.countryCallingCode === getCountryCallingCode(country))
+    return parsed.number
   return "+" + getCountryCallingCode(country) + national.replace(/\D/g, "")
 }
 
@@ -84,12 +85,34 @@ export function phoneForApi(value: string): string {
   )
 }
 
-export function isPossibleRegistrationPhone(value: string): boolean {
-  if (!/^[+\d\s().-]+$/.test(value)) return false
-  return (
-    parsePhoneNumber(value, {
-      defaultCountry: defaultPhoneCountry,
-      extract: false,
-    })?.isPossible() ?? false
+export function isValidRegistrationPhone(
+  value: string,
+  country?: CountryCode
+): boolean {
+  const number = value.trim()
+  if (number.length > 30 || !/^\+?\d[\d\s().-]*$/.test(number)) return false
+  const parsed = parsePhoneNumber(number, {
+    defaultCountry: country ?? defaultPhoneCountry,
+    extract: false,
+  })
+  return Boolean(
+    parsed?.isValid() && !parsed.ext && (!country || parsed.country === country)
   )
+}
+
+export function registrationPhoneError(
+  value: string,
+  country?: CountryCode
+): string | undefined {
+  const selected = country ?? countryForPhone(value)
+  if (isValidRegistrationPhone(value, selected)) return undefined
+  const item = phoneCountries.find((row) => row.country === selected)!
+  return `Enter a valid phone number for ${item.name} (+${item.callingCode}).`
+}
+
+export function phoneCountryField(name: string) {
+  if (name === "phone") return "phoneCountry"
+  if (name === "organizationPhone") return "organizationPhoneCountry"
+  if (name === "guardianPhone") return "guardianPhoneCountry"
+  return undefined
 }

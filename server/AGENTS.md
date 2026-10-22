@@ -54,7 +54,7 @@ uv run ruff format --check app alembic tests
 uv run mypy app
 ```
 
-Use focused pytest selections only after isolating process configuration; DB tests additionally need a migrated disposable `TEST_DATABASE_URL`. The full suite includes a local SMTP listener and optional external integration paths. Conftest uses `setdefault` and does not overwrite inherited real environment values. See [testing guide](../docs/TESTING.md).
+Tests use `tests/unit/<domain>/` and `tests/integration/<domain>/`; support, concurrency, migration, contract and provider conventions are in [tests/README.md](tests/README.md). Use `uv run pytest tests/unit` for the network-blocked unit suite across domains. Root conftest replaces inherited application settings and disables dotenv loading. DB tests require a guarded local disposable `TEST_DATABASE_URL` and migrations. Mixed suites have been split; reusable fixtures/fakes live in `tests/support/` and are registered through scoped conftests. HTTP smoke tests with mocked persistence can run with `pytest tests/integration -m "not database"`; actual DB races require independent sessions. Provider tests include local SMTP and opt-in storage. See [testing guide](../docs/TESTING.md).
 
 No new service, migration, seed or storage operation is necessary for a documentation-only task. Report unexecuted runtime checks honestly.
 

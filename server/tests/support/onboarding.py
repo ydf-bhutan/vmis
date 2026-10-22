@@ -1,0 +1,254 @@
+"""Real migrated PostgreSQL/API workflows; storage is injected and each test rolls back."""
+
+import uuid
+from datetime import date
+
+import pytest_asyncio
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.main import app
+from app.modules.auth.services.security import create_access_token
+from app.modules.files.models import FileUploadSession
+from app.modules.onboarding.services.common import now
+from app.modules.organizations.models import (
+    OrganizationType,
+)
+from app.modules.permissions.models import Permission
+from app.modules.roles.models import Role, RolePermission, UserRole
+from app.modules.users.models import User, UserProfile, UserStatus
+from app.seeders.onboarding_permissions import ONBOARDING_PERMISSIONS
+from app.seeders.seed_organization_types import seed as seed_types
+from app.seeders.seed_rbac import seed as seed_rbac
+from tests.support import files as file_tests
+
+api = file_tests.api
+
+files_api = file_tests.files_api
+
+pytestmark = file_tests.pytestmark
+
+PDF = file_tests.PDF
+
+BASE = "/api/v1"
+
+
+@pytest_asyncio.fixture
+async def workflow(files_api, monkeypatch):
+    client, db, storage, files, admin_header, vol_header, admin_id, vol_id = files_api
+    for key, value in {
+        "ADMIN_EMAIL": "workflow-seed@example.com",
+        "ADMIN_USERNAME": "workflow-seed",
+        "ADMIN_PASSWORD": "workflow-seed-password-123",
+        "ADMIN_FIRST_NAME": "Workflow",
+        "ADMIN_LAST_NAME": "Seed",
+    }.items():
+        monkeypatch.setenv(key, value)
+    get_settings.cache_clear()
+    await seed_rbac(db)
+    await seed_types(db)
+    role = await db.scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
+    for code in ONBOARDING_PERMISSIONS:
+        perm = await db.scalar(select(Permission).where(Permission.code == code))
+        db.add(RolePermission(role_id=role.id, permission_id=perm.id))
+    volunteer_role = await db.scalar(select(Role).where(Role.code == "VOLUNTEER"))
+    applicant_role = await db.scalar(select(Role).where(Role.code == "APPLICANT"))
+    db.add(UserRole(user_id=vol_id, role_id=volunteer_role.id))
+    for uid, label in [(vol_id, "Volunteer"), (admin_id, "Admin")]:
+        user = await db.get(User, uid)
+        user.email_verified_at = now()
+        if await db.get(UserProfile, uid) is None:
+            db.add(
+                UserProfile(
+                    user_id=uid,
+                    first_name=label,
+                    last_name="Test",
+                    date_of_birth=date(2008, 10, 7),
+                )
+            )
+    users = {}
+    for label, role_obj in [
+        ("applicant", applicant_role),
+        ("other_applicant", applicant_role),
+        ("other_volunteer", volunteer_role),
+    ]:
+        user = User(
+            email=f"{label}@workflow.example.com",
+            username=f"workflow-{label}",
+            password_hash=file_tests.geography_tests.password_hash(),
+            status=UserStatus.ACTIVE,
+            email_verified_at=now(),
+        )
+        db.add(user)
+        await db.flush()
+        db.add(UserRole(user_id=user.id, role_id=role_obj.id))
+        db.add(
+            UserProfile(
+                user_id=user.id,
+                first_name=label,
+                last_name="Test",
+                date_of_birth=date(2008, 10, 7),
+            )
+        )
+        users[label] = user.id
+    await db.commit()
+    settings = files.settings.model_copy(
+        update={
+            "app_env": "development",
+            "email_verification_debug_tokens": True,
+            "onboarding_require_verified_email_for_applications": True,
+            "onboarding_consent_policy": "ALL",
+            "organization_membership_requires_verification": True,
+            "onboarding_allow_independent_volunteers": False,
+            "onboarding_consent_fallback": "ADMIN",
+            "onboarding_area_can_review_organizations": False,
+            "onboarding_allow_multiple_coordinators": False,
+        }
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    headers = {"admin": admin_header, "volunteer": vol_header}
+    headers.update(
+        {
+            key: {"Authorization": "Bearer " + create_access_token(uid, settings)}
+            for key, uid in users.items()
+        }
+    )
+    typ = await db.scalar(
+        select(OrganizationType).where(OrganizationType.code == "SCHOOL")
+    )
+    from app.modules.locations.models import Country, Location, LocationType
+
+    area = await db.scalar(
+        select(Location)
+        .join(Country, Country.id == Location.country_id)
+        .join(LocationType, LocationType.id == Location.location_type_id)
+        .where(
+            Country.iso2 == "BT",
+            LocationType.code == "DZONGKHAG",
+            Location.name == "Thimphu",
+        )
+    )
+    yield {
+        "client": client,
+        "db": db,
+        "storage": storage,
+        "files": files,
+        "headers": headers,
+        "users": {"admin": admin_id, "volunteer": vol_id, **users},
+        "type": str(typ.id),
+        "area": str(area.id),
+        "settings": settings,
+    }
+    get_settings.cache_clear()
+
+
+async def call(w, method, path, body=None, *, as_user="admin", expected=200):
+    response = await w["client"].request(
+        method, BASE + path, json=body, headers=w["headers"].get(as_user, {})
+    )
+    assert response.status_code == expected, response.text
+    if expected >= 400:
+        return response.json()
+    assert response.json()["success"] is True
+    return response.json()["data"]
+
+
+async def organization(w, name="Workflow Organization"):
+    return await call(
+        w,
+        "POST",
+        "/admin/organizations",
+        {"name": name, "organization_type_id": w["type"], "location_id": w["area"]},
+        expected=201,
+    )
+
+
+async def application(
+    w, org_id=None, *, as_user="applicant", request_id=None, area=False
+):
+    body = {
+        "application_type": "ADMINISTRATIVE_AREA" if area else "ORGANIZATION",
+        "reason": "Support VMIS",
+    }
+    body.update(
+        {"administrative_area_id": w["area"]}
+        if area
+        else (
+            {"organization_registration_request_id": request_id}
+            if request_id
+            else {"organization_id": org_id}
+        )
+    )
+    return await call(
+        w, "POST", "/coordinator-applications", body, as_user=as_user, expected=201
+    )
+
+
+async def approve_coordinator(w, org_id=None, *, as_user="applicant", area=False):
+    row = await application(w, org_id, as_user=as_user, area=area)
+    await call(w, "POST", f"/admin/coordinator-applications/{row['id']}/approve", {})
+    return row
+
+
+async def ready_document(w, as_user="volunteer", purpose="GUARDIAN_CONSENT"):
+    uploaded = await call(
+        w,
+        "POST",
+        "/files/uploads",
+        {
+            "filename": "test.pdf",
+            "content_type": "application/pdf",
+            "size_bytes": len(PDF),
+            "purpose": purpose,
+        },
+        as_user=as_user,
+        expected=201,
+    )
+    session = await w["db"].get(
+        FileUploadSession, uuid.UUID(uploaded["upload_session_id"])
+    )
+    w["storage"].put(
+        "vmis-private",
+        session.upload_object_key,
+        PDF,
+        "application/pdf",
+        {"file-id": uploaded["file_id"]},
+    )
+    await call(
+        w,
+        "POST",
+        f"/files/uploads/{uploaded['upload_session_id']}/complete",
+        as_user=as_user,
+    )
+    return uploaded["file_id"]
+
+
+async def member(w, org_id, *, as_user="volunteer"):
+    row = await call(
+        w,
+        "POST",
+        "/me/organization-memberships",
+        {"organization_id": org_id},
+        as_user=as_user,
+        expected=201,
+    )
+    await call(w, "POST", f"/coordinator/organization-memberships/{row['id']}/approve")
+    return row
+
+
+async def consent(w, org_id=None, *, as_user="volunteer"):
+    document = await ready_document(w, as_user)
+    return await call(
+        w,
+        "POST",
+        "/me/volunteer-consent",
+        {
+            "guardian_name": "Guardian",
+            "guardian_relationship": "Parent",
+            "guardian_phone": "+97517123456",
+            "document_file_id": document,
+            "organization_id": org_id,
+        },
+        as_user=as_user,
+        expected=201,
+    )

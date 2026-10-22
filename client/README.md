@@ -50,16 +50,37 @@ Configure NEXT_PUBLIC_API_BASE_URL using `.env.example` and your local environme
 
 Run these from `client/`:
 
-| Command          | Purpose                                        |
-| ---------------- | ---------------------------------------------- |
-| `pnpm dev`       | Start the development server                   |
-| `pnpm build`     | Create a production build                      |
-| `pnpm start`     | Serve an existing production build             |
-| `pnpm lint`      | Run ESLint                                     |
-| `pnpm typecheck` | Run TypeScript without emitting files          |
-| `pnpm format`    | Rewrite TypeScript and TSX files with Prettier |
+| Command                 | Purpose                                                |
+| ----------------------- | ------------------------------------------------------ |
+| `pnpm dev`              | Start the development server                           |
+| `pnpm build`            | Create a production build                              |
+| `pnpm start`            | Serve an existing production build                     |
+| `pnpm lint`             | Run ESLint                                             |
+| `pnpm typecheck`        | Run TypeScript without emitting files                  |
+| `pnpm format`           | Rewrite TypeScript and TSX files with Prettier         |
+| `pnpm test:unit`        | Run colocated unit tests, currently covering auth      |
+| `pnpm test:watch`       | Watch the Vitest unit and integration projects         |
+| `pnpm test:coverage`    | Run Vitest with scoped auth/transport coverage         |
+| `pnpm test:integration` | Run auth feature integration tests with MSW            |
+| `pnpm test:e2e`         | Select Playwright journeys; currently scaffolding only |
 
-For local production verification, run `pnpm build` followed by `pnpm start`. No package test runner is configured, but checked-in Node/Playwright verification scripts exist under `scripts/`; fixture and live integrations have different prerequisites. See [TESTING.md](../docs/TESTING.md).
+For local production verification, run `pnpm build` followed by `pnpm start`.
+
+## Running tests
+
+After `pnpm install --frozen-lockfile`, run from `client/`:
+
+```sh
+pnpm test:unit
+pnpm test:unit features/auth/components/login-form.unit.test.tsx
+pnpm test:integration
+pnpm test:watch
+pnpm test:coverage
+```
+
+Unit tests use Vitest, React Testing Library and synthetic dependencies; no running backend is required. Colocate `*.unit.test.ts(x)` with the relevant feature. Place `*.integration.test.ts(x)` under `tests/integration/`, grouped by feature. Coverage reports are written to `coverage/` (open `coverage/index.html`); the scope currently covers auth and the authenticated request wrapper, not the entire application.
+
+Shared setup, query providers and strict MSW interception are documented in [tests/README.md](tests/README.md). [Auth integration scenarios](tests/integration/auth/README.md) cover real forms, query hooks and transport with synthetic HTTP responses; no backend is required. Playwright discovers only `tests/e2e/**/*.spec.ts`; follow [tests/e2e/README.md](tests/e2e/README.md) for browser installation, a production build, and an isolated HTTPS backend before running `pnpm test:e2e`. E2E currently contains scaffolding only, so selecting that empty suite fails rather than reporting passed tests. Existing verification scripts under `scripts/` retain their own fixture/live requirements. See [TESTING.md](../docs/TESTING.md) for CI and known validation limits.
 
 ## Project structure
 
@@ -67,6 +88,7 @@ For local production verification, run `pnpm build` followed by `pnpm start`. No
 - `components/`: shared composition; `components/ui/`: installed shadcn/Base UI primitives.
 - `features/`: feature APIs/types/schemas/hooks/components/pages, including administrative, registration, public and Vimo families.
 - `lib/api/`: transport, authenticated refresh/retry and response types.
+- `tests/`: shared Vitest setup, query providers and MSW helpers; `tests/integration/`: feature integration suites; `tests/e2e/`: Playwright journeys and prerequisites. Unit tests stay beside their source.
 - `hooks/`, `assets/`, `public/`, `scripts/`: shared hooks, supplied/imported/static assets and validation entry points.
 
 Use the [codebase map](../docs/CODEBASE_MAP.md) and relevant existing feature README before changing a subsystem.

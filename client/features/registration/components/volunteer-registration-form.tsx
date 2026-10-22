@@ -40,7 +40,10 @@ import { useRegistrationDirectory } from "@/features/registration/hooks/use-regi
 import { RegistrationLocationFields } from "./registration-location-fields"
 import { changeLocation } from "../lib/location-draft"
 import { ApiError } from "@/lib/api/http"
-import { phoneForApi } from "@/features/registration/lib/phone"
+import {
+  phoneForApi,
+  phoneCountryField,
+} from "@/features/registration/lib/phone"
 import type {
   RegistrationDraft,
   RegistrationErrors,
@@ -308,6 +311,7 @@ export function VolunteerRegistrationForm() {
       "name" | "label" | "value" | "onChange" | "error"
     > = {}
   ) {
+    const countryField = phoneCountryField(name)
     return (
       <RegistrationField
         key={name}
@@ -318,6 +322,10 @@ export function VolunteerRegistrationForm() {
         value={draft[name]}
         error={errors[name]}
         onChange={update}
+        phoneCountry={countryField ? draft[countryField] : undefined}
+        onPhoneCountryChange={
+          countryField ? (country) => update(countryField, country) : undefined
+        }
       />
     )
   }
