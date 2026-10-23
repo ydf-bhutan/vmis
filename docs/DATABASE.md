@@ -106,7 +106,7 @@ See [business rules](BUSINESS_RULES.md) and exact model/migration definitions fo
 
 ## Migration history
 
-The observed source head is **20261014_0043**, not an asserted applied DB revision.
+The observed source head is **20261023_0046**, not an asserted applied DB revision.
 
 ```mermaid
 flowchart LR
@@ -133,6 +133,7 @@ flowchart LR
     Feedback --> Saved[20261014_0041 saved events]
     Saved --> Withdrawal[20261014_0042 withdrawal reasons]
     Withdrawal --> RichReports[20261015_0045 rich event reports]
+    RichReports --> RemoveLocationCode[20261023_0046 remove location code]
     Framework --> Announcements[20261011_0024 announcements]
     Announcements --> Resources[20261011_0025 resource library]
     Resources --> AnnouncementPermission[20261011_0026 announcement permission]

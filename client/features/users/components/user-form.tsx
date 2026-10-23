@@ -848,7 +848,7 @@ export function UserForm({
                 id="reasonForJoining"
                 value={
                   user?.apiStatus
-                    ? "Not included in the user API response"
+                    ? user.reasonForJoining || "No reason provided"
                     : values.reasonForJoining
                 }
                 disabled={Boolean(user?.apiStatus)}

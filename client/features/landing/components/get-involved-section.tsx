@@ -84,26 +84,20 @@ export function GetInvolvedSection() {
         </div>
 
         <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {roles.map((role, index) => (
+          {roles.map((role) => (
             <article
               key={role.title}
               className="min-w-0 md:last:col-span-2 md:last:mx-auto md:last:w-[calc(50%-0.625rem)] lg:last:col-span-1 lg:last:w-auto"
             >
-              <Card
-                className={`h-full gap-0 rounded-2xl border py-0 shadow-none ${index === 0 ? "border-[#a9340c] bg-primary-button text-white" : "border-[#e7ddd2] bg-white text-[#29231d]"}`}
-              >
+              <Card className="h-full gap-0 rounded-2xl border border-[#eadbc9] bg-white py-0 text-[#29231d] shadow-none ring-0 transition-[border-color,transform] duration-200 focus-within:border-[#d7c8b9] hover:border-[#d7c8b9] motion-safe:hover:-translate-y-1 motion-reduce:transition-none">
                 <CardHeader className="px-6 pt-6">
-                  <p
-                    className={`w-fit rounded-full border px-2.5 py-1 text-xs font-medium ${index === 0 ? "border-white/50" : "border-[#e9e3db]"}`}
-                  >
+                  <p className="w-fit rounded-full border border-[#e9e3db] px-2.5 py-1 text-xs font-medium">
                     {role.eyebrow}
                   </p>
                   <h3 className="mt-4 text-2xl font-semibold">{role.title}</h3>
                 </CardHeader>
                 <CardContent className="flex flex-1 flex-col px-6 pt-4 pb-6">
-                  <p
-                    className={`text-sm leading-7 sm:text-base lg:min-h-24 ${index === 0 ? "text-white/90" : "text-[#625950]"}`}
-                  >
+                  <p className="text-sm leading-7 text-[#625950] sm:text-base lg:min-h-24">
                     {role.description}
                   </p>
                   <ul className="mt-5 list-disc space-y-2 pl-5 text-sm leading-6">
@@ -111,9 +105,7 @@ export function GetInvolvedSection() {
                       <li key={point}>{point}</li>
                     ))}
                   </ul>
-                  <p
-                    className={`mt-auto pt-9 text-sm ${index === 0 ? "text-white/90" : "text-[#625950]"}`}
-                  >
+                  <p className="mt-auto pt-9 text-sm text-[#625950]">
                     {role.audience}
                   </p>
                   <Button

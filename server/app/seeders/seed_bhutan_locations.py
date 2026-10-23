@@ -66,15 +66,18 @@ async def upsert_locations(
     country: Country,
     records: list[LocationCreate],
     *,
+    seed_codes: list[str] | None = None,
     aliases: dict[str, list[str]] | None = None,
     resolved: dict[str, Location] | None = None,
 ) -> dict[str, int]:
-    """Preserve IDs/edits; resolve seed codes first, then unambiguous sibling names.
+    """Match imported locations by name within their type and parent.
 
     Caller owns the country lock and transaction. Prefetch once per level rather
-    than querying every possible identity separately for every imported row.
-    A moved coded row is a conflict, never permission to create a duplicate.
+    than querying separately for every imported row. Source codes only link rows
+    within the workbook; they are never stored on locations.
     """
+    if seed_codes is not None and len(seed_codes) != len(records):
+        raise ValueError("Every seed location needs a matching source key")
     counts = {"created": 0, "updated": 0, "skipped": 0}
     existing_rows = list(
         (
@@ -83,19 +86,14 @@ async def upsert_locations(
             )
         ).all()
     )
-    by_code: dict[tuple[uuid.UUID, str], list[Location]] = {}
     by_name: dict[tuple[uuid.UUID, uuid.UUID | None, str], Location] = {}
     for row in existing_rows:
-        if row.code:
-            by_code.setdefault((row.location_type_id, row.code), []).append(row)
         by_name[(row.location_type_id, row.parent_id, normalized_name(row.name))] = row
-    for data in records:
+    for index, data in enumerate(records):
         if data.country_id != country.id:
             conflict("Seed record belongs to another country")
-        coded = by_code.get((data.location_type_id, data.code), []) if data.code else []
-        if len(coded) > 1:
-            conflict(f"Ambiguous existing seed code: {data.code}")
-        names = [data.name, *(aliases or {}).get(data.code or "", [])]
+        source_key = seed_codes[index] if seed_codes is not None else data.name
+        names = [data.name, *(aliases or {}).get(source_key, [])]
         candidates = {
             candidate.id: candidate
             for name in names
@@ -106,27 +104,12 @@ async def upsert_locations(
             )
             is not None
         }
-        if coded:
-            candidates[coded[0].id] = coded[0]
         if len(candidates) > 1:
-            conflict(
-                f"Seed code/name resolves to different existing locations: {data.code or data.name}"
-            )
+            conflict(f"Seed names resolve to different existing locations: {data.name}")
         existing = next(iter(candidates.values()), None)
         if existing:
-            if existing.parent_id != data.parent_id:
-                conflict(
-                    f"Existing seed location has a different parent: {data.code or data.name}"
-                )
             await location_service.validate(session, existing, country)
-            if data.code and existing.code is None:
-                # Attach provenance identity to a pre-existing uncoded location.
-                # Its UUID, name, activation and dependent records stay intact.
-                existing.code = data.code
-                by_code[(existing.location_type_id, data.code)] = [existing]
-                counts["updated"] += 1
-            else:
-                counts["skipped"] += 1
+            counts["skipped"] += 1
             row = existing
         else:
             row = Location(id=uuid.uuid4(), **data.model_dump())
@@ -136,11 +119,9 @@ async def upsert_locations(
             by_name[
                 (row.location_type_id, row.parent_id, normalized_name(row.name))
             ] = row
-            if row.code:
-                by_code[(row.location_type_id, row.code)] = [row]
             counts["created"] += 1
-        if resolved is not None and data.code:
-            resolved[data.code] = row
+        if resolved is not None:
+            resolved[source_key] = row
     await session.flush()
     return counts
 
@@ -236,10 +217,10 @@ async def seed(session: AsyncSession) -> dict:
                         if "parent_code" in r
                         else None,
                         name=r["name"],
-                        code=r["code"],
                     )
                     for r in records
                 ],
+                seed_codes=[r["code"] for r in records],
                 aliases={r["code"]: r["aliases"] for r in records},
                 resolved=resolved,
             )

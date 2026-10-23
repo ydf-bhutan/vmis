@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Megaphone, MoreVertical, Plus, Search } from "lucide-react"
+import { Megaphone, EllipsisVertical, Plus, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Input } from "@/components/ui/input"
@@ -201,7 +201,7 @@ export function AnnouncementsPage() {
                         aria-label={`View ${record.title || "untitled draft"}`}
                         title="View announcement"
                       >
-                        <MoreVertical className="size-4" />
+                        <EllipsisVertical className="size-4" />
                       </Button>
                     </TableCell>
                   </TableRow>

@@ -73,6 +73,18 @@ def test_invalid_location_inputs(changes):
         )
 
 
+def test_location_code_is_not_an_api_input():
+    with pytest.raises(ValidationError):
+        LocationCreate(
+            country_id=uuid.uuid4(),
+            location_type_id=uuid.uuid4(),
+            name="Place",
+            code="CUSTOM",
+        )
+    with pytest.raises(ValidationError):
+        LocationUpdate(code="CUSTOM")
+
+
 @pytest.mark.parametrize("level", [0, -1, 32768])
 def test_invalid_type_order(level):
     with pytest.raises(ValidationError):

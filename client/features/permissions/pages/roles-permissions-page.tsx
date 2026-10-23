@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import Link from "next/link"
-import { MoreHorizontal, Plus, Search, SlidersHorizontal } from "lucide-react"
+import { EllipsisVertical, Plus, Search, SlidersHorizontal } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -260,7 +260,7 @@ export function RolesPermissionsPage() {
                         }
                         aria-label={`Edit ${role.name}`}
                       >
-                        <MoreHorizontal className="size-4" />
+                        <EllipsisVertical className="size-4" />
                       </Button>
                     </TableCell>
                   </TableRow>

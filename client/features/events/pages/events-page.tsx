@@ -7,7 +7,7 @@ import {
   CalendarDays,
   Check,
   Clock3,
-  MoreHorizontal,
+  EllipsisVertical,
   Plus,
   Search,
   UsersRound,
@@ -492,7 +492,7 @@ function EventsContent() {
                             />
                           }
                         >
-                          <MoreHorizontal className="size-4" />
+                          <EllipsisVertical className="size-4" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           {(event.status === "DRAFT" ||

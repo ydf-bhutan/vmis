@@ -94,7 +94,9 @@ async def test_role_access_and_management_permissions(resources):
 
 async def test_draft_restore_and_private_attachment(resources):
     w = resources
-    file_id = await flows.ready_document(w, purpose="RESOURCE_ATTACHMENT")
+    file_id = await flows.ready_document(
+        w, as_user="admin", purpose="RESOURCE_ATTACHMENT"
+    )
     row = await flows.call(
         w,
         "POST",

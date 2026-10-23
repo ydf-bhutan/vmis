@@ -37,7 +37,7 @@ Read the [root instructions](../AGENTS.md) and this scoped guide before client e
 - Bearer SSE uses a direct streaming fetch with credentials omitted; REST inbox state remains authoritative.
 - Location selectors/tree use configured country types, parent rules, paging, ancestry and lazy expansion. Registration's Bhutan-specific flow is a deliberate separate consumer.
 - Keep terminal location rows free of redundant expand/empty-child UI.
-- Public map statistics are mock; public coordinator/resources content is static. Do not replace empty API data with fictional records.
+- Public map statistics use aggregate VMIS network endpoints; public coordinator/resources content is static. Do not replace empty API data with fictional records.
 - Vimo is a scripted preview with memory-only drafts and metadata-only attachments. An animated character is not proof of a connected agent.
 
 ## Commands from client/

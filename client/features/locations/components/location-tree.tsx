@@ -59,7 +59,6 @@ function TreeNode({
           <p className="text-sm font-medium break-words">{row.name}</p>
           <p className="text-xs text-muted-foreground">
             {type?.name ?? "Location"}
-            {row.code ? ` · ${row.code}` : ""}
           </p>
         </div>
         <LifecycleControl

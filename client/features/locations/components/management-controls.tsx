@@ -1,6 +1,6 @@
 "use client"
 import { useId, useRef, useState, type ReactNode } from "react"
-import { MoreHorizontal, Search } from "lucide-react"
+import { EllipsisVertical, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -286,7 +286,7 @@ export function RowActions({
           />
         }
       >
-        <MoreHorizontal />
+        <EllipsisVertical />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {edit && <DropdownMenuItem onClick={edit}>Edit</DropdownMenuItem>}

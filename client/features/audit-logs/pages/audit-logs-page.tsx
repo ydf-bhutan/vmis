@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import {
   Download,
   FileClock,
-  MoreHorizontal,
+  EllipsisVertical,
   RefreshCw,
   Search,
 } from "lucide-react"
@@ -193,7 +193,7 @@ export function AuditLogsPage() {
                             <Link href={`/dashboard/audit-logs/${log.id}`} />
                           }
                         >
-                          <MoreHorizontal className="size-4" />
+                          <EllipsisVertical className="size-4" />
                         </Button>
                       </TableCell>
                     </TableRow>

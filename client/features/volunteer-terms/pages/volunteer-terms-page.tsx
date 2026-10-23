@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import Link from "next/link"
 import {
   CalendarClock,
-  MoreHorizontal,
+  EllipsisVertical,
   Plus,
   Search,
   SlidersHorizontal,
@@ -283,7 +283,7 @@ export function VolunteerTermsPage() {
                         aria-label={`Edit ${term.name}`}
                         title="Edit term"
                       >
-                        <MoreHorizontal className="size-4" />
+                        <EllipsisVertical className="size-4" />
                       </Button>
                     </TableCell>
                   </TableRow>

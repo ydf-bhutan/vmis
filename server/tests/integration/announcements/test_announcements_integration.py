@@ -170,17 +170,22 @@ async def test_publish_validation_and_invalid_transitions(announcements):
     )
     assert "detail" in empty
     title_draft = await flows.call(
-        w, "POST", "/announcements", payload(content=""), expected=201
+        w,
+        "POST",
+        "/announcements",
+        payload(content=""),
+        expected=201,
     )
-    await flows.call(
+    invalid_title_draft = await flows.call(
         w,
         "POST",
         "/announcements",
         payload(title="", content="Partial content"),
         expected=201,
     )
+    invalid_path = "/announcements/" + invalid_title_draft["id"]
     path = "/announcements/" + title_draft["id"]
-    await flows.call(w, "POST", path + "/publish", expected=422)
+    await flows.call(w, "POST", invalid_path + "/publish", expected=422)
     await flows.call(
         w,
         "POST",

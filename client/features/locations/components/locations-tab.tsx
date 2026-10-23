@@ -272,7 +272,7 @@ export function LocationsTab({
           />
         ) : (
           <RecordsTable
-            headers={["Name", "Type", "Parent", "Code", "Status", "Actions"]}
+            headers={["Name", "Type", "Parent", "Status", "Actions"]}
             footer={
               <ManagementPagination
                 page={page}
@@ -308,7 +308,6 @@ export function LocationsTab({
                     "Country root"
                   )}
                 </TableCell>
-                <TableCell>{row.code ?? "—"}</TableCell>
                 <TableCell>
                   <LifecycleControl
                     resource="areas"

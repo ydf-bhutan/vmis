@@ -44,7 +44,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu"
-import { ChevronDown, MoreHorizontal, SlidersHorizontal } from "lucide-react"
+import { ChevronDown, EllipsisVertical, SlidersHorizontal } from "lucide-react"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { getManagedUser } from "@/features/users/api/users-api"
 import { useVolunteer } from "@/features/volunteers/hooks/use-volunteers"
@@ -502,7 +502,7 @@ export function ActionMenu({
           />
         }
       >
-        <MoreHorizontal />
+        <EllipsisVertical />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {actions.map((action) => (

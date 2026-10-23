@@ -1,58 +1,45 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { geoMercator, geoPath } from "d3-geo"
-import { ChevronDown } from "lucide-react"
 import type { FeatureCollection, Polygon } from "geojson"
 
 import { Button } from "@/components/ui/button"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+} from "@/components/ui/combobox"
+import {
+  getDzongkhagNetwork,
+  getNetworkOverview,
+} from "@/features/dzongkhags/api/network-api"
 
 type Dzongkhag = { code: string; name: string }
 type Boundaries = FeatureCollection<Polygon, Dzongkhag>
 
-type NetworkStats = {
-  maleVolunteers: number
-  femaleVolunteers: number
-  organizations: number
-}
-
-const nationalStats: NetworkStats = {
-  maleVolunteers: 534,
-  femaleVolunteers: 773,
-  organizations: 300,
-}
-
-// Demonstration figures only. Replace with verified API data when available.
-const districtStats: Record<string, NetworkStats> = {
-  "01": { maleVolunteers: 17, femaleVolunteers: 26, organizations: 10 },
-  "02": { maleVolunteers: 44, femaleVolunteers: 65, organizations: 22 },
-  "03": { maleVolunteers: 13, femaleVolunteers: 21, organizations: 9 },
-  "04": { maleVolunteers: 4, femaleVolunteers: 6, organizations: 4 },
-  "05": { maleVolunteers: 11, femaleVolunteers: 18, organizations: 8 },
-  "06": { maleVolunteers: 14, femaleVolunteers: 19, organizations: 9 },
-  "07": { maleVolunteers: 24, femaleVolunteers: 38, organizations: 16 },
-  "08": { maleVolunteers: 25, femaleVolunteers: 41, organizations: 18 },
-  "09": { maleVolunteers: 12, femaleVolunteers: 17, organizations: 8 },
-  "10": { maleVolunteers: 17, femaleVolunteers: 25, organizations: 10 },
-  "11": { maleVolunteers: 28, femaleVolunteers: 43, organizations: 17 },
-  "12": { maleVolunteers: 30, femaleVolunteers: 48, organizations: 19 },
-  "13": { maleVolunteers: 31, femaleVolunteers: 47, organizations: 18 },
-  "14": { maleVolunteers: 129, femaleVolunteers: 164, organizations: 43 },
-  "15": { maleVolunteers: 42, femaleVolunteers: 60, organizations: 24 },
-  "16": { maleVolunteers: 13, femaleVolunteers: 19, organizations: 9 },
-  "17": { maleVolunteers: 10, femaleVolunteers: 16, organizations: 7 },
-  "18": { maleVolunteers: 16, femaleVolunteers: 25, organizations: 10 },
-  "19": { maleVolunteers: 30, femaleVolunteers: 48, organizations: 22 },
-  "20": { maleVolunteers: 24, femaleVolunteers: 27, organizations: 17 },
-}
-
 const numberFormat = new Intl.NumberFormat("en")
+
+function districtNameKey(name: string) {
+  const key = name.toLowerCase().replace(/[^a-z]/g, "")
+  // The map asset and the location catalog use different spellings for two Dzongkhags.
+  return key === "tashigang"
+    ? "trashigang"
+    : key === "tashiyangtse"
+      ? "trashiyangtse"
+      : key
+}
 
 function isBoundaries(value: unknown): value is Boundaries {
   if (!value || typeof value !== "object" || !("features" in value))
@@ -76,12 +63,15 @@ function isBoundaries(value: unknown): value is Boundaries {
   )
 }
 
-function formatTotal(value: number) {
-  return numberFormat.format(value)
+function formatTotal(value: number | undefined) {
+  return value === undefined ? "—" : numberFormat.format(value)
 }
 
 export function BhutanMap() {
   const sectionRef = useRef<HTMLElement>(null)
+  const mapPanelRef = useRef<HTMLDivElement>(null)
+  const breakdownRef = useRef<HTMLDivElement>(null)
+  const gewogListRef = useRef<HTMLDivElement>(null)
   const [inView, setInView] = useState(false)
   const [boundaries, setBoundaries] = useState<Boundaries | null>(null)
   const [error, setError] = useState(false)
@@ -89,6 +79,14 @@ export function BhutanMap() {
   const [selectedCode, setSelectedCode] = useState<string | null>(null)
   const [hoveredCode, setHoveredCode] = useState<string | null>(null)
   const [focusedCode, setFocusedCode] = useState<string | null>(null)
+  const [detailCode, setDetailCode] = useState<string | null>(null)
+  const [openGewogs, setOpenGewogs] = useState<string[]>([])
+  const overviewQuery = useQuery({
+    queryKey: ["public-network", "overview"],
+    queryFn: ({ signal }) => getNetworkOverview(signal),
+    enabled: inView,
+    staleTime: 60_000,
+  })
 
   useEffect(() => {
     const element = sectionRef.current
@@ -154,9 +152,18 @@ export function BhutanMap() {
     return boundaries.features.map((feature) => {
       const [x, y] = path.centroid(feature)
       const [[x0, y0], [x1, y1]] = path.bounds(feature)
+      const detailProjection = geoMercator().fitExtent(
+        [
+          [160, 54],
+          [1040, 495],
+        ],
+        feature
+      )
+      const detailPath = geoPath(detailProjection)
       return {
         ...feature.properties,
         d: path(feature) ?? "",
+        detailD: detailPath(feature) ?? "",
         x,
         y,
         labelSize: Math.max(
@@ -171,12 +178,77 @@ export function BhutanMap() {
     })
   }, [boundaries])
 
-  const activeCode = hoveredCode ?? focusedCode ?? selectedCode
+  const activeCode = selectedCode ?? hoveredCode ?? focusedCode
   const activeDistrict = map?.find((district) => district.code === activeCode)
-  const stats = activeDistrict
-    ? districtStats[activeDistrict.code]
-    : nationalStats
-  const totalVolunteers = stats.maleVolunteers + stats.femaleVolunteers
+  const selectedDistrict = map?.find(
+    (district) => district.code === selectedCode
+  )
+  const activeSummary = overviewQuery.data?.dzongkhags.find(
+    (district) =>
+      districtNameKey(district.name) ===
+      districtNameKey(activeDistrict?.name ?? "")
+  )
+  const stats = activeCode
+    ? activeSummary?.counts
+    : overviewQuery.data?.national
+  const detailQuery = useQuery({
+    queryKey: ["public-network", "dzongkhag", activeSummary?.id],
+    queryFn: ({ signal }) => getDzongkhagNetwork(activeSummary?.id ?? "", signal),
+    enabled: Boolean(
+      inView &&
+      detailCode &&
+      activeSummary?.id && detailCode === selectedCode
+    ),
+    staleTime: 60_000,
+  })
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDetailCode(selectedCode), 180)
+    return () => window.clearTimeout(timer)
+  }, [selectedCode])
+
+  useEffect(() => {
+    function onOutsidePointerDown(event: PointerEvent) {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      const inCombobox =
+        target instanceof Element &&
+        Boolean(target.closest('[data-slot="combobox-content"]'))
+      if (inCombobox) return
+      if (!gewogListRef.current?.contains(target)) setOpenGewogs([])
+      if (
+        !mapPanelRef.current?.contains(target) &&
+        !breakdownRef.current?.contains(target)
+      ) {
+        setSelectedCode(null)
+        setHoveredCode(null)
+        setFocusedCode(null)
+      }
+    }
+    document.addEventListener("pointerdown", onOutsidePointerDown)
+    return () =>
+      document.removeEventListener("pointerdown", onOutsidePointerDown)
+  }, [])
+
+  const metrics = [
+    { label: "Registered volunteers", value: stats?.volunteers },
+    { label: "Male volunteers", value: stats?.male_volunteers },
+    { label: "Female volunteers", value: stats?.female_volunteers },
+    { label: "Registered schools", value: stats?.schools },
+    { label: "Active clusters", value: stats?.clusters },
+    { label: "Registered organizations", value: stats?.organizations },
+    { label: "Coordinators", value: stats?.coordinators },
+    {
+      label: activeCode ? "Dzongkhag events" : "National events",
+      value: stats?.events,
+    },
+    ...(activeCode
+      ? [
+          { label: "Gewogs", value: activeSummary?.gewog_count },
+          { label: "Chiwogs", value: activeSummary?.chiwog_count },
+        ]
+      : []),
+  ]
 
   return (
     <section
@@ -185,12 +257,40 @@ export function BhutanMap() {
       aria-labelledby="dzongkhag-map-title"
       className="px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
-      <div className="mx-auto grid w-full max-w-7xl items-center gap-10 md:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)] md:gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)] lg:gap-12">
-        <div className="order-2 min-w-0 md:order-1">
+      <div className="mx-auto grid w-full max-w-7xl items-start gap-10 md:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)] md:gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)] lg:gap-12">
+        <div ref={mapPanelRef} className="order-2 min-w-0 md:order-1">
           <div className="mb-3 flex flex-wrap justify-stretch gap-3 sm:justify-end">
+            {selectedCode && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-[#e7ddd2] bg-white"
+                onClick={() => {
+                  setSelectedCode(null)
+                  setHoveredCode(null)
+                  setFocusedCode(null)
+                  setOpenGewogs([])
+                }}
+              >
+                Clear selection
+              </Button>
+            )}
             {map && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
+              <Combobox
+                items={[...map].sort((a, b) => a.name.localeCompare(b.name))}
+                value={selectedDistrict ?? null}
+                itemToStringLabel={(district) => district.name}
+                itemToStringValue={(district) => district.code}
+                onValueChange={(district) => {
+                  if (!district) return
+                  setSelectedCode(district.code)
+                  setHoveredCode(null)
+                  setFocusedCode(null)
+                  setOpenGewogs([])
+                }}
+              >
+                <ComboboxTrigger
+                  aria-label="Choose dzongkhag"
                   render={
                     <Button
                       variant="outline"
@@ -199,26 +299,30 @@ export function BhutanMap() {
                     />
                   }
                 >
-                  {activeDistrict?.name ?? "Choose dzongkhag"}
-                  <ChevronDown aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="max-h-72 min-w-52">
-                  {[...map]
-                    .sort((a, b) => a.name.localeCompare(b.name))
-                    .map((district) => (
-                      <DropdownMenuItem
-                        key={district.code}
-                        onClick={() => {
-                          setSelectedCode(district.code)
-                          setHoveredCode(null)
-                          setFocusedCode(null)
-                        }}
-                      >
+                  {selectedDistrict?.name ?? "Choose dzongkhag"}
+                </ComboboxTrigger>
+                <ComboboxContent
+                  align="end"
+                  className="w-64 max-w-[calc(100vw-2rem)]"
+                >
+                  <ComboboxInput
+                    showTrigger={false}
+                    placeholder="Search dzongkhags…"
+                    aria-label="Search dzongkhags"
+                    autoComplete="off"
+                  />
+                  <ComboboxEmpty>
+                    No dzongkhag matches your search.
+                  </ComboboxEmpty>
+                  <ComboboxList>
+                    {(district) => (
+                      <ComboboxItem key={district.code} value={district}>
                         {district.name}
-                      </DropdownMenuItem>
-                    ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                      </ComboboxItem>
+                    )}
+                  </ComboboxList>
+                </ComboboxContent>
+              </Combobox>
             )}
           </div>
 
@@ -269,7 +373,7 @@ export function BhutanMap() {
                         role="button"
                         tabIndex={0}
                         aria-label={`${district.name} dzongkhag`}
-                        aria-pressed={district.code === activeCode}
+                        aria-pressed={district.code === selectedCode}
                         onPointerEnter={(event) => {
                           if (event.pointerType !== "touch")
                             setHoveredCode(district.code)
@@ -277,11 +381,15 @@ export function BhutanMap() {
                         onPointerLeave={() => setHoveredCode(null)}
                         onFocus={() => setFocusedCode(district.code)}
                         onBlur={() => setFocusedCode(null)}
-                        onClick={() => setSelectedCode(district.code)}
+                        onClick={() => {
+                          setSelectedCode(district.code)
+                          setOpenGewogs([])
+                        }}
                         onKeyDown={(event) => {
                           if (event.key === "Enter" || event.key === " ") {
                             event.preventDefault()
                             setSelectedCode(district.code)
+                            setOpenGewogs([])
                           }
                         }}
                       />
@@ -308,8 +416,39 @@ export function BhutanMap() {
             </div>
           )}
           <p className="mt-4 text-center text-xs leading-5 text-[#625950]">
-            Hover over or select a dzongkhag for its totals.
+            Hover over a dzongkhag for its totals, then click or choose one to
+            see its outline below and explore its Gewogs.
           </p>
+          {selectedDistrict && (
+            <div className="mt-7 grid gap-3 border-t border-[#eadbc9] pt-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] sm:items-center">
+              <div>
+                <p className="text-xs font-medium text-[#625950]">
+                  Selected Dzongkhag
+                </p>
+                <h3 className="mt-1 text-xl font-semibold">
+                  {selectedDistrict.name}
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-[#625950]">
+                  Highlighted on the Bhutan map above. Its enlarged outline is
+                  shown here.
+                </p>
+              </div>
+              <svg
+                viewBox="0 0 1200 585"
+                className="h-36 w-full sm:h-44 lg:h-48"
+                role="img"
+                aria-label={`Enlarged outline of ${selectedDistrict.name} Dzongkhag`}
+              >
+                <path
+                  d={selectedDistrict.detailD}
+                  fill="color-mix(in srgb, var(--primary-button) 18%, white)"
+                  stroke="var(--primary-text)"
+                  strokeWidth="4"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+          )}
         </div>
 
         <div className="order-1 md:order-2">
@@ -329,46 +468,180 @@ export function BhutanMap() {
             youth network spanning Bhutan&apos;s 20 Dzongkhags. Volunteers
             connect through service, leadership and community participation.
           </p>
-          {/* Network totals are mock data until verified figures are available. */}
+          <p className="mt-6 text-xs font-medium text-[#625950]">
+            Live VMIS counts from active records
+          </p>
+          {overviewQuery.isError && (
+            <div
+              className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"
+              role="alert"
+            >
+              <p>Network counts could not be loaded.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => void overviewQuery.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
           <dl
-            className="mt-8 grid grid-cols-2 gap-x-4 gap-y-6 sm:mt-9 sm:gap-x-6 sm:gap-y-7"
+            className="mt-6 grid grid-cols-2 gap-x-4 gap-y-6 sm:gap-x-6 sm:gap-y-7"
             aria-label={`${activeDistrict?.name ?? "Bhutan"} network statistics`}
           >
-            <div className="flex flex-col">
-              <dt className="mt-1 text-sm text-[#625950]">
-                Total male volunteers
-              </dt>
-              <dd className="order-first text-2xl font-semibold tabular-nums sm:text-3xl">
-                {formatTotal(stats.maleVolunteers)}
-              </dd>
-            </div>
-            <div className="flex flex-col">
-              <dt className="mt-1 text-sm text-[#625950]">
-                Total female volunteers
-              </dt>
-              <dd className="order-first text-2xl font-semibold tabular-nums sm:text-3xl">
-                {formatTotal(stats.femaleVolunteers)}
-              </dd>
-            </div>
-            <div className="flex flex-col">
-              <dt className="mt-1 text-sm text-[#625950]">
-                Registered organizations / institutions
-              </dt>
-              <dd className="order-first text-2xl font-semibold tabular-nums sm:text-3xl">
-                {formatTotal(stats.organizations)}
-              </dd>
-            </div>
-            <div className="flex flex-col">
-              <dt className="mt-1 text-sm text-[#625950]">
-                Total registered volunteers
-              </dt>
-              <dd className="order-first text-2xl font-semibold tabular-nums sm:text-3xl">
-                {formatTotal(totalVolunteers)}
-              </dd>
-            </div>
+            {metrics.map((metric) => (
+              <div key={metric.label} className="flex flex-col">
+                <dt className="mt-1 text-sm text-[#625950]">{metric.label}</dt>
+                <dd className="order-first text-2xl font-semibold tabular-nums sm:text-3xl">
+                  {formatTotal(metric.value)}
+                </dd>
+              </div>
+            ))}
           </dl>
         </div>
       </div>
+      {selectedDistrict && (
+        <div
+          ref={breakdownRef}
+          className="mx-auto mt-12 w-full max-w-7xl border-t border-[#eadbc9] pt-8"
+        >
+          <h3 className="text-xl font-semibold" id="gewog-breakdown-title">
+            Gewogs and Chiwogs in {selectedDistrict.name}
+          </h3>
+          <p className="mt-2 text-sm text-[#625950]">
+            Volunteer totals follow the registered location on each active VMIS
+            profile. Open a Gewog to see its Chiwogs.
+          </p>
+          {overviewQuery.isPending ? (
+            <p className="mt-5 text-sm text-[#625950]" role="status">
+              Loading network geography…
+            </p>
+          ) : overviewQuery.isError ? null : !activeSummary ? (
+            <p className="mt-5 text-sm text-[#625950]">
+              No VMIS geography record is available for this Dzongkhag.
+            </p>
+          ) : detailCode !== selectedCode || detailQuery.isPending ? (
+            <p className="mt-5 text-sm text-[#625950]" role="status">
+              Loading Gewog and Chiwog totals…
+            </p>
+          ) : detailQuery.isError ? (
+            <div className="mt-5 text-sm" role="alert">
+              <p>Gewog and Chiwog totals could not be loaded.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => void detailQuery.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : detailQuery.data?.id === activeSummary.id ? (
+            detailQuery.data.gewogs.length > 0 ? (
+              <div ref={gewogListRef} className="mt-5">
+                <Combobox
+                  items={detailQuery.data.gewogs}
+                  value={
+                    detailQuery.data.gewogs.find(
+                      (gewog) => gewog.id === openGewogs[0]
+                    ) ?? null
+                  }
+                  itemToStringLabel={(gewog) => gewog.name}
+                  itemToStringValue={(gewog) => gewog.id}
+                  onValueChange={(gewog) => {
+                    if (gewog) setOpenGewogs([gewog.id])
+                  }}
+                >
+                  <ComboboxTrigger
+                    aria-label="Search Gewogs"
+                    render={
+                      <Button
+                        variant="outline"
+                        className="mb-4 w-full justify-between border-[#e7ddd2] bg-white sm:w-64"
+                      />
+                    }
+                  >
+                    Search Gewogs
+                  </ComboboxTrigger>
+                  <ComboboxContent className="w-72 max-w-[calc(100vw-2rem)]">
+                    <ComboboxInput
+                      showTrigger={false}
+                      placeholder="Search Gewogs…"
+                      aria-label="Search Gewogs"
+                      autoComplete="off"
+                    />
+                    <ComboboxEmpty>No Gewog matches your search.</ComboboxEmpty>
+                    <ComboboxList>
+                      {(gewog) => (
+                        <ComboboxItem key={gewog.id} value={gewog}>
+                          {gewog.name}
+                        </ComboboxItem>
+                      )}
+                    </ComboboxList>
+                  </ComboboxContent>
+                </Combobox>
+                <Accordion
+                  multiple
+                  value={openGewogs}
+                  onValueChange={setOpenGewogs}
+                  className="overflow-hidden rounded-xl border border-[#eadbc9] bg-white"
+                >
+                  {detailQuery.data.gewogs.map((gewog) => (
+                    <AccordionItem
+                      key={gewog.id}
+                      value={gewog.id}
+                      className="border-[#eadbc9]"
+                    >
+                      <AccordionTrigger className="min-h-14 cursor-pointer items-center gap-3 px-4 hover:no-underline sm:px-5">
+                        <span className="flex flex-1 flex-wrap items-center justify-between gap-2 pr-4">
+                          <span>{gewog.name} Gewog</span>
+                          <span className="text-xs font-normal text-[#625950]">
+                            {formatTotal(gewog.volunteers)}{" "}
+                            {gewog.volunteers === 1
+                              ? "volunteer"
+                              : "volunteers"}{" "}
+                            · {gewog.chiwog_count} Chiwogs
+                          </span>
+                        </span>
+                      </AccordionTrigger>
+                      <AccordionContent className="px-4 sm:px-5">
+                        {gewog.chiwogs.length > 0 ? (
+                          <ul className="divide-y divide-[#eadbc9]">
+                            {gewog.chiwogs.map((chiwog) => (
+                              <li
+                                key={chiwog.id}
+                                className="flex items-center justify-between gap-4 py-2.5"
+                              >
+                                <span>{chiwog.name}</span>
+                                <span className="shrink-0 font-medium tabular-nums">
+                                  {formatTotal(chiwog.volunteers)}{" "}
+                                  {chiwog.volunteers === 1
+                                    ? "volunteer"
+                                    : "volunteers"}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-[#625950]">
+                            No Chiwogs are recorded for this Gewog.
+                          </p>
+                        )}
+                      </AccordionContent>
+                    </AccordionItem>
+                  ))}
+                </Accordion>
+              </div>
+            ) : (
+              <p className="mt-5 text-sm text-[#625950]">
+                No Gewogs are recorded for this Dzongkhag.
+              </p>
+            )
+          ) : null}
+        </div>
+      )}
     </section>
   )
 }

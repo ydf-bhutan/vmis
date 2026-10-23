@@ -8,6 +8,7 @@ from app.modules.locations.models import Location, LocationType
 from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.volunteers.models import VolunteerProfile
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
 
 
@@ -53,6 +54,14 @@ async def get_user_by_email_for_update(
 
 async def get_user_by_id(session: AsyncSession, user_id: uuid.UUID) -> User | None:
     return await session.get(User, user_id)
+
+
+async def get_volunteer_motivation(
+    session: AsyncSession, user_id: uuid.UUID
+) -> str | None:
+    return await session.scalar(
+        select(VolunteerProfile.motivation).where(VolunteerProfile.user_id == user_id)
+    )
 
 
 def managed_user_loads():

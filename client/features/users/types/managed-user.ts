@@ -20,6 +20,7 @@ export type ApiManagedUser = {
   dzongkhag: string | null
   gewog: string | null
   chiwog: string | null
+  motivation?: string | null
   roles: { id: string; code: string; name: string }[]
   email_verified_at: string | null
   last_login_at: string | null

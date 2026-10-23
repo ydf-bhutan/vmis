@@ -41,6 +41,10 @@ class ManagedUserRead(BaseModel):
     updated_at: datetime
 
 
+class ManagedUserDetailRead(ManagedUserRead):
+    motivation: str | None
+
+
 class ManagedUserCreate(BaseModel):
     """Fields collected when an administrator invites a new user."""
 

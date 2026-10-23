@@ -93,6 +93,27 @@ def test_managed_user_uses_full_name_instead_of_split_names() -> None:
     assert "reason_for_joining" not in result.model_dump()
 
 
+@pytest.mark.asyncio
+async def test_get_user_includes_saved_volunteer_motivation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = managed_user()
+    monkeypatch.setattr(
+        "app.modules.users.services.management.get_managed_user",
+        AsyncMock(return_value=user),
+    )
+    motivation = AsyncMock(return_value="I want to support my community")
+    monkeypatch.setattr(
+        "app.modules.users.services.management.get_volunteer_motivation",
+        motivation,
+    )
+
+    result = await get_user(AsyncMock(), user.id)
+
+    assert result.motivation == "I want to support my community"
+    motivation.assert_awaited_once()
+
+
 @pytest.mark.parametrize(
     "field",
     [

@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import Link from "next/link"
 import {
   Folder,
-  MoreHorizontal,
+  EllipsisVertical,
   Plus,
   Search,
   SlidersHorizontal,
@@ -276,7 +276,7 @@ export function ResourceCategoriesPage() {
                         aria-label={`Edit ${category.name}`}
                         title="Edit category"
                       >
-                        <MoreHorizontal className="size-4" />
+                        <EllipsisVertical className="size-4" />
                       </Button>
                     </TableCell>
                   </TableRow>

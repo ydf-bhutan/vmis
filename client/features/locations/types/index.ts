@@ -49,7 +49,6 @@ export type LocationSummary = {
   location_type_id: string
   parent_id: string | null
   name: string
-  code: string | null
   is_active: boolean
 }
 export type Location = LocationSummary & {
@@ -90,7 +89,7 @@ export type LocationTypeUpdate = Omit<
 >
 export type LocationInput = Pick<
   LocationSummary,
-  "country_id" | "location_type_id" | "parent_id" | "name" | "code"
+  "country_id" | "location_type_id" | "parent_id" | "name"
 > & {
   local_name: string | null
   latitude: number | null

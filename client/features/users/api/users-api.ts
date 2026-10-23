@@ -42,7 +42,7 @@ export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
     gewog: user.gewog ?? "",
     chiwog: user.chiwog ?? "",
     role: user.roles.map((role) => role.name).join(", ") || "Unassigned",
-    reasonForJoining: "",
+    reasonForJoining: user.motivation ?? "",
     status:
       user.status === "ACTIVE"
         ? "ACTIVE"

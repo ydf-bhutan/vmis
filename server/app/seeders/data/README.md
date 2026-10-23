@@ -57,17 +57,16 @@ explicitly before retrying. Unknown extra Bhutan types also require manual revie
 Deletion leaves a system audit snapshot; `normalization` reports locations, rules
 and types removed. No other country hierarchy is changed.
 
-Existing two-character Dzongkhag codes from the previous government-standard
-snapshot are retained for compatibility. `Trashi Yangtse` uses code `16`, with
-`Trashiyangtse` recorded as an explicit matching alias. Existing display names
-are preserved when their code matches.
+Two-character Dzongkhag source keys link rows within the checked-in snapshot.
+`Trashi Yangtse` uses key `16`, with `Trashiyangtse` recorded as a matching alias.
+These keys are not stored on location records.
 
-Gewog codes (`BT-G-01-001`) and Chiwog codes (`BT-C-01-001-001`) are **VMIS seed
-identifiers, not official administrative or electoral codes**. They are assigned
-once in workbook order and committed. Refreshes retain existing codes even when
-rows are reordered. A spelling change/removal that would reassign identity is
-rejected for manual review: retain the prior code when approving a rename.
-Database primary keys and all relationships remain UUIDs, never display names.
+Gewog keys (`BT-G-01-001`) and Chiwog keys (`BT-C-01-001-001`) are **VMIS seed
+identifiers, not official administrative or electoral codes**. They link parent
+references within the snapshot only. The importer matches existing locations by
+case-insensitive name or alias within the same type and parent; renamed rows may
+require manual review before a future import. Database primary keys and all
+relationships remain UUIDs.
 
 ## Validation and applying the snapshot
 
@@ -87,10 +86,10 @@ uv run python -m app.seeders.seed_bhutan_locations
 
 The dry run performs the same validation/import inside a transaction and rolls
 back all changes. A real run holds the country lock and commits all levels once.
-Invalid/ambiguous/moved mappings, extras or incompatible type ordering roll back
-the entire import. Names, activity flags, UUIDs and references on the retained rural hierarchy are
-preserved. The unused legacy branches described above are removed explicitly. An uncoded matching node receives only its seed code;
-`updated` reports these identity attachments. Inactive ancestors with missing
+Invalid/ambiguous mappings, extras or incompatible type ordering roll back
+the entire import. Matched names, activity flags, UUIDs and references on the retained rural hierarchy are
+preserved. The unused legacy branches described above are removed explicitly.
+Inactive ancestors with missing
 active descendants fail rather than being silently reactivated.
 
 A refresh is an explicit development operation, never an API/startup action:

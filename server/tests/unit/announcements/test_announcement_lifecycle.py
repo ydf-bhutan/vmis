@@ -1,0 +1,207 @@
+"""Announcement publication and scheduling rules without external services."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from fastapi import HTTPException
+
+from app.modules.announcements.schemas import AnnouncementCreate, AnnouncementUpdate
+from app.modules.announcements.services import announcements as service
+from app.modules.onboarding.services.common import WorkflowActor
+
+
+def actor(*permissions):
+    return WorkflowActor(uuid.uuid4(), frozenset(permissions), frozenset(), False)
+
+
+@pytest.fixture
+def context(monkeypatch):
+    db = AsyncMock()
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        title="Community update",
+        content="Details",
+        status="DRAFT",
+        target_all=True,
+        roles=[],
+        locations=[],
+        organizations=[],
+        scheduled_at=None,
+        published_at=None,
+        archived_at=None,
+        publish_method=None,
+    )
+    monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
+    files = SimpleNamespace(db=db)
+    reviewer = actor(
+        "announcements.create",
+        "announcements.update",
+        "announcements.publish",
+        "announcements.archive",
+    )
+    return db, row, files, reviewer
+
+
+@pytest.mark.parametrize("title,content", [(" ", " "), ("", "<p></p>")])
+def test_empty_draft_is_rejected(title, content):
+    with pytest.raises(HTTPException) as error:
+        service.validate_draft(title, content)
+    assert error.value.status_code == 422
+
+
+@pytest.mark.parametrize("title", ["x", "a" * 201])
+def test_publication_requires_bounded_title(title):
+    with pytest.raises(HTTPException) as error:
+        service.validate_publish_title(title)
+    assert error.value.status_code == 422
+
+
+def test_targeted_publication_requires_audience_and_future_schedule():
+    row = SimpleNamespace(
+        title="Community update",
+        target_all=False,
+        roles=[],
+        locations=[],
+        organizations=[],
+    )
+    with pytest.raises(HTTPException) as error:
+        service.validate_publish(row)
+    assert error.value.status_code == 422
+    row.roles = [object()]
+    with pytest.raises(HTTPException) as error:
+        service.validate_publish(row, schedule=datetime.now(UTC) - timedelta(days=1))
+    assert error.value.status_code == 422
+    service.validate_publish(row, schedule=datetime.now(UTC) + timedelta(days=1))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("initial", ["DRAFT", "SCHEDULED"])
+async def test_publish_makes_eligible_announcement_visible(context, initial):
+    db, row, files, reviewer = context
+    row.status = initial
+    await service.publish(files, reviewer, row.id)
+    assert row.status == "PUBLISHED"
+    assert row.publish_method == "NOW"
+    assert row.published_at is not None
+    assert row.scheduled_at is None
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_published_announcement_cannot_be_published_again(context):
+    db, row, files, reviewer = context
+    row.status = "PUBLISHED"
+    with pytest.raises(HTTPException) as error:
+        await service.publish(files, reviewer, row.id)
+    assert error.value.status_code == 409
+    db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_schedule_and_cancel_return_to_draft(context):
+    db, row, files, reviewer = context
+    when = datetime.now(UTC) + timedelta(days=1)
+    await service.schedule(files, reviewer, row.id, when)
+    assert row.status == "SCHEDULED"
+    assert row.scheduled_at == when
+    await service.cancel_schedule(files, reviewer, row.id)
+    assert row.status == "DRAFT"
+    assert row.scheduled_at is None
+    assert db.commit.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_only_scheduled_announcement_can_be_cancelled(context):
+    db, row, files, reviewer = context
+    with pytest.raises(HTTPException) as error:
+        await service.cancel_schedule(files, reviewer, row.id)
+    assert error.value.status_code == 409
+    db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_archive_requires_published_state(context):
+    db, row, files, reviewer = context
+    with pytest.raises(HTTPException) as error:
+        await service.archive(files, reviewer, row.id)
+    assert error.value.status_code == 409
+    row.status = "PUBLISHED"
+    await service.archive(files, reviewer, row.id)
+    assert row.status == "ARCHIVED"
+    assert row.archived_at is not None
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_only_draft_can_be_updated(context, monkeypatch):
+    db, row, files, reviewer = context
+    row.status = "PUBLISHED"
+    with pytest.raises(HTTPException) as error:
+        await service.update(
+            files,
+            reviewer,
+            row.id,
+            AnnouncementUpdate(title="Updated", content="Details"),
+        )
+    assert error.value.status_code == 409
+    row.status = "DRAFT"
+    monkeypatch.setattr(service, "replace_audience", AsyncMock())
+    await service.update(
+        files,
+        reviewer,
+        row.id,
+        AnnouncementUpdate(title="Updated", content="Details"),
+    )
+    assert row.title == "Updated"
+    assert row.updated_by_user_id == reviewer.user_id
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "action,expected",
+    [("DRAFT", "DRAFT"), ("PUBLISH_NOW", "PUBLISHED"), ("SCHEDULE", "SCHEDULED")],
+)
+async def test_creation_action_sets_expected_state(
+    context, monkeypatch, action, expected
+):
+    db, _, files, reviewer = context
+    db.add = Mock()
+
+    async def apply_database_defaults():
+        created = db.add.call_args.args[0]
+        if created.id is None:
+            created.id = uuid.uuid4()
+            created.status = "DRAFT"
+            created.target_all = True
+
+    db.flush.side_effect = apply_database_defaults
+    monkeypatch.setattr(service, "replace_audience", AsyncMock())
+    when = datetime.now(UTC) + timedelta(days=1)
+    data = AnnouncementCreate(
+        title="Community update",
+        content="Details",
+        action=action,
+        scheduled_at=when if action == "SCHEDULE" else None,
+    )
+    await service.create(files, reviewer, data)
+    created = db.add.call_args.args[0]
+    assert created.status == expected
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_due_publisher_handles_empty_and_due_rows():
+    db = AsyncMock()
+    first, second = (
+        SimpleNamespace(status="SCHEDULED"),
+        SimpleNamespace(status="SCHEDULED"),
+    )
+    db.scalars.return_value.all = Mock(return_value=[first, second])
+    assert await service.publish_due(db, limit=2) == 2
+    assert first.status == second.status == "PUBLISHED"
+    assert first.published_at == second.published_at
+    db.commit.assert_awaited_once()

@@ -1,0 +1,144 @@
+import { screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { http, HttpResponse } from "msw/http"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { setAccessToken } from "@/features/auth/lib/access-token"
+import { UsersPage } from "@/features/users/pages/users-page"
+import type { ApiManagedUser } from "@/features/users/types/managed-user"
+import { renderWithProviders } from "@/tests/render"
+import { server } from "@/tests/mocks/server"
+
+const origin = "https://api.vmis.test"
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+beforeEach(() => {
+  setAccessToken("synthetic-access")
+  server.use(
+    http.get(`${origin}/api/v1/auth/me`, () =>
+      HttpResponse.json({ data: { id: "administrator-1", permissions: [] } })
+    )
+  )
+})
+const user: ApiManagedUser = {
+  id: "user-1",
+  email: "pema@example.test",
+  status: "ACTIVE",
+  full_name: "Pema Dorji",
+  cid: null,
+  date_of_birth: null,
+  gender: null,
+  marital_status: null,
+  phone: null,
+  qualification: null,
+  country: null,
+  volunteer_term: null,
+  organization: null,
+  dzongkhag: null,
+  gewog: null,
+  chiwog: null,
+  roles: [{ id: "role-1", code: "ADMIN", name: "Administrator" }],
+  email_verified_at: null,
+  last_login_at: null,
+  created_at: "2026-10-01T00:00:00Z",
+  updated_at: "2026-10-01T00:00:00Z",
+}
+
+function page(rows: ApiManagedUser[], pageNumber: number, hasNext: boolean) {
+  return HttpResponse.json({
+    data: rows,
+    meta: {
+      page: pageNumber,
+      page_size: 100,
+      total: 2,
+      has_next: hasNext,
+    },
+  })
+}
+
+describe("managed user list and status updates", () => {
+  it("collects server pages and filters the displayed users", async () => {
+    setAccessToken("synthetic-access")
+    const fetchedPages: string[] = []
+    server.use(
+      http.get(`${origin}/api/v1/users`, ({ request }) => {
+        const number = new URL(request.url).searchParams.get("page") ?? ""
+        fetchedPages.push(number)
+        return number === "1"
+          ? page([user], 1, true)
+          : page(
+              [
+                {
+                  ...user,
+                  id: "user-2",
+                  full_name: "Sonam Wangmo",
+                  email: "sonam@example.test",
+                },
+              ],
+              2,
+              false
+            )
+      })
+    )
+    renderWithProviders(<UsersPage />)
+
+    expect(await screen.findByText("Pema Dorji")).toBeVisible()
+    expect(await screen.findByText("Sonam Wangmo")).toBeVisible()
+    expect(fetchedPages).toEqual(["1", "2"])
+
+    await userEvent
+      .setup()
+      .type(screen.getByRole("textbox", { name: "Search users" }), "Sonam")
+    expect(screen.getByText("Sonam Wangmo")).toBeVisible()
+    expect(screen.queryByText("Pema Dorji")).not.toBeInTheDocument()
+  })
+
+  it("updates status through the API and refreshes the displayed state", async () => {
+    setAccessToken("synthetic-access")
+    let status: ApiManagedUser["status"] = "ACTIVE"
+    let updateBody: unknown
+    server.use(
+      http.get(`${origin}/api/v1/users`, () =>
+        page([{ ...user, status }], 1, false)
+      ),
+      http.patch(
+        `${origin}/api/v1/users/user-1/status`,
+        async ({ request }) => {
+          updateBody = await request.json()
+          status = "DEACTIVATED"
+          return HttpResponse.json({ data: { ...user, status } })
+        }
+      )
+    )
+    renderWithProviders(<UsersPage />)
+
+    await userEvent
+      .setup()
+      .click(
+        await screen.findByRole("switch", { name: "Deactivate Pema Dorji" })
+      )
+    await waitFor(() => expect(updateBody).toEqual({ status: "DEACTIVATED" }))
+    expect(
+      await screen.findByRole("switch", { name: "Activate Pema Dorji" })
+    ).not.toBeChecked()
+  })
+
+  it("offers a retry when the user list fails", async () => {
+    setAccessToken("synthetic-access")
+    let calls = 0
+    server.use(
+      http.get(`${origin}/api/v1/users`, () => {
+        calls += 1
+        return calls === 1
+          ? HttpResponse.json({ detail: "Unavailable" }, { status: 403 })
+          : page([user], 1, false)
+      })
+    )
+    renderWithProviders(<UsersPage />)
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not load users"
+    )
+    await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }))
+    expect(await screen.findByText("Pema Dorji")).toBeVisible()
+    expect(calls).toBe(2)
+  })
+})

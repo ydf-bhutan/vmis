@@ -167,7 +167,6 @@ export function LocationSearchSelect(props: LocationSearchSelectProps) {
               types.find((type) => type.id === item.location_type_id)?.name ??
                 "Location",
               context ||
-                item.code ||
                 (ambiguous.some((row) => row.id === item.id)
                   ? item.id.slice(0, 8)
                   : ""),

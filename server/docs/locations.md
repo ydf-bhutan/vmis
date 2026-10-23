@@ -9,10 +9,43 @@ parent rules describe a generic location tree. Future modules can reference
 `countries.id` or `locations.id` using restrictive foreign keys.
 
 Tables: `countries`, `location_types`, `location_type_parent_rules`, `locations`.
+
+## Public Bhutan network map
+
+`GET /api/v1/locations/network` returns current national totals and one summary per
+active Bhutan Dzongkhag. `GET /api/v1/locations/network/{dzongkhag_id}` returns
+the selected Dzongkhag summary plus its active Gewogs and Chiwogs, including the
+volunteer count at each level. Both endpoints are public, read-only, and use the
+standard `ApiResponse` envelope. Dzongkhags, Gewogs and Chiwogs use their
+location UUIDs in these responses. An unknown Dzongkhag ID returns 404.
+
+Counts come from VMIS records at request time. National volunteers are active,
+non-deleted users with a volunteer profile and Bhutan as their profile country.
+Male and female subtotals use the corresponding profile gender; other or missing
+gender values remain in the overall volunteer count. A Dzongkhag/Gewog/Chiwog
+total rolls up the user's registered location through the active location tree.
+Volunteers with no registered location appear only in the national total; a
+Gewog's count can therefore exceed the sum of its Chiwog counts.
+
+Organizations count active Bhutan organizations. Schools are active organizations
+with type code `SCHOOL`. An active cluster is a distinct active organization with
+an active, unended organization coordinator assignment held by an active user.
+Coordinators count distinct active users with a current organization or
+administrative-area assignment, so a person assigned twice is counted once in
+the national total and once within each Dzongkhag where assigned. A national
+event is published, `OPEN` or `COMPLETED`, and visible to all volunteers. A
+Dzongkhag event is a published `OPEN` or `COMPLETED` event explicitly targeted to
+that Dzongkhag. These are separate event scopes; the national figure is not the
+sum of the Dzongkhag figures. The response contains aggregate numbers only.
+
 Migration: `alembic/versions/20261004_0003_locations.py`, revision
 `20261004_0003`, following `20260927_0002`. It adds composite country-local FKs,
 coordinate/name/code checks and case-insensitive partial unique indexes for roots
 and siblings. No extensions or country-specific database enums are required.
+Migration `20261023_0046` removes the optional `locations.code` column and its
+create/update and read fields. Country and location-type codes remain separate.
+The migration discards existing location-code values; its downgrade restores an
+empty nullable column and cannot recover them.
 
 Unused countries, location types and locations have permission-protected DELETE
 APIs. All foreign-key references block deletion, including inactive/historical
@@ -147,10 +180,12 @@ uv run python -m app.seeders.seed_bhutan_locations
 uv run uvicorn app.main:app --reload
 ```
 
-Seeds preserve administrator-created/edited records and activation. The matching
+Seeds preserve matched records and activation. The matching
 admin password is preserved. Geography seeds commit once per command and roll
-back on invalid records. Summaries include created/updated/skipped; updated reports seed codes attached
-to matching uncoded locations. Expected clean counts: 249 countries, 3 Bhutan
+back on invalid records. Source codes are used only inside the checked-in workbook
+to link parents and children; database locations are matched by name within their
+type and parent. Renaming a seeded location can prevent a future seed from matching
+it, so a rerun may fail for manual review. Expected clean counts: 249 countries, 3 Bhutan
 types, 2 rules, 20 Dzongkhags, 205 Gewogs and 1,044 Chiwogs. The rural hierarchy
 is Dzongkhag -> Gewog -> Chiwog, imported from the supplied workbook. No Thromdes
 or villages are imported. The seeder removes unused legacy Village/Thromde nodes, types and unsupported

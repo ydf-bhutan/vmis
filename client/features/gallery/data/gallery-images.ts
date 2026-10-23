@@ -21,7 +21,23 @@ export type GalleryImage = {
   alt: string
   aspect: string
   position?: string
+  eventDetails: {
+    date: string
+    venue: string
+    participants: string
+    isSample: boolean
+  }
+  story?: string
 }
+
+// Illustrative details supplied for the gallery preview; these photos are not
+// verified as records of the same event.
+const sampleEventDetails = {
+  date: "1 October 2026",
+  venue: "Bhutan Youth Development Fund (YDF), Thimphu",
+  participants: "Youth participants from GCIT",
+  isSample: true,
+} as const
 
 export const galleryImages: readonly GalleryImage[] = [
   {
@@ -31,6 +47,7 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Community",
     alt: "A large group of Y-VIA volunteers gathered outdoors in Bhutan",
     aspect: "aspect-[4/3]",
+    eventDetails: sampleEventDetails,
   },
   {
     id: "young-planters",
@@ -39,6 +56,7 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Environment",
     alt: "Two young volunteers beside a newly planted sapling",
     aspect: "aspect-[4/5]",
+    eventDetails: sampleEventDetails,
   },
   {
     id: "learning-together",
@@ -47,6 +65,7 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Youth learning",
     alt: "Young volunteers taking part in an indoor learning session",
     aspect: "aspect-[4/3]",
+    eventDetails: sampleEventDetails,
   },
   {
     id: "upshift-conversation",
@@ -55,7 +74,10 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Leadership",
     alt: "Three young volunteers speaking together during a group activity",
     aspect: "aspect-[4/5]",
+    eventDetails: sampleEventDetails,
     position: "object-[48%_center]",
+    story:
+      "UPSHIFT helps young people develop creative solutions through social innovation and entrepreneurship.",
   },
   {
     id: "planting-together",
@@ -64,6 +86,7 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Environment",
     alt: "Volunteers working together to plant a sapling",
     aspect: "aspect-[4/3]",
+    eventDetails: sampleEventDetails,
   },
   {
     id: "digital-skills",
@@ -72,6 +95,7 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Innovation",
     alt: "A young participant presenting beside a computer workstation",
     aspect: "aspect-[4/5]",
+    eventDetails: sampleEventDetails,
     position: "object-center",
   },
   {
@@ -81,6 +105,7 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Community",
     alt: "Y-VIA volunteers gathered on the steps of the Bhutan Youth Development Fund",
     aspect: "aspect-[4/3]",
+    eventDetails: sampleEventDetails,
   },
   {
     id: "hillside-service",
@@ -89,6 +114,7 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Service",
     alt: "A Y-VIA volunteer working on a green hillside",
     aspect: "aspect-[4/5]",
+    eventDetails: sampleEventDetails,
     position: "object-[40%_center]",
   },
   {
@@ -98,6 +124,7 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Service",
     alt: "A young volunteer wearing a Bhutan Red Cross vest",
     aspect: "aspect-[4/5]",
+    eventDetails: sampleEventDetails,
   },
   {
     id: "nurturing-the-land",
@@ -106,6 +133,9 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Environment",
     alt: "Young volunteers caring for plants on a hillside",
     aspect: "aspect-[4/3]",
+    eventDetails: sampleEventDetails,
+    story:
+      "Nurture A Tree supports youth-led tree planting and environmental stewardship.",
   },
   {
     id: "young-leader",
@@ -114,6 +144,7 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Leadership",
     alt: "A young participant at an indoor youth event",
     aspect: "aspect-[4/5]",
+    eventDetails: sampleEventDetails,
   },
   {
     id: "wellbeing-team",
@@ -122,5 +153,8 @@ export const galleryImages: readonly GalleryImage[] = [
     category: "Wellbeing",
     alt: "A volunteer wellbeing team standing together outdoors",
     aspect: "aspect-[4/3]",
+    eventDetails: sampleEventDetails,
+    story:
+      "Walk the Talk encourages healthier lifestyles through peer education and community outreach.",
   },
 ] as const

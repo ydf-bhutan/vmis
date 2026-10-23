@@ -53,7 +53,6 @@ function LocationEditor({
   const [values, setValues] = useState({
     name: row?.name ?? "",
     local_name: row?.local_name ?? "",
-    code: row?.code ?? "",
     latitude: row?.latitude ?? "",
     longitude: row?.longitude ?? "",
     sort_order: String(row?.sort_order ?? 0),
@@ -169,7 +168,6 @@ function LocationEditor({
             [
               "name",
               "local_name",
-              "code",
               "latitude",
               "longitude",
               "sort_order",
@@ -181,7 +179,6 @@ function LocationEditor({
                 {
                   name: "Name",
                   local_name: "Local Name",
-                  code: "Code",
                   latitude: "Latitude",
                   longitude: "Longitude",
                   sort_order: "Sort Order",
@@ -195,11 +192,7 @@ function LocationEditor({
               }
               value={values[key]}
               maxLength={
-                key === "code"
-                  ? 100
-                  : key === "name" || key === "local_name"
-                    ? 200
-                    : undefined
+                key === "name" || key === "local_name" ? 200 : undefined
               }
               helper={
                 key === "local_name"

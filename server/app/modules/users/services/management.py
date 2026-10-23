@@ -18,19 +18,21 @@ from app.modules.auth.services.account_link_tokens import token_for
 from app.modules.auth.services.security import hash_password, hash_refresh_token
 from app.modules.emails.schemas import EmailEnqueue
 from app.modules.emails.services import EmailService
-from app.modules.users.repositories.profile_lookups import validate_profile_lookups
 from app.modules.roles.models import UserRole
 from app.modules.roles.repositories.roles import get_role
 from app.modules.users.models import MaritalStatusCode, User, UserProfile, UserStatus
+from app.modules.users.repositories.profile_lookups import validate_profile_lookups
 from app.modules.users.repositories.users import (
     find_duplicate,
     find_user_by_cid,
     get_managed_user,
+    get_volunteer_motivation,
     list_managed_users,
 )
 from app.modules.users.schemas import (
     AccessLinkRead,
     ManagedUserCreate,
+    ManagedUserDetailRead,
     ManagedUserRead,
     ManagedUserUpdate,
     UserRoleRead,
@@ -148,11 +150,15 @@ async def get_users(
     return await project_profiles(session, users, managed_user_read), meta
 
 
-async def get_user(session: AsyncSession, user_id: uuid.UUID) -> ManagedUserRead:
+async def get_user(session: AsyncSession, user_id: uuid.UUID) -> ManagedUserDetailRead:
     user = await get_managed_user(session, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
-    return (await project_profiles(session, [user], managed_user_read))[0]
+    projected = (await project_profiles(session, [user], managed_user_read))[0]
+    return ManagedUserDetailRead(
+        **projected.model_dump(),
+        motivation=await get_volunteer_motivation(session, user_id),
+    )
 
 
 async def _issue_account_link(

@@ -12,6 +12,7 @@ from app.modules.users.models import User, UserStatus
 from app.modules.users.schemas import (
     AccessLinkRead,
     ManagedUserCreate,
+    ManagedUserDetailRead,
     ManagedUserRead,
     ManagedUserUpdate,
     UserStatusUpdate,
@@ -84,15 +85,15 @@ async def list_users(
     )
 
 
-@router.get("/{user_id}", response_model=ApiResponse[ManagedUserRead])
+@router.get("/{user_id}", response_model=ApiResponse[ManagedUserDetailRead])
 async def retrieve_user(
     user_id: uuid.UUID,
     current_user: User = Depends(require_permission("users.read")),
     session: AsyncSession = Depends(get_db),
-) -> ApiResponse[ManagedUserRead]:
+) -> ApiResponse[ManagedUserDetailRead]:
     await require_target(session, current_user, user_id)
     user = await get_user(session, user_id)
-    return ApiResponse[ManagedUserRead](
+    return ApiResponse[ManagedUserDetailRead](
         message="User retrieved successfully", data=user
     )
 

@@ -40,12 +40,12 @@ docs: |-
   | --- | --- |
   | Identity | `id`, `email`, `status` |
   | Person | `full_name`, `cid`, `date_of_birth`, `gender`, `marital_status`, `phone` |
-  | Programme/profile | `qualification`, `country`, `volunteer_term`, `organization` |
+  | Programme/profile | `qualification`, `country`, `volunteer_term`, `organization`, `motivation` (saved reason for joining, or `null`) |
   | Location | `dzongkhag`, `gewog`, `chiwog` |
   | Authorization | `roles[]`, effective inherited `permissions[]`, and `invitation_status` |
   | Read-only audit | `email_verified_at`, `last_login_at`, `created_at`, `updated_at` |
 
-  The frontend should treat `email_verified_at`, `last_login_at`, `created_at`, and `updated_at` as read-only. `roles` is an array in the response even though the administration form currently selects one role.
+  The frontend should treat `motivation`, `email_verified_at`, `last_login_at`, `created_at`, and `updated_at` as read-only. `motivation` comes from the volunteer profile and can be `null` for invited users or volunteers who did not provide a reason. `roles` is an array in the response even though the administration form currently selects one role.
 
   **Will not work:** using an email or display name in the URL. The path requires the exact UUID from Create User or List Users.
 

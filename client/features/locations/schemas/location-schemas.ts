@@ -84,7 +84,6 @@ export const locationSchema = z.object({
   parent_id: uuid.nullable(),
   name: name(200),
   local_name: optionalText(200),
-  code: optionalText(100),
   latitude: coordinate(-90, 90),
   longitude: coordinate(-180, 180),
   sort_order: integer(-2147483648, 2147483647),

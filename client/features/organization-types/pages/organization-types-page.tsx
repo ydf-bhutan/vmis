@@ -7,7 +7,7 @@ import {
   ChevronDown,
   Building2,
   ListFilter,
-  MoreHorizontal,
+  EllipsisVertical,
   Plus,
   Search,
 } from "lucide-react"
@@ -281,7 +281,7 @@ export function OrganizationTypesPage() {
                         aria-label={`Edit ${organizationType.name}`}
                         title="Edit organization/institution type"
                       >
-                        <MoreHorizontal className="size-4" />
+                        <EllipsisVertical className="size-4" />
                       </Button>
                     </TableCell>
                   </TableRow>

@@ -36,7 +36,6 @@ class Location(Base):
     parent_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     name: Mapped[str] = mapped_column(String(200))
     local_name: Mapped[str | None] = mapped_column(String(200))
-    code: Mapped[str | None] = mapped_column(String(100))
     latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     longitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
     sort_order: Mapped[int] = mapped_column(default=0, server_default=text("0"))

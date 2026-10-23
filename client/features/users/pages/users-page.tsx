@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import Link from "next/link"
 import {
-  MoreHorizontal,
+  EllipsisVertical,
   Plus,
   Search,
   SlidersHorizontal,
@@ -282,7 +282,7 @@ export function UsersPage() {
                           render={<Link href={`/dashboard/users/${user.id}`} />}
                           aria-label={`View ${user.fullName}`}
                         >
-                          <MoreHorizontal className="size-4" />
+                          <EllipsisVertical className="size-4" />
                         </Button>
                         <DeleteUserButton user={user} compact />
                       </div>

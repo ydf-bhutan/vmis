@@ -55,6 +55,10 @@ Existing file edited by this implementation: `client/features/dashboard/componen
 | Location Types | Country-specific names/codes/categories, integer hierarchy/sort orders, required flag, search/status/category filters, create/edit and lifecycle controls                       |
 | Parent Rules   | Named parent–child relationships, active type choices with increasing levels, create, confirmed removal, dependency/conflict errors                                             |
 
+Locations are identified by UUID and parent hierarchy. Their create/edit form and
+API no longer include a location code. Country ISO/numeric codes and location-type
+codes are separate configuration fields.
+
 Bhutan is selected by `iso2 === "BT"`, with a fallback to an active structured country. No country UUID or country-specific hierarchy is embedded in the feature. Country and tab are stored in the URL (`country`, `tab`); table filters, pages, and expansion are local, following the existing master-data screens. Country changes remount the country-specific tabs. Navigation controls wait for URL transitions, avoiding overlapping country/tab changes.
 
 Search waits 350 ms. Management lists use backend pagination with 20 records per page. Initial tree loading fetches roots only. Each expanded node independently fetches one child page, caches it for 60 seconds, and retains its cache on collapse. The tree is bounded to 64 nodes per path; indentation stops increasing after eight levels to keep deep paths usable on small screens. Applying search/type/inactive filters shows matching table rows instead of fetching a complete tree.

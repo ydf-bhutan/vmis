@@ -1,0 +1,264 @@
+"""Registration and attendance rules with database boundaries mocked."""
+
+import json
+import uuid
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import HTTPException
+
+from app.modules.events.schemas.event import EventAttendanceScanInput
+from app.modules.events.services import events as service
+
+
+@pytest.fixture
+def registration_context(monkeypatch):
+    now = datetime.now(UTC)
+    event_id, user_id = uuid.uuid4(), uuid.uuid4()
+    event = SimpleNamespace(
+        id=event_id,
+        status="OPEN",
+        published_at=now,
+        start_at=now + timedelta(hours=2),
+        registration_closes_at=now + timedelta(hours=1),
+        min_age=None,
+        max_age=None,
+        allowed_gender="ALL",
+        capacity=10,
+    )
+    db = AsyncMock()
+    db.get.return_value = SimpleNamespace(gender=SimpleNamespace(value="FEMALE"))
+    db.scalar.return_value = 0
+    get_event = AsyncMock(return_value=event)
+    audience = AsyncMock(return_value=True)
+    eligibility = AsyncMock(
+        return_value=SimpleNamespace(
+            eligible_for_participation=True, blocking_reasons=[], age=25
+        )
+    )
+    existing = AsyncMock(return_value=None)
+    monkeypatch.setattr(service, "get_event", get_event)
+    monkeypatch.setattr(service, "_volunteer_audience_matches", audience)
+    monkeypatch.setattr(service.eligibility, "calculate", eligibility)
+    monkeypatch.setattr(service, "user_event_registration", existing)
+    return db, event, event_id, user_id, audience, eligibility, existing
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "change,status",
+    [
+        ({"status": "DRAFT"}, 404),
+        ({"published_at": None}, 404),
+        ({"start_at": datetime(2020, 1, 1, tzinfo=UTC)}, 409),
+        ({"registration_closes_at": datetime(2020, 1, 1, tzinfo=UTC)}, 409),
+    ],
+)
+async def test_registration_requires_open_event_and_live_deadline(
+    registration_context, change, status
+):
+    db, event, event_id, user_id, *_ = registration_context
+    for field, value in change.items():
+        setattr(event, field, value)
+    with pytest.raises(HTTPException) as error:
+        await service.register_for_event(db, event_id, user_id)
+    assert error.value.status_code == status
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_registration_hides_events_outside_volunteer_audience(
+    registration_context,
+):
+    db, _, event_id, user_id, audience, eligibility, _ = registration_context
+    audience.return_value = False
+    with pytest.raises(HTTPException) as error:
+        await service.register_for_event(db, event_id, user_id)
+    assert error.value.status_code == 404
+    eligibility.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_registration_reports_eligibility_blockers(registration_context):
+    db, _, event_id, user_id, _, eligibility, _ = registration_context
+    eligibility.return_value = SimpleNamespace(
+        eligible_for_participation=False,
+        blocking_reasons=["EMAIL_NOT_VERIFIED"],
+        age=25,
+    )
+    with pytest.raises(HTTPException) as error:
+        await service.register_for_event(db, event_id, user_id)
+    assert error.value.status_code == 403
+    assert error.value.detail["blocking_reasons"] == ["EMAIL_NOT_VERIFIED"]
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("restriction", ["age", "gender", "capacity"])
+async def test_registration_enforces_personal_limits_and_capacity(
+    registration_context, restriction
+):
+    db, event, event_id, user_id, _, _, _ = registration_context
+    if restriction == "age":
+        event.min_age = 26
+    elif restriction == "gender":
+        event.allowed_gender = "MALE"
+    else:
+        db.scalar.return_value = event.capacity
+    with pytest.raises(HTTPException) as error:
+        await service.register_for_event(db, event_id, user_id)
+    assert error.value.status_code == (409 if restriction == "capacity" else 422)
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_repeated_registration_returns_existing_record_without_new_write(
+    registration_context,
+):
+    db, _, event_id, user_id, _, _, existing = registration_context
+    registration_id = uuid.uuid4()
+    existing.return_value = SimpleNamespace(
+        id=registration_id,
+        event_id=event_id,
+        status="REGISTERED",
+        registered_at=datetime.now(UTC),
+    )
+    result = await service.register_for_event(db, event_id, user_id)
+    assert result.id == registration_id
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_cancelled_registration_can_be_restored_without_old_attendance(
+    registration_context,
+):
+    db, _, event_id, user_id, _, _, existing = registration_context
+    registration = SimpleNamespace(
+        id=uuid.uuid4(),
+        event_id=event_id,
+        status="CANCELLED",
+        attendance_status="PRESENT",
+        registered_at=datetime.now(UTC) - timedelta(days=1),
+        cancelled_at=datetime.now(UTC),
+        cancellation_reason="Unavailable",
+        check_in_at=datetime.now(UTC),
+        check_out_at=datetime.now(UTC),
+    )
+    existing.return_value = registration
+
+    result = await service.register_for_event(db, event_id, user_id)
+
+    assert result.status == "REGISTERED"
+    assert registration.attendance_status == "NOT_MARKED"
+    assert registration.cancelled_at is None
+    assert registration.cancellation_reason is None
+    assert registration.check_in_at is None
+    assert registration.check_out_at is None
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "not-json",
+        json.dumps({"event_id": str(uuid.uuid4()), "action": "CHECK_IN"}),
+        json.dumps(
+            {
+                "type": "VMIS_EVENT_ATTENDANCE",
+                "version": 1,
+                "event_id": str(uuid.uuid4()),
+                "action": "DELETE",
+            }
+        ),
+    ],
+)
+async def test_attendance_scan_rejects_invalid_qr_before_database_access(payload):
+    db = AsyncMock()
+    with pytest.raises(HTTPException) as error:
+        await service.scan_event_attendance(
+            db, EventAttendanceScanInput(qr_payload=payload), uuid.uuid4()
+        )
+    assert error.value.status_code == 422
+    db.scalar.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_attendance_scan_requires_existing_registration(monkeypatch):
+    now = datetime.now(UTC)
+    event_id = uuid.uuid4()
+    monkeypatch.setattr(
+        service,
+        "get_event",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=event_id,
+                published_at=now,
+                cancelled_at=None,
+                start_at=now - timedelta(minutes=30),
+                end_at=now + timedelta(minutes=30),
+            )
+        ),
+    )
+    db = AsyncMock()
+    db.scalar.return_value = None
+    payload = json.dumps(
+        {
+            "type": "VMIS_EVENT_ATTENDANCE",
+            "version": 1,
+            "event_id": str(event_id),
+            "action": "CHECK_IN",
+        }
+    )
+    with pytest.raises(HTTPException) as error:
+        await service.scan_event_attendance(
+            db, EventAttendanceScanInput(qr_payload=payload), uuid.uuid4()
+        )
+    assert error.value.status_code == 403
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_registered_volunteer_can_scan_check_in(monkeypatch):
+    now = datetime.now(UTC)
+    event_id, user_id = uuid.uuid4(), uuid.uuid4()
+    monkeypatch.setattr(
+        service,
+        "get_event",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=event_id,
+                title="Cleanup",
+                published_at=now,
+                cancelled_at=None,
+                start_at=now - timedelta(minutes=30),
+                end_at=now + timedelta(minutes=30),
+            )
+        ),
+    )
+    registration = SimpleNamespace(
+        check_in_at=None, check_out_at=None, attendance_status="NOT_MARKED"
+    )
+    db = AsyncMock()
+    db.scalar.return_value = registration
+    payload = json.dumps(
+        {
+            "type": "VMIS_EVENT_ATTENDANCE",
+            "version": 1,
+            "event_id": str(event_id),
+            "action": "CHECK_IN",
+        }
+    )
+
+    result = await service.scan_event_attendance(
+        db, EventAttendanceScanInput(qr_payload=payload), user_id
+    )
+
+    assert result.event_id == event_id
+    assert result.action == "CHECK_IN"
+    assert result.attendance_status == "PRESENT"
+    assert result.check_in_at is not None
+    assert registration.attendance_updated_by_user_id == user_id
+    db.commit.assert_awaited_once()

@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { MoreVertical, Plus, Search } from "lucide-react"
+import { EllipsisVertical, Plus, Search } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -249,7 +249,7 @@ export function ResourcesManagementPage() {
                         aria-label={`Edit ${record.name}`}
                         title="Edit resource"
                       >
-                        <MoreVertical className="size-4" />
+                        <EllipsisVertical className="size-4" />
                       </Button>
                     ) : (
                       <span className="text-muted-foreground">—</span>
