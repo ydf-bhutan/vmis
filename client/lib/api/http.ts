@@ -3,6 +3,43 @@ export type ApiErrorPayload = {
   message?: unknown
 }
 
+const blockingReasonMessages: Record<string, string> = {
+  ACCOUNT_NOT_ACTIVE: "Your account must be active before you can register.",
+  EMAIL_NOT_VERIFIED: "Verify your email address before you can register.",
+  VOLUNTEER_ROLE_NOT_ASSIGNED:
+    "Your account needs an active volunteer role before you can register.",
+  PROFILE_INCOMPLETE:
+    "Complete your volunteer profile before you can register.",
+  ORGANIZATION_MEMBERSHIP_NOT_ACTIVE:
+    "Your organization membership must be active before you can register.",
+  PARENT_GUARDIAN_CONSENT_NOT_VERIFIED:
+    "A parent or guardian’s consent must be verified before you can register.",
+}
+
+function friendlyApiMessage(message: string): string {
+  const permissionError = message.match(
+    /^Insufficient permissions: requires ([\w.]+)$/i
+  )
+  if (permissionError) {
+    const permission = permissionError[1].split(".")[0].replaceAll("_", " ")
+    return `You don’t have permission to access ${permission}.`
+  }
+  return message
+}
+
+function getBlockingReasonMessage(reasons: unknown): string | null {
+  if (!Array.isArray(reasons) || reasons.length === 0) return null
+  const messages = reasons
+    .filter((reason): reason is string => typeof reason === "string")
+    .map(
+      (reason) =>
+        blockingReasonMessages[reason] ??
+        reason.toLowerCase().replaceAll("_", " ")
+    )
+  if (messages.length === 0) return null
+  return `You can’t register for this event yet. ${messages.join(" ")}`
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -61,10 +98,18 @@ function getErrorMessage(payload: unknown, fallback: string): string {
 
   const errorPayload = payload as ApiErrorPayload
   if (typeof errorPayload.detail === "string") {
-    return errorPayload.detail
+    return friendlyApiMessage(errorPayload.detail)
+  }
+  if (errorPayload.detail && typeof errorPayload.detail === "object") {
+    const detail = errorPayload.detail as Record<string, unknown>
+    const reasonMessage = getBlockingReasonMessage(detail.blocking_reasons)
+    if (reasonMessage) return reasonMessage
+    if (typeof detail.message === "string") {
+      return friendlyApiMessage(detail.message)
+    }
   }
   if (typeof errorPayload.message === "string") {
-    return errorPayload.message
+    return friendlyApiMessage(errorPayload.message)
   }
   if (Array.isArray(errorPayload.detail)) {
     const messages = errorPayload.detail

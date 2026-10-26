@@ -204,7 +204,6 @@ function DashboardHeader() {
   const { data: user } = useCurrentUser()
   const name = userDisplayName(user)
   const pathname = usePathname().replace(/\/+$/, "") || "/"
-  const rolesQuery = useRoles()
 
   const page = dashboardPages.find(
     (item) => pathname === item.route || pathname.startsWith(`${item.route}/`)
@@ -213,6 +212,9 @@ function DashboardHeader() {
   const isCreate = Boolean(page) && pathname.endsWith("/new")
   const isEdit = Boolean(page) && pathname.endsWith("/edit")
   const isNested = Boolean(page) && pathname !== page?.route
+  const rolesQuery = useRoles(
+    page?.route === "/dashboard/roles-permissions" && isEdit
+  )
   const isAnnouncementView =
     page?.route === "/dashboard/announcements" &&
     isNested &&

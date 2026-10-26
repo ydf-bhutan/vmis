@@ -3,11 +3,11 @@ import { useQuery } from "@tanstack/react-query"
 import { rolePermissionKeys } from "@/features/permissions/api/query-keys"
 import { getRole, getRoles } from "@/features/permissions/api/rbac-api"
 
-export function useRoles() {
+export function useRoles(enabled = true) {
   return useQuery({
     queryKey: rolePermissionKeys.roles(),
     queryFn: getRoles,
-    enabled: typeof window !== "undefined",
+    enabled: enabled && typeof window !== "undefined",
   })
 }
 
