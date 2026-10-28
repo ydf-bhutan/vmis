@@ -1,4 +1,6 @@
 "use client"
+import { CatalogEditorSection as RecordPage } from "@/features/catalog-management/components/catalog-editor-section"
+import { CATALOG_NAME_MAX_LENGTH } from "@/features/catalog-management/lib/catalog-limits"
 import { useState, type FormEvent } from "react"
 import {
   useAdminLocation,
@@ -10,7 +12,6 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   Choice,
   QueryState,
-  RecordPage,
 } from "@/features/locations/components/management-controls"
 import {
   TextField,
@@ -192,7 +193,9 @@ function LocationEditor({
               }
               value={values[key]}
               maxLength={
-                key === "name" || key === "local_name" ? 200 : undefined
+                key === "name" || key === "local_name"
+                  ? CATALOG_NAME_MAX_LENGTH
+                  : undefined
               }
               helper={
                 key === "local_name"

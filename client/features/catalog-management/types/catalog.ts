@@ -1,3 +1,5 @@
+import { CATALOG_NAME_MAX_LENGTH } from "../lib/catalog-limits"
+
 export type CatalogKind = "event-types" | "skills" | "occupations"
 
 export type CatalogRecord = {
@@ -17,7 +19,7 @@ export const catalogConfig = {
     plural: "event types",
     title: "Event Type Management",
     permission: "event_types",
-    maxNameLength: 100,
+    maxNameLength: CATALOG_NAME_MAX_LENGTH,
     description: "Manage the types used to classify volunteer events.",
   },
   skills: {
@@ -25,7 +27,7 @@ export const catalogConfig = {
     plural: "skills",
     title: "Skills Management",
     permission: "skills",
-    maxNameLength: 150,
+    maxNameLength: CATALOG_NAME_MAX_LENGTH,
     description: "Manage the catalog of volunteer skills.",
   },
   occupations: {
@@ -33,7 +35,7 @@ export const catalogConfig = {
     plural: "occupations",
     title: "Occupation Management",
     permission: "occupations",
-    maxNameLength: 150,
+    maxNameLength: CATALOG_NAME_MAX_LENGTH,
     description: "Manage the catalog of volunteer occupations.",
   },
 } as const

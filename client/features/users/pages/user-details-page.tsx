@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { ArrowLeft, Mail } from "lucide-react"
 
+import { PageTitle } from "@/components/page-title"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -91,7 +92,7 @@ export function UserDetailsPage() {
   if (apiUserQuery.isError) {
     return (
       <main className="mx-auto max-w-3xl p-8">
-        <h1 className="text-xl font-semibold">Could not load this user</h1>
+        <PageTitle>Could not load this user</PageTitle>
         <p className="mt-2 text-sm text-muted-foreground">
           The user details could not be retrieved from the API.
         </p>
@@ -114,7 +115,7 @@ export function UserDetailsPage() {
   if (!user) {
     return (
       <main className="mx-auto max-w-3xl p-8">
-        <h1 className="text-xl font-semibold">User not found</h1>
+        <PageTitle>User not found</PageTitle>
         <p className="mt-2 text-sm text-muted-foreground">
           This user is not available in the API.
         </p>
@@ -171,7 +172,7 @@ export function UserDetailsPage() {
           variant="outline"
           nativeButton={false}
           render={<Link href="/dashboard/users" />}
-          className="mb-4 h-8 gap-2 bg-card"
+          className="mb-4 gap-2 bg-card"
         >
           <ArrowLeft className="size-4" /> Back
         </Button>
@@ -183,7 +184,7 @@ export function UserDetailsPage() {
           </Avatar>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="font-semibold">{user.fullName}</h1>
+              <PageTitle>{user.fullName}</PageTitle>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               {user.email} · {user.role}

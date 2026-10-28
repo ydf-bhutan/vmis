@@ -82,6 +82,21 @@ async def update_type(
     return {"data": await service.update_type(db, actor, type_id, data)}
 
 
+@router.delete(
+    "/organization-types/{type_id}",
+    response_model=ApiResponse[None],
+    summary="Delete an unused organization type",
+    description="Requires organizations.types.delete. Referenced types cannot be deleted; the database preserves organization and proposal history.",
+)
+async def delete_type(
+    type_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    await service.delete_type(db, actor, type_id)
+    return {"data": None, "message": "Organization type deleted successfully"}
+
+
 @router.post(
     "/organization-types/{type_id}/activate",
     response_model=ApiResponse[OrganizationTypeResponse],

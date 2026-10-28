@@ -4,7 +4,7 @@ from pydantic import BeforeValidator, StringConstraints
 
 from app.modules.locations.schemas.common import (
     Input,
-    Name150,
+    Name255,
     Read,
     UpdateInput,
     uppercase,
@@ -44,7 +44,7 @@ class CountryCreate(Input):
     iso2: ISO2
     iso3: ISO3
     numeric_code: NumericCode | None = None
-    name: Name150
+    name: Name255
     official_name: OfficialName | None = None
     structured_locations_enabled: bool = False
     is_active: bool = True
@@ -58,7 +58,7 @@ class CountryUpdate(UpdateInput):
     iso2: ISO2 | None = None
     iso3: ISO3 | None = None
     numeric_code: NumericCode | None = None
-    name: Name150 | None = None
+    name: Name255 | None = None
     official_name: OfficialName | None = None
     structured_locations_enabled: bool | None = None
 

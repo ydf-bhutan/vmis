@@ -142,10 +142,10 @@ export function Header({
           ) : user ? (
             <>
               <Button
-                size="sm"
+                size="default"
                 nativeButton={false}
                 render={<Link href="/dashboard" />}
-                className="h-7 rounded-lg bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
+                className="bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
               >
                 Dashboard
                 <ArrowUpRight data-icon="inline-end" />
@@ -156,7 +156,7 @@ export function Header({
             <>
               <Button
                 variant="outline"
-                size="sm"
+                size="default"
                 nativeButton={false}
                 render={
                   <Link
@@ -165,7 +165,7 @@ export function Header({
                   />
                 }
                 className={cn(
-                  "hidden h-7 rounded-lg px-2.5 text-xs font-normal transition-[color,background-color,border-color,backdrop-filter] duration-500 lg:inline-flex",
+                  "hidden px-2.5 text-xs font-normal transition-[color,background-color,border-color,backdrop-filter] duration-500 lg:inline-flex",
                   overHero
                     ? "border-border/80 bg-white/25 text-foreground backdrop-blur-md hover:bg-white/60 hover:text-foreground"
                     : "border-border bg-card/40 text-foreground hover:bg-card"
@@ -174,10 +174,10 @@ export function Header({
                 Log in
               </Button>
               <Button
-                size="sm"
+                size="default"
                 nativeButton={false}
                 render={<Link href="/join" />}
-                className="h-7 rounded-lg bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
+                className="bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
               >
                 <span className="sm:hidden">Join</span>
                 <span className="hidden sm:inline">Join Y-VIA</span>
@@ -190,9 +190,9 @@ export function Header({
               render={
                 <Button
                   variant="ghost"
-                  size="icon-lg"
+                  size="icon"
                   aria-label="Open navigation menu"
-                  className="size-10 rounded-xl text-foreground lg:hidden"
+                  className="text-foreground lg:hidden"
                 />
               }
             >
@@ -241,7 +241,7 @@ export function Header({
                           onClick={() => setMenuOpen(false)}
                         />
                       }
-                      className="h-11 w-full"
+                      className="w-full"
                     >
                       Dashboard <ArrowUpRight data-icon="inline-end" />
                     </Button>
@@ -254,7 +254,7 @@ export function Header({
                           onClick={() => setMenuOpen(false)}
                         />
                       }
-                      className="h-11 w-full"
+                      className="w-full"
                     >
                       Account settings
                     </Button>
@@ -270,7 +270,7 @@ export function Header({
                           onClick={() => setMenuOpen(false)}
                         />
                       }
-                      className="h-11 w-full"
+                      className="w-full"
                     >
                       Log in
                     </Button>
@@ -279,7 +279,7 @@ export function Header({
                       render={
                         <Link href="/join" onClick={() => setMenuOpen(false)} />
                       }
-                      className="h-11 w-full"
+                      className="w-full"
                     >
                       Join Y-VIA
                       <ArrowUpRight data-icon="inline-end" />

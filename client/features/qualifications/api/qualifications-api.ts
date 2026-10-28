@@ -11,6 +11,11 @@ export type Qualification = {
   updated_at: string
 }
 export type QualificationInput = Pick<Qualification, "name" | "description">
+export const deleteQualification = (id: string) =>
+  authenticatedApiRequest<ApiResponse<null>>(
+    `/api/v1/admin/qualifications/${encodeURIComponent(id)}`,
+    { method: "DELETE" }
+  )
 export const getQualification = async (id: string, signal?: AbortSignal) =>
   (
     await authenticatedApiRequest<ApiResponse<Qualification>>(
@@ -24,6 +29,7 @@ export const getQualifications = (
     page_size: number
     search?: string
     is_active?: boolean
+    sort_order?: "asc" | "desc"
   },
   signal?: AbortSignal
 ) =>

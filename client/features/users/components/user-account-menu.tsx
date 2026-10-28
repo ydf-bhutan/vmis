@@ -27,12 +27,7 @@ export function UserAccountMenu({ user }: { user: User }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-9 rounded-full"
-            aria-label="Open account menu"
-          />
+          <Button variant="ghost" size="icon" aria-label="Open account menu" />
         }
       >
         <UserAvatar user={user} className="size-8" />

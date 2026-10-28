@@ -1,5 +1,12 @@
 "use client"
 
+import { PageTitle } from "@/components/page-title"
+import {
+  CATALOG_NAME_MAX_LENGTH,
+  CATALOG_DESCRIPTION_MAX_LENGTH,
+} from "@/features/catalog-management/lib/catalog-limits"
+import { CatalogCharacterCount } from "@/features/catalog-management/components/catalog-character-count"
+
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -13,12 +20,8 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { plainTextToDescriptionHtml } from "@/lib/description"
 import { Textarea } from "@/components/ui/textarea"
-import { ConfirmDeleteDialog } from "@/features/dashboard/components/confirm-delete-dialog"
 import { useOrganizationTypes } from "@/features/organization-types/hooks/use-organization-types"
-import {
-  updateOrganizationTypeStatus,
-  saveOrganizationType,
-} from "@/features/organization-types/api/organization-types-api"
+import { saveOrganizationType } from "@/features/organization-types/api/organization-types-api"
 import type { OrganizationType } from "@/features/organization-types/types/organization-type"
 
 function OrganizationTypeForm({
@@ -37,7 +40,6 @@ function OrganizationTypeForm({
     description?: string
   }>({})
   const [saving, setSaving] = useState(false)
-  const [deleteOpen, setDeleteOpen] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -49,10 +51,16 @@ function OrganizationTypeForm({
           .string()
           .trim()
           .min(1, "Enter an organization/institution type name.")
-          .max(100, "Type name must be 100 characters or fewer."),
+          .max(
+            CATALOG_NAME_MAX_LENGTH,
+            "Name must be 255 characters or fewer."
+          ),
         description: z
           .string()
-          .max(1500, "Description must be 1,500 characters or fewer."),
+          .max(
+            CATALOG_DESCRIPTION_MAX_LENGTH,
+            "Description must be 10,000 characters or fewer."
+          ),
       })
       .safeParse({ name, description })
     if (!validation.success) {
@@ -90,19 +98,6 @@ function OrganizationTypeForm({
     }
   }
 
-  async function remove() {
-    if (!organizationType) return
-    try {
-      await updateOrganizationTypeStatus(organizationType.id, false)
-      toast.success("Organization/institution type deactivated.")
-      router.push("/dashboard/organization-types")
-    } catch {
-      toast.error(
-        "Unable to deactivate this organization/institution type. Please try again."
-      )
-    }
-  }
-
   return (
     <form noValidate onSubmit={submit} className="mt-7 space-y-5">
       <div className="space-y-2">
@@ -114,12 +109,16 @@ function OrganizationTypeForm({
           onChange={(event) => setName(event.target.value)}
           placeholder="e.g., School or Civil Society Organization"
           required
-          maxLength={100}
+          maxLength={CATALOG_NAME_MAX_LENGTH}
           aria-invalid={Boolean(fieldErrors.name)}
           aria-describedby={
             fieldErrors.name ? "organization-type-name-error" : undefined
           }
-          className="h-10 bg-card"
+          className="bg-card"
+        />
+        <CatalogCharacterCount
+          value={name}
+          maxLength={CATALOG_NAME_MAX_LENGTH}
         />
         {fieldErrors.name ? (
           <p
@@ -142,18 +141,20 @@ function OrganizationTypeForm({
           onChange={(event) => setDescription(event.target.value)}
           placeholder="Describe the organizations or institutions that belong to this type."
           rows={6}
-          maxLength={1500}
+          maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
           aria-invalid={Boolean(fieldErrors.description)}
           aria-describedby={
             fieldErrors.description
               ? "organization-type-description-error"
               : undefined
           }
-          className="min-h-52 resize-y bg-card"
+          className="resize-y bg-card"
         />
-        <p className="text-right text-sm text-muted-foreground">
-          {description.length}/1500
-        </p>
+        <CatalogCharacterCount
+          value={description}
+          maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+          plainText
+        />
         {fieldErrors.description ? (
           <p
             id="organization-type-description-error"
@@ -173,32 +174,21 @@ function OrganizationTypeForm({
           {error}
         </p>
       ) : null}
-      <div className="flex items-center justify-between gap-2">
-        {organizationType ? (
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={() => setDeleteOpen(true)}
-          >
-            Deactivate Type
-          </Button>
-        ) : (
-          <span />
-        )}
+      <div className="flex justify-end gap-2">
         <div className="flex justify-end gap-2">
           <Button
             type="button"
             nativeButton={false}
             render={<Link href="/dashboard/organization-types" />}
             variant="outline"
-            className="h-9 bg-card"
+            className="bg-card"
           >
             Cancel
           </Button>
           <Button
             type="submit"
             disabled={saving}
-            className="h-9 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+            className="bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
           >
             {saving
               ? "Saving..."
@@ -211,20 +201,6 @@ function OrganizationTypeForm({
       <p className="text-xs text-muted-foreground">
         Changes are saved in VMIS.
       </p>
-      <ConfirmDeleteDialog
-        target={
-          deleteOpen && organizationType
-            ? { id: organizationType.id, name: organizationType.name }
-            : null
-        }
-        onCancel={() => setDeleteOpen(false)}
-        onConfirm={() => {
-          void remove()
-        }}
-        title="Deactivate this organization/institution type?"
-        description="It will remain in existing records and become unavailable for new registrations."
-        confirmLabel="Deactivate"
-      />
     </form>
   )
 }
@@ -264,21 +240,18 @@ export function OrganizationTypeFormPage({
         </div>
       ) : mode === "edit" && !organizationType ? (
         <div>
-          <h1 className="text-xl font-semibold">
-            Organization/institution type not found
-          </h1>
+          <PageTitle>Organization/institution type not found</PageTitle>
           <p className="mt-2 text-sm text-muted-foreground">
             This organization/institution type is unavailable.
           </p>
         </div>
       ) : (
         <>
-          <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
-            <Building2 className="size-5" />
+          <PageTitle icon={Building2}>
             {mode === "edit"
               ? "Edit Organization/Institution Type"
               : "Add Organization/Institution Type"}
-          </h1>
+          </PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "edit"
               ? "Update this type’s name and description."

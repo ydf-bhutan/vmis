@@ -1,6 +1,7 @@
 "use client"
 
 import type { EventDetailsTabsContext } from "./event-details-tabs-context"
+import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -89,9 +90,11 @@ export function EventFeedbackTab({
                 )}
               </>
             ) : (
-              <p className="rounded-xl border p-5 text-sm text-muted-foreground">
-                No volunteer feedback has been submitted for this event yet.
-              </p>
+              <EmptyState
+                title="No volunteer feedback yet"
+                description="Submitted feedback will appear here after volunteers participate in this event."
+                className="py-8 sm:py-8"
+              />
             )}
           </CardContent>
         </Card>

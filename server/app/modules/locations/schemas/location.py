@@ -4,7 +4,7 @@ from typing import Annotated, ClassVar
 
 from pydantic import BaseModel, Field
 
-from app.modules.locations.schemas.common import Input, Name200, Read, UpdateInput
+from app.modules.locations.schemas.common import Input, Name255, Read, UpdateInput
 from app.modules.locations.schemas.country import CountryResponse
 
 Latitude = Annotated[
@@ -19,8 +19,8 @@ class LocationCreate(Input):
     country_id: uuid.UUID
     location_type_id: uuid.UUID
     parent_id: uuid.UUID | None = None
-    name: Name200
-    local_name: Name200 | None = None
+    name: Name255
+    local_name: Name255 | None = None
     latitude: Latitude | None = None
     longitude: Longitude | None = None
     sort_order: int = Field(default=0, ge=-2147483648, le=2147483647)
@@ -33,8 +33,8 @@ class LocationUpdate(UpdateInput):
     )
 
     location_type_id: uuid.UUID | None = None
-    name: Name200 | None = None
-    local_name: Name200 | None = None
+    name: Name255 | None = None
+    local_name: Name255 | None = None
     latitude: Latitude | None = None
     longitude: Longitude | None = None
     sort_order: int | None = Field(default=None, ge=-2147483648, le=2147483647)

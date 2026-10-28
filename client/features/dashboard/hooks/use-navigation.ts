@@ -1,0 +1,60 @@
+"use client"
+
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import {
+  catalogGroups,
+  catalogHub,
+  dashboardItem,
+  navigationGroups,
+  navigationItemVisible,
+  personalItems,
+  personalizeItem,
+} from "../lib/navigation"
+
+export function useNavigation() {
+  const access = usePermissions()
+  const user = useCurrentUser()
+  const directory = useRegistrationDirectory()
+  const permissions = new Set(access.isError ? [] : access.permissions)
+  const membershipReview =
+    directory.data?.policies.membership_requires_verification === true
+  const visible = (item: Parameters<typeof navigationItemVisible>[0]) =>
+    navigationItemVisible(item, permissions, membershipReview)
+  const groups = navigationGroups
+    .map((group) => ({
+      ...group,
+      items: group.items
+        .filter(visible)
+        .map((item) => personalizeItem(item, permissions)),
+    }))
+    .filter((group) => group.items.length > 0)
+  const catalogs = catalogGroups
+    .map((group) => ({ ...group, items: group.items.filter(visible) }))
+    .filter((group) => group.items.length > 0)
+
+  return {
+    groups,
+    catalogs,
+    accountId: user.data?.id,
+    isLoading: access.isLoading,
+    isError: access.isError,
+    searchGroups: [
+      {
+        id: "personal",
+        label: "Your Workspace",
+        items: [dashboardItem, ...personalItems],
+      },
+      ...groups.filter((group) => group.id !== "catalogs"),
+      {
+        id: "catalogs",
+        label: "Categories & Frameworks",
+        items: [
+          ...(visible(catalogHub) ? [catalogHub] : []),
+          ...catalogs.flatMap((group) => group.items),
+        ],
+      },
+    ].filter((group) => group.items.length > 0),
+  }
+}

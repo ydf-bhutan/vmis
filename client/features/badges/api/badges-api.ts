@@ -21,6 +21,8 @@ export function listBadgeRules(filters: BadgeFilters, signal?: AbortSignal) {
     page: String(filters.page),
     page_size: "10",
     search: filters.search,
+    sort_by: "name",
+    sort_order: filters.sort_order ?? "asc",
   })
   if (filters.status !== "all")
     params.set("is_active", String(filters.status === "active"))

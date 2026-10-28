@@ -67,7 +67,7 @@ export function LoginForm() {
             autoComplete="email"
             placeholder="m@example.com"
             disabled={login.isPending}
-            className="h-[30px] rounded-[9px] border-input bg-background/40 px-2 text-xs shadow-none placeholder:text-muted-foreground focus-visible:bg-card/75"
+            className="border-input bg-background/40 px-2 text-xs shadow-none placeholder:text-muted-foreground focus-visible:bg-card/75"
           />
         </div>
 
@@ -93,9 +93,11 @@ export function LoginForm() {
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               disabled={login.isPending}
-              className="h-[30px] rounded-[9px] border-input bg-background/40 px-2 pr-9 text-xs shadow-none focus-visible:bg-card/75"
+              className="border-input bg-background/40 px-2 pr-11 text-xs shadow-none focus-visible:bg-card/75"
             />
-            <button
+            <Button
+              variant="ghost"
+              size="icon"
               type="button"
               aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
@@ -103,7 +105,7 @@ export function LoginForm() {
               title={showPassword ? "Hide password" : "Show password"}
               disabled={login.isPending}
               onClick={() => setShowPassword((visible) => !visible)}
-              className="absolute inset-y-0 right-0 z-10 flex w-9 items-center justify-center rounded-r-[9px] text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
+              className="absolute inset-y-0 right-0 z-10 flex items-center justify-center text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
             >
               {showPassword ? (
                 <EyeOff
@@ -113,7 +115,7 @@ export function LoginForm() {
               ) : (
                 <Eye aria-hidden="true" className="size-[18px] stroke-[2.25]" />
               )}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -132,7 +134,7 @@ export function LoginForm() {
           type="submit"
           loading={login.isPending}
           disabled={login.isPending}
-          className="h-[38px] w-full rounded-lg bg-primary-button text-xs font-medium text-primary-button-foreground hover:bg-primary-button-hover"
+          className="w-full bg-primary-button text-xs font-medium text-primary-button-foreground hover:bg-primary-button-hover"
         >
           {login.isPending ? "Signing in..." : "Login"}
         </Button>

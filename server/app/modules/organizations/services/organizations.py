@@ -187,6 +187,21 @@ async def create_type(
     return row
 
 
+async def delete_type(
+    db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID
+) -> None:
+    actor.require("organizations.types.delete")
+    async with mutation(db):
+        row = found(
+            await repo.get(db, OrganizationType, identifier, lock=True),
+            "Organization type",
+        )
+        await db.delete(row)
+        # Proposals and organizations retain RESTRICT references, including history.
+        await db.flush()
+        await emit(db, actor, "organization_type", identifier, "DELETED")
+
+
 async def update_type(
     db: AsyncSession,
     actor: WorkflowActor,

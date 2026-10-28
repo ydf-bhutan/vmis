@@ -3,9 +3,12 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { EllipsisVertical, Plus, Search } from "lucide-react"
+import { EllipsisVertical, LibraryBig, Plus, Search } from "lucide-react"
 import { toast } from "sonner"
 
+import { ListEmptyState } from "@/components/empty-state"
+import { ListToolbar } from "@/components/list-toolbar"
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Input } from "@/components/ui/input"
@@ -96,11 +99,26 @@ export function ResourcesManagementPage() {
 
   return (
     <main className="w-full min-w-0 p-5 sm:p-7 lg:p-8">
-      <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-        Resources Library
-      </h1>
+      <PageTitle icon={LibraryBig}>Resources Library</PageTitle>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {manager
+          ? "Manage documents, guides, and learning materials for volunteers and coordinators."
+          : "Browse documents, guides, and learning materials available to you."}
+      </p>
 
-      <div className="mt-7 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <ListToolbar
+        className="mt-7 mb-4"
+        actions={
+          access.can("resources.create") && (
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/resources/new" />}
+            >
+              <Plus className="size-4" /> New Resource
+            </Button>
+          )
+        }
+      >
         <div className="relative w-full sm:w-96">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -111,7 +129,7 @@ export function ResourcesManagementPage() {
             }}
             placeholder="Search..."
             aria-label="Search resources"
-            className="h-9 bg-card pl-9"
+            className="bg-card pl-9"
           />
         </div>
         {manager && (
@@ -123,7 +141,7 @@ export function ResourcesManagementPage() {
           >
             <SelectTrigger
               aria-label="Filter resources by status"
-              className="h-9 w-full bg-card sm:w-36"
+              className="w-full bg-card sm:w-36"
             >
               <SelectValue>
                 {filters.status === "ALL"
@@ -142,17 +160,7 @@ export function ResourcesManagementPage() {
             </SelectContent>
           </Select>
         )}
-        {access.can("resources.create") && (
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/resources/new" />}
-            variant="outline"
-            className="h-9 bg-card sm:ml-auto"
-          >
-            <Plus className="size-4" /> New Resource
-          </Button>
-        )}
-      </div>
+      </ListToolbar>
 
       {query.isError ? (
         <div role="alert" className="rounded-lg border bg-card p-5">
@@ -172,9 +180,37 @@ export function ResourcesManagementPage() {
           ))}
         </div>
       ) : query.data.data.length === 0 ? (
-        <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-          No resources found.
-        </div>
+        <ListEmptyState
+          icon={LibraryBig}
+          title="No resources yet"
+          description="Documents, guides, and learning materials will appear here once they are available."
+          filtered={Boolean(
+            search.trim() ||
+            filters.status !== "ALL" ||
+            filters.category_id !== "ALL" ||
+            filters.page > 1
+          )}
+          onReset={() => {
+            setSearch("")
+            setFilters({
+              ...filters,
+              page: 1,
+              status: "ALL",
+              category_id: "ALL",
+            })
+          }}
+          createAction={
+            access.can("resources.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/resources/new" />}
+              >
+                <Plus />
+                New Resource
+              </Button>
+            )
+          }
+        />
       ) : (
         <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
           <Table className="min-w-[900px] table-fixed text-sm">

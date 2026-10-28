@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react"
 import { Download, Eye, FileText, Search, Video } from "lucide-react"
 
+import { ListEmptyState } from "@/components/empty-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -82,7 +83,7 @@ function ResourceCard({ resource }: { resource: ResourceItem }) {
                     rel="noopener noreferrer"
                   />
                 }
-                className="h-11 w-full rounded-xl border-[#ddd5ca] sm:w-auto"
+                className="w-full border-[#ddd5ca] sm:w-auto"
               >
                 <Eye aria-hidden="true" /> View
               </Button>
@@ -238,14 +239,19 @@ export function ResourcesLibrary() {
             ))}
           </ul>
         ) : (
-          <div className="mt-8 rounded-2xl border border-dashed border-[#ddd5ca] bg-white px-5 py-16 text-center">
-            <p className="font-semibold">No resources found</p>
-            <p className="mt-2 text-sm text-[#625950]">
-              {kind === "video"
-                ? "Video resources will appear here when they are available."
-                : "Try a different search or year."}
-            </p>
-          </div>
+          <ListEmptyState
+            className="mt-8"
+            icon={kind === "video" ? Video : FileText}
+            title={
+              kind === "video" ? "No video resources yet" : "No resources yet"
+            }
+            description="Resources will appear here when they are available."
+            filtered={Boolean(search.trim() || year !== "all")}
+            onReset={() => {
+              setSearch("")
+              setYear("all")
+            }}
+          />
         )}
       </div>
     </section>

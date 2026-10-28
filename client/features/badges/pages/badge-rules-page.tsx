@@ -1,4 +1,9 @@
 "use client"
+import { ListEmptyState } from "@/components/empty-state"
+import { PageTitle } from "@/components/page-title"
+import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
+import { SortableTableHead } from "@/components/ui/table-sort"
+import { CatalogStatusFilter } from "@/features/catalog-management/components/catalog-status-filter"
 
 import { useState } from "react"
 import Link from "next/link"
@@ -54,6 +59,13 @@ import {
   type BadgeRule,
 } from "../types/badge-rule"
 
+import {
+  CatalogBulkProvider,
+  CatalogBulkActions,
+  BulkSelectAll,
+  BulkSelectRow,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
+
 function Content() {
   const access = usePermissions(),
     queryClient = useQueryClient()
@@ -63,9 +75,15 @@ function Content() {
   const [filters, setFilters] = useState<Omit<BadgeFilters, "page" | "search">>(
     { status: "all", recipient: "all", measurement: "all", method: "all" }
   )
+  const [sortOrder, setSortOrder] = useState<SortDirection>("asc")
   const [expanded, setExpanded] = useState(false)
   const [deleting, setDeleting] = useState<BadgeRule | null>(null)
-  const query = useBadgeRules({ ...filters, page, search: debounced }),
+  const query = useBadgeRules({
+      ...filters,
+      page,
+      search: debounced,
+      sort_order: sortOrder,
+    }),
     options = useBadgeOptions()
   const pages = Math.max(1, query.data?.meta.total_pages ?? 1)
   if (query.data && page > pages) setPage(pages)
@@ -96,114 +114,172 @@ function Content() {
     setFilters({ ...filters, [key]: value })
     setPage(1)
   }
-  const count = Object.values(filters).filter((value) => value !== "all").length
+  const count = [filters.recipient, filters.measurement, filters.method].filter(
+    (value) => value !== "all"
+  ).length
   return (
-    <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
-      <h1 className="flex items-start gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-        <Trophy className="mt-0.5 size-5 shrink-0" />
-        Badge and Milestone Rule Management
-      </h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Create and manage recognition rules for volunteer or coordinator
-        milestones.
-      </p>
-      <div className="mt-7 mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="h-9 bg-card pl-9"
-            value={search}
-            maxLength={255}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setPage(1)
-            }}
-            placeholder="Search rules"
-            aria-label="Search rules"
+    <CatalogBulkProvider
+      records={query.data?.data ?? []}
+      scope={JSON.stringify([page, search, filters, sortOrder])}
+      disabled={query.isFetching || search.trim() !== debounced}
+      onDelete={canDelete ? deleteBadgeRule : undefined}
+      onDeactivate={
+        access.can("badge_rules.deactivate")
+          ? (id) => setBadgeStatus(id, false)
+          : undefined
+      }
+      onReactivate={
+        access.can("badge_rules.deactivate")
+          ? (id) => setBadgeStatus(id, true)
+          : undefined
+      }
+      onComplete={invalidate}
+    >
+      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
+        <PageTitle icon={Trophy}>Badge and Milestone Rule Management</PageTitle>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Create and manage recognition rules for volunteer or coordinator
+          milestones.
+        </p>
+        <div className="mt-7 mb-4 flex flex-wrap items-center gap-3">
+          <div className="relative w-full sm:w-[280px]">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="bg-card pl-9"
+              value={search}
+              maxLength={255}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setPage(1)
+              }}
+              placeholder="Search rules"
+              aria-label="Search rules"
+            />
+          </div>
+          <CatalogStatusFilter
+            value={filters.status}
+            onChange={(value) => filter("status", value)}
           />
-        </div>
-        <Button
-          variant="outline"
-          className="h-9 bg-card"
-          onClick={() => setExpanded(!expanded)}
-          aria-expanded={expanded}
-          aria-controls="badge-filters"
-        >
-          <SlidersHorizontal className="size-4" />
-          Filters{count ? ` (${count})` : ""}
-        </Button>
-        {access.can("badge_rules.create") && (
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/badge-rules/new" />}
-            variant="default"
-            className="h-9 sm:ml-auto"
-          >
-            <Plus className="size-4" />
-            Add Rule
-          </Button>
-        )}
-      </div>
-      {expanded && (
-        <div
-          id="badge-filters"
-          className="mb-4 space-y-4 rounded-lg border bg-card p-4"
-        >
-          {options.isError ? (
-            <div role="alert" className="text-sm">
-              {options.error.message}
-              <Button variant="link" onClick={() => void options.refetch()}>
-                Retry filters
-              </Button>
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Choice
-                label="Status"
-                value={filters.status}
-                onChange={(v) => filter("status", v)}
-                options={[
-                  { value: "all", label: "All statuses" },
-                  { value: "active", label: "Active" },
-                  { value: "inactive", label: "Inactive" },
-                ]}
-              />
-              <Choice
-                label="Recipient"
-                value={filters.recipient}
-                onChange={(v) => filter("recipient", v)}
-                disabled={options.isPending}
-                options={[
-                  { value: "all", label: "All recipients" },
-                  ...(options.data?.eligible_user_types ?? []),
-                ]}
-              />
-              <Choice
-                label="Measurement"
-                value={filters.measurement}
-                onChange={(v) => filter("measurement", v)}
-                disabled={options.isPending}
-                options={[
-                  { value: "all", label: "All measurements" },
-                  ...(options.data?.measurement_types ?? []),
-                ]}
-              />
-              <Choice
-                label="Award Method"
-                value={filters.method}
-                onChange={(v) => filter("method", v)}
-                disabled={options.isPending}
-                options={[
-                  { value: "all", label: "All methods" },
-                  ...(options.data?.award_methods ?? []),
-                ]}
-              />
-            </div>
-          )}
           <Button
             variant="outline"
-            size="sm"
-            onClick={() => {
+            className="bg-card"
+            onClick={() => setExpanded(!expanded)}
+            aria-expanded={expanded}
+            aria-controls="badge-filters"
+          >
+            <SlidersHorizontal className="size-4" />
+            More filters{count ? ` (${count})` : ""}
+          </Button>
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            <CatalogBulkActions />{" "}
+            {access.can("badge_rules.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/badge-rules/new" />}
+                variant="default"
+              >
+                <Plus className="size-4" />
+                Add Rule
+              </Button>
+            )}
+          </div>
+        </div>
+        {expanded && (
+          <div
+            id="badge-filters"
+            className="mb-4 space-y-4 rounded-lg border bg-card p-4"
+          >
+            {options.isError ? (
+              <div role="alert" className="text-sm">
+                {options.error.message}
+                <Button variant="link" onClick={() => void options.refetch()}>
+                  Retry filters
+                </Button>
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Choice
+                  label="Recipient"
+                  value={filters.recipient}
+                  onChange={(v) => filter("recipient", v)}
+                  disabled={options.isPending}
+                  options={[
+                    { value: "all", label: "All recipients" },
+                    ...(options.data?.eligible_user_types ?? []),
+                  ]}
+                />
+                <Choice
+                  label="Measurement"
+                  value={filters.measurement}
+                  onChange={(v) => filter("measurement", v)}
+                  disabled={options.isPending}
+                  options={[
+                    { value: "all", label: "All measurements" },
+                    ...(options.data?.measurement_types ?? []),
+                  ]}
+                />
+                <Choice
+                  label="Award Method"
+                  value={filters.method}
+                  onChange={(v) => filter("method", v)}
+                  disabled={options.isPending}
+                  options={[
+                    { value: "all", label: "All methods" },
+                    ...(options.data?.award_methods ?? []),
+                  ]}
+                />
+              </div>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setFilters({
+                  status: "all",
+                  recipient: "all",
+                  measurement: "all",
+                  method: "all",
+                })
+                setPage(1)
+              }}
+            >
+              Reset filters
+            </Button>
+          </div>
+        )}
+        {query.isError ? (
+          <div role="alert" className="rounded-lg border bg-card p-5">
+            <p>{query.error.message}</p>
+            <Button
+              variant="outline"
+              className="mt-3"
+              onClick={() => void query.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : query.isPending ? (
+          <div
+            role="status"
+            aria-label="Loading badge rules"
+            className="space-y-4 rounded-lg border bg-card p-5"
+          >
+            {Array.from({ length: 5 }, (_, i) => (
+              <Skeleton key={i} className="h-6 w-full" />
+            ))}
+          </div>
+        ) : query.data.data.length === 0 ? (
+          <ListEmptyState
+            icon={Trophy}
+            title={"No badge rules yet"}
+            description={
+              "Recognition rules will appear here once they have been added."
+            }
+            filtered={Boolean(
+              search.trim() || filters.status !== "all" || count > 0 || page > 1
+            )}
+            onReset={() => {
+              setSearch("")
               setFilters({
                 status: "all",
                 recipient: "all",
@@ -212,203 +288,194 @@ function Content() {
               })
               setPage(1)
             }}
-          >
-            Reset filters
-          </Button>
-        </div>
-      )}
-      {query.isError ? (
-        <div role="alert" className="rounded-lg border bg-card p-5">
-          <p>{query.error.message}</p>
-          <Button
-            variant="outline"
-            className="mt-3"
-            onClick={() => void query.refetch()}
-          >
-            Retry
-          </Button>
-        </div>
-      ) : query.isPending ? (
-        <div
-          role="status"
-          aria-label="Loading badge rules"
-          className="space-y-4 rounded-lg border bg-card p-5"
-        >
-          {Array.from({ length: 5 }, (_, i) => (
-            <Skeleton key={i} className="h-6 w-full" />
-          ))}
-        </div>
-      ) : (
-        <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
-          <Table className="min-w-[1100px] table-fixed text-sm">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-14 pl-4">No.</TableHead>
-                <TableHead className="w-[20%]">Badge or Milestone</TableHead>
-                <TableHead className="w-[20%]">Measurement</TableHead>
-                <TableHead className="w-[17%]">Required Threshold</TableHead>
-                <TableHead className="w-28">Award Method</TableHead>
-                <TableHead className="w-[14%]">Recipient</TableHead>
-                <TableHead className="w-40">Status</TableHead>
-                <TableHead className="w-20">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {query.data.data.map((record, i) => (
-                <TableRow key={record.id}>
-                  <TableCell className="pl-4">
-                    {(page - 1) * 10 + i + 1}
-                  </TableCell>
-                  <TableCell
-                    className="truncate font-medium"
-                    title={record.name}
-                  >
-                    {record.name}
-                  </TableCell>
-                  <TableCell
-                    className="truncate"
-                    title={badgeLabels[record.measurement_type]}
-                  >
-                    {badgeLabels[record.measurement_type]}
-                  </TableCell>
-                  <TableCell
-                    className="truncate"
-                    title={thresholdLabel(record)}
-                  >
-                    {thresholdLabel(record)}
-                  </TableCell>
-                  <TableCell>{badgeLabels[record.award_method]}</TableCell>
-                  <TableCell
-                    className="truncate"
-                    title={badgeLabels[record.eligible_user_type]}
-                  >
-                    {badgeLabels[record.eligible_user_type]}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        checked={record.is_active}
-                        disabled={!access.can("badge_rules.deactivate") || busy}
-                        aria-label={`${record.is_active ? "Deactivate" : "Activate"} ${record.name}`}
-                        onCheckedChange={(active) =>
-                          status.mutate({ record, active })
-                        }
-                      />
-                      <Badge variant={record.is_active ? "active" : "inactive"}>
-                        {record.is_active ? "Active" : "Inactive"}
-                      </Badge>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    {canEdit || canDelete ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              disabled={busy}
-                              aria-label={`Actions for ${record.name}`}
-                            />
-                          }
-                        >
-                          <EllipsisVertical className="size-4" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {canEdit && (
-                            <DropdownMenuItem
-                              render={
-                                <Link
-                                  href={`/dashboard/badge-rules/${record.id}/edit`}
-                                />
-                              }
-                            >
-                              <Pencil className="size-4" />
-                              Edit
-                            </DropdownMenuItem>
-                          )}
-                          {canDelete && (
-                            <DropdownMenuItem
-                              className="text-destructive"
-                              onClick={() => {
-                                remove.reset()
-                                setDeleting(record)
-                              }}
-                            >
-                              <Trash2 className="size-4" />
-                              Delete
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-              {!query.data.data.length && (
-                <TableRow>
-                  <TableCell colSpan={8} className="py-14 text-center">
-                    <Trophy className="mx-auto mb-3 size-8 text-muted-foreground" />
-                    <p className="font-medium">No badge rules found</p>
-                    <p className="mt-1 text-muted-foreground">
-                      {search || count
-                        ? "Try a different search or filter."
-                        : "Add a recognition rule to get started."}
-                    </p>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-          <DataTablePagination
-            page={Math.min(page, pages)}
-            pageSize={10}
-            totalItems={query.data.meta.total_items}
-            onPageChange={setPage}
+            createAction={
+              access.can("badge_rules.create") && (
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/dashboard/badge-rules/new" />}
+                  variant="default"
+                >
+                  <Plus className="size-4" />
+                  Add Rule
+                </Button>
+              )
+            }
           />
-        </div>
-      )}
-      <AlertDialog
-        open={Boolean(deleting)}
-        onOpenChange={(open) => {
-          if (!open && !remove.isPending) setDeleting(null)
-        }}
-      >
-        <AlertDialogPortal>
-          <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>Delete Badge Rule?</AlertDialogTitle>
-            <AlertDialogDescription className="wrap-anywhere">
-              Permanently delete “{deleting?.name}” and its rule definition?
-              This cannot be undone. Deactivate it to preserve the record.
-            </AlertDialogDescription>
-            {remove.isError && (
-              <p role="alert" className="text-sm text-destructive">
-                {remove.error.message}
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                disabled={remove.isPending}
-                onClick={() => setDeleting(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={remove.isPending}
-                onClick={() => deleting && remove.mutate(deleting.id)}
-              >
-                {remove.isPending ? "Deleting…" : "Delete"}
-              </Button>
-            </div>
-          </AlertDialogPopup>
-        </AlertDialogPortal>
-      </AlertDialog>
-    </main>
+        ) : (
+          <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
+            <Table className="min-w-[1100px] table-fixed text-sm">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-20 pl-4">
+                    <BulkSelectAll>No.</BulkSelectAll>
+                  </TableHead>
+                  <SortableTableHead
+                    className="w-[20%]"
+                    label="Badge or Milestone"
+                    direction={sortOrder}
+                    onSort={() => {
+                      setSortOrder(nextSortDirection(sortOrder))
+                      setPage(1)
+                    }}
+                  />
+                  <TableHead className="w-[20%]">Measurement</TableHead>
+                  <TableHead className="w-[17%]">Required Threshold</TableHead>
+                  <TableHead className="w-28">Award Method</TableHead>
+                  <TableHead className="w-[14%]">Recipient</TableHead>
+                  <TableHead className="w-40">Status</TableHead>
+                  <TableHead className="w-20">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {query.data.data.map((record, i) => (
+                  <TableRow key={record.id}>
+                    <TableCell className="pl-4">
+                      <BulkSelectRow id={record.id} name={record.name}>
+                        {(page - 1) * 10 + i + 1}
+                      </BulkSelectRow>
+                    </TableCell>
+                    <TableCell
+                      className="truncate font-medium"
+                      title={record.name}
+                    >
+                      {record.name}
+                    </TableCell>
+                    <TableCell
+                      className="truncate"
+                      title={badgeLabels[record.measurement_type]}
+                    >
+                      {badgeLabels[record.measurement_type]}
+                    </TableCell>
+                    <TableCell
+                      className="truncate"
+                      title={thresholdLabel(record)}
+                    >
+                      {thresholdLabel(record)}
+                    </TableCell>
+                    <TableCell>{badgeLabels[record.award_method]}</TableCell>
+                    <TableCell
+                      className="truncate"
+                      title={badgeLabels[record.eligible_user_type]}
+                    >
+                      {badgeLabels[record.eligible_user_type]}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={record.is_active}
+                          disabled={
+                            !access.can("badge_rules.deactivate") || busy
+                          }
+                          aria-label={`${record.is_active ? "Deactivate" : "Activate"} ${record.name}`}
+                          onCheckedChange={(active) =>
+                            status.mutate({ record, active })
+                          }
+                        />
+                        <Badge
+                          variant={record.is_active ? "active" : "inactive"}
+                        >
+                          {record.is_active ? "Active" : "Inactive"}
+                        </Badge>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {canEdit || canDelete ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                disabled={busy}
+                                aria-label={`Actions for ${record.name}`}
+                              />
+                            }
+                          >
+                            <EllipsisVertical className="size-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {canEdit && (
+                              <DropdownMenuItem
+                                render={
+                                  <Link
+                                    href={`/dashboard/badge-rules/${record.id}/edit`}
+                                  />
+                                }
+                              >
+                                <Pencil className="size-4" />
+                                Edit
+                              </DropdownMenuItem>
+                            )}
+                            {canDelete && (
+                              <DropdownMenuItem
+                                className="text-destructive"
+                                onClick={() => {
+                                  remove.reset()
+                                  setDeleting(record)
+                                }}
+                              >
+                                <Trash2 className="size-4" />
+                                Delete
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <DataTablePagination
+              page={Math.min(page, pages)}
+              pageSize={10}
+              totalItems={query.data.meta.total_items}
+              onPageChange={setPage}
+            />
+          </div>
+        )}
+        <AlertDialog
+          open={Boolean(deleting)}
+          onOpenChange={(open) => {
+            if (!open && !remove.isPending) setDeleting(null)
+          }}
+        >
+          <AlertDialogPortal>
+            <AlertDialogBackdrop />
+            <AlertDialogPopup>
+              <AlertDialogTitle>Delete Badge Rule?</AlertDialogTitle>
+              <AlertDialogDescription className="wrap-anywhere">
+                Permanently delete “{deleting?.name}” and its rule definition?
+                This cannot be undone. Deactivate it to preserve the record.
+              </AlertDialogDescription>
+              {remove.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {remove.error.message}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="outline"
+                  disabled={remove.isPending}
+                  onClick={() => setDeleting(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  disabled={remove.isPending}
+                  onClick={() => deleting && remove.mutate(deleting.id)}
+                >
+                  {remove.isPending ? "Deleting…" : "Delete"}
+                </Button>
+              </div>
+            </AlertDialogPopup>
+          </AlertDialogPortal>
+        </AlertDialog>
+      </main>
+    </CatalogBulkProvider>
   )
 }
 export function BadgeRulesPage() {

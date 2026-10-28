@@ -16,6 +16,7 @@ import {
   Users,
 } from "lucide-react"
 import { toast } from "sonner"
+import { PageTitle } from "@/components/page-title"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -231,10 +232,7 @@ export function AnnouncementDetailPage({
 
       <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            <Megaphone className="size-5" />
-            Announcement Details
-          </h1>
+          <PageTitle icon={Megaphone}>Announcement Details</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Review the announcement, audience, attachments, and publication
             information.
@@ -339,7 +337,7 @@ export function AnnouncementDetailPage({
                         form: "",
                       }))
                     }}
-                    className="min-h-36 resize-y bg-background"
+                    className="resize-y bg-background"
                   />
                   {errors.form && (
                     <p className="text-sm text-destructive" role="alert">

@@ -1,5 +1,6 @@
 "use client"
 
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -12,6 +13,9 @@ import {
   UserRoundPlus,
 } from "lucide-react"
 
+import { ListEmptyState } from "@/components/empty-state"
+import { ListToolbar } from "@/components/list-toolbar"
+import { PageTitle } from "@/components/page-title"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
@@ -58,6 +62,7 @@ const initials = (name: string) =>
     .toUpperCase()
 
 export function UsersPage() {
+  const access = usePermissions()
   const queryClient = useQueryClient()
   const apiUsers = useManagedUsers()
   const users = useMemo(() => apiUsers.data ?? [], [apiUsers.data])
@@ -103,21 +108,12 @@ export function UsersPage() {
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-            <UserRoundPlus className="size-5" /> User Accounts
-          </h1>
+          <PageTitle icon={UserRoundPlus}>User Accounts</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Manage user accounts, roles, invitations, and access permissions
             across the platform.
           </p>
         </div>
-        <Button
-          nativeButton={false}
-          render={<Link href="/dashboard/users/new" />}
-          className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-        >
-          <Plus className="size-4" /> New User
-        </Button>
       </div>
       {apiUsers.isError ? (
         <div
@@ -136,7 +132,20 @@ export function UsersPage() {
           </Button>
         </div>
       ) : null}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <ListToolbar
+        className="mb-4"
+        actions={
+          access.can("users.create") && (
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/users/new" />}
+              className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+            >
+              <Plus className="size-4" /> New User
+            </Button>
+          )
+        }
+      >
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -147,13 +156,13 @@ export function UsersPage() {
             }}
             placeholder="Search by name, email or role"
             aria-label="Search users"
-            className="h-9 bg-card pl-9"
+            className="bg-card pl-9"
           />
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button variant="outline" className="h-9 gap-2 bg-card">
+              <Button variant="outline" className="gap-2 bg-card">
                 <SlidersHorizontal className="size-4 text-muted-foreground" />
                 {filter === "ALL" ? "Status" : statusName[filter]}
               </Button>
@@ -180,7 +189,7 @@ export function UsersPage() {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
+      </ListToolbar>
       {apiUsers.isPending ? (
         <div
           role="status"
@@ -208,6 +217,32 @@ export function UsersPage() {
             ))}
           </div>
         </div>
+      ) : apiUsers.isError && filtered.length === 0 ? null : filtered.length ===
+        0 ? (
+        <ListEmptyState
+          icon={UserRoundPlus}
+          title={"No user accounts yet"}
+          description={
+            "User accounts will appear here once they have been created."
+          }
+          filtered={Boolean(search.trim() || filter !== "ALL")}
+          onReset={() => {
+            setSearch("")
+            setFilter("ALL")
+            setPage(1)
+          }}
+          createAction={
+            access.can("users.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/users/new" />}
+                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+              >
+                <Plus className="size-4" /> New User
+              </Button>
+            )
+          }
+        />
       ) : (
         <div className="overflow-hidden rounded-lg border border-border bg-card">
           <div className="overflow-x-auto">
@@ -289,18 +324,6 @@ export function UsersPage() {
                     </TableCell>
                   </TableRow>
                 ))}
-                {filtered.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="px-4 py-12 text-center text-sm text-muted-foreground"
-                    >
-                      {apiUsers.isError
-                        ? "Users could not be loaded."
-                        : "No users match your search. Try another name or status."}
-                    </TableCell>
-                  </TableRow>
-                ) : null}
               </TableBody>
             </Table>
           </div>

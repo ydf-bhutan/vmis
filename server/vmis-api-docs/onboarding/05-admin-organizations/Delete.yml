@@ -1,0 +1,36 @@
+info:
+  name: Delete Organization type
+  type: http
+  seq: 99
+http:
+  method: DELETE
+  url: '{{base_url}}/admin/organization-types/{{organization_type_id}}'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{admin_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
+        for (const name of ["admin_token", "base_url", "organization_type_id"]) {
+          const value = lookup(name);
+          if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name);
+        }
+    - type: tests
+      code: |
+        test("Deleted unused catalog entry", () => {
+          expect(res.getStatus()).to.equal(200);
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody().data).to.equal(null);
+        });
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  forwardAuthorizationHeader: false
+docs: |
+  Permanently deletes the selected unused Organization type. Requires organizations.types.delete.
+  Set organization_type_id deliberately to a disposable/approved entry; referenced entries return 409.
+  Authentication/permission/missing-record errors are 401/403/404. Deletion emits audit/outbox atomically.

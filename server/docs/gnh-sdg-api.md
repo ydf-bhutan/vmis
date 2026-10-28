@@ -50,7 +50,7 @@ Create and replace requests accept `name` and optional plain-text `description`:
 }
 ```
 
-Names are required, trimmed, 1-120 characters, and unique case-insensitively, including inactive records. Descriptions are nullable, trimmed plain text up to 1,500 characters. New records are active. Use `PATCH .../{id}/status` with `{"is_active": false}` or `true` to change availability; PUT replaces the editable name/description fields and does not change the identifier.
+Names are required, trimmed, 1-255 characters, and unique case-insensitively, including inactive records. Descriptions are nullable, trimmed plain text up to 10,000 characters. New records are active. Use `PATCH .../{id}/status` with `{"is_active": false}` or `true` to change availability; PUT replaces the editable name/description fields and does not change the identifier.
 
 All three APIs accept and return catalog records without exposing a code or goal number. Create and replace accept name and description. Responses return `id`, `name`, `description`, and `is_active`; Focus Areas also return `created_at` and `updated_at`. The existing database columns remain internal storage fields and are not part of the API contract.
 

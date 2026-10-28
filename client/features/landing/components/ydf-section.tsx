@@ -64,8 +64,8 @@ export function YdfSection() {
                 rel="noopener noreferrer"
               />
             }
-            size="lg"
-            className="mt-8 h-11 rounded-xl px-5"
+
+            className="mt-8 px-5"
           >
             Learn more about YDF <ArrowUpRight aria-hidden="true" />
           </Button>

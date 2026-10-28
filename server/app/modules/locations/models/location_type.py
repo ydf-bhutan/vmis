@@ -16,6 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.shared.catalog_limits import CATALOG_NAME_MAX_LENGTH
 
 if TYPE_CHECKING:
     from app.modules.locations.models.country import Country
@@ -31,7 +32,7 @@ class LocationType(Base):
         ForeignKey("countries.id", ondelete="RESTRICT"), index=True
     )
     code: Mapped[str] = mapped_column(String(50))
-    name: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(String(CATALOG_NAME_MAX_LENGTH))
     category: Mapped[str] = mapped_column(String(30))
     level_order: Mapped[int] = mapped_column(SmallInteger)
     is_required: Mapped[bool] = mapped_column(

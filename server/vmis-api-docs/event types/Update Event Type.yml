@@ -41,7 +41,7 @@ docs: |
 
   `PUT /api/v1/event-types/{{event_type_id}}`. Permission: `event_types.update`. Success: `200`.
 
-  Replaces name and description only. name is required (1-100 trimmed characters); omitted description clears it. Use the status endpoint to change availability; is_active is rejected here with 422.
+  Replaces name and description only. name is required (1-255 trimmed characters); omitted description clears it. Use the status endpoint to change availability; is_active is rejected here with 422.
 
   Success uses `{ success: true, message, data }`; list also includes `meta`.
   Record fields: `id`, `name`, `description`, `is_active`, `created_at`, `updated_at`.

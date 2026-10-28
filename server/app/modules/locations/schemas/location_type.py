@@ -6,10 +6,14 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.modules.locations.schemas.common import Code, Input, Read, UpdateInput
 from app.modules.locations.schemas.country import CountryResponse
+from app.shared.catalog_limits import CATALOG_NAME_MAX_LENGTH
 
 Category = Literal["ADMINISTRATIVE", "ELECTORAL", "URBAN", "LOCALITY", "OTHER"]
 TypeName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=CATALOG_NAME_MAX_LENGTH
+    ),
 ]
 
 

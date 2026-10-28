@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest"
+import {
+  catalogHub,
+  catalogItems,
+  catalogPermissions,
+  navigationGroups,
+  navigationItemActive,
+  navigationItemVisible,
+  personalizeItem,
+  routeMatches,
+} from "./navigation"
+
+describe("workspace navigation", () => {
+  it("exposes all twelve catalogs directly in one top-level group with an optional hub", () => {
+    expect(catalogItems).toHaveLength(12)
+    expect(new Set(catalogItems.map((item) => item.href)).size).toBe(12)
+    const sidebar = navigationGroups.flatMap((group) => group.items)
+    expect(
+      sidebar.filter((item) => item.href === catalogHub.href)
+    ).toHaveLength(1)
+    const group = navigationGroups.find((group) => group.id === "catalogs")!
+    expect(group.label).toBe("Categories & Frameworks")
+    expect(group.items.slice(0, -1)).toEqual(catalogItems)
+    expect(group.items.at(-1)).toMatchObject({
+      label: "View all",
+      href: catalogHub.href,
+    })
+    expect(
+      navigationGroups
+        .find((group) => group.id === "administration")!
+        .items.some((item) => item.href === catalogHub.href)
+    ).toBe(false)
+    expect(sidebar.some((item) => item.href === "#")).toBe(false)
+  })
+
+  it.each(catalogItems)(
+    "highlights the direct $label link on list, creation and edit pages",
+    (item) => {
+      for (const suffix of ["", "/new", "/some-id/edit", "/"]) {
+        expect(navigationItemActive(item.href + suffix, item)).toBe(true)
+        expect(navigationItemActive(item.href + suffix, catalogHub)).toBe(false)
+      }
+    }
+  )
+
+  it("does not confuse similarly prefixed routes or highlight Dashboard on every page", () => {
+    expect(routeMatches("/dashboard/users-archive", "/dashboard/users")).toBe(
+      false
+    )
+    expect(routeMatches("/dashboard/skills", "/dashboard")).toBe(false)
+    expect(navigationItemActive("/dashboard/skills-other", catalogHub)).toBe(
+      false
+    )
+  })
+
+  it("shows the hub only when at least one catalog is accessible", () => {
+    expect(navigationItemVisible(catalogHub, new Set(), false)).toBe(false)
+    for (const permission of catalogPermissions) {
+      expect(
+        navigationItemVisible(catalogHub, new Set([permission]), false)
+      ).toBe(true)
+    }
+  })
+
+  it("uses the organization-type management permission required by its page", () => {
+    const item = catalogItems.find(
+      (item) => item.href === "/dashboard/organization-types"
+    )!
+    expect(
+      navigationItemVisible(
+        item,
+        new Set(["organizations.types.manage"]),
+        false
+      )
+    ).toBe(true)
+    expect(
+      navigationItemVisible(item, new Set(["organizations.read"]), false)
+    ).toBe(false)
+  })
+
+  it("requires both review permission and enabled policy for membership requests", () => {
+    const item = navigationGroups
+      .flatMap((group) => group.items)
+      .find((item) => item.membershipReview)!
+    expect(navigationItemVisible(item, new Set(), true)).toBe(false)
+    expect(navigationItemVisible(item, new Set(item.permissions), false)).toBe(
+      false
+    )
+    expect(navigationItemVisible(item, new Set(item.permissions), true)).toBe(
+      true
+    )
+  })
+
+  it("routes participants to their own testimonials while retaining manager navigation", () => {
+    const item = navigationGroups
+      .flatMap((group) => group.items)
+      .find((item) => item.href === "/dashboard/testimonials")!
+    expect(
+      personalizeItem(item, new Set(["testimonials.read_own"]))
+    ).toMatchObject({
+      label: "My Testimonials",
+      href: "/dashboard/testimonials/mine",
+    })
+    expect(personalizeItem(item, new Set(["testimonials.read_all"]))).toBe(item)
+  })
+})

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -54,7 +55,7 @@ export function SetPasswordForm() {
   }
   return (
     <div className="w-full space-y-5">
-      <h1 className="text-2xl font-semibold">Set your VMIS password</h1>
+      <PageTitle>Set your VMIS password</PageTitle>
       {complete ? (
         <div className="space-y-4" role="status">
           <p>Your password has been saved. Sign in to continue.</p>

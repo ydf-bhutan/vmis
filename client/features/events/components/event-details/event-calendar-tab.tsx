@@ -3,6 +3,7 @@
 import Link from "next/link"
 import type { EventDetailsTabsContext } from "./event-details-tabs-context"
 import type { CalendarView } from "./event-details-tabs-context"
+import { EmptyState } from "@/components/empty-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -80,7 +81,7 @@ export function EventCalendarTab({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-8 shrink-0"
+                className="shrink-0"
                 aria-label={`Previous ${calendarView}`}
                 onClick={() => navigateCalendar(-1)}
               >
@@ -89,7 +90,7 @@ export function EventCalendarTab({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-8 shrink-0"
+                className="shrink-0"
                 aria-label={`Next ${calendarView}`}
                 onClick={() => navigateCalendar(1)}
               >
@@ -186,7 +187,7 @@ export function EventCalendarTab({
                               })}
                               aria-pressed={calendarDate === key}
                               onClick={() => selectCalendarDate(day)}
-                              className={`size-8 p-0 ${day.getMonth() !== calendarMonth.getMonth() ? "text-muted-foreground/50" : ""}`}
+                              className={`p-0 ${day.getMonth() !== calendarMonth.getMonth() ? "text-muted-foreground/50" : ""}`}
                             >
                               {day.getDate()}
                             </Button>
@@ -330,9 +331,11 @@ export function EventCalendarTab({
                         </Link>
                       ))}
                       {eventsOnCalendarDate(selectedDate).length === 0 && (
-                        <p className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
-                          No events are scheduled for this date.
-                        </p>
+                        <EmptyState
+                          title="No events on this date"
+                          description="Choose another date to view scheduled events."
+                          className="py-8 sm:py-8"
+                        />
                       )}
                     </div>
                   ) : calendarView === "week" ? (
@@ -370,7 +373,7 @@ export function EventCalendarTab({
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => selectCalendarDate(day)}
-                                className="h-7 w-full justify-start p-1 text-xs"
+                                className="w-full justify-start p-1 text-xs"
                               >
                                 View day
                               </Button>
@@ -476,9 +479,11 @@ export function EventCalendarTab({
                 </Link>
               ))
             ) : calendarQuery.isSuccess ? (
-              <p className="rounded-lg border p-6 text-sm text-muted-foreground">
-                No events are scheduled for this date.
-              </p>
+              <EmptyState
+                title="No events on this date"
+                description="Choose another date to view scheduled events."
+                className="py-8 sm:py-8"
+              />
             ) : null}
           </section>
         )}

@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useRef, type ReactNode } from "react"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, ClipboardList, type LucideIcon } from "lucide-react"
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 
@@ -12,12 +13,14 @@ export function RecordPage({
   onClose,
   children,
   pending = false,
+  icon = ClipboardList,
 }: {
   title: string
   description: string
   onClose: () => void
   children: ReactNode
   pending?: boolean
+  icon?: LucideIcon
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -30,13 +33,14 @@ export function RecordPage({
           <ArrowLeft /> Back
         </Button>
         <div>
-          <h1
+          <PageTitle
+            icon={icon}
             ref={heading}
             tabIndex={-1}
-            className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere] outline-none sm:text-2xl"
+            className="[overflow-wrap:anywhere] outline-none"
           >
             {title}
-          </h1>
+          </PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         </div>
       </div>

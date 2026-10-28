@@ -14,13 +14,17 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.shared.catalog_limits import (
+    CATALOG_DESCRIPTION_MAX_LENGTH,
+    CATALOG_NAME_MAX_LENGTH,
+)
 
 
 class FocusArea(Base):
     __tablename__ = "focus_areas"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     code: Mapped[str] = mapped_column(String(50))
-    name: Mapped[str] = mapped_column(String(150))
+    name: Mapped[str] = mapped_column(String(CATALOG_NAME_MAX_LENGTH))
     description: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
     created_at: Mapped[datetime] = mapped_column(
@@ -33,7 +37,7 @@ class FocusArea(Base):
     __table_args__ = (
         CheckConstraint("length(btrim(name)) > 0", name="ck_focus_areas_name"),
         CheckConstraint(
-            "description IS NULL OR length(description) <= 1500",
+            f"description IS NULL OR length(description) <= {CATALOG_DESCRIPTION_MAX_LENGTH}",
             name="ck_focus_areas_description",
         ),
         CheckConstraint("code ~ '^[A-Z][A-Z0-9_]*$'", name="ck_focus_areas_code"),

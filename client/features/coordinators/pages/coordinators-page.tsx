@@ -1,4 +1,5 @@
 "use client"
+import { UsersRound } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
@@ -103,17 +104,21 @@ function CoordinatorList() {
         </PermissionGate>
       </main>
     )
+  const hasFilters = Boolean(
+    [search.trim(), type, !active, organization?.id, area?.id].filter(Boolean)
+      .length || page > 1
+  )
   return (
     <ManagementPage
       title="Coordinators"
       description="Find coordinators, review their assignments, and manage appointments."
-      action={
-        access.can(["coordinators.assignments.manage", "users.read"]) && (
-          <Button onClick={() => setAssigning(true)}>Add Coordinator</Button>
-        )
-      }
     >
       <FilterBar
+        action={
+          access.can(["coordinators.assignments.manage", "users.read"]) && (
+            <Button onClick={() => setAssigning(true)}>Add Coordinator</Button>
+          )
+        }
         activeCount={
           [search.trim(), type, !active, organization?.id, area?.id].filter(
             Boolean
@@ -190,16 +195,30 @@ function CoordinatorList() {
         />
       </FilterBar>
       <QueryState
+        emptyIcon={UsersRound}
+        emptyTitle={hasFilters ? "No matching records" : "No coordinators yet"}
+        emptyMessage={
+          hasFilters
+            ? "No coordinators match the selected filters."
+            : "Assigned coordinators will appear here."
+        }
+        emptyAction={
+          hasFilters ? (
+            <Button variant="outline" onClick={clear}>
+              Clear Filters
+            </Button>
+          ) : (
+            access.can(["coordinators.assignments.manage", "users.read"]) && (
+              <Button onClick={() => setAssigning(true)}>
+                Add Coordinator
+              </Button>
+            )
+          )
+        }
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
-        emptyMessage="No coordinators match the selected filters."
-        emptyAction={
-          <Button variant="outline" onClick={clear}>
-            Clear Filters
-          </Button>
-        }
       >
         <RecordsTable
           headers={["Coordinator", "Email", "Assignments", "Actions"]}

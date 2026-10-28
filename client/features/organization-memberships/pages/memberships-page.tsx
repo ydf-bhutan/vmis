@@ -1,4 +1,5 @@
 "use client"
+import { UsersRound } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
@@ -84,6 +85,9 @@ function MembershipList() {
         />
       </main>
     )
+  const hasFilters = Boolean(
+    [status, organization?.id].filter(Boolean).length || page > 1
+  )
   return (
     <ManagementPage
       title="Membership Requests"
@@ -128,11 +132,33 @@ function MembershipList() {
         />
       </FilterBar>
       <QueryState
+        emptyIcon={UsersRound}
+        emptyTitle={
+          hasFilters ? "No matching records" : "No membership requests yet"
+        }
+        emptyMessage={
+          hasFilters
+            ? "No membership requests match the selected filters."
+            : "Membership requests will appear here for review."
+        }
+        emptyAction={
+          hasFilters ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setStatus("PENDING")
+                setOrganization(null)
+                setPage(1)
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : null
+        }
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
-        emptyMessage="No membership requests match the selected filters."
       >
         <RecordsTable
           headers={[

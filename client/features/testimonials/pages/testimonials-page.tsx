@@ -6,6 +6,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Eye, MessageSquareQuote, Search, Send } from "lucide-react"
 import { toast } from "sonner"
 
+import { ListEmptyState } from "@/components/empty-state"
+import { PageTitle } from "@/components/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
@@ -208,10 +210,9 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-            <MessageSquareQuote className="size-5" />
+          <PageTitle icon={MessageSquareQuote}>
             {mode === "own" ? "My Testimonials" : "Testimonials"}
-          </h1>
+          </PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "admin"
               ? "Review and manage testimonials submitted by volunteers and coordinators."
@@ -241,7 +242,7 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
             }}
             placeholder="Search testimonials..."
             aria-label="Search testimonials"
-            className="h-9 bg-card pl-9"
+            className="bg-card pl-9"
           />
         </div>
         <Choice
@@ -309,11 +310,25 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
           ))}
         </div>
       ) : query.data.data.length === 0 ? (
-        <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-          {mode === "own" && !search && filters.status === "ALL"
-            ? "No submissions yet."
-            : "No testimonials found."}
-        </div>
+        <ListEmptyState
+          icon={MessageSquareQuote}
+          title={mode === "own" ? "No submissions yet" : "No testimonials yet"}
+          description={
+            canSubmit
+              ? "Share your Y-VIA experience using the submission form above."
+              : "Submitted testimonials will appear here once they are available."
+          }
+          filtered={Boolean(
+            search.trim() ||
+            filters.status !== "ALL" ||
+            filters.user_type !== "ALL" ||
+            filters.page > 1
+          )}
+          onReset={() => {
+            setSearch("")
+            setFilters({ ...filters, page: 1, status: "ALL", user_type: "ALL" })
+          }}
+        />
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
           <div className="overflow-x-auto">

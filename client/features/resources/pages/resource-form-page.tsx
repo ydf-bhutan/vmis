@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { PageTitle } from "@/components/page-title"
 import { FileUploadPicker } from "@/components/file-upload-picker"
 import {
   AlertDialog,
@@ -261,10 +262,10 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
 
       <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            <LibraryBig className="size-5" />{" "}
+          <PageTitle icon={LibraryBig}>
+            {" "}
             {editing ? "Edit Resource" : "Add Resource"}
-          </h1>
+          </PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {editing
               ? "Update the resource and its attachments."
@@ -409,7 +410,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
               placeholder="Describe what this resource contains..."
               maxLength={100000}
               rows={6}
-              className="min-h-32 resize-y bg-card"
+              className="resize-y bg-card"
             />
           </div>
 

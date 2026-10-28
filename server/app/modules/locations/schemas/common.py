@@ -10,13 +10,18 @@ from pydantic import (
     model_validator,
 )
 
+from app.shared.catalog_limits import CATALOG_NAME_MAX_LENGTH
+
 
 def uppercase(value: object) -> object:
     return value.strip().upper() if isinstance(value, str) else value
 
 
-Name150 = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)
+Name255 = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=CATALOG_NAME_MAX_LENGTH
+    ),
 ]
 Name200 = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)

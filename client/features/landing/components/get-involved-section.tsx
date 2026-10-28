@@ -112,7 +112,7 @@ export function GetInvolvedSection() {
                     nativeButton={false}
                     render={<Link href={role.href} />}
                     variant="outline"
-                    className="mt-4 h-auto min-h-9 w-full justify-between rounded-lg border-[#e8ddd1] bg-white px-3 text-left whitespace-normal text-[#29231d] hover:bg-[#fff7ec] hover:text-[#29231d] sm:w-fit"
+                    className="mt-4 h-auto w-full justify-between border-[#e8ddd1] bg-white px-3 text-left whitespace-normal text-[#29231d] hover:bg-[#fff7ec] hover:text-[#29231d] sm:w-fit"
                   >
                     {role.action} <ArrowUpRight aria-hidden="true" />
                   </Button>

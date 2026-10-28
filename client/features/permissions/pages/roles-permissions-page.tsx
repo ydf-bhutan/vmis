@@ -1,11 +1,15 @@
 "use client"
 
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import Link from "next/link"
 import { EllipsisVertical, Plus, Search, SlidersHorizontal } from "lucide-react"
 
+import { ListEmptyState } from "@/components/empty-state"
+import { ListToolbar } from "@/components/list-toolbar"
+import { PageTitle } from "@/components/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
@@ -35,6 +39,7 @@ import { rolePermissionKeys } from "@/features/permissions/api/query-keys"
 type StatusFilter = "all" | "active" | "inactive"
 
 export function RolesPermissionsPage() {
+  const access = usePermissions()
   const rolesQuery = useRoles()
   const permissionsQuery = usePermissionCatalog()
   const queryClient = useQueryClient()
@@ -90,20 +95,13 @@ export function RolesPermissionsPage() {
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-            <SlidersHorizontal className="size-5" /> Roles &amp; Permissions
-          </h1>
+          <PageTitle icon={SlidersHorizontal}>
+            Roles &amp; Permissions
+          </PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Manage roles, permissions, and access levels across the platform.
           </p>
         </div>
-        <Button
-          nativeButton={false}
-          render={<Link href="/dashboard/roles-permissions/new" />}
-          className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-        >
-          <Plus className="size-4" /> New Role
-        </Button>
       </div>
 
       {rolesQuery.isError || permissionsQuery.isError ? (
@@ -127,7 +125,20 @@ export function RolesPermissionsPage() {
         </div>
       ) : null}
 
-      <div className="mb-4 flex flex-wrap gap-3">
+      <ListToolbar
+        className="mb-4"
+        actions={
+          access.can("roles.create") && (
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/roles-permissions/new" />}
+              className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+            >
+              <Plus className="size-4" /> New Role
+            </Button>
+          )
+        }
+      >
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -138,13 +149,13 @@ export function RolesPermissionsPage() {
             }}
             placeholder="Search roles..."
             aria-label="Search roles"
-            className="h-9 bg-card pl-9"
+            className="bg-card pl-9"
           />
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button variant="outline" className="h-9 gap-2 bg-card px-3">
+              <Button variant="outline" className="gap-2 bg-card px-3">
                 <SlidersHorizontal className="size-4 text-muted-foreground" />
                 {statusLabel}
               </Button>
@@ -168,7 +179,7 @@ export function RolesPermissionsPage() {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
+      </ListToolbar>
 
       {rolesQuery.isPending || permissionsQuery.isPending ? (
         <div
@@ -180,6 +191,30 @@ export function RolesPermissionsPage() {
             <Skeleton key={index} className="h-11 w-full" />
           ))}
         </div>
+      ) : (rolesQuery.isError || permissionsQuery.isError) &&
+        filteredRoles.length === 0 ? null : filteredRoles.length === 0 ? (
+        <ListEmptyState
+          icon={SlidersHorizontal}
+          title={"No roles yet"}
+          description={"Roles will appear here once they have been created."}
+          filtered={Boolean(query.trim() || status !== "all")}
+          onReset={() => {
+            setQuery("")
+            setStatus("all")
+            setPage(1)
+          }}
+          createAction={
+            access.can("roles.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/roles-permissions/new" />}
+                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+              >
+                <Plus className="size-4" /> New Role
+              </Button>
+            )
+          }
+        />
       ) : (
         <div className="overflow-hidden rounded-lg border border-border bg-card">
           <div className="overflow-x-auto">
@@ -265,16 +300,6 @@ export function RolesPermissionsPage() {
                     </TableCell>
                   </TableRow>
                 ))}
-                {filteredRoles.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={5}
-                      className="px-4 py-12 text-center text-sm text-muted-foreground"
-                    >
-                      No roles match your search. Try another name or status.
-                    </TableCell>
-                  </TableRow>
-                ) : null}
               </TableBody>
             </Table>
           </div>

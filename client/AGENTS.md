@@ -1,9 +1,9 @@
 <!-- BEGIN:nextjs-agent-rules -->
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
-
 
 # VMIS frontend conventions
 
@@ -14,8 +14,13 @@ Read the [root instructions](../AGENTS.md) and this scoped guide before client e
 - Next.js App Router routes/layouts live in `app/`; compose feature pages instead of embedding transport/business logic in route files.
 - Keep domain APIs, query keys/hooks, schemas/types, components and pages under `features/<feature>/`. Shared primitives are in `components/ui/`; composition in `components/`; transport in `lib/api/`.
 - Always use shadcn/Base UI components for controls. If a required component is missing, add it with `pnpm exec shadcn add <component>` from `client/` and use it. Configuration is `components.json` (`base-nova`); do not prescribe Radix `asChild` APIs.
+- Use Base Nova's default control heights and radius tokens. Select an existing `size` variant instead of adding page-specific height or corner-radius classes; preserve the structural seams and inner sizing of compound controls.
 - Base UI links use `render={<Link ... />}` with `nativeButton={false}` and appropriate navigation semantics. Selects need `items`/labels so UUIDs are not displayed as raw values.
 - Preserve design tokens in `app/globals.css`, responsive layouts and reduced-motion handling. The app currently forces light theme even though dark tokens exist.
+- Application page titles use `components/page-title.tsx`: `text-xl` (20px), `font-semibold` (600) and `tracking-tight`. Its 20px icon is centered against the first 28px text line. Keep layout classes on the component; do not override its typography or icon sizing. Public marketing heroes retain their display typography.
+- Standard dashboard page headings include a relevant decorative icon and a short description beneath the title. Use `PageTitle`'s `icon` prop for new headings; reuse existing descriptive text or useful record metadata.
+- List pages place search and filters on the left and page actions on the right of the same toolbar, below the title. Use `components/list-toolbar.tsx` or the shared `FilterBar`; keep primary actions last and preserve right alignment when controls wrap.
+- Page empty states use `components/empty-state.tsx` with the shadcn Empty primitives: a decorative icon, short title, helpful description and relevant action. Use `ListEmptyState` for initial/filtered list states; hide empty table chrome, gate create actions by permission and preserve loading/error states.
 - Forms use controlled local state/native FormData and Zod or domain validation. React Hook Form is not the current architecture; SWR is installed but not the active request pattern.
 - Preserve accessible labels, keyboard/IME input, focus, loading/error/retry/empty states and draft recovery. Full-page management editors and domain document controls already exist.
 

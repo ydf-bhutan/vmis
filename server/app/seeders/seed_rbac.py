@@ -39,6 +39,10 @@ PERMISSIONS = {
     "qualifications.read": ("Read qualifications", "View qualification catalog."),
     "qualifications.create": ("Create qualifications", "Create qualification choices."),
     "qualifications.update": ("Update qualifications", "Edit qualification choices."),
+    "qualifications.delete": (
+        "Delete qualifications",
+        "Permanently delete unused qualification choices.",
+    ),
     "qualifications.deactivate": (
         "Activate or deactivate qualifications",
         "Change qualification availability.",
@@ -268,6 +272,7 @@ ROLE_DETAILS.update(
 )
 
 PERMISSION_CATEGORIES = {
+    "qualifications": "Categories & Frameworks",
     "announcements": "Organization & Administration",
     "testimonials": "Organization & Administration",
     "notifications": "Organization & Administration",
@@ -335,7 +340,11 @@ async def seed(session: AsyncSession) -> None:
 
     permissions: dict[str, Permission] = {}
     for code, (name, description) in PERMISSIONS.items():
-        category = PERMISSION_CATEGORIES.get(code.partition(".")[0], "Other")
+        category = (
+            "Categories & Frameworks"
+            if code == "organizations.types.delete"
+            else PERMISSION_CATEGORIES.get(code.partition(".")[0], "Other")
+        )
         permission = await session.scalar(
             select(Permission).where(Permission.code == code)
         )

@@ -26,8 +26,8 @@ export function ClosingCtaSection() {
           <Button
             nativeButton={false}
             render={<Link href="/register" />}
-            size="lg"
-            className="h-11 w-full rounded-xl px-5 sm:w-auto"
+
+            className="w-full px-5 sm:w-auto"
           >
             Join as Volunteer <ArrowUpRight aria-hidden="true" />
           </Button>
@@ -35,8 +35,8 @@ export function ClosingCtaSection() {
             nativeButton={false}
             render={<Link href="/join" />}
             variant="outline"
-            size="lg"
-            className="h-11 w-full rounded-xl border-[#e7ddd2] bg-white px-5 text-[#29231d] hover:bg-[#fff7ec] sm:w-auto"
+
+            className="w-full border-[#e7ddd2] bg-white px-5 text-[#29231d] hover:bg-[#fff7ec] sm:w-auto"
           >
             Apply as Coordinator
           </Button>

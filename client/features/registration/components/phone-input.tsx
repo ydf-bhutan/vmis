@@ -124,11 +124,11 @@ export function PhoneInput({
       }}
     >
       <InputGroup
-        className="h-10 overflow-hidden sm:h-8"
+        className="overflow-hidden"
         data-disabled={disabled || undefined}
         aria-label={label}
       >
-        <InputGroupAddon className="pr-2">
+        <InputGroupAddon className="py-0 pr-2">
           <ComboboxTrigger
             id={props.id + "-country"}
             aria-label={
@@ -142,7 +142,7 @@ export function PhoneInput({
               <InputGroupButton
                 type="button"
                 disabled={disabled}
-                className="h-8 gap-1.5 px-1.5 sm:h-6"
+                className="gap-1.5 px-1.5"
               />
             }
           >

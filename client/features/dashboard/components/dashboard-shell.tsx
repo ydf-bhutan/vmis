@@ -10,6 +10,8 @@ import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { userDisplayName } from "@/features/users/lib/user-identity"
 
 import { AppSidebar } from "@/features/dashboard/components/app-sidebar"
+import { NavigationSearch, NavigationSearchProvider } from "./navigation-search"
+import { CatalogNavigation } from "./catalog-navigation"
 import { useRoles } from "@/features/permissions/hooks/use-roles"
 import { UserAvatar } from "@/features/users/components/user-avatar"
 import {
@@ -36,6 +38,7 @@ type DashboardPage = {
 }
 
 const dashboardPages: DashboardPage[] = [
+  { route: "/dashboard/catalogs", title: "Categories & Frameworks" },
   {
     route: "/dashboard/testimonials/mine",
     title: "My Testimonials",
@@ -247,57 +250,63 @@ function DashboardHeader() {
           : (page?.details ?? `${sectionTitle} Details`)
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground md:px-6">
-      <div className="flex min-w-0 items-center gap-3">
-        <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1" />
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-foreground sm:px-4 md:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+        <SidebarTrigger
+          aria-label="Toggle sidebar"
+          className="-ml-1 shrink-0"
+        />
 
-        <Separator orientation="vertical" className="h-5" />
+        <Separator orientation="vertical" className="h-5 shrink-0" />
 
-        <Breadcrumb className="min-w-0">
-          <BreadcrumbList className="flex-nowrap gap-2 text-[13px]">
-            {isAnnouncementView ? (
-              <>
-                <BreadcrumbItem className="min-w-0">
+        <CatalogNavigation>
+          <Breadcrumb className="min-w-0 flex-1">
+            <BreadcrumbList className="flex-nowrap gap-2 sm:gap-3">
+              {isAnnouncementView ? (
+                <>
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbLink
+                      render={<Link href="/dashboard" />}
+                      className="truncate"
+                    >
+                      VMIS
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                </>
+              ) : null}
+              <BreadcrumbItem className="min-w-0">
+                {isNested && page ? (
                   <BreadcrumbLink
-                    render={<Link href="/dashboard" />}
+                    render={<Link href={page.route} />}
                     className="truncate"
                   >
-                    VMIS
+                    {sectionTitle}
                   </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-              </>
-            ) : null}
-            <BreadcrumbItem className="min-w-0">
-              {isNested && page ? (
-                <BreadcrumbLink
-                  render={<Link href={page.route} />}
-                  className="truncate"
-                >
-                  {sectionTitle}
-                </BreadcrumbLink>
-              ) : (
-                <BreadcrumbPage className="truncate">
-                  {sectionTitle}
-                </BreadcrumbPage>
-              )}
-            </BreadcrumbItem>
-
-            {isNested ? (
-              <>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem className="min-w-0">
+                ) : (
                   <BreadcrumbPage className="truncate">
-                    {nestedTitle}
+                    {sectionTitle}
                   </BreadcrumbPage>
-                </BreadcrumbItem>
-              </>
-            ) : null}
-          </BreadcrumbList>
-        </Breadcrumb>
+                )}
+              </BreadcrumbItem>
+
+              {isNested ? (
+                <>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbPage className="truncate">
+                      {nestedTitle}
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                </>
+              ) : null}
+            </BreadcrumbList>
+          </Breadcrumb>
+        </CatalogNavigation>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <NavigationSearch compact />
         {pathname !== "/dashboard/assistant" && (
           <Button
             variant="ghost"
@@ -307,7 +316,7 @@ function DashboardHeader() {
             render={<Link href="/dashboard/assistant" />}
             aria-label="Ask Vimo"
             title="Ask Vimo"
-            className="gap-1 px-1.5"
+            className="hidden gap-1 px-1.5 sm:inline-flex"
           >
             <VimoAvatar className="size-7" />
             <span className="hidden text-xs sm:inline">Ask Vimo</span>
@@ -334,12 +343,14 @@ function DashboardHeader() {
 export function DashboardShell({ children }: { children: ReactNode }) {
   return (
     <SidebarProvider defaultOpen>
-      <AppSidebar />
+      <NavigationSearchProvider>
+        <AppSidebar />
 
-      <SidebarInset className="min-w-0 bg-background">
-        <DashboardHeader />
-        <div className="min-w-0 flex-1">{children}</div>
-      </SidebarInset>
+        <SidebarInset className="min-w-0 bg-background">
+          <DashboardHeader />
+          <div className="min-w-0 flex-1">{children}</div>
+        </SidebarInset>
+      </NavigationSearchProvider>
     </SidebarProvider>
   )
 }

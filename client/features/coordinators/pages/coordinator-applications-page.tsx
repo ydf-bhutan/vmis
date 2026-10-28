@@ -1,4 +1,5 @@
 "use client"
+import { Inbox } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -104,6 +105,18 @@ function ApplicationList() {
         />
       </main>
     )
+  const hasFilters = Boolean(
+    [
+      search.trim(),
+      status,
+      type,
+      applicant?.id,
+      organization?.id,
+      area?.id,
+      from,
+      to,
+    ].filter(Boolean).length || page > 1
+  )
   return (
     <ManagementPage
       title="Coordinator Applications"
@@ -214,16 +227,26 @@ function ApplicationList() {
         />
       </FilterBar>
       <QueryState
+        emptyIcon={Inbox}
+        emptyTitle={
+          hasFilters ? "No matching records" : "No coordinator applications yet"
+        }
+        emptyMessage={
+          hasFilters
+            ? "No coordinator applications match the selected filters."
+            : "Submitted coordinator applications will appear here for review."
+        }
+        emptyAction={
+          hasFilters ? (
+            <Button variant="outline" onClick={clear}>
+              Clear Filters
+            </Button>
+          ) : null
+        }
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
-        emptyMessage="No coordinator applications match the selected filters."
-        emptyAction={
-          <Button variant="outline" onClick={clear}>
-            Clear Filters
-          </Button>
-        }
       >
         <RecordsTable
           headers={[

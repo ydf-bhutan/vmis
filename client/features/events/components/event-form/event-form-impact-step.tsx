@@ -66,7 +66,7 @@ export function EventFormImpactStep({
                   [group.searchKey]: event.target.value,
                 }))
               }
-              className="h-9 bg-card sm:max-w-xs"
+              className="bg-card sm:max-w-xs"
             />
           </div>
           {options.isPending ? (

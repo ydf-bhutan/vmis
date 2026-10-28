@@ -134,7 +134,8 @@ export function DescriptionEditor({
         >
           <SelectTrigger
             aria-label="Paragraph style"
-            className="mr-2 h-7 w-28 border-0 bg-transparent text-xs"
+            size="sm"
+            className="mr-2 w-28 border-0 bg-transparent text-xs"
           >
             <SelectValue />
           </SelectTrigger>
@@ -154,7 +155,6 @@ export function DescriptionEditor({
             title={tool.label}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => format(tool.command)}
-            className="size-7"
           >
             <tool.icon className="size-3.5" />
           </Button>
@@ -167,7 +167,6 @@ export function DescriptionEditor({
           title="Text color"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => textColorInput.current?.click()}
-          className="size-7"
         >
           <Baseline className="size-3.5" />
         </Button>
@@ -187,7 +186,6 @@ export function DescriptionEditor({
           title="Highlight color"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => highlightInput.current?.click()}
-          className="size-7"
         >
           <Highlighter className="size-3.5" />
         </Button>
@@ -207,7 +205,6 @@ export function DescriptionEditor({
           title="Add link"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setLinkOpen((open) => !open)}
-          className="size-7"
         >
           <LinkIcon className="size-3.5" />
         </Button>
@@ -218,12 +215,12 @@ export function DescriptionEditor({
               onChange={(event) => setLinkValue(event.target.value)}
               placeholder="https://example.org"
               aria-label="Link URL"
-              className="h-7 min-w-36 bg-background text-xs"
+              className="min-w-36 bg-background text-xs"
             />
             <Button
               type="button"
               size="sm"
-              className="h-7"
+
               disabled={!/^(https?:|mailto:)/i.test(linkValue.trim())}
               onClick={() => {
                 format(`createLink:${linkValue.trim()}`)

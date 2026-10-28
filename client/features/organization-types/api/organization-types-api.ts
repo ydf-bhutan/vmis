@@ -16,6 +16,13 @@ type ApiType = {
 export const ORGANIZATION_TYPES_CHANGED_EVENT =
   "vmis-organization-types-changed"
 const base = "/api/v1/admin/organization-types"
+export async function deleteOrganizationType(id: string) {
+  await authenticatedApiRequest<ApiResponse<null>>(
+    `${base}/${encodeURIComponent(id)}`,
+    { method: "DELETE" }
+  )
+  changed()
+}
 function changed() {
   window.dispatchEvent(new Event(ORGANIZATION_TYPES_CHANGED_EVENT))
 }

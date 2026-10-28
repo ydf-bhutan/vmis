@@ -24,6 +24,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
+import { PageTitle } from "@/components/page-title"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -229,7 +230,7 @@ export function AssistantPage() {
           />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-semibold">Vimo</h1>
+              <PageTitle>Vimo</PageTitle>
               <Badge
                 variant="outline"
                 className="h-4 text-[9px] font-normal text-muted-foreground"
@@ -326,7 +327,7 @@ export function AssistantPage() {
                   <Button
                     key={item.value}
                     variant="outline"
-                    className="group h-auto min-w-0 items-center justify-start gap-2.5 rounded-xl border-border/70 bg-card/50 px-3 py-3.5 text-left whitespace-normal hover:border-primary/30 hover:bg-card sm:px-4"
+                    className="group h-auto min-w-0 items-center justify-start gap-2.5 border-border/70 bg-card/50 px-3 py-3.5 text-left whitespace-normal hover:border-primary/30 hover:bg-card sm:px-4"
                     onClick={() => chooseTask(item.value, item.prompt)}
                   >
                     <Icon className="size-4 shrink-0 text-muted-foreground" />
@@ -524,7 +525,7 @@ export function AssistantPage() {
                       value={draft}
                       maxLength={12000}
                       onChange={(change) => setDraft(change.target.value)}
-                      className="min-h-[420px] text-sm leading-6"
+                      className="text-sm leading-6"
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">

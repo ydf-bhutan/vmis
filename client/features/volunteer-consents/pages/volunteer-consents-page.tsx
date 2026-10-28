@@ -1,4 +1,5 @@
 "use client"
+import { ShieldCheck } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -100,6 +101,10 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
         />
       </main>
     )
+  const hasFilters = Boolean(
+    [search.trim(), status, organization?.id, from, to].filter(Boolean)
+      .length || page > 1
+  )
   return (
     <ManagementPage
       title="Consent Verification"
@@ -172,20 +177,26 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
         />
       </FilterBar>
       <QueryState
+        emptyIcon={ShieldCheck}
+        emptyTitle={hasFilters ? "No matching records" : "No consent forms yet"}
+        emptyMessage={
+          hasFilters
+            ? status === "PENDING"
+              ? "No consent forms are waiting for verification."
+              : "No consent forms match the selected filters."
+            : "Submitted consent forms will appear here for review."
+        }
+        emptyAction={
+          hasFilters ? (
+            <Button variant="outline" onClick={clear}>
+              Clear Filters
+            </Button>
+          ) : null
+        }
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
-        emptyMessage={
-          status === "PENDING"
-            ? "No consent forms are waiting for verification."
-            : "No consent forms match the selected filters."
-        }
-        emptyAction={
-          <Button variant="outline" onClick={clear}>
-            Clear Filters
-          </Button>
-        }
       >
         <RecordsTable
           headers={[

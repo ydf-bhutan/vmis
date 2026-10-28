@@ -1,4 +1,5 @@
 "use client"
+import { Building2 } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
@@ -118,20 +119,24 @@ function OrganizationList() {
         </PermissionGate>
       </main>
     )
+  const hasFilters = Boolean(
+    [search.trim(), status, type, location?.id].filter(Boolean).length ||
+    page > 1
+  )
   return (
     <ManagementPage
       title="Organization / Institution Management"
       description="Manage schools, colleges, youth groups, and other participating organizations."
-      action={
-        access.can("organizations.create") && (
-          <Button onClick={() => setEditing("new")}>
-            <Plus />
-            Add Organization
-          </Button>
-        )
-      }
     >
       <FilterBar
+        action={
+          access.can("organizations.create") && (
+            <Button onClick={() => setEditing("new")}>
+              <Plus />
+              Add Organization
+            </Button>
+          )
+        }
         activeCount={
           [search.trim(), status, type, location?.id].filter(Boolean).length
         }
@@ -185,16 +190,31 @@ function OrganizationList() {
         />
       </FilterBar>
       <QueryState
+        emptyIcon={Building2}
+        emptyTitle={hasFilters ? "No matching records" : "No organizations yet"}
+        emptyMessage={
+          hasFilters
+            ? "No organizations match the selected filters."
+            : "Organizations will appear here once they have been added."
+        }
+        emptyAction={
+          hasFilters ? (
+            <Button variant="outline" onClick={clear}>
+              Clear Filters
+            </Button>
+          ) : (
+            access.can("organizations.create") && (
+              <Button onClick={() => setEditing("new")}>
+                <Plus />
+                Add Organization
+              </Button>
+            )
+          )
+        }
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
-        emptyMessage="No organizations match the selected filters."
-        emptyAction={
-          <Button variant="outline" onClick={clear}>
-            Clear Filters
-          </Button>
-        }
       >
         <RecordsTable
           headers={[

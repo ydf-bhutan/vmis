@@ -2,9 +2,10 @@
 
 import type { ReactNode } from "react"
 import { FilterBar } from "@/features/management/components/management-layout"
-import { Choice } from "@/features/management/components/workflow-ui"
+
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import type { StatusFilter } from "@/features/locations/types"
+import { CatalogStatusFilter } from "@/features/catalog-management/components/catalog-status-filter"
 
 export function LocationToolbar({
   title,
@@ -38,9 +39,10 @@ export function LocationToolbar({
           <h2 className="text-base font-semibold">{title}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         </div>
-        {action}
       </div>
       <FilterBar
+        filterLabel="More filters"
+        action={action}
         advanced={filters}
         activeCount={activeCount}
         onClear={onClear}
@@ -65,19 +67,10 @@ export function StatusChoice({
 }) {
   const access = usePermissions()
   return (
-    <Choice
-      label="Status"
+    <CatalogStatusFilter
       value={value}
-      onChange={(next) => onChange(next as StatusFilter)}
-      options={[
-        { value: "active", label: "Active" },
-        ...(access.can("locations.read_inactive")
-          ? [
-              { value: "inactive", label: "Inactive" },
-              { value: "all", label: "All statuses" },
-            ]
-          : []),
-      ]}
+      onChange={onChange}
+      allowInactive={access.can("locations.read_inactive")}
     />
   )
 }

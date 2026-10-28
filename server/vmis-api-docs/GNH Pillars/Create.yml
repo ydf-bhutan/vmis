@@ -34,6 +34,6 @@ settings:
 docs: |-
   # Create GNH Pillars
 
-  `POST /api/v1/gnh-pillars`. Requires `gnh_pillars.create`; returns 201. Send JSON name (1-120 chars) and optional nullable plain-text description (max 1500 chars). The API accepts only name and optional description; no code field is used.
+  `POST /api/v1/gnh-pillars`. Requires `gnh_pillars.create`; returns 201. Send JSON name (1-255 chars) and optional nullable plain-text description (max 10000 chars). The API accepts only name and optional description; no code field is used.
 
   All routes require a bearer access token from **auth → Login** and the permission shown here. A 401 indicates missing/invalid authentication; 403 means the account lacks `gnh_pillars.create`; 404 means the ID does not exist; 409 indicates a duplicate or reference conflict; 422 indicates invalid body/query input. See the catalog folder Docs for the auth setup, role grant workflow, and response examples.

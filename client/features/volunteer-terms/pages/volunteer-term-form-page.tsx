@@ -1,5 +1,12 @@
 "use client"
 
+import { PageTitle } from "@/components/page-title"
+import {
+  CATALOG_NAME_MAX_LENGTH,
+  CATALOG_DESCRIPTION_MAX_LENGTH,
+} from "@/features/catalog-management/lib/catalog-limits"
+import { CatalogCharacterCount } from "@/features/catalog-management/components/catalog-character-count"
+
 import { useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
@@ -28,11 +35,14 @@ const termSchema = z.object({
     .string()
     .trim()
     .min(1, "Volunteer term name is required.")
-    .max(150, "Name must be 150 characters or fewer."),
+    .max(CATALOG_NAME_MAX_LENGTH, "Name must be 255 characters or fewer."),
   description: z
     .string()
     .trim()
-    .max(10_000, "Description must be 10,000 characters or fewer."),
+    .max(
+      CATALOG_DESCRIPTION_MAX_LENGTH,
+      "Description must be 10,000 characters or fewer."
+    ),
   duration: z
     .number()
     .int("Duration must be a whole number of years.")
@@ -159,7 +169,7 @@ export function VolunteerTermFormPage({ termId }: Props) {
           role="alert"
           className="mt-6 rounded-lg border border-border bg-card p-5"
         >
-          <h1 className="font-semibold">Volunteer term unavailable</h1>
+          <PageTitle>Volunteer term unavailable</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             This term could not be loaded.
           </p>
@@ -189,10 +199,10 @@ export function VolunteerTermFormPage({ termId }: Props) {
       </Button>
 
       <div className="mt-6 mb-6">
-        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-          <CalendarClock className="size-5" />{" "}
+        <PageTitle icon={CalendarClock}>
+          {" "}
           {isEdit ? "Edit Volunteer Term" : "Add Volunteer Term"}
-        </h1>
+        </PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           Manage approved volunteer terms and membership validity periods used
           in volunteer records.
@@ -217,9 +227,13 @@ export function VolunteerTermFormPage({ termId }: Props) {
               aria-describedby={
                 errors.name ? "volunteer-term-name-error" : undefined
               }
-              maxLength={150}
+              maxLength={CATALOG_NAME_MAX_LENGTH}
               autoComplete="off"
-              className="h-10 bg-card"
+              className="bg-card"
+            />
+            <CatalogCharacterCount
+              value={name}
+              maxLength={CATALOG_NAME_MAX_LENGTH}
             />
             {errors.name ? (
               <FieldError id="volunteer-term-name-error">
@@ -246,18 +260,20 @@ export function VolunteerTermFormPage({ termId }: Props) {
               }}
               placeholder="Describe the membership validity period and who it applies to."
               rows={6}
-              maxLength={10_000}
+              maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
               aria-invalid={Boolean(errors.description)}
               aria-describedby={
                 errors.description
                   ? "volunteer-term-description-error"
                   : undefined
               }
-              className="min-h-48 resize-y bg-card"
+              className="resize-y bg-card"
             />
-            <span className="block text-right text-xs text-muted-foreground">
-              {description.length.toLocaleString()}/10,000
-            </span>
+            <CatalogCharacterCount
+              value={description}
+              maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+              plainText
+            />
             {errors.description ? (
               <FieldError id="volunteer-term-description-error">
                 {errors.description}
@@ -286,7 +302,7 @@ export function VolunteerTermFormPage({ termId }: Props) {
               aria-describedby={
                 errors.duration ? "volunteer-term-duration-error" : undefined
               }
-              className="h-10 bg-card"
+              className="bg-card"
             />
             {errors.duration ? (
               <FieldError id="volunteer-term-duration-error">

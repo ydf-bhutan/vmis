@@ -2,11 +2,18 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.shared.catalog_limits import (
+    CATALOG_DESCRIPTION_MAX_LENGTH,
+    CATALOG_NAME_MAX_LENGTH,
+)
+
 
 class SdgCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: str = Field(min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=1500)
+    name: str = Field(min_length=1, max_length=CATALOG_NAME_MAX_LENGTH)
+    description: str | None = Field(
+        default=None, max_length=CATALOG_DESCRIPTION_MAX_LENGTH
+    )
 
     @field_validator("name", mode="before")
     @classmethod

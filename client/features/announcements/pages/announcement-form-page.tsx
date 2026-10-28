@@ -7,6 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Megaphone } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -138,10 +139,7 @@ export function AnnouncementFormPage() {
         Back
       </Button>
       <div className="mt-5">
-        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-          <Megaphone className="size-5" />
-          Create Announcement
-        </h1>
+        <PageTitle icon={Megaphone}>Create Announcement</PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           Share a clear update with everyone or a selected audience.
         </p>
@@ -177,7 +175,7 @@ export function AnnouncementFormPage() {
             aria-describedby={
               errors.title ? "announcement-title-error" : undefined
             }
-            className="h-10 bg-card"
+            className="bg-card"
           />
           {errors.title && (
             <p
@@ -209,7 +207,7 @@ export function AnnouncementFormPage() {
               }))
             }}
             placeholder="Add a short description"
-            className="min-h-32 resize-y bg-card"
+            className="resize-y bg-card"
           />
         </div>
 

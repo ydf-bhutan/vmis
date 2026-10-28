@@ -8,7 +8,7 @@ import {
   ORGANIZATION_TYPES_CHANGED_EVENT,
 } from "@/features/organization-types/api/organization-types-api"
 
-export function useOrganizationTypes() {
+export function useOrganizationTypesQuery() {
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: ["organization-types"],
@@ -30,5 +30,10 @@ export function useOrganizationTypes() {
           : "Could not load organization/institution types."
       )
   }, [query.error])
+  return query
+}
+
+export function useOrganizationTypes() {
+  const query = useOrganizationTypesQuery()
   return query.data ?? (query.isPending ? null : [])
 }

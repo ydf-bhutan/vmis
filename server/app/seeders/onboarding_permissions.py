@@ -6,6 +6,7 @@ PERMISSION_DESCRIPTIONS = {
     "organizations.suspend": "Suspend organizations.",
     "organizations.archive": "Archive organizations while retaining history.",
     "organizations.types.manage": "Manage organization type master data.",
+    "organizations.types.delete": "Permanently delete unused organization types while preserving referenced records.",
     "organizations.requests.read_all": "Read all organization registration proposals.",
     "organizations.requests.review": "Review organization proposals nationally with authorized administrative authority.",
     "organizations.requests.read_scoped": "Read organization proposals within assigned administrative areas.",

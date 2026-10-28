@@ -167,6 +167,8 @@ Use `upgrade head` with this unified graph rather than bypassing the conflict wi
 
 ## Schema-change procedure
 
+Categories & Frameworks text limits are standardized by revision `20261028_0047`: human-readable names use `VARCHAR(255)` and descriptions use `TEXT` with a 10,000-character CHECK constraint. This includes geographic names/local names while preserving ISO codes and other identifiers. Upgrade widens name columns and refuses any previously unconstrained descriptions over the maximum rather than truncating them. Downgrade preflights all narrower limits and refuses incompatible content before DDL. This revision is source-controlled; its presence does not establish that an application database has been migrated.
+
 From `server/`, inspect revision files/graph and the approved target before mutation:
 
 ```sh

@@ -4,7 +4,8 @@ import type { ReactNode } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, FileClock } from "lucide-react"
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { auditQueryKeys, getAuditLog } from "../api/audit-logs-api"
@@ -65,7 +66,7 @@ export function AuditLogDetailsPage() {
         </div>
       ) : log ? (
         <>
-          <h1 className="text-lg font-semibold">Audit Event Details</h1>
+          <PageTitle icon={FileClock}>Audit Event Details</PageTitle>
           <p className="mt-1 mb-5 text-sm text-muted-foreground">
             This recorded event remains available after the affected account is
             deleted.

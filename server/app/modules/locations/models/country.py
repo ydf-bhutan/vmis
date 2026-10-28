@@ -6,6 +6,7 @@ from sqlalchemy import CheckConstraint, DateTime, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.shared.catalog_limits import CATALOG_NAME_MAX_LENGTH
 
 if TYPE_CHECKING:
     from app.modules.locations.models.location import Location
@@ -20,8 +21,8 @@ class Country(Base):
     iso2: Mapped[str] = mapped_column(String(2), unique=True)
     iso3: Mapped[str] = mapped_column(String(3), unique=True)
     numeric_code: Mapped[str | None] = mapped_column(String(3))
-    name: Mapped[str] = mapped_column(String(150))
-    official_name: Mapped[str | None] = mapped_column(String(255))
+    name: Mapped[str] = mapped_column(String(CATALOG_NAME_MAX_LENGTH))
+    official_name: Mapped[str | None] = mapped_column(String(CATALOG_NAME_MAX_LENGTH))
     is_active: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
     structured_locations_enabled: Mapped[bool] = mapped_column(
         default=False, server_default=text("false")

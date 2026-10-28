@@ -13,6 +13,7 @@ import {
   Save,
 } from "lucide-react"
 import { toast } from "sonner"
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { FieldError } from "@/components/ui/field"
@@ -660,19 +661,18 @@ function EventFormEditor({
         variant="outline"
         nativeButton={false}
         render={<Link href="/dashboard/events" />}
-        className="mb-5 h-8 gap-2 bg-card"
+        className="mb-5 gap-2 bg-card"
       >
         <ArrowLeft className="size-4" /> Back
       </Button>
       <div className="mb-6">
-        <h1 className="flex items-center gap-2 text-xl font-semibold">
-          <CalendarDays className="size-5" />
+        <PageTitle icon={CalendarDays}>
           {initialRecord?.status === "REJECTED"
             ? "Revise event"
             : eventId
               ? "Edit event"
               : "Create event"}
-        </h1>
+        </PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           {initialRecord?.status === "REJECTED"
             ? "Review the rejection reason, update the event, and resubmit it for approval."

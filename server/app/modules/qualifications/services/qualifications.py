@@ -17,9 +17,7 @@ from app.modules.qualifications.schemas.qualification import (
 )
 
 
-async def get_one(
-    db: AsyncSession, identifier: uuid.UUID
-) -> Qualification:
+async def get_one(db: AsyncSession, identifier: uuid.UUID) -> Qualification:
     return found(await repo.get(db, identifier), "Qualification")
 
 
@@ -55,3 +53,13 @@ async def set_active(
             db, actor, "qualification", row.id, "ACTIVATED" if active else "DEACTIVATED"
         )
     return row
+
+
+async def delete(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID) -> None:
+    actor.require("qualifications.delete")
+    async with mutation(db):
+        row = found(await repo.get(db, identifier, lock=True), "Qualification")
+        await db.delete(row)
+        # Flush before emitting history; RESTRICT FKs preserve referenced profiles.
+        await db.flush()
+        await emit(db, actor, "qualification", identifier, "DELETED")

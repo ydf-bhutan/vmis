@@ -1,5 +1,12 @@
 "use client"
 
+import { PageTitle } from "@/components/page-title"
+import {
+  CATALOG_NAME_MAX_LENGTH,
+  CATALOG_DESCRIPTION_MAX_LENGTH,
+} from "@/features/catalog-management/lib/catalog-limits"
+import { CatalogCharacterCount } from "@/features/catalog-management/components/catalog-character-count"
+
 import { useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -45,11 +52,14 @@ const schema = z
       .string()
       .trim()
       .min(1, "Badge or milestone name is required.")
-      .max(150, "Name must be 150 characters or fewer."),
+      .max(CATALOG_NAME_MAX_LENGTH, "Name must be 255 characters or fewer."),
     description: z
       .string()
       .trim()
-      .max(10000, "Description must be 10,000 characters or fewer."),
+      .max(
+        CATALOG_DESCRIPTION_MAX_LENGTH,
+        "Description must be 10,000 characters or fewer."
+      ),
     eligible_user_type: z.enum(["VOLUNTEER", "COORDINATOR", "BOTH"]),
     measurement_type: z.enum([
       "VERIFIED_VOLUNTEER_HOURS",
@@ -226,10 +236,9 @@ function Form({
         <ArrowLeft className="size-4" />
         Back
       </Button>
-      <h1 className="mt-6 flex items-start gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-        <Trophy className="mt-0.5 size-5 shrink-0" />
+      <PageTitle icon={Trophy} className="mt-6">
         {record ? "Edit" : "Add"} Badge and Milestone Rule
-      </h1>
+      </PageTitle>
       <p className="mt-1 text-sm text-muted-foreground">
         {record
           ? "Update the eligibility, timing and availability of this rule."
@@ -242,13 +251,17 @@ function Form({
             id="badge-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            maxLength={150}
+            maxLength={CATALOG_NAME_MAX_LENGTH}
             disabled={mutation.isPending}
             required
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? "badge-name-error" : undefined}
             placeholder="Name"
             className="bg-card"
+          />
+          <CatalogCharacterCount
+            value={name}
+            maxLength={CATALOG_NAME_MAX_LENGTH}
           />
           {error("name")}
         </div>
@@ -260,15 +273,20 @@ function Form({
             id="badge-description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            maxLength={10000}
+            maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
             disabled={mutation.isPending}
             aria-invalid={Boolean(errors.description)}
             aria-describedby={
               errors.description ? "badge-description-error" : undefined
             }
             rows={5}
-            className="min-h-32 bg-card"
+            className="bg-card"
             placeholder="Describe this badge or milestone (optional)"
+          />
+          <CatalogCharacterCount
+            value={description}
+            maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+            plainText
           />
           {error("description")}
         </div>
@@ -491,7 +509,7 @@ function Content({ ruleId }: { ruleId?: string }) {
           Back
         </Button>
         <div role="alert" className="mt-5 rounded-lg border bg-card p-5">
-          <h1 className="font-semibold">Badge rule unavailable</h1>
+          <PageTitle>Badge rule unavailable</PageTitle>
           <p className="mt-2 text-sm">
             {options.error?.message ?? rule.error?.message}
           </p>

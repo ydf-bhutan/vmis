@@ -18,6 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.shared.catalog_limits import CATALOG_NAME_MAX_LENGTH
 
 if TYPE_CHECKING:
     from app.modules.locations.models.country import Country
@@ -34,8 +35,8 @@ class Location(Base):
     )
     location_type_id: Mapped[uuid.UUID] = mapped_column(index=True)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
-    name: Mapped[str] = mapped_column(String(200))
-    local_name: Mapped[str | None] = mapped_column(String(200))
+    name: Mapped[str] = mapped_column(String(CATALOG_NAME_MAX_LENGTH))
+    local_name: Mapped[str | None] = mapped_column(String(CATALOG_NAME_MAX_LENGTH))
     latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     longitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
     sort_order: Mapped[int] = mapped_column(default=0, server_default=text("0"))

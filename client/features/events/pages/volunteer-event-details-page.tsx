@@ -3,9 +3,10 @@
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Download, Eye, FileText, MapPin } from "lucide-react"
+import { CalendarDays, Download, Eye, FileText, MapPin } from "lucide-react"
 import { toast } from "sonner"
 
+import { PageTitle } from "@/components/page-title"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -285,7 +286,11 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
       <section className="relative flex min-h-48 items-end overflow-hidden rounded-xl border bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200 p-6 sm:p-8">
         <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-r from-orange-600/80 via-orange-400/25 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]" />
         <div className="relative">
-          <h1 className="text-2xl font-semibold sm:text-3xl">{event.title}</h1>
+          <PageTitle icon={CalendarDays}>{event.title}</PageTitle>
+          <p className="mt-1 text-sm text-muted-foreground">
+            View event details, volunteer requirements, and registration
+            options.
+          </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Badge>{eventStatusLabel}</Badge>
             <Badge variant="outline">{event.event_type_name}</Badge>

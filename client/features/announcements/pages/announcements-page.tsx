@@ -3,6 +3,9 @@
 import { useState } from "react"
 import Link from "next/link"
 import { Megaphone, EllipsisVertical, Plus, Search } from "lucide-react"
+import { ListEmptyState } from "@/components/empty-state"
+import { ListToolbar } from "@/components/list-toolbar"
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Input } from "@/components/ui/input"
@@ -48,27 +51,28 @@ export function AnnouncementsPage() {
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-            <Megaphone className="size-5" />
-            Announcements
-          </h1>
+          <PageTitle icon={Megaphone}>Announcements</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {manager
               ? "Create and manage announcements for the VMIS."
               : "Updates and notices selected for you."}
           </p>
         </div>
-        {access.can("announcements.create") && (
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/announcements/new" />}
-          >
-            <Plus className="size-4" />
-            Create Announcement
-          </Button>
-        )}
       </div>
-      <div className="mt-7 mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <ListToolbar
+        className="mt-7 mb-4 [&_label]:sr-only"
+        actions={
+          access.can("announcements.create") && (
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/announcements/new" />}
+            >
+              <Plus className="size-4" />
+              Create Announcement
+            </Button>
+          )
+        }
+      >
         <div className="relative w-full sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -79,7 +83,7 @@ export function AnnouncementsPage() {
             }}
             placeholder="Search announcements…"
             aria-label="Search announcements"
-            className="h-9 bg-card pl-9"
+            className="bg-card pl-9"
           />
         </div>
         {manager && (
@@ -121,7 +125,7 @@ export function AnnouncementsPage() {
             { value: "asc", label: "Oldest first" },
           ]}
         />
-      </div>
+      </ListToolbar>
       {query.isError ? (
         <div role="alert" className="rounded-lg border bg-card p-5">
           <p>{query.error.message}</p>
@@ -144,9 +148,32 @@ export function AnnouncementsPage() {
           ))}
         </div>
       ) : query.data.data.length === 0 ? (
-        <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-          No announcements found.
-        </div>
+        <ListEmptyState
+          icon={Megaphone}
+          title="No announcements yet"
+          description="Announcements will appear here once they are available."
+          filtered={Boolean(
+            search.trim() ||
+            filters.status !== "ALL" ||
+            filters.audience !== "ANY" ||
+            filters.page > 1
+          )}
+          onReset={() => {
+            setSearch("")
+            setFilters({ ...filters, page: 1, status: "ALL", audience: "ANY" })
+          }}
+          createAction={
+            access.can("announcements.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/announcements/new" />}
+              >
+                <Plus />
+                Create Announcement
+              </Button>
+            )
+          }
+        />
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
           <div className="overflow-x-auto">

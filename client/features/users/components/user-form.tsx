@@ -6,8 +6,9 @@ import { z } from "zod"
 import { toast } from "sonner"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Save } from "lucide-react"
+import { ArrowLeft, Save, UserRoundPlus } from "lucide-react"
 
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { FieldError } from "@/components/ui/field"
@@ -335,7 +336,7 @@ export function UserForm({
           placeholder={placeholder}
           aria-invalid={Boolean(errors[key])}
           aria-describedby={errors[key] ? `${key}-error` : undefined}
-          className="h-9 bg-card"
+          className="bg-card"
         />
         {errors[key] ? (
           <FieldError id={`${key}-error`}>{errors[key]}</FieldError>
@@ -369,7 +370,7 @@ export function UserForm({
         >
           <SelectTrigger
             id={key}
-            className="w-full bg-card data-[size=default]:h-9"
+            className="w-full bg-card"
             aria-invalid={Boolean(errors[key])}
             aria-describedby={errors[key] ? `${key}-error` : undefined}
           >
@@ -446,14 +447,14 @@ export function UserForm({
             variant="outline"
             nativeButton={false}
             render={<Link href="/dashboard/users" />}
-            className="mb-5 h-8 gap-2 bg-card"
+            className="mb-5 gap-2 bg-card"
           >
             <ArrowLeft className="size-4" /> Back
           </Button>
           <div className="mb-6">
-            <h1 className="text-lg font-semibold">
+            <PageTitle icon={UserRoundPlus}>
               {mode === "create" ? "Add new user" : "Edit user details"}
-            </h1>
+            </PageTitle>
             <p className="mt-1 text-sm text-muted-foreground">
               {mode === "create"
                 ? "Create a new account and assign a user role."
@@ -526,7 +527,7 @@ export function UserForm({
             >
               <SelectTrigger
                 id="qualification"
-                className="w-full bg-card data-[size=default]:h-9"
+                className="w-full bg-card"
                 aria-invalid={Boolean(errors.qualification)}
               >
                 <SelectValue
@@ -602,10 +603,7 @@ export function UserForm({
                 update("organization", value === "none" ? "" : (value ?? ""))
               }
             >
-              <SelectTrigger
-                id="organization"
-                className="w-full bg-card data-[size=default]:h-9"
-              >
+              <SelectTrigger id="organization" className="w-full bg-card">
                 <SelectValue
                   placeholder={
                     organizationsQuery.isPending
@@ -676,7 +674,7 @@ export function UserForm({
             >
               <SelectTrigger
                 id="dzongkhag"
-                className="w-full bg-card data-[size=default]:h-9"
+                className="w-full bg-card"
                 aria-invalid={Boolean(errors.dzongkhag)}
               >
                 <SelectValue placeholder="Select Dzongkhag" />
@@ -740,7 +738,7 @@ export function UserForm({
               >
                 <SelectTrigger
                   id="gewog"
-                  className="w-full bg-card data-[size=default]:h-9"
+                  className="w-full bg-card"
                   aria-invalid={Boolean(errors.gewog)}
                 >
                   <SelectValue placeholder="Select Gewog" />
@@ -792,10 +790,7 @@ export function UserForm({
                   update("chiwog", row?.name ?? "")
                 }}
               >
-                <SelectTrigger
-                  id="chiwog"
-                  className="w-full bg-card data-[size=default]:h-9"
-                >
+                <SelectTrigger id="chiwog" className="w-full bg-card">
                   <SelectValue placeholder="Select Chiwog (optional)" />
                 </SelectTrigger>
                 <SelectContent searchable>
@@ -824,7 +819,7 @@ export function UserForm({
                   id="activationSent"
                   value={user?.activationSent ?? "Not available"}
                   disabled
-                  className="h-9 bg-card"
+                  className="bg-card"
                 />
               </div>
               <div className="space-y-2 lg:col-span-6">
@@ -833,7 +828,7 @@ export function UserForm({
                   id="lastLogin"
                   value={user?.lastLogin ?? "Not available"}
                   disabled
-                  className="h-9 bg-card"
+                  className="bg-card"
                 />
               </div>
               {statusControl ? (
@@ -856,7 +851,7 @@ export function UserForm({
                   update("reasonForJoining", event.target.value)
                 }
                 rows={4}
-                className="min-h-28 bg-card"
+                className="bg-card"
               />
             </div>
           ) : null}

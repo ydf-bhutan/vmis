@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { getCurrentUser } from "@/features/users/api/users-api"
 import { userQueryKeys } from "@/features/users/api/query-keys"
@@ -63,9 +64,9 @@ export function GuestGate({ children }: { children: ReactNode }) {
           aria-labelledby="guest-session-error"
           className="max-w-sm text-center"
         >
-          <h1 id="guest-session-error" className="text-lg font-semibold">
+          <PageTitle id="guest-session-error">
             We couldn&apos;t verify your session
-          </h1>
+          </PageTitle>
           <p role="alert" className="mt-2 text-sm text-muted-foreground">
             {admission.message}
           </p>

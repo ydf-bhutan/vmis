@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,12 +30,15 @@ router = APIRouter(
 async def listing(
     search: str | None = Query(None, max_length=255),
     is_active: bool | None = None,
+    sort_order: Literal["asc", "desc"] = "asc",
     pagination: PaginationParams = Depends(pagination_params),
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
     actor.require("qualifications.read")
-    rows, meta = await list_qualifications(db, pagination, search, is_active)
+    rows, meta = await list_qualifications(
+        db, pagination, search, is_active, sort_order
+    )
     return {"data": rows, "meta": meta}
 
 
@@ -75,3 +79,13 @@ async def status(
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.set_active(db, actor, identifier, data.is_active)}
+
+
+@router.delete("/{identifier}", response_model=ApiResponse[None])
+async def delete(
+    identifier: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    await service.delete(db, actor, identifier)
+    return {"data": None, "message": "Qualification deleted successfully"}
