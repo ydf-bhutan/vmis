@@ -4,6 +4,17 @@ This guide records implemented safeguards and source-visible limitations. It is 
 
 ## Identity and browser/API boundary
 
+Unverified accounts cannot log in, refresh a session or use ordinary bearer APIs.
+Password-proven verification credentials carry a separate JWT type and no private
+permissions. Email OTPs use six digits, a maximum ten-minute lifetime, five failed
+attempts, a 60-second resend cooldown and five requests per hour. A keyed verifier
+bound to a random challenge prevents cheap offline guessing from a database-only
+leak; workers derive the code without placing plaintext in outbox/job context.
+Verification consumes the challenge and rotates the account credential version,
+so a former unverified access/refresh session cannot become usable afterward.
+These controls follow [OWASP OTP handling guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#one-time-password-otp-handling-and-storage);
+email verification is ownership confirmation, not a claim of MFA.
+
 [Auth security](../server/app/modules/auth/services/security.py) uses pwdlib's recommended Argon2 password hashing, random refresh secrets with DB hashes, signed HS256 access JWTs and password credential versions. [Auth service](../server/app/modules/auth/services/auth.py) applies active/nondeleted account checks, row locking, dummy password verification and specific failed-login lockout. [Authorization](../server/app/modules/permissions/services/authorization.py) reads current user state rather than trusting a submitted role.
 
 Refresh cookies are HttpOnly, SameSite Lax and auth-path scoped, with Secure controlled by configuration. Login/refresh/logout validate Origin against configured trusted origins plus API origin; missing Origin is accepted only in development. CORS uses explicit allowlisted origins and credentials. Do not describe this as a universal CSRF-token solution or application-level HTTPS enforcement.
@@ -11,6 +22,8 @@ Refresh cookies are HttpOnly, SameSite Lax and auth-path scoped, with Secure con
 [Client access token](../client/features/auth/lib/access-token.ts) is memory-only. Refresh is deduplicated; private JSON calls attach a bearer and retry once after 401. Logout clears refresh state but does not blacklist every existing access JWT. Password/status changes provide additional invalidation. Keep tokens out of localStorage, persisted query caches and logs.
 
 ## Authorization, ownership and confidentiality
+
+See the [permission model and route review](PERMISSIONS.md) for friendly task choices, API policy coverage, frontend gates and rollout/testing boundaries.
 
 - Database-derived permissions, active roles/expiry and live target assignments matter. Custom roles can have grants; a role label or UI gate alone is insufficient.
 - Domain reads and actions must preserve object scope. Coordinator directory visibility and managed-user area scope differ; see [business rules](BUSINESS_RULES.md).

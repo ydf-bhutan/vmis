@@ -4,6 +4,9 @@ import Link from "next/link"
 import { Bell, Check, CheckCheck, Mail, Settings2, Trash2 } from "lucide-react"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { EmptyState } from "@/components/empty-state"
+import { ListToolbar } from "@/components/list-toolbar"
+import { PageTitle } from "@/components/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -60,17 +63,36 @@ export function NotificationsPage() {
     <main className="mx-auto w-full max-w-[1000px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
-            <Bell className="size-5" />
-            Notifications
-          </h1>
+          <PageTitle icon={Bell}>Notifications</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Keep track of your VMIS updates and review requests.
           </p>
         </div>
         <Badge variant="secondary">{count.data ?? 0} unread</Badge>
       </div>
-      <div className="my-6 flex flex-wrap gap-2">
+      <ListToolbar
+        className="my-6"
+        actions={
+          <>
+            <Button
+              variant="outline"
+              disabled={!count.data || action.isPending}
+              onClick={() => action.mutate({ action: "all" })}
+            >
+              <CheckCheck className="size-4" />
+              Mark all read
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setSettings(!settings)}
+              aria-expanded={settings}
+            >
+              <Settings2 className="size-4" />
+              Preferences
+            </Button>
+          </>
+        }
+      >
         <Button
           variant={!unread ? "default" : "outline"}
           onClick={() => setUnread(false)}
@@ -83,24 +105,7 @@ export function NotificationsPage() {
         >
           Unread
         </Button>
-        <Button
-          variant="outline"
-          disabled={!count.data || action.isPending}
-          onClick={() => action.mutate({ action: "all" })}
-        >
-          <CheckCheck className="size-4" />
-          Mark all read
-        </Button>
-        <Button
-          variant="outline"
-          onClick={() => setSettings(!settings)}
-          aria-expanded={settings}
-          className="sm:ml-auto"
-        >
-          <Settings2 className="size-4" />
-          Preferences
-        </Button>
-      </div>
+      </ListToolbar>
       {settings && (
         <Card className="mb-6">
           <CardContent className="space-y-4">
@@ -200,17 +205,22 @@ export function NotificationsPage() {
           </CardContent>
         </Card>
       ) : !items.length ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <Bell className="mx-auto mb-3 size-8 text-muted-foreground" />
-            <h2 className="font-medium">You’re all caught up</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {unread
-                ? "You have no unread notifications."
-                : "New updates will appear here."}
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={Bell}
+          title="You're all caught up"
+          description={
+            unread
+              ? "You have no unread notifications."
+              : "New updates will appear here."
+          }
+          action={
+            unread ? (
+              <Button variant="outline" onClick={() => setUnread(false)}>
+                View all notifications
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="space-y-3">
           {items.map((item) => (

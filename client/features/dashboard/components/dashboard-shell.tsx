@@ -4,14 +4,16 @@ import type { ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { NotificationBell } from "@/features/notifications/components/notification-bell"
-import { Button } from "@/components/ui/button"
-import { VimoAvatar } from "@/features/assistant/components/vimo-companion"
+import { AssistantLauncher } from "@/features/assistant/components/assistant-launcher"
+import { AssistantSessionProvider } from "@/features/assistant/components/assistant-session"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
-import { userDisplayName } from "@/features/users/lib/user-identity"
 
 import { AppSidebar } from "@/features/dashboard/components/app-sidebar"
+import { NavigationSearch, NavigationSearchProvider } from "./navigation-search"
+import { CatalogNavigation } from "./catalog-navigation"
+import { DashboardRouteGate } from "@/features/permissions/components/dashboard-route-gate"
 import { useRoles } from "@/features/permissions/hooks/use-roles"
-import { UserAvatar } from "@/features/users/components/user-avatar"
+import { UserAccountMenu } from "@/features/users/components/user-account-menu"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -36,6 +38,12 @@ type DashboardPage = {
 }
 
 const dashboardPages: DashboardPage[] = [
+  { route: "/dashboard/participation-setup", title: "Participation Details" },
+  {
+    route: "/dashboard/my-coordinator-applications",
+    title: "My Coordinator Applications",
+  },
+  { route: "/dashboard/catalogs", title: "Categories & Frameworks" },
   {
     route: "/dashboard/testimonials/mine",
     title: "My Testimonials",
@@ -202,7 +210,6 @@ function formatRouteName(segment: string) {
 
 function DashboardHeader() {
   const { data: user } = useCurrentUser()
-  const name = userDisplayName(user)
   const pathname = usePathname().replace(/\/+$/, "") || "/"
 
   const page = dashboardPages.find(
@@ -213,7 +220,9 @@ function DashboardHeader() {
   const isEdit = Boolean(page) && pathname.endsWith("/edit")
   const isNested = Boolean(page) && pathname !== page?.route
   const rolesQuery = useRoles(
-    page?.route === "/dashboard/roles-permissions" && isEdit
+    page?.route === "/dashboard/roles-permissions" &&
+      isEdit &&
+      Boolean(user?.permissions.includes("roles.read"))
   )
   const isAnnouncementView =
     page?.route === "/dashboard/announcements" &&
@@ -247,83 +256,65 @@ function DashboardHeader() {
           : (page?.details ?? `${sectionTitle} Details`)
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground md:px-6">
-      <div className="flex min-w-0 items-center gap-3">
-        <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1" />
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-foreground sm:px-4 md:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+        <SidebarTrigger
+          aria-label="Toggle sidebar"
+          className="-ml-1 shrink-0"
+        />
 
-        <Separator orientation="vertical" className="h-5" />
+        <Separator orientation="vertical" className="h-5 shrink-0" />
 
-        <Breadcrumb className="min-w-0">
-          <BreadcrumbList className="flex-nowrap gap-2 text-[13px]">
-            {isAnnouncementView ? (
-              <>
-                <BreadcrumbItem className="min-w-0">
+        <CatalogNavigation>
+          <Breadcrumb className="min-w-0 flex-1">
+            <BreadcrumbList className="flex-nowrap gap-2 sm:gap-3">
+              {isAnnouncementView ? (
+                <>
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbLink
+                      render={<Link href="/dashboard" />}
+                      className="truncate"
+                    >
+                      VMIS
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                </>
+              ) : null}
+              <BreadcrumbItem className="min-w-0">
+                {isNested && page ? (
                   <BreadcrumbLink
-                    render={<Link href="/dashboard" />}
+                    render={<Link href={page.route} />}
                     className="truncate"
                   >
-                    VMIS
+                    {sectionTitle}
                   </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-              </>
-            ) : null}
-            <BreadcrumbItem className="min-w-0">
-              {isNested && page ? (
-                <BreadcrumbLink
-                  render={<Link href={page.route} />}
-                  className="truncate"
-                >
-                  {sectionTitle}
-                </BreadcrumbLink>
-              ) : (
-                <BreadcrumbPage className="truncate">
-                  {sectionTitle}
-                </BreadcrumbPage>
-              )}
-            </BreadcrumbItem>
-
-            {isNested ? (
-              <>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem className="min-w-0">
+                ) : (
                   <BreadcrumbPage className="truncate">
-                    {nestedTitle}
+                    {sectionTitle}
                   </BreadcrumbPage>
-                </BreadcrumbItem>
-              </>
-            ) : null}
-          </BreadcrumbList>
-        </Breadcrumb>
+                )}
+              </BreadcrumbItem>
+
+              {isNested ? (
+                <>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbPage className="truncate">
+                      {nestedTitle}
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                </>
+              ) : null}
+            </BreadcrumbList>
+          </Breadcrumb>
+        </CatalogNavigation>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        {pathname !== "/dashboard/assistant" && (
-          <Button
-            variant="ghost"
-            size="sm"
-            nativeButton={false}
-            role="link"
-            render={<Link href="/dashboard/assistant" />}
-            aria-label="Ask Vimo"
-            title="Ask Vimo"
-            className="gap-1 px-1.5"
-          >
-            <VimoAvatar className="size-7" />
-            <span className="hidden text-xs sm:inline">Ask Vimo</span>
-          </Button>
-        )}
-        <Link
-          href="/dashboard/settings"
-          aria-label={`Account settings for ${name}`}
-          className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <UserAvatar
-            user={user}
-            className="size-7"
-            fallbackClassName="bg-accent text-[10px] text-accent-foreground"
-          />
-        </Link>
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <NavigationSearch compact />
+        <AssistantLauncher />
+        {user && <UserAccountMenu user={user} />}
 
         <NotificationBell />
       </div>
@@ -332,14 +323,21 @@ function DashboardHeader() {
 }
 
 export function DashboardShell({ children }: { children: ReactNode }) {
+  const { data: user } = useCurrentUser()
   return (
-    <SidebarProvider defaultOpen>
-      <AppSidebar />
+    <AssistantSessionProvider key={user?.id ?? "signed-out"}>
+      <SidebarProvider defaultOpen>
+        <NavigationSearchProvider>
+          <AppSidebar />
 
-      <SidebarInset className="min-w-0 bg-background">
-        <DashboardHeader />
-        <div className="min-w-0 flex-1">{children}</div>
-      </SidebarInset>
-    </SidebarProvider>
+          <SidebarInset className="min-w-0 bg-background">
+            <DashboardHeader />
+            <div className="min-w-0 flex-1">
+              <DashboardRouteGate>{children}</DashboardRouteGate>
+            </div>
+          </SidebarInset>
+        </NavigationSearchProvider>
+      </SidebarProvider>
+    </AssistantSessionProvider>
   )
 }

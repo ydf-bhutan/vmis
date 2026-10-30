@@ -1,5 +1,11 @@
 # Business rules and workflows
 
+Public registration creates a new account, verifies email, signs in and opens
+the dashboard. Participation details are completed from the dashboard, with
+completed personal and affiliation steps saved for later visits. Pending reviews
+are distinguished from missing user actions. Existing users use the login page;
+there is no existing-account mode in public registration.
+
 These rules describe current code at the assessment revision. Settings defaults are provisional operational choices, not confirmed YDF policy or observed production values. Frontend permissions control presentation; backend actor, permission, ownership, live scope and state checks control authority.
 
 ## Roles and effective authority
@@ -20,14 +26,14 @@ Effective permissions union active roles/permissions and nonexpired user-role re
 
 ## Account and session rules
 
-- Identity email/username is normalized and unique case-insensitively. Passwords are 12–128 characters; whitespace is not silently changed. First name is required, middle/last names optional.
+- Identity email/username is normalized and unique case-insensitively among accounts that have not been deleted, including pending, suspended and deactivated accounts. Public registration generates a username when omitted; users can change it through their own profile. Deleted accounts release these login identifiers for fresh registration. Passwords are 12–128 characters; whitespace is not silently changed. First name is required, middle/last names optional.
 - Public volunteer registration creates ACTIVE + VOLUNTEER. Basic registration creates ACTIVE + APPLICANT. Administrator invitation creates PENDING with an unusable initial credential and an account action token.
-- Login requires active/nondeleted account and valid credentials; five failed attempts lock password authentication for 15 minutes. Unknown accounts use dummy hash verification and generic failure.
+- Login, refresh and ordinary bearer access require an active, nondeleted account with verified email. Five failed password attempts lock authentication for 15 minutes. Unknown accounts use dummy hash verification and generic failure. Correct credentials for an unverified account can obtain only a 15-minute email-verification credential, which ordinary private routes reject.
 - Access JWT validates issuer/type/time/password version against current account. Refresh cookies are HttpOnly/SameSite Lax and rotate a hashed DB session token under lock.
 - Logout revokes refresh state; access JWT is not blacklisted and can remain valid until expiry unless current status/password checks invalidate it.
 - Password change validates old credentials, rejects the same password, changes credential version, revokes refresh/action tokens and records credential-free audit/outbox atomically.
 - Invitation/recovery tokens are hashed, single-use and expiry-bound. Invitation set-password activates the account and verifies email.
-- Owner email verification binds to current email, consumes prior unused challenges, has a 60-second resend cooldown and default one-hour lifetime. Debug token output is development-only.
+- Email verification binds to the account and its current email. Six-digit codes expire within ten minutes, allow five incorrect attempts, are single-use and are replaced on resend. Resends have a 60-second cooldown and a five-per-hour account limit. Only purpose-separated keyed hashes and challenge references are stored; no API/debug response exposes a code. User/challenge locks serialize guesses and confirmation. Verification rotates the account credential version and revokes older refresh sessions, preventing old unverified sessions from becoming valid after confirmation.
 
 Sources: [auth services](../server/app/modules/auth/services), [auth router](../server/app/modules/auth/routers/auth.py), [verification service](../server/app/modules/onboarding/services/email_verification.py), [authorization](../server/app/modules/permissions/services/authorization.py).
 
@@ -48,7 +54,13 @@ Sources: [auth services](../server/app/modules/auth/services), [auth router](../
 
 [Settings](../server/app/core/config.py) is authoritative for names/defaults. Public onboarding options expose only registration-relevant policy fields, not every internal reviewer/appointment capability.
 
-[Eligibility calculation](../server/app/modules/volunteers/services/eligibility.py) requires an ACTIVE account, verified email, active VOLUNTEER role, first name and DOB, required active primary affiliation, and VERIFIED current consent when policy requires it. It returns stable blocking reasons. This does not mean event registration exists.
+[Eligibility calculation](../server/app/modules/volunteers/services/eligibility.py) requires an ACTIVE account, verified email, active VOLUNTEER role, first name and DOB, required active primary affiliation, and VERIFIED current consent when policy requires it. It returns stable blocking reasons. Event registration also enforces event-specific participation requirements.
+
+When both approved and pending primary affiliations exist, eligibility selects the
+active affiliation first. A dashboard profile edit that selects an existing current
+secondary affiliation promotes that relationship and preserves its review status
+and provenance; it does not insert another current user/organization membership.
+Unselected secondary affiliations remain unchanged.
 
 The registration UI enforces ages 8–24, while the public account DTO checks only that an optional DOB is in the past. Initial DTO date checks use UTC; eligibility uses Asia/Thimphu birthday semantics. Record this difference; do not invent a uniform enforced age policy. [Public schema](../server/app/modules/users/schemas/volunteer.py), [registration](../client/features/registration), [business date](../server/app/shared/dates.py).
 
@@ -101,10 +113,11 @@ Sources: [memberships](../server/app/modules/organizations/services/memberships.
 
 ## Deletion, geography and recognition invariants
 
-- [Account deletion](../server/app/modules/users/services/deletion.py): explicit permission, fresh actor/scope, email confirmation/reason; forbids self, ADMIN-role account and active coordinator assignments. Retains profile/history and identity reservations, marks DEACTIVATED/deleted, revokes credentials/challenges and cancels pending mail atomically. Retry is idempotent. Soft deletion is not anonymization.
+- [Account deletion](../server/app/modules/users/services/deletion.py): explicit permission, fresh actor/scope, email confirmation/reason; forbids self, ADMIN-role account and active coordinator assignments. Retains profile/history, marks DEACTIVATED/deleted, revokes credentials/challenges and cancels pending mail atomically. Email and username become reusable for a new account; the old UUID, credentials, roles, verification, affiliation and approvals are not transferred. Profile CID remains globally unique and is not part of public registration. Retry is idempotent. Soft deletion is not anonymization.
 - [Location deletion](../server/app/modules/locations/services/deletion.py): checks all registered FK references, including inactive/history/SET NULL relationships; rejects dependency rather than detaching other domains. Generic geography prevents cycles/cross-country inconsistencies; active node needs active country/type/parent; active-child deactivation needs explicit cascade or prior child changes.
 - [Location hierarchy](../server/app/modules/locations/services/location_service.py): configured types/rules with increasing levels; Bhutan DZONGKHAG→GEWOG→CHIWOG; guarded depth and bounded reads. Do not infer hierarchy from names.
 - [Catalog helpers](../server/app/shared/catalog_service.py): normalized uniqueness and FK deletion conflicts; use deactivate where referenced. Contracts differ between catalog families.
+- Qualification and organization-type deletion require dedicated `qualifications.delete` / `organizations.types.delete` permissions. Deletes lock the selected record and commit audit/outbox atomically; existing profile, proposal and organization references prevent deletion (409). Existing manage/update grants alone do not authorize deletion. See [delete API contracts](../server/docs/catalog-deletion.md).
 - [Recognition configuration](../server/app/modules/badge_rules/services/badge_rules.py): recipient/measurement compatibility, positive finite thresholds for hours/years, MANUAL/no threshold for achievements, timezone-aware effective/expiry order, private validated artwork. AUTOMATIC is metadata; no actual award engine exists.
 - Framework tags do not prove outcomes. SDG goal_number is internal identity metadata, not an enforced 1–17 collection or event relationship.
 

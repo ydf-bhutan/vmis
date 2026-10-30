@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import Image from "next/image"
 import { Search } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
+import { ListEmptyState } from "@/components/empty-state"
 import { Card, CardContent } from "@/components/ui/card"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -212,19 +212,15 @@ export function CoordinatorsDirectory() {
             ))}
           </ul>
         ) : (
-          <div className="mt-6 rounded-2xl border border-[#e8e0d6] bg-white px-6 py-12 text-center">
-            <h3 className="text-lg font-semibold">No coordinators found</h3>
-            <p className="mt-2 text-sm text-[#625950]">
-              Try a different name or change the filters.
-            </p>
-            <Button
-              onClick={clearFilters}
-              variant="outline"
-              className="mt-5 border-[#e1d9ce] bg-white text-[#29231d]"
-            >
-              Clear filters
-            </Button>
-          </div>
+          <ListEmptyState
+            className="mt-6"
+            title="No coordinators yet"
+            description="Coordinators will appear here when they are available."
+            filtered={Boolean(
+              search.trim() || dzongkhag !== "all" || organization !== "all"
+            )}
+            onReset={clearFilters}
+          />
         )}
       </div>
     </section>

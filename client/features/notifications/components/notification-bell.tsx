@@ -134,7 +134,7 @@ export function NotificationBell() {
         <Button
           variant="link"
           nativeButton={false}
-          className="h-11 w-full"
+          className="w-full"
           render={
             <Link
               href="/dashboard/notifications"

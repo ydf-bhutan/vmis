@@ -126,6 +126,14 @@ class EventCatalogItem(BaseModel):
     name: str
 
 
+class EventEditorOptions(BaseModel):
+    event_types: list[EventCatalogItem]
+    skills: list[EventCatalogItem]
+    focus_areas: list[EventCatalogItem]
+    sdgs: list[EventCatalogItem]
+    gnh_pillars: list[EventCatalogItem]
+
+
 class EventFileRead(BaseModel):
     id: uuid.UUID
     original_filename: str

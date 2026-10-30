@@ -4,6 +4,7 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.modules.permissions.catalog import RETIRED_CODES
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 
@@ -54,7 +55,11 @@ async def get_permissions_by_ids(
     return list(
         (
             await session.scalars(
-                select(Permission).where(Permission.id.in_(permission_ids))
+                select(Permission).where(
+                    Permission.id.in_(permission_ids),
+                    Permission.is_active.is_(True),
+                    Permission.code.not_in(RETIRED_CODES),
+                )
             )
         ).all()
     )

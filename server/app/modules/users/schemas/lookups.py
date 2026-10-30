@@ -12,3 +12,7 @@ class LookupRead(BaseModel):
 
 class ChildLookupRead(LookupRead):
     parent_id: uuid.UUID
+
+
+class AssignableRoleRead(LookupRead):
+    is_active: bool

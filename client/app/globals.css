@@ -175,8 +175,6 @@
   }
 
   .hero-section .hero-controls > button:nth-of-type(-n + 2) {
-    width: 3.5rem;
-    height: 3.5rem;
     background: rgb(41 35 29 / 90%);
     color: white;
   }
@@ -269,11 +267,6 @@
 
   .hero-section .hero-controls {
     bottom: max(0.5rem, env(safe-area-inset-bottom));
-  }
-
-  .hero-section .hero-controls > button:nth-of-type(-n + 2) {
-    width: 2.75rem;
-    height: 2.75rem;
   }
 }
 

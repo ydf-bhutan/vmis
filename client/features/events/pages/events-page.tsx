@@ -15,6 +15,9 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { ListEmptyState } from "@/components/empty-state"
+import { ListToolbar } from "@/components/list-toolbar"
+import { PageTitle } from "@/components/page-title"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -226,25 +229,12 @@ function EventsContent() {
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
-            <CalendarDays className="size-5" />
-            Manage Events
-          </h1>
+          <PageTitle icon={CalendarDays}>Manage Events</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Review event schedules, volunteer requirements, and publication
             approvals.
           </p>
         </div>
-        {access.can("events.create") && (
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/events/new" />}
-            className="gap-2"
-          >
-            <Plus className="size-4" />
-            Add event
-          </Button>
-        )}
       </div>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
@@ -288,8 +278,22 @@ function EventsContent() {
         ))}
       </div>
 
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="relative w-full lg:max-w-md">
+      <ListToolbar
+        className="mb-4"
+        actions={
+          access.can("events.create") && (
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/events/new" />}
+              className="gap-2"
+            >
+              <Plus className="size-4" />
+              Add event
+            </Button>
+          )
+        }
+      >
+        <div className="relative w-full sm:w-[280px]">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
@@ -299,7 +303,7 @@ function EventsContent() {
             }}
             placeholder="Search event, venue, type, or organiser"
             aria-label="Search events"
-            className="h-9 bg-card pl-9"
+            className="bg-card pl-9"
           />
         </div>
         <Select
@@ -320,7 +324,7 @@ function EventsContent() {
             { value: "ARCHIVED", label: "Archived" },
           ]}
         >
-          <SelectTrigger className="w-full bg-card lg:w-52">
+          <SelectTrigger className="w-full bg-card sm:w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -349,7 +353,7 @@ function EventsContent() {
             { value: "NOT_SUBMITTED", label: "Not submitted" },
           ]}
         >
-          <SelectTrigger className="w-full bg-card lg:w-52">
+          <SelectTrigger className="w-full bg-card sm:w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -362,7 +366,7 @@ function EventsContent() {
         </Select>
         <Button
           variant="outline"
-          className="lg:ml-auto"
+
           onClick={() => {
             setSearch("")
             setStatus("ALL")
@@ -372,7 +376,7 @@ function EventsContent() {
         >
           Clear filters
         </Button>
-      </div>
+      </ListToolbar>
       {eventsQuery.isError ? (
         <div role="alert" className="rounded-xl border bg-card p-5">
           <p>{eventsQuery.error.message || "Could not load events."}</p>
@@ -390,6 +394,33 @@ function EventsContent() {
             <Skeleton key={index} className="h-9 w-full" />
           ))}
         </div>
+      ) : eventsQuery.data.data.length === 0 ? (
+        <ListEmptyState
+          icon={CalendarDays}
+          title={"No events yet"}
+          description={"Events will appear here once they have been created."}
+          filtered={Boolean(
+            search.trim() || status !== "ALL" || approval !== "ALL" || page > 1
+          )}
+          onReset={() => {
+            setSearch("")
+            setStatus("ALL")
+            setApproval("ALL")
+            setPage(1)
+          }}
+          createAction={
+            access.can("events.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/events/new" />}
+                className="gap-2"
+              >
+                <Plus className="size-4" />
+                Add event
+              </Button>
+            )
+          }
+        />
       ) : (
         <div className="overflow-hidden rounded-xl border bg-card">
           <div className="overflow-x-auto">
@@ -581,32 +612,6 @@ function EventsContent() {
                     </TableCell>
                   </TableRow>
                 ))}
-                {records.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={10} className="py-16 text-center">
-                      <CalendarDays className="mx-auto mb-3 size-8 text-muted-foreground" />
-                      <p className="font-medium">No events found</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {search || status !== "ALL" || approval !== "ALL"
-                          ? "Try changing your search or filters."
-                          : "Add an event to get started."}
-                      </p>
-                      {!search &&
-                        status === "ALL" &&
-                        approval === "ALL" &&
-                        access.can("events.create") && (
-                          <Button
-                            nativeButton={false}
-                            render={<Link href="/dashboard/events/new" />}
-                            className="mt-4"
-                          >
-                            <Plus className="size-4" />
-                            Add event
-                          </Button>
-                        )}
-                    </TableCell>
-                  </TableRow>
-                )}
               </TableBody>
             </Table>
           </div>

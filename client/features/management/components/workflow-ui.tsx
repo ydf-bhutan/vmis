@@ -12,7 +12,6 @@ import {
   Building2,
   AlertCircle,
   ClipboardList,
-  FolderSearch,
   HeartHandshake,
   Inbox,
   Loader2,
@@ -21,6 +20,8 @@ import {
   UsersRound,
 } from "lucide-react"
 import { toast } from "sonner"
+import { PageTitle } from "@/components/page-title"
+import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
@@ -89,7 +90,7 @@ export function Choice(props: ComponentProps<typeof ExistingChoice>) {
           <Button
             variant="outline"
             disabled={props.disabled}
-            className="h-9 max-w-full gap-2 bg-card"
+            className="max-w-full gap-2 bg-card"
           />
         }
         aria-label={
@@ -142,7 +143,7 @@ export function SearchField(props: ComponentProps<typeof ExistingSearchField>) {
           placeholder={props.label}
           value={props.value}
           onChange={(event) => props.onChange(event.target.value)}
-          className="h-9 w-full bg-card pl-9"
+          className="w-full bg-card pl-9"
         />
       </div>
     </div>
@@ -195,16 +196,14 @@ export function QueryState(props: ComponentProps<typeof ExistingQueryState>) {
     )
   if (props.empty)
     return (
-      <div className="flex flex-col items-center rounded-xl border border-dashed border-border bg-card px-5 py-14 text-center">
-        <div className="mb-4 grid size-12 place-items-center rounded-xl bg-muted text-muted-foreground">
-          <FolderSearch className="size-5" />
-        </div>
-        <h2 className="text-sm font-semibold">No matching records</h2>
-        <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-          {props.emptyMessage ?? "Try changing your search or filters."}
-        </p>
-        {props.emptyAction && <div className="mt-5">{props.emptyAction}</div>}
-      </div>
+      <EmptyState
+        title={props.emptyTitle ?? "No matching records"}
+        description={
+          props.emptyMessage ?? "Try changing your search or filters."
+        }
+        icon={props.emptyIcon}
+        action={props.emptyAction}
+      />
     )
   return props.children
 }
@@ -212,12 +211,10 @@ export function QueryState(props: ComponentProps<typeof ExistingQueryState>) {
 export function ManagementPage({
   title,
   description,
-  action,
   children,
 }: {
   title: string
   description: string
-  action?: ReactNode
   children: ReactNode
 }) {
   const Icon = title.includes("Consent")
@@ -235,15 +232,9 @@ export function ManagementPage({
     <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-            <Icon className="size-5 shrink-0" />
-            {title}
-          </h1>
+          <PageTitle icon={Icon}>{title}</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         </div>
-        {action && (
-          <div className="flex shrink-0 gap-2 [&>button]:h-9">{action}</div>
-        )}
       </div>
       {children}
     </main>
@@ -370,9 +361,11 @@ export function WorkflowHistory({ actions }: { actions: WorkflowAction[] }) {
     <section className="space-y-3">
       <h2 className="text-sm font-medium">Workflow history</h2>
       {!actions.length ? (
-        <p className="text-sm text-muted-foreground">
-          No workflow history was returned.
-        </p>
+        <EmptyState
+          title="No workflow history yet"
+          description="Recorded changes will appear here when they are available."
+          className="py-8 sm:py-8"
+        />
       ) : (
         <ol className="space-y-4 border-l pl-4">
           {[...actions]

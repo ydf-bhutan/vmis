@@ -56,6 +56,25 @@ async def get_actor(
     )
 
 
+def require_actor_permission(permission_code: str):
+    """Declare the coarse route right; services still enforce record scope/state."""
+
+    async def dependency(actor: WorkflowActor = Depends(get_actor)) -> WorkflowActor:
+        actor.require(permission_code)
+        return actor
+
+    return dependency
+
+
+def require_any_actor_permission(*permission_codes: str):
+    async def dependency(actor: WorkflowActor = Depends(get_actor)) -> WorkflowActor:
+        if not actor.permissions.intersection(permission_codes):
+            raise HTTPException(403, "Insufficient permissions")
+        return actor
+
+    return dependency
+
+
 async def lock_users(db: AsyncSession, *user_ids: uuid.UUID | None) -> None:
     ids = sorted({i for i in user_ids if i is not None})
     if ids:

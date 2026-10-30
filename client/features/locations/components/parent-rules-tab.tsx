@@ -1,4 +1,6 @@
 "use client"
+import { Network } from "lucide-react"
+import { CatalogEditorSection as RecordPage } from "@/features/catalog-management/components/catalog-editor-section"
 import { useState, type FormEvent, type ReactNode } from "react"
 import { ArrowRight, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -13,7 +15,6 @@ import {
   Choice,
   Confirmation,
   QueryState,
-  RecordPage,
 } from "@/features/locations/components/management-controls"
 import {
   fieldErrors,
@@ -120,6 +121,14 @@ function ParentRuleForm({
     </RecordPage>
   )
 }
+import {
+  CatalogBulkProvider,
+  CatalogBulkActions,
+  BulkSelectAll,
+  BulkSelectRow,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
+import { useLocationBulkActions } from "@/features/locations/hooks/use-location-mutations"
+
 export function ParentRulesTab({
   country,
   countryControl,
@@ -152,6 +161,7 @@ export function ParentRulesTab({
       setError(errorMessage(cause))
     }
   }
+  const bulk = useLocationBulkActions("parent-rules", country.id)
   if (adding)
     return (
       <ParentRuleForm
@@ -161,85 +171,122 @@ export function ParentRulesTab({
       />
     )
   return (
-    <section className="space-y-4">
-      <LocationToolbar
-        title={`Parent rules in ${country.name}`}
-        description="Define which location types can be connected as parent and child."
-        action={
-          access.can("locations.parent_rules.manage") ? (
-            <Button
-              className="h-9"
-              disabled={types.isPending || types.isError}
-              onClick={() => setAdding(true)}
-            >
-              <Plus />
-              Add Parent Rule
-            </Button>
-          ) : undefined
-        }
-        onRefresh={() => {
-          void types.refetch()
-          void rules.refetch()
-        }}
-        refreshing={types.isFetching || rules.isFetching}
-        total={rules.data?.length}
-        noun="relationships"
-      >
-        <div className="w-full sm:max-w-sm">{countryControl}</div>
-      </LocationToolbar>
-      <QueryState
-        loading={types.isPending || rules.isPending}
-        error={types.error ?? rules.error}
-        retry={() => {
-          void types.refetch()
-          void rules.refetch()
-        }}
-        empty={!rules.data?.length}
-        emptyMessage="No parent relationships configured for this country."
-      >
-        <div className="divide-y overflow-hidden rounded-lg border border-border bg-card">
-          {rules.data?.map((rule) => (
-            <div
-              key={`${rule.parent_type_id}:${rule.child_type_id}`}
-              className="flex flex-wrap items-center gap-3 p-4 text-sm sm:p-5"
-            >
-              <span className="min-w-0 flex-1 font-medium break-words">
-                {labels.get(rule.parent_type_id) ?? "Unavailable type"}
-              </span>
-              <ArrowRight
-                aria-hidden
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              <span className="min-w-0 flex-1 font-medium break-words">
-                {labels.get(rule.child_type_id) ?? "Unavailable type"}
-              </span>
-              {access.can("locations.parent_rules.manage") && (
+    <CatalogBulkProvider
+      records={(rules.data ?? []).map((rule) => ({
+        id: `${rule.parent_type_id}:${rule.child_type_id}`,
+        name: `${labels.get(rule.parent_type_id) ?? "Unavailable type"} to ${labels.get(rule.child_type_id) ?? "Unavailable type"}`,
+      }))}
+      scope={JSON.stringify([country.id])}
+      disabled={rules.isFetching || types.isFetching}
+      onDelete={
+        access.can("locations.parent_rules.manage") ? bulk.onDelete : undefined
+      }
+      onComplete={bulk.onComplete}
+    >
+      <section className="space-y-4">
+        <LocationToolbar
+          title={`Parent rules in ${country.name}`}
+          description="Define which location types can be connected as parent and child."
+          action={
+            <>
+              <CatalogBulkActions />
+              {access.can("locations.parent_rules.manage") ? (
                 <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setRemoving(rule)
-                    setError("")
-                  }}
+                  disabled={types.isPending || types.isError}
+                  onClick={() => setAdding(true)}
                 >
-                  Remove
+                  <Plus />
+                  Add Parent Rule
                 </Button>
-              )}
+              ) : undefined}
+            </>
+          }
+          onRefresh={() => {
+            void types.refetch()
+            void rules.refetch()
+          }}
+          refreshing={types.isFetching || rules.isFetching}
+          total={rules.data?.length}
+          noun="relationships"
+        >
+          <div className="w-full sm:max-w-sm">{countryControl}</div>
+        </LocationToolbar>
+        <QueryState
+          emptyTitle={"No parent rules yet"}
+          emptyIcon={Network}
+          emptyMessage={"Configure parent rules to connect location types."}
+          emptyAction={
+            access.can("locations.parent_rules.manage") ? (
+              <Button
+                disabled={types.isPending || types.isError}
+                onClick={() => setAdding(true)}
+              >
+                <Plus />
+                Add Parent Rule
+              </Button>
+            ) : undefined
+          }
+          loading={types.isPending || rules.isPending}
+          error={types.error ?? rules.error}
+          retry={() => {
+            void types.refetch()
+            void rules.refetch()
+          }}
+          empty={!rules.data?.length}
+        >
+          {access.can("locations.parent_rules.manage") && (
+            <div className="px-4">
+              <BulkSelectAll>Select parent rules</BulkSelectAll>
             </div>
-          ))}
-        </div>
-      </QueryState>
-      {removing && (
-        <Confirmation
-          title="Remove parent rule?"
-          description="Removing this rule changes allowed relationships for future locations. The backend will reject removal if existing location data depends on it."
-          confirmLabel="Remove Rule"
-          pending={mutation.isPending}
-          error={error}
-          onCancel={() => setRemoving(null)}
-          onConfirm={() => void remove()}
-        />
-      )}
-    </section>
+          )}
+          <div className="divide-y overflow-hidden rounded-lg border border-border bg-card">
+            {rules.data?.map((rule) => (
+              <div
+                key={`${rule.parent_type_id}:${rule.child_type_id}`}
+                className="flex flex-wrap items-center gap-3 p-4 text-sm sm:p-5"
+              >
+                <BulkSelectRow
+                  id={`${rule.parent_type_id}:${rule.child_type_id}`}
+                  name={`${labels.get(rule.parent_type_id)} to ${labels.get(rule.child_type_id)}`}
+                />
+                <span className="min-w-0 flex-1 font-medium break-words">
+                  {labels.get(rule.parent_type_id) ?? "Unavailable type"}
+                </span>
+                <ArrowRight
+                  aria-hidden
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
+                <span className="min-w-0 flex-1 font-medium break-words">
+                  {labels.get(rule.child_type_id) ?? "Unavailable type"}
+                </span>
+                {access.can("locations.parent_rules.manage") && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setRemoving(rule)
+                      setError("")
+                    }}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </QueryState>
+        {removing && (
+          <Confirmation
+            title="Remove parent rule?"
+            description="Removing this rule changes allowed relationships for future locations. The backend will reject removal if existing location data depends on it."
+            confirmLabel="Remove Rule"
+            pending={mutation.isPending}
+            error={error}
+            onCancel={() => setRemoving(null)}
+            onConfirm={() => void remove()}
+          />
+        )}
+      </section>
+    </CatalogBulkProvider>
   )
 }

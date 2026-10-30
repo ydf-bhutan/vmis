@@ -1,56 +1,82 @@
-import type { Permission } from "@/features/permissions/types/permission"
+﻿import type { Permission, PermissionCapability } from "../types/permission"
 
 export type PermissionGroup = {
   module: string
   title: string
-  permissions: { code: Permission["code"]; label: string }[]
+  category?: string
+  permissions: {
+    code: Permission["code"]
+    label: string
+    description?: string
+    risk?: string
+  }[]
+  capabilities?: PermissionCapability[]
 }
 
-function moduleTitle(module: string): string {
-  switch (module) {
-    case "users":
-      return "User Management"
-    case "roles":
-      return "Role Management"
-    case "permissions":
-      return "Permission Catalog"
-    default:
-      return module
-        .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-        .split(/[._\s-]+/)
-        .filter(Boolean)
-        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(" ")
-  }
+function titleFromModule(module: string) {
+  return module
+    .split(/[._\s-]+/)
+    .filter(Boolean)
+    .map((part) => part[0].toUpperCase() + part.slice(1))
+    .join(" ")
 }
 
 export function getPermissionGroups(catalog: Permission[]): PermissionGroup[] {
+  const active = catalog.filter((permission) => permission.is_active !== false)
+  const available = new Set(active.map((permission) => permission.code))
   const groups = new Map<string, PermissionGroup>()
-
-  for (const permission of catalog) {
-    // Older responses without module metadata still group by their code prefix.
-    const moduleCode = permission.module?.trim() || permission.code.split(".", 1)[0]
-    const group = groups.get(moduleCode) ?? {
-      module: moduleCode,
-      title: moduleTitle(moduleCode),
+  for (const permission of active) {
+    const moduleName =
+      permission.module?.trim() || permission.code.split(".")[0]
+    const group: PermissionGroup = groups.get(moduleName) ?? {
+      module: moduleName,
+      title: permission.module_name || titleFromModule(moduleName),
+      category: permission.category,
       permissions: [],
+      capabilities: [],
     }
-    group.permissions.push({ code: permission.code, label: permission.name })
-    groups.set(moduleCode, group)
+    group.permissions.push({
+      code: permission.code,
+      label: permission.name,
+      description:
+        permission.description ?? `Allow ${permission.name.toLowerCase()}.`,
+      risk: permission.risk,
+    })
+    for (const capability of permission.capabilities ?? []) {
+      if (
+        capability.codes.every((code) => available.has(code)) &&
+        !group.capabilities?.some((item) => item.id === capability.id)
+      )
+        group.capabilities?.push(capability)
+    }
+    groups.set(moduleName, group)
   }
-
   return [...groups.values()]
     .sort(
       (a, b) =>
-        a.title.localeCompare(b.title, "en") ||
-        a.module.localeCompare(b.module, "en")
+        (a.category ?? "").localeCompare(b.category ?? "") ||
+        a.title.localeCompare(b.title)
     )
-    .map((group) => ({
-      ...group,
-      permissions: group.permissions.sort(
-        (a, b) =>
-          a.label.localeCompare(b.label, "en") ||
-          a.code.localeCompare(b.code, "en")
-      ),
-    }))
+    .map((group) => {
+      const covered = new Set(group.capabilities?.flatMap((item) => item.codes))
+      for (const permission of group.permissions) {
+        if (!covered.has(permission.code))
+          group.capabilities?.push({
+            id: permission.code,
+            name: permission.label,
+            description: permission.description ?? "Allow this action.",
+            codes: [permission.code],
+            risk: permission.risk ?? "standard",
+          })
+      }
+      return {
+        ...group,
+        permissions: group.permissions.sort((a, b) =>
+          a.label.localeCompare(b.label)
+        ),
+        capabilities: group.capabilities?.sort((a, b) =>
+          a.name.localeCompare(b.name)
+        ),
+      }
+    })
 }

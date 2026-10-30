@@ -43,7 +43,8 @@ function getBlockingReasonMessage(reasons: unknown): string | null {
 export class ApiError extends Error {
   constructor(
     message: string,
-    public readonly status: number
+    public readonly status: number,
+    public readonly code?: string
   ) {
     super(message)
     this.name = "ApiError"
@@ -162,7 +163,19 @@ export async function apiRequest<T>(
   if (!response.ok) {
     const fallback =
       response.statusText || "The request could not be completed."
-    throw new ApiError(getErrorMessage(payload, fallback), response.status)
+    const detail = (payload as ApiErrorPayload | null)?.detail
+    const code =
+      detail &&
+      typeof detail === "object" &&
+      "code" in detail &&
+      typeof detail.code === "string"
+        ? detail.code
+        : undefined
+    throw new ApiError(
+      getErrorMessage(payload, fallback),
+      response.status,
+      code
+    )
   }
 
   return payload as T

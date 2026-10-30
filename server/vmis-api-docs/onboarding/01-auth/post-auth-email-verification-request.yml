@@ -8,14 +8,14 @@ http:
   headers: []
   auth:
     type: bearer
-    token: '{{volunteer_token}}'
+    token: '{{verification_session_token}}'
 runtime:
   scripts:
     - type: before-request
       code: |
         bru.deleteVar("verification_id");
         const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
-        for (const name of ["base_url", "volunteer_token"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
+        for (const name of ["base_url", "verification_session_token"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
     - type: tests
       code: |
         test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
@@ -28,36 +28,12 @@ settings:
   maxRedirects: 5
   forwardAuthorizationHeader: false
 docs: |
-  # POST /auth/email-verification/request
-
-
-
-  ## Authorization and workflow
-
-  Requires an ACTIVE account and a valid bearer access token. Queues a verification event for the Google SMTP email worker. Delivery requires EMAIL_ENABLED and configured SMTP credentials. EMAIL_WORKER_IN_APP=true runs the worker with the API; otherwise start it separately. QUEUED does not mean sent. The default response never returns the token. Request cooldown is 60 seconds. Errors: 401 authentication; 403 permission/scope; 404 missing/private record; 409 duplicate, invalid transition or target conflict; 422 input/policy validation; 503 unavailable required service. Lists use page/page_size (maximum 100); error responses contain detail.
-
-  ## Response
-
-  Expected HTTP **200**. Success: `{success: true, message, data}`; lists add `meta`. Errors use `detail`.
-
-  Illustrative success shape; UUIDs, timestamps and values are examples.
-
-  ```json
-  {
-    "success": true,
-    "message": null,
-    "data": {
-      "verification_id": null,
-      "expires_at": null,
-      "email_verified": false,
-      "delivery_status": "Example",
-      "development_token": null
-    }
-  }
-  ```
-
-  ## Security and errors
-
-  401 unauthenticated; 403 missing permission or scope; 404 missing or inaccessible private resource; 409 duplicate or invalid transition/target; 422 malformed input or policy mismatch; 429 verification cooldown; 503 required storage/role service unavailable. Generic file access does not grant access to another user's consent. Submit only file IDs, never storage paths or URLs. Domain files remain private and retained.
-
-  See `server/docs/onboarding.md` and the Onboarding folder Docs for policy defaults, setup, and scenarios A–G. Use the existing Files folder for upload/PUT/complete; set GUARDIAN_CONSENT, ORGANIZATION_DOCUMENT or COORDINATOR_DOCUMENT before creating the upload. This API reference is a menu: run the documented scenario sequence rather than every mutation in order.
+  First call POST /auth/email-verification/session with user_email and user_password.
+  Use its verification_session_token for request and confirm. It cannot access private APIs.
+  Request returns verification_id, expires_at and resend_available_at; the API never returns a code.
+  Set verification_code to the six-digit string from the delivered email, retaining leading zeroes.
+  Confirm sends {verification_id, code}; normal login becomes available only after confirmation.
+  Codes expire within ten minutes. Five incorrect attempts exhaust a code. Resend waits 60 seconds
+  and is limited to five requests per account per hour. Codes are single-use and replaced on resend.
+  Email delivery must be configured and the existing notification/email worker supervised.
+  QUEUED does not mean delivered. No plaintext code is stored in job/outbox context.

@@ -1,7 +1,8 @@
 "use client"
 import { useId, useRef, useState, type ReactNode } from "react"
-import { EllipsisVertical, Search } from "lucide-react"
+import { EllipsisVertical, Search, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -72,7 +73,7 @@ export function Choice({
         <SelectTrigger
           id={controlId}
           aria-label={label}
-          className="h-9! w-full min-w-0 bg-card"
+          className="w-full min-w-0 bg-card"
         >
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
@@ -124,7 +125,7 @@ export function SearchField({
           placeholder={label}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="h-9 bg-card pl-9"
+          className="bg-card pl-9"
         />
       </div>
     </div>
@@ -143,6 +144,8 @@ export function QueryState({
   retry,
   empty,
   emptyMessage = "No records found.",
+  emptyTitle = "No matching records",
+  emptyIcon,
   emptyAction,
   children,
 }: {
@@ -151,6 +154,8 @@ export function QueryState({
   retry?: () => void
   empty?: boolean
   emptyMessage?: string
+  emptyTitle?: string
+  emptyIcon?: LucideIcon
   emptyAction?: ReactNode
   children?: ReactNode
 }) {
@@ -182,10 +187,12 @@ export function QueryState({
     )
   if (empty)
     return (
-      <div className="space-y-3 rounded-lg border bg-card p-6 text-sm text-muted-foreground">
-        <p>{emptyMessage}</p>
-        {emptyAction}
-      </div>
+      <EmptyState
+        title={emptyTitle}
+        description={emptyMessage}
+        icon={emptyIcon}
+        action={emptyAction}
+      />
     )
   return children
 }

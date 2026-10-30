@@ -11,7 +11,9 @@ const NO_PERMISSIONS: readonly PermissionCode[] = []
 
 export function usePermissions() {
   const currentUser = useCurrentUser()
-  const permissions = currentUser.data?.permissions ?? NO_PERMISSIONS
+  const permissions = currentUser.isError
+    ? NO_PERMISSIONS
+    : (currentUser.data?.permissions ?? NO_PERMISSIONS)
   const permissionSet = useMemo(() => new Set(permissions), [permissions])
 
   function can(

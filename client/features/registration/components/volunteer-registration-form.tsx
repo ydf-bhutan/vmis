@@ -6,11 +6,14 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { FieldGroup } from "@/components/ui/field"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useQueryClient } from "@tanstack/react-query"
+import { userQueryKeys } from "@/features/users/api/query-keys"
+import { accountDraft } from "../lib/account-draft"
+import { validatePersonal } from "../lib/validation"
+import type { AccountSettings } from "@/features/account/types/account"
 import { ConsentUpload } from "@/features/registration/components/consent-upload"
 import { ApplicationProgress } from "@/features/registration/components/application-progress"
 import { CoordinatorScope } from "@/features/registration/components/coordinator-scope"
-import { EmailVerification } from "@/features/registration/components/email-verification"
 import { RegistrationField } from "@/features/registration/components/registration-field"
 import {
   genders,
@@ -33,6 +36,7 @@ import {
 } from "@/features/registration/lib/submission"
 import {
   registrationRequest,
+  ownRecords,
   uploadDocument,
 } from "@/features/registration/api/registration-api"
 import { useRegistrationAccount } from "@/features/registration/hooks/use-registration-account"
@@ -41,6 +45,7 @@ import { RegistrationLocationFields } from "./registration-location-fields"
 import { changeLocation } from "../lib/location-draft"
 import { ApiError } from "@/lib/api/http"
 import {
+  countryForPhone,
   phoneForApi,
   phoneCountryField,
 } from "@/features/registration/lib/phone"
@@ -56,7 +61,15 @@ import type {
 } from "@/features/registration/types/api"
 
 export function VolunteerRegistrationForm() {
+  const queryClient = useQueryClient()
   const [step, setStep] = useState(0)
+  const [restoring, setRestoring] = useState(true)
+  const [restoreAttempt, setRestoreAttempt] = useState(0)
+  const [restored, setRestored] = useState(false)
+  const [savedDetails, setSavedDetails] = useState<AccountSettings | null>(null)
+  const [initialStatus, setInitialStatus] = useState<OnboardingStatus | null>(
+    null
+  )
   const [draft, setDraft] = useState<RegistrationDraft>(initialDraft)
   const [consent, setConsent] = useState<File | null>(null)
   const [organizationDocument, setOrganizationDocument] = useState<File | null>(
@@ -64,7 +77,6 @@ export function VolunteerRegistrationForm() {
   )
   const [requestOrganization, setRequestOrganization] = useState(false)
   const [independent, setIndependent] = useState(false)
-  const [mode, setMode] = useState<"new" | "existing">("new")
   const [errors, setErrors] = useState<RegistrationErrors>({})
   const [review, setReview] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -87,9 +99,151 @@ export function VolunteerRegistrationForm() {
   const shouldFocus = useRef(false)
   const directory = useRegistrationDirectory()
   const session = useRegistrationAccount()
+  const restore = session.restore
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      try {
+        const active = await restore()
+        const status = await registrationRequest<OnboardingStatus>(
+          "/me/onboarding-status"
+        )
+        const pendingOrganization = (
+          await ownRecords<OrganizationRequest>(
+            "/me/organization-registration-requests"
+          )
+        ).find(
+          (record) =>
+            !active.details.membership &&
+            record.status === "PENDING" &&
+            !record.approved_organization_id &&
+            record.country_id === active.details.country?.id &&
+            record.location_id === active.details.profile?.location_id
+        )
+        let currentConsent: Consent | null = null
+        try {
+          currentConsent = await registrationRequest<Consent>(
+            "/me/volunteer-consent"
+          )
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.status !== 404) throw error
+        }
+        if (cancelled) return
+        setDraft((current) => ({
+          ...current,
+          ...accountDraft(active.details),
+          ...(pendingOrganization
+            ? {
+                organizationName: pendingOrganization.organization_name,
+                organizationType: pendingOrganization.organization_type_id,
+                organizationAddress: pendingOrganization.address_text ?? "",
+                organizationEmail: pendingOrganization.email ?? "",
+                organizationPhone: pendingOrganization.phone ?? "",
+                organizationPhoneCountry: countryForPhone(
+                  pendingOrganization.phone ?? ""
+                ),
+                referenceNumber: pendingOrganization.registration_number ?? "",
+              }
+            : {}),
+          ...(currentConsent?.status === "REVISION_REQUIRED"
+            ? {
+                guardianName: currentConsent.guardian_name ?? "",
+                guardianRelationship:
+                  currentConsent.guardian_relationship ?? "",
+                guardianPhone: currentConsent.guardian_phone ?? "",
+                guardianPhoneCountry: countryForPhone(
+                  currentConsent.guardian_phone ?? ""
+                ),
+                guardianEmail: currentConsent.guardian_email ?? "",
+              }
+            : {}),
+        }))
+        setSavedDetails(active.details)
+        setInitialStatus(status)
+        const independentSaved = Boolean(
+          active.details.country &&
+          !active.details.membership &&
+          !pendingOrganization &&
+          !status.volunteer.blocking_reasons.includes(
+            "ORGANIZATION_MEMBERSHIP_NOT_ACTIVE"
+          )
+        )
+        setIndependent(independentSaved)
+        if (pendingOrganization) {
+          setRequestOrganization(true)
+          const restoredDraft = {
+            ...initialDraft,
+            ...accountDraft(active.details),
+            organizationName: pendingOrganization.organization_name,
+            organizationType: pendingOrganization.organization_type_id,
+            organizationAddress: pendingOrganization.address_text ?? "",
+            organizationEmail: pendingOrganization.email ?? "",
+            organizationPhone: pendingOrganization.phone ?? "",
+            referenceNumber: pendingOrganization.registration_number ?? "",
+          }
+          requestCheckpoint.current = {
+            record: pendingOrganization,
+            key: JSON.stringify(
+              organizationPayload(
+                restoredDraft,
+                pendingOrganization.supporting_file_id ?? undefined
+              )
+            ),
+          }
+        }
+        if (currentConsent?.status !== "REJECTED")
+          setExistingConsent(currentConsent)
+        setRestored(true)
+        setMessage(null)
+        const personal = { ...initialDraft, ...accountDraft(active.details) }
+        setStep(
+          Object.keys(validatePersonal(personal)).length
+            ? 0
+            : independentSaved ||
+                pendingOrganization ||
+                (active.details.membership &&
+                  status.volunteer.organization_membership_status)
+              ? 2
+              : 1
+        )
+      } catch (error) {
+        if (!cancelled)
+          setMessage(
+            error instanceof Error
+              ? error.message
+              : "Could not load your participation details."
+          )
+      } finally {
+        if (!cancelled) setRestoring(false)
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [restore, restoreAttempt])
+  const personalSaved =
+    savedDetails &&
+    !Object.keys(
+      validatePersonal({ ...initialDraft, ...accountDraft(savedDetails) })
+    ).length
+  const membershipSaved =
+    savedDetails?.membership &&
+    initialStatus?.volunteer.organization_membership_status
+  const organizationSaved =
+    membershipSaved ||
+    Boolean(requestCheckpoint.current) ||
+    Boolean(independent && savedDetails?.country)
+  const stageIds = [
+    ...(!personalSaved ? [0] : []),
+    ...(!organizationSaved ? [1] : []),
+    2,
+  ]
+  const displayStep = steps[step]
+  const revisingConsent = existingConsent?.status === "REVISION_REQUIRED"
   const required = directory.data
     ? consentRequired(directory.data.policies, draft.dateOfBirth) &&
-      !existingConsent
+      (!existingConsent || revisingConsent)
     : true
   useEffect(() => {
     if (!shouldFocus.current) return
@@ -107,27 +261,27 @@ export function VolunteerRegistrationForm() {
     setErrors((current) => ({ ...current, [name]: undefined }))
   }
   function goToStep(next: number) {
-    if (pending.current || result) return
+    if (pending.current || result || !stageIds.includes(next)) return
     setErrors({})
     setMessage(null)
     shouldFocus.current = true
     setReview(false)
     setStep(next)
   }
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending.current || !directory.data) return
     const nextErrors =
-      step === 3 && session.account
-        ? {}
+      step === 0
+        ? validatePersonal(draft)
         : validateStep(
             step,
             draft,
             consent,
             requestOrganization,
             required,
-            mode,
-            independent
+            independent,
+            revisingConsent
           )
     setErrors(nextErrors)
     const invalid = Object.keys(nextErrors)[0]
@@ -143,30 +297,104 @@ export function VolunteerRegistrationForm() {
         ?.focus()
       return
     }
-    if (step < steps.length - 1) goToStep(step + 1)
+    const nextStep = stageIds[stageIds.indexOf(step) + 1]
+    if (step === 0 || step === 1) {
+      pending.current = true
+      setBusy(true)
+      setMessage(null)
+      try {
+        const payload = personalPayload(draft)
+        const fields =
+          step === 0
+            ? Object.fromEntries(
+                Object.entries(payload).filter(
+                  ([key]) => !["country_id", "location_id"].includes(key)
+                )
+              )
+            : {
+                country_id: payload.country_id,
+                location_id: payload.location_id,
+                address_text: draft.address.trim() || null,
+              }
+        await registrationRequest("/me/profile", "PATCH", fields)
+        if (step === 1) {
+          const current = await session.restore()
+          await persistOrganization(current.account.id)
+        }
+        const refreshed = await session.restore()
+        setSavedDetails(refreshed.details)
+        setInitialStatus(
+          await registrationRequest<OnboardingStatus>("/me/onboarding-status")
+        )
+        await queryClient.invalidateQueries({ queryKey: ["onboarding"] })
+      } catch (error) {
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Could not save your details."
+        )
+        return
+      } finally {
+        pending.current = false
+        setBusy(false)
+      }
+    }
+    if (nextStep !== undefined) goToStep(nextStep)
     else {
       shouldFocus.current = true
       setReview(true)
     }
   }
+  async function persistOrganization(ownerId: string) {
+    let organization: OrganizationRequest | null = null
+    let membership: Membership | null = null
+    let canonicalId: string | null = independent
+      ? null
+      : draft.organizationId || null
+    if (requestOrganization && !independent) {
+      const fileId =
+        requestCheckpoint.current?.record.supporting_file_id ??
+        (organizationDocument
+          ? await uploadDocument(
+              organizationDocument,
+              "ORGANIZATION_DOCUMENT",
+              ownerId
+            )
+          : undefined)
+      const payload = organizationPayload(draft, fileId)
+      const key = JSON.stringify(payload)
+      if (requestCheckpoint.current && requestCheckpoint.current.key !== key)
+        throw new Error(
+          "Your organization request is saved. Continue with its saved details while it is reviewed."
+        )
+      organization =
+        requestCheckpoint.current?.record ?? (await submitOrganization(payload))
+      requestCheckpoint.current = { key, record: organization }
+      canonicalId = organization.approved_organization_id
+    }
+    if (canonicalId && !membershipSaved)
+      membership = await submitMembership(canonicalId)
+    return { organization, membership, canonicalId }
+  }
   async function submit() {
     if (pending.current || result || !directory.data) return
     const combined = Object.assign(
       {},
-      ...[0, 1, 2].map((index) =>
-        validateStep(
-          index,
-          draft,
-          consent,
-          requestOrganization,
-          required,
-          mode,
-          independent
+      ...stageIds
+        .filter((index) => index >= 0)
+        .map((index) =>
+          index === 0
+            ? validatePersonal(draft)
+            : validateStep(
+                index,
+                draft,
+                consent,
+                requestOrganization,
+                required,
+                independent,
+                revisingConsent
+              )
         )
-      ),
-      session.account
-        ? {}
-        : validateStep(3, draft, consent, requestOrganization, required, mode)
     )
     if (Object.keys(combined).length) {
       setErrors(combined)
@@ -178,64 +406,45 @@ export function VolunteerRegistrationForm() {
     setBusy(true)
     setMessage(null)
     try {
-      const authenticated = await session.authenticate(
-        "volunteer",
-        mode,
-        {
-          email: draft.email,
-          username: draft.username,
-          password: draft.password,
-          first_name: draft.firstName.trim(),
-          middle_name: draft.middleName.trim() || null,
-          last_name: draft.lastName.trim() || null,
-        },
-        () =>
-          setDraft((current) => ({
-            ...current,
-            password: "",
-            confirmPassword: "",
-          }))
-      )
-      if (!authenticated.account.verified) return
+      const authenticated = await session.restore()
+      if (!authenticated.account.verified)
+        throw new Error("Verify your email before continuing.")
       const ownerId = authenticated.account.id
-      await registrationRequest("/me/profile", "PATCH", {
+      const currentStatus = await registrationRequest<OnboardingStatus>(
+        "/me/onboarding-status"
+      )
+      if (!currentStatus.volunteer.volunteer_role)
+        await registrationRequest("/me/volunteer-registration", "POST")
+      const personal = {
         ...personalPayload(draft),
         address_text: draft.address.trim() || null,
-      })
-      await registrationRequest("/me/volunteer-profile", "PATCH", {
-        education_details:
-          directory.data.qualifications.find(
-            (row) => row.id === draft.qualification
-          )?.name ?? null,
-        motivation: draft.motivation.trim() || null,
-        volunteer_term_id: draft.volunteerTerm,
-      })
-      let organization: OrganizationRequest | null = null
-      let membership: Membership | null = null
-      let canonicalId: string | null = independent
-        ? null
-        : draft.organizationId || null
-      if (requestOrganization && !independent) {
-        const fileId = organizationDocument
-          ? await uploadDocument(
-              organizationDocument,
-              "ORGANIZATION_DOCUMENT",
-              ownerId
-            )
-          : undefined
-        const payload = organizationPayload(draft, fileId)
-        const key = JSON.stringify(payload)
-        if (requestCheckpoint.current && requestCheckpoint.current.key !== key)
-          throw new Error(
-            "Your organization request has already been saved. Continue with the saved details before changing the organization."
-          )
-        organization =
-          requestCheckpoint.current?.record ??
-          (await submitOrganization(payload))
-        requestCheckpoint.current = { key, record: organization }
-        canonicalId = organization.approved_organization_id
       }
-      if (canonicalId) membership = await submitMembership(canonicalId)
+      const baseline = savedDetails?.profile
+      const personalChanges = baseline
+        ? Object.fromEntries(
+            Object.entries(personal).filter(
+              ([key, value]) => baseline[key as keyof typeof baseline] !== value
+            )
+          )
+        : personal
+      if (Object.keys(personalChanges).length)
+        await registrationRequest("/me/profile", "PATCH", personalChanges)
+      const volunteer: Record<string, unknown> = {}
+      const previousVolunteer = savedDetails?.volunteer_profile
+      if (previousVolunteer?.motivation !== (draft.motivation.trim() || null))
+        volunteer.motivation = draft.motivation.trim() || null
+      if (previousVolunteer?.volunteer_term_id !== draft.volunteerTerm)
+        volunteer.volunteer_term_id = draft.volunteerTerm
+      const education =
+        directory.data.qualifications.find(
+          (row) => row.id === draft.qualification
+        )?.name ?? null
+      if (previousVolunteer?.education_details !== education)
+        volunteer.education_details = education
+      if (Object.keys(volunteer).length)
+        await registrationRequest("/me/volunteer-profile", "PATCH", volunteer)
+      const { organization, membership, canonicalId } =
+        await persistOrganization(ownerId)
       let savedConsent = consentCheckpoint.current ?? existingConsent
       if (!savedConsent) {
         try {
@@ -254,6 +463,30 @@ export function VolunteerRegistrationForm() {
           if (!(problem instanceof ApiError) || problem.status !== 404)
             throw problem
         }
+      }
+      if (revisingConsent) {
+        const current = await registrationRequest<Consent>(
+          "/me/volunteer-consent"
+        )
+        if (current.status === "REVISION_REQUIRED") {
+          const fileId = consent
+            ? await uploadDocument(consent, "GUARDIAN_CONSENT", ownerId)
+            : undefined
+          await registrationRequest("/me/volunteer-consent", "PATCH", {
+            guardian_name: draft.guardianName.trim(),
+            guardian_relationship: draft.guardianRelationship.trim(),
+            guardian_phone: phoneForApi(draft.guardianPhone),
+            guardian_email: draft.guardianEmail.trim() || null,
+            ...(fileId ? { document_file_id: fileId } : {}),
+          })
+          savedConsent = await registrationRequest<Consent>(
+            "/me/volunteer-consent/resubmit",
+            "POST"
+          )
+        } else {
+          savedConsent = current
+        }
+        consentCheckpoint.current = savedConsent
       }
       if (consent && !savedConsent) {
         const fileId = await uploadDocument(
@@ -291,6 +524,8 @@ export function VolunteerRegistrationForm() {
       const status = await registrationRequest<OnboardingStatus>(
         "/me/onboarding-status"
       )
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
+      await queryClient.invalidateQueries({ queryKey: ["onboarding"] })
       setResult({ membership, organization, consent: savedConsent, status })
     } catch (problem) {
       setMessage(
@@ -329,6 +564,41 @@ export function VolunteerRegistrationForm() {
       />
     )
   }
+  if (restoring || !restored)
+    return (
+      <div className="w-full space-y-4" role={message ? "alert" : "status"}>
+        <p>{message ?? "Loading your saved participation details…"}</p>
+        {message && (
+          <Button
+            onClick={() => {
+              setRestoring(true)
+              setRestoreAttempt((value) => value + 1)
+            }}
+          >
+            Try again
+          </Button>
+        )}
+      </div>
+    )
+  if (initialStatus?.volunteer.eligible_for_participation && !result)
+    return (
+      <Card>
+        <CardContent className="space-y-4">
+          <h2 className="text-lg font-semibold">You’re ready to participate</h2>
+          <p className="text-sm text-muted-foreground">
+            Your participation requirements are complete. Each event checks its
+            audience, age, capacity and registration dates.
+          </p>
+          <Button
+            nativeButton={false}
+            role="link"
+            render={<Link href="/dashboard/volunteer-events" />}
+          >
+            Explore events
+          </Button>
+        </CardContent>
+      </Card>
+    )
   const districtName =
     directory.data?.districts.find((row) => row.id === draft.dzongkhag)?.name ??
     ""
@@ -336,11 +606,10 @@ export function VolunteerRegistrationForm() {
     return (
       <Card>
         <CardContent>
-          <h2 className="text-xl font-semibold">
-            Volunteer registration submitted
-          </h2>
+          <h2 className="text-xl font-semibold">Participation details saved</h2>
           <p role="status" className="mt-3 text-sm leading-6">
-            Your account and Volunteer details are saved.
+            Your details are saved to your existing VMIS account. Your other
+            roles and appointments are unchanged.
           </p>
           {result.organization && (
             <p className="mt-3 text-sm">
@@ -375,19 +644,16 @@ export function VolunteerRegistrationForm() {
       </Card>
     )
   return (
-    <div
-      ref={containerRef}
-      className="mx-auto w-full max-w-[600px] scroll-mt-28"
-    >
+    <div ref={containerRef} className="w-full min-w-0 scroll-mt-28">
       <ApplicationProgress
-        steps={steps.map((item, index) => ({
-          id: String(index),
-          label: item.label,
+        steps={stageIds.map((id) => ({
+          id: String(id),
+          label: steps[id].label,
         }))}
-        current={step}
+        current={Math.max(0, stageIds.indexOf(step))}
         review={review}
-        onChange={goToStep}
-        ariaLabel="Registration progress"
+        onChange={(index) => goToStep(stageIds[index])}
+        ariaLabel="Participation setup progress"
         disabled={busy}
       />
       {directory.isPending && (
@@ -423,7 +689,7 @@ export function VolunteerRegistrationForm() {
                 tabIndex={-1}
                 className="text-xl font-semibold outline-none"
               >
-                Review your registration.
+                Review your participation details.
               </h2>
               <dl className="mt-6 grid gap-4 text-sm">
                 {[
@@ -479,14 +745,6 @@ export function VolunteerRegistrationForm() {
               </dl>
             </CardContent>
           </Card>
-          {session.account && !session.account.verified && (
-            <div className="mt-5">
-              <EmailVerification
-                email={session.account.email}
-                onVerified={session.markVerified}
-              />
-            </div>
-          )}
           {existingConsent && (
             <Alert role="status" className="mt-5">
               <AlertDescription>
@@ -505,12 +763,12 @@ export function VolunteerRegistrationForm() {
               </AlertDescription>
             </Alert>
           )}
-          <div className="mt-5 flex flex-wrap justify-between gap-3">
+          <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="outline"
               disabled={busy}
-              onClick={() => goToStep(0)}
+              onClick={() => goToStep(stageIds[0])}
             >
               <ArrowLeft aria-hidden="true" />
               Edit details
@@ -525,12 +783,8 @@ export function VolunteerRegistrationForm() {
               onClick={() => void submit()}
             >
               {busy
-                ? "Saving registration…"
-                : session.account
-                  ? "Finish registration"
-                  : mode === "new"
-                    ? "Create account and submit"
-                    : "Sign in and submit"}
+                ? "Saving participation details…"
+                : "Save participation details"}
             </Button>
           </div>
           {session.account && (
@@ -546,10 +800,10 @@ export function VolunteerRegistrationForm() {
             <Info aria-hidden="true" />
             <AlertTitle>
               <h2 ref={headingRef} tabIndex={-1} className="outline-none">
-                {steps[step].title}
+                {displayStep.title}
               </h2>
             </AlertTitle>
-            <AlertDescription>{steps[step].description}</AlertDescription>
+            <AlertDescription>{displayStep.description}</AlertDescription>
           </Alert>
           <FieldGroup>
             {step === 0 && (
@@ -666,7 +920,16 @@ export function VolunteerRegistrationForm() {
                   type: "textarea",
                   maxLength: 2000,
                 })}
-                {existingConsent ? (
+                {revisingConsent && (
+                  <p className="text-sm text-muted-foreground">
+                    Your reviewer requested corrections:{" "}
+                    {existingConsent?.review_comment ||
+                      "Review your consent details."}{" "}
+                    The document already on file is kept unless you choose a
+                    replacement.
+                  </p>
+                )}
+                {existingConsent && !revisingConsent ? (
                   <p className="text-sm text-muted-foreground">
                     Consent already on file:{" "}
                     {existingConsent.status.toLowerCase()}.
@@ -675,7 +938,7 @@ export function VolunteerRegistrationForm() {
                   <ConsentUpload
                     file={consent}
                     error={errors.consent}
-                    required={required}
+                    required={required && !revisingConsent}
                     disabled={busy}
                     onChange={(file) => {
                       setConsent(file)
@@ -686,7 +949,7 @@ export function VolunteerRegistrationForm() {
                     }}
                   />
                 )}
-                {consent && (
+                {(consent || revisingConsent) && (
                   <>
                     {field("guardianName", "Parent or guardian name", {
                       required: true,
@@ -720,86 +983,32 @@ export function VolunteerRegistrationForm() {
                 </p>
               </>
             )}
-            {step === 3 &&
-              (session.account ? (
-                <p role="status" className="text-sm">
-                  Signed in as {session.account.email}. This registration uses
-                  the same account.
-                </p>
-              ) : (
-                <Tabs
-                  value={mode}
-                  onValueChange={(value) => {
-                    if (value === "new" || value === "existing") {
-                      setMode(value)
-                      setErrors({})
-                    }
-                  }}
-                >
-                  <TabsList className="w-full">
-                    <TabsTrigger value="new">I&apos;m new to VMIS</TabsTrigger>
-                    <TabsTrigger value="existing">
-                      I have an account
-                    </TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="new">
-                    <FieldGroup>
-                      {field("username", "Username", {
-                        required: true,
-                        maxLength: 100,
-                        autoComplete: "username",
-                      })}
-                      {field("email", "Email address", {
-                        required: true,
-                        type: "email",
-                        autoComplete: "email",
-                      })}
-                      {field("password", "Password", {
-                        required: true,
-                        type: "password",
-                        autoComplete: "new-password",
-                        description: "Use 12–128 characters.",
-                      })}
-                      {field("confirmPassword", "Confirm password", {
-                        required: true,
-                        type: "password",
-                        autoComplete: "new-password",
-                      })}
-                    </FieldGroup>
-                  </TabsContent>
-                  <TabsContent value="existing">
-                    <FieldGroup>
-                      {field("email", "Email address", {
-                        required: true,
-                        type: "email",
-                        autoComplete: "username",
-                      })}
-                      {field("password", "Password", {
-                        required: true,
-                        type: "password",
-                        autoComplete: "current-password",
-                      })}
-                    </FieldGroup>
-                  </TabsContent>
-                </Tabs>
-              ))}
           </FieldGroup>
-          <div className="mt-7 flex flex-wrap justify-between gap-3">
-            {step > 0 ? (
+          {step === 1 && requestOrganization && !independent && (
+            <p className="mt-5 text-sm text-muted-foreground">
+              Saving this step sends your organization request for review. You
+              can finish your remaining participation details while it is
+              reviewed.
+            </p>
+          )}
+          <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            {stageIds.indexOf(step) > 0 ? (
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={() => goToStep(step - 1)}
+                onClick={() => goToStep(stageIds[stageIds.indexOf(step) - 1])}
               >
                 <ArrowLeft aria-hidden="true" />
                 Previous
               </Button>
-            ) : (
-              <span />
-            )}
+            ) : null}
             <Button type="submit" disabled={busy || !directory.data}>
-              {step === steps.length - 1 ? "Review registration" : "Continue"}
+              {busy
+                ? "Saving…"
+                : step === 2
+                  ? "Review participation details"
+                  : "Save and continue"}
               <ArrowRight aria-hidden="true" />
             </Button>
           </div>

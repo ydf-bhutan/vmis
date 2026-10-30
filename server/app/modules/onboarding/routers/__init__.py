@@ -1,9 +1,16 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.modules.auth.schemas import LoginRequest
+from app.modules.auth.schemas.auth import VerificationSessionRead
+from app.modules.auth.services.auth import authenticate_password
+from app.modules.auth.services.verification_session import (
+    create_verification_session,
+    get_verification_actor,
+)
 from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.coordinators.schemas import CoordinatorApplicationResponse
 from app.modules.onboarding.documentation import operation_description
@@ -65,7 +72,7 @@ async def basic_account(data: BasicAccountRegister, db: AsyncSession = Depends(g
     ),
 )
 async def request_email(
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(get_verification_actor),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -82,10 +89,39 @@ async def request_email(
 )
 async def confirm_email(
     data: EmailVerificationConfirm,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(get_verification_actor),
     db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ):
-    return {"data": await email_verification.confirm(db, actor, data)}
+    return {"data": await email_verification.confirm(db, actor, data, settings)}
+
+
+@router.post(
+    "/auth/email-verification/session",
+    response_model=ApiResponse[VerificationSessionRead],
+    summary="Begin email verification using password proof",
+    description="Checks account password and lockout before returning a 15-minute verification-only bearer credential. Does not issue access tokens or refresh cookies. This credential is rejected by ordinary private API endpoints.",
+)
+async def verification_session(
+    data: LoginRequest,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    user = await authenticate_password(
+        db, str(data.email), data.password, request, settings
+    )
+    await db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "data": {
+            "user_id": str(user.id),
+            "email": user.email,
+            "verification_token": create_verification_session(user, settings),
+            "email_verified": user.email_verified_at is not None,
+        }
+    }
 
 
 @router.get(

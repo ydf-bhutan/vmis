@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.shared import PaginationParams, paginate_statement
+from app.shared.catalog_limits import CATALOG_NAME_MAX_LENGTH
 
 
 async def list_records(
@@ -77,8 +78,10 @@ async def _commit(session: AsyncSession, label: str) -> None:
 
 
 async def create_record(session: AsyncSession, model: type[Any], data: Any, label: str):
-    if len(data.name) > 120:
-        raise HTTPException(422, f"{label} name must be 120 characters or fewer")
+    if len(data.name) > CATALOG_NAME_MAX_LENGTH:
+        raise HTTPException(
+            422, f"{label} name must be {CATALOG_NAME_MAX_LENGTH} characters or fewer"
+        )
     if await session.scalar(
         select(model.id).where(func.lower(func.btrim(model.name)) == data.name.lower())
     ):
@@ -104,8 +107,10 @@ async def create_record(session: AsyncSession, model: type[Any], data: Any, labe
 async def update_record(
     session: AsyncSession, model: type[Any], record_id: uuid.UUID, data: Any, label: str
 ):
-    if len(data.name) > 120:
-        raise HTTPException(422, f"{label} name must be 120 characters or fewer")
+    if len(data.name) > CATALOG_NAME_MAX_LENGTH:
+        raise HTTPException(
+            422, f"{label} name must be {CATALOG_NAME_MAX_LENGTH} characters or fewer"
+        )
     row = await get_record(session, model, record_id, label, lock=True)
     duplicate = await session.scalar(
         select(model.id).where(

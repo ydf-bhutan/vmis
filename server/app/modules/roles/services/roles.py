@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.permissions.catalog import RETIRED_CODES
 from app.modules.roles.models import Role, RolePermission
 from app.modules.roles.repositories.role_catalog import list_roles
 from app.modules.roles.repositories.roles import (
@@ -60,7 +61,12 @@ def role_read(role: Role, assigned_user_count: int = 0) -> RoleRead:
         is_system_role=role.is_system_role,
         is_active=role.is_active,
         assigned_user_count=assigned_user_count,
-        permissions=sorted(item.permission.code for item in role.permissions),
+        permissions=sorted(
+            item.permission.code
+            for item in role.permissions
+            if item.permission.code not in RETIRED_CODES
+            and item.permission.is_active is not False
+        ),
     )
 
 

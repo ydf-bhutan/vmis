@@ -46,7 +46,7 @@ export type CreateApiUserInput = {
   role_id: string
 }
 
-export type UpdateApiUserInput = CreateApiUserInput
+export type UpdateApiUserInput = Omit<CreateApiUserInput, "role_id"> & { role_id?: string | null }
 
 export type ManagedUsersParams = {
   page?: number

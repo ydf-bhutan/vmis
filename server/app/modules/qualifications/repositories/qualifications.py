@@ -12,6 +12,7 @@ async def list_qualifications(
     pagination: PaginationParams,
     search: str | None = None,
     active: bool | None = None,
+    sort_order: str = "asc",
 ) -> tuple[list[Qualification], PaginationMeta]:
     statement = select(Qualification)
     if search:
@@ -21,7 +22,14 @@ async def list_qualifications(
     if active is not None:
         statement = statement.where(Qualification.is_active.is_(active))
     return await paginate_statement(
-        db, statement.order_by(Qualification.name, Qualification.id), pagination
+        db,
+        statement.order_by(
+            Qualification.name.desc()
+            if sort_order == "desc"
+            else Qualification.name.asc(),
+            Qualification.id,
+        ),
+        pagination,
     )
 
 

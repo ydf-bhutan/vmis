@@ -1,0 +1,187 @@
+﻿import { catalogPermissions } from "@/features/dashboard/lib/navigation"
+
+export type RouteAccess = {
+  all?: readonly string[]
+  any?: readonly string[]
+  self?: true
+}
+const catalogRoutes: Record<string, string> = {
+  skills: "skills",
+  occupations: "occupations",
+  "event-types": "event_types",
+  sdgs: "sdgs",
+  "gnh-pillars": "gnh_pillars",
+  "focus-areas": "focus_areas",
+  qualifications: "qualifications",
+  "volunteer-terms": "volunteer_terms",
+  "resource-categories": "resource_categories",
+  "badge-rules": "badge_rules",
+}
+
+// File-system page shapes are reviewed separately from dynamic record IDs.
+// A new named page must be explicitly classified, even under an existing section.
+export const dashboardPageShapes: Record<string, readonly string[]> = {
+  ...Object.fromEntries(
+    Object.keys(catalogRoutes).map((section) => [
+      section,
+      ["", "new", ":id/edit"],
+    ])
+  ),
+  catalogs: [""],
+  users: ["", "new", ":id"],
+  "roles-permissions": ["", "new", ":id/edit"],
+  "organization-types": ["", "new", ":id/edit"],
+  locations: [""],
+  organizations: ["", "new", ":id", ":id/edit"],
+  coordinators: ["", "new", ":id"],
+  "organization-requests": ["", ":id"],
+  "coordinator-applications": ["", ":id"],
+  volunteers: ["", ":id"],
+  "volunteer-consents": ["", ":id"],
+  "organization-memberships": [""],
+  events: ["", "new", ":id", ":id/edit", ":id/participants"],
+  "volunteer-events": ["", ":id"],
+  "my-participation": [""],
+  announcements: ["", "new", ":id"],
+  resources: ["", "new", ":id/edit"],
+  testimonials: ["", ":id", "mine", "mine/:id"],
+  "audit-logs": ["", ":id"],
+  notifications: [""],
+  assistant: [""],
+  profile: [""],
+  settings: ["", "edit", "security", "avatar", "volunteer"],
+  "participation-setup": [""],
+  "my-coordinator-applications": [""],
+}
+
+// Presentation only: APIs still enforce current grants, ownership and scope.
+export function dashboardRouteAccess(pathname: string): RouteAccess | null {
+  const path = pathname.replace(/\/+$/, "")
+  if (path === "/dashboard") return { self: true }
+  if (!path.startsWith("/dashboard/")) return null
+  const [section, ...parts] = path.slice("/dashboard/".length).split("/")
+  const shapes = dashboardPageShapes[section] ?? []
+  if (
+    !shapes.some((shape) => {
+      const expected = shape ? shape.split("/") : []
+      return (
+        expected.length === parts.length &&
+        expected.every((part, index) => part === ":id" || part === parts[index])
+      )
+    })
+  )
+    return null
+  const create = parts.length === 1 && parts[0] === "new"
+  const edit = parts.at(-1) === "edit"
+  const catalog = catalogRoutes[section]
+  if (catalog)
+    return {
+      all: create
+        ? [`${catalog}.create`]
+        : edit
+          ? [`${catalog}.read`, `${catalog}.update`]
+          : [`${catalog}.read`],
+    }
+  switch (section) {
+    case "catalogs":
+      return parts.length ? null : { any: catalogPermissions }
+    case "users":
+      return { all: create ? ["users.create", "roles.assign"] : ["users.read"] }
+    case "roles-permissions":
+      return {
+        all: create
+          ? ["roles.create", "permissions.update", "permissions.read"]
+          : edit
+            ? [
+                "roles.read",
+                "roles.update",
+                "permissions.update",
+                "permissions.read",
+              ]
+            : ["roles.read"],
+      }
+    case "organization-types":
+      return { all: ["organizations.types.manage"] }
+    case "locations":
+      return { all: ["locations.read"] }
+    case "organizations":
+      return {
+        all: create
+          ? ["organizations.read", "organizations.create"]
+          : edit
+            ? ["organizations.read", "organizations.update"]
+            : ["organizations.read"],
+      }
+    case "coordinators":
+      return {
+        all: create
+          ? [
+              "coordinators.assignments.read",
+              "coordinators.assignments.manage",
+              "users.read",
+            ]
+          : ["coordinators.assignments.read"],
+      }
+    case "organization-requests":
+      return {
+        any: [
+          "organizations.requests.read_all",
+          "organizations.requests.read_scoped",
+        ],
+      }
+    case "coordinator-applications":
+      return { all: ["coordinators.applications.read_all"] }
+    case "volunteers":
+      return { any: ["volunteers.read_all", "volunteers.read_scoped"] }
+    case "volunteer-consents":
+      return {
+        any: [
+          "volunteers.consents.read_all",
+          "volunteers.consents.read_scoped",
+        ],
+      }
+    case "organization-memberships":
+      return { all: ["organizations.memberships.read_scoped"] }
+    case "events":
+      return {
+        all: create
+          ? ["events.create"]
+          : edit
+            ? ["events.read", "events.update"]
+            : parts.at(-1) === "participants"
+              ? ["events.read", "registrations.read"]
+              : ["events.read"],
+      }
+    case "volunteer-events":
+    case "my-participation":
+      return { all: ["activities.read"] }
+    case "announcements":
+      return create ? { all: ["announcements.create"] } : { self: true }
+    case "resources":
+      return create
+        ? { all: ["resources.create"] }
+        : edit
+          ? { all: ["resources.read", "resources.update"] }
+          : { self: true }
+    case "testimonials":
+      return parts[0] === "mine"
+        ? { all: ["testimonials.read_own"] }
+        : { any: ["testimonials.read_all", "testimonials.read_own"] }
+    case "audit-logs":
+      return { all: ["audit_logs.read"] }
+    case "notifications":
+    case "participation-setup":
+    case "my-coordinator-applications":
+    case "assistant":
+    case "profile":
+      return parts.length ? null : { self: true }
+    case "settings":
+      return parts.length <= 1 &&
+        (!parts.length ||
+          ["edit", "security", "avatar", "volunteer"].includes(parts[0]))
+        ? { self: true }
+        : null
+    default:
+      return null
+  }
+}

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -67,11 +68,31 @@ async def login_endpoint(
     request: Request,
     session: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
-) -> ApiResponse[TokenData]:
+) -> ApiResponse[TokenData] | Response:
     verify_cookie_request_origin(request, settings)
-    access, refresh = await login(
-        session, str(data.email), data.password, request, settings
-    )
+    try:
+        access, refresh = await login(
+            session, str(data.email), data.password, request, settings
+        )
+    except HTTPException as error:
+        if (
+            isinstance(error.detail, dict)
+            and error.detail.get("code") == "EMAIL_VERIFICATION_REQUIRED"
+        ):
+            denied = JSONResponse(
+                status_code=403,
+                content={"detail": error.detail},
+                headers={"Cache-Control": "no-store"},
+            )
+            denied.delete_cookie(
+                REFRESH_COOKIE_NAME,
+                path="/api/v1/auth",
+                secure=settings.refresh_cookie_secure,
+                httponly=True,
+                samesite="lax",
+            )
+            return denied
+        raise
     set_refresh_cookie(response, refresh, settings)
     return ApiResponse[TokenData](
         message="Login successful",

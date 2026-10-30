@@ -153,6 +153,17 @@ async def call(w, method, path, body=None, *, as_user="admin", expected=200):
     return response.json()["data"]
 
 
+async def use_verification_session(w, as_user="applicant"):
+    from app.modules.auth.services.verification_session import (
+        create_verification_session,
+    )
+
+    user = await w["db"].get(User, w["users"][as_user])
+    w["headers"][as_user] = {
+        "Authorization": "Bearer " + create_verification_session(user, w["settings"])
+    }
+
+
 async def organization(w, name="Workflow Organization"):
     return await call(
         w,

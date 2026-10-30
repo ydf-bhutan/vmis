@@ -15,6 +15,7 @@ import {
   Camera,
   type LucideIcon,
 } from "lucide-react"
+import { PageTitle } from "@/components/page-title"
 import { UserAvatar } from "@/features/users/components/user-avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -177,7 +178,7 @@ function ProfileOverview({
           </div>
           <Button
             variant="outline"
-            className="h-9 self-start sm:self-center"
+            className="self-start sm:self-center"
             onClick={onEdit}
             disabled={
               !data.account.permissions.includes("profile.update") ||
@@ -323,9 +324,7 @@ export function AccountSettingsPage() {
           />
         ) : query.isError ? (
           <div role="alert" className="space-y-4">
-            <h1 className="text-2xl font-semibold">
-              Your profile could not be loaded
-            </h1>
+            <PageTitle>Your profile could not be loaded</PageTitle>
             <p>{managementError(query.error)}</p>
             <Button variant="outline" onClick={() => void query.refetch()}>
               Try again
@@ -351,9 +350,7 @@ export function AccountSettingsPage() {
           )
         ) : (
           <div className="space-y-4">
-            <h1 className="text-2xl font-semibold">
-              Profile editing unavailable
-            </h1>
+            <PageTitle>Profile editing unavailable</PageTitle>
             <p className="text-muted-foreground">
               Your account does not have access to this editor.
             </p>
@@ -368,10 +365,7 @@ export function AccountSettingsPage() {
   return (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="mb-6">
-        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-          <Settings2 className="size-5 shrink-0" />
-          Account Settings
-        </h1>
+        <PageTitle icon={Settings2}>Account Settings</PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           Manage your profile, personal information, and account security.
         </p>

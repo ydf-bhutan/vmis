@@ -66,7 +66,7 @@ export function EventFormAudienceStep({
                   }))
                   setOrganizationPage(1)
                 }}
-                className="h-9 bg-card sm:max-w-xs"
+                className="bg-card sm:max-w-xs"
               />
             </div>
             {organizationsQuery.isPending ? (
@@ -189,7 +189,7 @@ export function EventFormAudienceStep({
                     dzongkhag: event.target.value,
                   }))
                 }
-                className="h-9 bg-card sm:max-w-xs"
+                className="bg-card sm:max-w-xs"
               />
             </div>
             {countriesQuery.isError ? (

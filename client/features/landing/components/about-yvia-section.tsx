@@ -50,8 +50,8 @@ export function AboutYviaSection() {
           <Button
             nativeButton={false}
             render={<Link href="/about-us" />}
-            size="lg"
-            className="mt-8 h-11 rounded-xl px-5"
+
+            className="mt-8 px-5"
           >
             Get to know Y-VIA <ArrowUpRight aria-hidden="true" />
           </Button>

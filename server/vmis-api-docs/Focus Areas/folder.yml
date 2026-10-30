@@ -30,7 +30,7 @@ docs:
 
     ## Data and requests
 
-    Create accepts a required `name` (1-120 characters) and optional plain-text `description` (up to 1,500 characters). Names are trimmed and unique case-insensitively. New entries are active. Update replaces name/description. Status uses a separate PATCH request with `is_active: true|false`; deletion returns 409 when another record references the catalog entry.
+    Create accepts a required `name` (1-255 characters) and optional plain-text `description` (up to 10,000 characters). Names are trimmed and unique case-insensitively. New entries are active. Update replaces name/description. Status uses a separate PATCH request with `is_active: true|false`; deletion returns 409 when another record references the catalog entry.
 
     Focus Area requests and responses do not include the internal code field.
 

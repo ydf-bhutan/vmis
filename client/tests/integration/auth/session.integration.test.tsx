@@ -244,12 +244,18 @@ describe("logout mutation and transport", () => {
         gcTime: Infinity,
       })
       queryClient.setQueryData(userQueryKeys.current(), currentUser)
+      queryClient.setQueryData(["private-resources", "old-account"], {
+        secret: "fixture",
+      })
       await user.click(screen.getByRole("button", { name: "Sign out" }))
       expect(
         await screen.findByRole(status === 200 ? "status" : "alert")
       ).toHaveTextContent(status === 200 ? "Signed out" : "Service unavailable")
       expect(getAccessToken()).toBeNull()
       expect(queryClient.getQueryData(userQueryKeys.current())).toBeUndefined()
+      expect(
+        queryClient.getQueryData(["private-resources", "old-account"])
+      ).toBeUndefined()
       expect(requests).toBe(1)
       expect(fetchSpy).toHaveBeenCalledWith(
         `${apiOrigin}/api/v1/auth/logout`,

@@ -12,7 +12,7 @@ This guide documents the implemented API under `/api/v1`. Protected requests use
 | List roles | WORKING | `GET /roles` | `roles.read` | None |
 | Get role | WORKING | `GET /roles/{role_id}` | `roles.read` | None |
 | List permissions | WORKING | `GET /permissions` | `permissions.read` | None |
-| Create role | WORKING | `POST /roles` | `roles.create` | `RoleCreate` |
+| Create role | WORKING | `POST /roles` | `roles.create` + `permissions.update` | `RoleCreate` |
 | Update role and permissions | WORKING | `PUT /roles/{role_id}` | `roles.update` + `permissions.update` | `RoleUpdate` |
 | Replace role permissions | WORKING | `PUT /roles/{role_id}/permissions` | `permissions.update` | `RolePermissionsUpdate` |
 | Activate/deactivate role | WORKING | `PATCH /roles/{role_id}/status` | `roles.update` | `{"is_active":true}` |
@@ -642,3 +642,5 @@ The application now reads the existing `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`
 TLS; other ports use STARTTLS. The password is held as Pydantic `SecretStr` and is
 not written to responses, logs, Bruno, this document, or `.env.example`.
 `server/.env` is ignored by the repository's `.gitignore`.
+
+The [permission model and review](../../docs/PERMISSIONS.md) documents simplified task choices, descriptions, route coverage and rollout precautions. Active permission responses include `module_name`, `risk` and `capabilities`; role writes still use atomic permission UUIDs.

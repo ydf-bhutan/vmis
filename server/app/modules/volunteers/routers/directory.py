@@ -8,7 +8,10 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.modules.coordinators.services.scope import role_exists, volunteer_scope
 from app.modules.onboarding.documentation import operation_description
-from app.modules.onboarding.services.common import WorkflowActor, get_actor
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    require_any_actor_permission,
+)
 from app.modules.users.models import User, UserProfile
 from app.modules.volunteers.models import VolunteerProfile
 from app.modules.volunteers.schemas import (
@@ -56,7 +59,9 @@ def authorized(actor: WorkflowActor):
 )
 async def directory(
     search: str | None = Query(None, max_length=150),
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("volunteers.read_all", "volunteers.read_scoped")
+    ),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -115,7 +120,9 @@ async def directory(
 )
 async def detail(
     user_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("volunteers.read_all", "volunteers.read_scoped")
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):

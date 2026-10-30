@@ -1,8 +1,10 @@
 "use client"
+import { Inbox } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import type { LocationSummary } from "@/features/locations/types"
@@ -104,6 +106,18 @@ function ApplicationList() {
         />
       </main>
     )
+  const hasFilters = Boolean(
+    [
+      search.trim(),
+      status,
+      type,
+      applicant?.id,
+      organization?.id,
+      area?.id,
+      from,
+      to,
+    ].filter(Boolean).length || page > 1
+  )
   return (
     <ManagementPage
       title="Coordinator Applications"
@@ -214,16 +228,26 @@ function ApplicationList() {
         />
       </FilterBar>
       <QueryState
+        emptyIcon={Inbox}
+        emptyTitle={
+          hasFilters ? "No matching records" : "No coordinator applications yet"
+        }
+        emptyMessage={
+          hasFilters
+            ? "No coordinator applications match the selected filters."
+            : "Submitted coordinator applications will appear here for review."
+        }
+        emptyAction={
+          hasFilters ? (
+            <Button variant="outline" onClick={clear}>
+              Clear Filters
+            </Button>
+          ) : null
+        }
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
-        emptyMessage="No coordinator applications match the selected filters."
-        emptyAction={
-          <Button variant="outline" onClick={clear}>
-            Clear Filters
-          </Button>
-        }
       >
         <RecordsTable
           headers={[
@@ -290,6 +314,7 @@ export function CoordinatorApplicationDetails({
   id: string
   onClose: () => void
 }) {
+  const currentUser = useCurrentUser()
   const access = usePermissions(),
     query = useApplication(id),
     mutation = useReviewApplication(),
@@ -403,7 +428,7 @@ export function CoordinatorApplicationDetails({
               />
             </div>
             <WorkflowHistory actions={row.actions} />
-            <ReviewActions
+            {row.applicant_user_id !== currentUser.data?.id && <ReviewActions
               status={row.status}
               prefix="coordinators.applications"
               pending={mutation.isPending}
@@ -417,7 +442,7 @@ export function CoordinatorApplicationDetails({
                   comment: comment || undefined,
                 })
               }}
-            />
+            />}
           </div>
         )}
       </QueryState>

@@ -1,3 +1,4 @@
+import { CATALOG_NAME_MAX_LENGTH } from "@/features/catalog-management/lib/catalog-limits"
 import { z } from "zod"
 import { locationCategories } from "@/features/locations/types"
 
@@ -36,8 +37,8 @@ const coordinate = (min: number, max: number) =>
       `Enter a value between ${min} and ${max}.`
     )
 export const countrySchema = z.object({
-  name: name(150),
-  official_name: optionalText(255),
+  name: name(CATALOG_NAME_MAX_LENGTH),
+  official_name: optionalText(CATALOG_NAME_MAX_LENGTH),
   iso2: z
     .string()
     .trim()
@@ -61,7 +62,7 @@ export const countrySchema = z.object({
 })
 export const locationTypeSchema = z.object({
   country_id: uuid,
-  name: name(100),
+  name: name(CATALOG_NAME_MAX_LENGTH),
   code: z
     .string()
     .trim()
@@ -82,8 +83,8 @@ export const locationSchema = z.object({
   country_id: uuid,
   location_type_id: uuid,
   parent_id: uuid.nullable(),
-  name: name(200),
-  local_name: optionalText(200),
+  name: name(CATALOG_NAME_MAX_LENGTH),
+  local_name: optionalText(CATALOG_NAME_MAX_LENGTH),
   latitude: coordinate(-90, 90),
   longitude: coordinate(-180, 180),
   sort_order: integer(-2147483648, 2147483647),

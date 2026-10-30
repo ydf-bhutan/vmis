@@ -9,7 +9,11 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.modules.coordinators.services.scope import organization_scope
 from app.modules.onboarding.documentation import operation_description
-from app.modules.onboarding.services.common import WorkflowActor, get_actor
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    get_actor,
+    require_actor_permission,
+)
 from app.modules.organizations.models import OrganizationMembership as Membership
 from app.modules.organizations.schemas import MembershipCreate, MembershipResponse
 from app.modules.organizations.services import memberships as service
@@ -113,7 +117,9 @@ async def leave(
 async def scoped(
     organization_id: uuid.UUID | None = None,
     status: Literal["PENDING", "ACTIVE", "INACTIVE", "LEFT", "REMOVED"] = "PENDING",
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.memberships.read_scoped")
+    ),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -141,7 +147,9 @@ async def scoped(
 )
 async def approve(
     membership_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.memberships.review")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.review(db, actor, membership_id, True, None)}
@@ -158,7 +166,9 @@ async def approve(
 async def reject(
     membership_id: uuid.UUID,
     data: RequiredReview,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.memberships.review")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.review(db, actor, membership_id, False, data.comment)}

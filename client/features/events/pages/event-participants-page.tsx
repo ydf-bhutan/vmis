@@ -6,6 +6,8 @@ import { ArrowLeft, Search, UsersRound } from "lucide-react"
 import Link from "next/link"
 import { toast } from "sonner"
 
+import { ListEmptyState } from "@/components/empty-state"
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
@@ -131,10 +133,7 @@ function EventParticipantsContent({
       )}
       {!embedded && (
         <div className="mb-6">
-          <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
-            <UsersRound className="size-5" />
-            Participants
-          </h1>
+          <PageTitle icon={UsersRound}>Participants</PageTitle>
           {eventQuery.isPending ? (
             <Skeleton className="mt-2 h-5 w-64" />
           ) : (
@@ -235,6 +234,26 @@ function EventParticipantsContent({
             <Skeleton key={index} className="h-10 w-full" />
           ))}
         </div>
+      ) : rows.length === 0 ? (
+        <ListEmptyState
+          icon={UsersRound}
+          title={"No participants yet"}
+          description={
+            "Volunteers will appear here once they register for this event."
+          }
+          filtered={Boolean(
+            search.trim() ||
+            registrationStatus !== "ALL" ||
+            attendance !== "ALL" ||
+            page > 1
+          )}
+          onReset={() => {
+            setSearch("")
+            setRegistrationStatus("ALL")
+            setAttendance("ALL")
+            setPage(1)
+          }}
+        />
       ) : (
         <div className="overflow-hidden rounded-xl border bg-card">
           <div className="overflow-x-auto">
@@ -365,17 +384,6 @@ function EventParticipantsContent({
                     </TableCell>
                   </TableRow>
                 ))}
-                {rows.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={7} className="py-14 text-center">
-                      <UsersRound className="mx-auto mb-3 size-8 text-muted-foreground" />
-                      <p className="font-medium">No participants found</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Try another filter, or wait for volunteers to register.
-                      </p>
-                    </TableCell>
-                  </TableRow>
-                )}
               </TableBody>
             </Table>
           </div>

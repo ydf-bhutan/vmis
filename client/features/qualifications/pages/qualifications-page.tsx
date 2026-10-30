@@ -1,8 +1,14 @@
 "use client"
+import {
+  CatalogStatusFilter,
+  type CatalogStatus,
+} from "@/features/catalog-management/components/catalog-status-filter"
+
+import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
 import { useId, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { EllipsisVertical, Plus } from "lucide-react"
+import { GraduationCap, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -22,15 +28,36 @@ import type { Qualification } from "../api/qualifications-api"
 import {
   ManagementPage,
   SearchField,
-  Choice,
   QueryState,
-  RecordPage,
   RecordsTable,
   TableRow,
   TableCell,
 } from "@/features/management/components/workflow-ui"
 import { StatusBadge } from "@/features/locations/components/management-controls"
+import { CatalogEditorSection as RecordPage } from "@/features/catalog-management/components/catalog-editor-section"
 import { managementError } from "@/features/management/lib/workflow"
+
+import {
+  CATALOG_NAME_MAX_LENGTH,
+  CATALOG_DESCRIPTION_MAX_LENGTH,
+} from "@/features/catalog-management/lib/catalog-limits"
+import { CatalogCharacterCount } from "@/features/catalog-management/components/catalog-character-count"
+
+import { FilterToolbarContext } from "@/features/management/components/management-layout"
+import { CatalogRowActions } from "@/features/catalog-management/components/catalog-row-actions"
+
+import {
+  CatalogBulkProvider,
+  CatalogBulkActions,
+  BulkSelectAll,
+  BulkSelectRow,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
+
+import { useQueryClient } from "@tanstack/react-query"
+import {
+  deleteQualification,
+  setQualificationActive,
+} from "../api/qualifications-api"
 
 function QualificationForm({
   record,
@@ -50,11 +77,11 @@ function QualificationForm({
     if (lock.current || mutation.isPending) return
     if (
       !name.trim() ||
-      name.trim().length > 255 ||
-      description.trim().length > 2000
+      name.trim().length > CATALOG_NAME_MAX_LENGTH ||
+      description.trim().length > CATALOG_DESCRIPTION_MAX_LENGTH
     ) {
       setError(
-        "Enter a name up to 255 characters and a description up to 2,000 characters."
+        "Enter a name up to 255 characters and a description up to 10,000 characters."
       )
       return
     }
@@ -74,30 +101,57 @@ function QualificationForm({
   }
   return (
     <RecordPage
+      icon={GraduationCap}
       title={record ? "Edit Qualification" : "Add Qualification"}
       description="Manage choices available during registration."
       onClose={onClose}
       pending={mutation.isPending}
     >
-      <form onSubmit={(event) => void submit(event)} className="space-y-5">
+      <form
+        noValidate
+        onSubmit={(event) => void submit(event)}
+        className="space-y-5"
+      >
         <fieldset disabled={mutation.isPending} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor={`${id}-name`}>Name *</Label>
+            <Label htmlFor={`${id}-name`}>
+              Qualification Name{" "}
+              <span className="text-destructive" aria-hidden="true">
+                *
+              </span>
+            </Label>
             <Input
               id={`${id}-name`}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              maxLength={255}
+              maxLength={CATALOG_NAME_MAX_LENGTH}
               required
+              className="bg-card"
+              aria-invalid={Boolean(error && !name.trim())}
+            />
+            <CatalogCharacterCount
+              value={name}
+              maxLength={CATALOG_NAME_MAX_LENGTH}
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor={`${id}-description`}>Description</Label>
+            <Label htmlFor={`${id}-description`}>
+              Qualification Description{" "}
+              <span className="text-muted-foreground">(optional)</span>
+            </Label>
             <Textarea
               id={`${id}-description`}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              maxLength={2000}
+              maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+              rows={6}
+              className="resize-y bg-card"
+              placeholder="Describe this qualification (optional)"
+            />
+            <CatalogCharacterCount
+              value={description}
+              maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+              plainText
             />
           </div>
         </fieldset>
@@ -106,129 +160,221 @@ function QualificationForm({
             {error}
           </p>
         )}
-        <Button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "Saving…" : "Save Qualification"}
-        </Button>
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={mutation.isPending}
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" disabled={mutation.isPending}>
+            {mutation.isPending
+              ? "Saving..."
+              : record
+                ? "Save Changes"
+                : "Add Qualification"}
+          </Button>
+        </div>
       </form>
     </RecordPage>
   )
 }
 
 function Content() {
+  const queryClient = useQueryClient()
   const access = usePermissions()
   const [search, setSearch] = useState(""),
     [status, setStatus] = useState("all"),
     [page, setPage] = useState(1)
+  const [sortOrder, setSortOrder] = useState<SortDirection>("asc")
   const term = useDebouncedValue(search.trim())
   const query = useQualifications({
     page,
     page_size: 20,
     search: term || undefined,
+    sort_order: sortOrder,
     is_active: status === "all" ? undefined : status === "active",
   })
   const mutation = useQualificationStatus()
   return (
-    <ManagementPage
-      title="Qualifications"
-      description="Manage highest qualification choices available to volunteers and coordinator applicants."
-      action={
-        access.can("qualifications.create") && (
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/qualifications/new" />}
-          >
-            <Plus /> Add Qualification
-          </Button>
-        )
+    <CatalogBulkProvider
+      records={query.data?.data ?? []}
+      scope={JSON.stringify([page, search, status, sortOrder])}
+      disabled={query.isFetching || search.trim() !== term}
+      onDelete={
+        access.can("qualifications.delete") ? deleteQualification : undefined
       }
+      onDeactivate={
+        access.can("qualifications.deactivate")
+          ? (id) => setQualificationActive({ id, active: false })
+          : undefined
+      }
+      onReactivate={
+        access.can("qualifications.deactivate")
+          ? (id) => setQualificationActive({ id, active: true })
+          : undefined
+      }
+      onComplete={async () => {
+        await Promise.all(
+          [["qualifications"], ["registration", "directory"], ["users"]].map(
+            (queryKey) => queryClient.invalidateQueries({ queryKey })
+          )
+        )
+      }}
     >
-      <div className="mb-5 grid gap-3 sm:grid-cols-2">
-        <SearchField
-          label="Search qualifications"
-          value={search}
-          onChange={(value) => {
-            setSearch(value)
-            setPage(1)
-          }}
-        />
-        <Choice
-          label="Status"
-          value={status}
-          onChange={(value) => {
-            setStatus(value)
-            setPage(1)
-          }}
-          options={[
-            { label: "All statuses", value: "all" },
-            { label: "Active", value: "active" },
-            { label: "Inactive", value: "inactive" },
-          ]}
-        />
-      </div>
-      <QueryState
-        loading={query.isPending}
-        error={query.error}
-        retry={() => void query.refetch()}
-        empty={!query.data?.data.length}
-        emptyMessage="No qualifications found."
+      <ManagementPage
+        title="Qualifications"
+        description="Manage highest qualification choices available to volunteers and coordinator applicants."
       >
-        <RecordsTable
-          headers={["Qualification", "Description", "Status", "Actions"]}
-          footer={
-            <DataTablePagination
-              page={page}
-              pageSize={20}
-              totalItems={query.data?.meta.total_items ?? 0}
-              onPageChange={setPage}
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <FilterToolbarContext.Provider value={true}>
+            <div className="w-full sm:w-[280px]">
+              <SearchField
+                label="Search qualifications"
+                value={search}
+                onChange={(value) => {
+                  setSearch(value)
+                  setPage(1)
+                }}
+              />
+            </div>
+            <CatalogStatusFilter
+              value={status as CatalogStatus}
+              onChange={(value) => {
+                setStatus(value)
+                setPage(1)
+              }}
             />
+          </FilterToolbarContext.Provider>
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            <CatalogBulkActions />{" "}
+            {access.can("qualifications.create") && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/qualifications/new" />}
+              >
+                <Plus /> Add Qualification
+              </Button>
+            )}
+          </div>
+        </div>
+        <QueryState
+          loading={query.isPending}
+          error={query.error}
+          retry={() => void query.refetch()}
+          empty={!query.data?.data.length}
+          emptyTitle={
+            search.trim() || status !== "all" || page > 1
+              ? "No matching records"
+              : "No qualifications yet"
+          }
+          emptyIcon={GraduationCap}
+          emptyMessage={
+            search.trim() || status !== "all" || page > 1
+              ? "Try a different search or clear your filters."
+              : "Qualifications will appear here once they have been added."
+          }
+          emptyAction={
+            search.trim() || status !== "all" || page > 1 ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearch("")
+                  setStatus("all")
+                  setPage(1)
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : access.can("qualifications.create") ? (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/qualifications/new" />}
+              >
+                <Plus />
+                Add Qualification
+              </Button>
+            ) : undefined
           }
         >
-          {query.data?.data.map((record) => (
-            <TableRow key={record.id}>
-              <TableCell>{record.name}</TableCell>
-              <TableCell className="max-w-sm whitespace-normal">
-                {record.description ?? "—"}
-              </TableCell>
-              <TableCell>
-                <div className="flex items-center gap-2">
-                  <Switch
-                    checked={record.is_active}
-                    disabled={
-                      !access.can("qualifications.deactivate") ||
-                      mutation.isPending
-                    }
-                    aria-label={`${record.is_active ? "Deactivate" : "Activate"} ${record.name}`}
-                    onCheckedChange={(active) =>
-                      mutation.mutate({ id: record.id, active })
-                    }
+          <RecordsTable
+            selection={
+              (access.can("qualifications.delete") ||
+                access.can("qualifications.deactivate")) && <BulkSelectAll />
+            }
+            headers={["Qualification", "Description", "Status", "Actions"]}
+            sort={{
+              column: 0,
+              direction: sortOrder,
+              onToggle: () => {
+                setSortOrder(nextSortDirection(sortOrder))
+                setPage(1)
+              },
+            }}
+            footer={
+              <DataTablePagination
+                page={page}
+                pageSize={20}
+                totalItems={query.data?.meta.total_items ?? 0}
+                onPageChange={setPage}
+              />
+            }
+          >
+            {query.data?.data.map((record) => (
+              <TableRow key={record.id}>
+                <TableCell>
+                  <BulkSelectRow id={record.id} name={record.name}>
+                    {record.name}
+                  </BulkSelectRow>
+                </TableCell>
+                <TableCell className="max-w-sm whitespace-normal">
+                  {record.description ?? "—"}
+                </TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      checked={record.is_active}
+                      disabled={
+                        !access.can("qualifications.deactivate") ||
+                        mutation.isPending
+                      }
+                      aria-label={`${record.is_active ? "Deactivate" : "Activate"} ${record.name}`}
+                      onCheckedChange={(active) =>
+                        mutation.mutate({ id: record.id, active })
+                      }
+                    />
+                    <StatusBadge active={record.is_active} />
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <CatalogRowActions
+                    name={record.name}
+                    singular="Qualification"
+                    editHref={`/dashboard/qualifications/${record.id}/edit`}
+                    canEdit={access.can("qualifications.update")}
+                    canDelete={access.can("qualifications.delete")}
+                    onDelete={async () => {
+                      await deleteQualification(record.id)
+                      await Promise.all(
+                        [
+                          ["qualifications"],
+                          ["registration", "directory"],
+                          ["users"],
+                        ].map((queryKey) =>
+                          queryClient.invalidateQueries({ queryKey })
+                        )
+                      )
+                    }}
                   />
-                  <StatusBadge active={record.is_active} />
-                </div>
-              </TableCell>
-              <TableCell>
-                {access.can("qualifications.update") ? (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    nativeButton={false}
-                    render={
-                      <Link
-                        href={`/dashboard/qualifications/${record.id}/edit`}
-                      />
-                    }
-                    aria-label={`Edit ${record.name}`}
-                  >
-                    <EllipsisVertical className="size-4" />
-                  </Button>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </RecordsTable>
-      </QueryState>
-    </ManagementPage>
+                </TableCell>
+              </TableRow>
+            ))}
+          </RecordsTable>
+        </QueryState>
+      </ManagementPage>
+    </CatalogBulkProvider>
   )
 }
 export function QualificationsPage() {
@@ -250,7 +396,7 @@ function QualificationEditor({ recordId }: { recordId?: string }) {
     )
   if (recordId && query.isError)
     return (
-      <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7">
+      <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
         <RecordPage
           title="Qualification unavailable"
           description={query.error.message}
@@ -262,7 +408,7 @@ function QualificationEditor({ recordId }: { recordId?: string }) {
       </main>
     )
   return (
-    <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7">
+    <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
       <QualificationForm
         key={recordId ?? "new"}
         record={recordId ? query.data : undefined}

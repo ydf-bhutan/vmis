@@ -24,7 +24,12 @@ from app.modules.coordinators.models import (
 )
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
-from app.modules.files.routers.dependencies import get_file_actor, get_file_service
+from app.modules.files.routers.dependencies import (
+    get_file_actor,
+    get_file_service,
+    require_any_file_permission,
+    require_file_permission,
+)
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.locations.models import Location, LocationType
@@ -148,7 +153,11 @@ async def can_view(files: FileService, actor: FileActor, row) -> bool:
 @router.get("/options", response_model=ApiResponse[AudienceOptions])
 async def options(
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(
+        require_any_file_permission(
+            "announcements.read", "announcements.create", "announcements.update"
+        )
+    ),
     files: FileService = Depends(get_file_service),
 ):
     if not actor.permissions & {"announcements.create", "announcements.update"}:
@@ -272,7 +281,7 @@ async def get_announcement(
 async def create_announcement(
     data: AnnouncementCreate,
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("announcements.create")),
     files: FileService = Depends(get_file_service),
 ):
     private(response)
@@ -287,7 +296,7 @@ async def update_announcement(
     announcement_id: uuid.UUID,
     data: AnnouncementUpdate,
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("announcements.update")),
     files: FileService = Depends(get_file_service),
 ):
     private(response)
@@ -303,7 +312,7 @@ async def update_announcement(
 async def publish_announcement(
     announcement_id: uuid.UUID,
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("announcements.publish")),
     files: FileService = Depends(get_file_service),
 ):
     private(response)
@@ -322,7 +331,7 @@ async def schedule_announcement(
     announcement_id: uuid.UUID,
     data: ScheduleInput,
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("announcements.publish")),
     files: FileService = Depends(get_file_service),
 ):
     private(response)
@@ -341,7 +350,7 @@ async def schedule_announcement(
 async def cancel_schedule(
     announcement_id: uuid.UUID,
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("announcements.publish")),
     files: FileService = Depends(get_file_service),
 ):
     private(response)
@@ -357,7 +366,7 @@ async def cancel_schedule(
 async def archive_announcement(
     announcement_id: uuid.UUID,
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("announcements.archive")),
     files: FileService = Depends(get_file_service),
 ):
     private(response)
@@ -378,7 +387,7 @@ async def add_attachment(
     announcement_id: uuid.UUID,
     data: AttachmentInput,
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("announcements.update")),
     files: FileService = Depends(get_file_service),
 ):
     actor.require("announcements.update")

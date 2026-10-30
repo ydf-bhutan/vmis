@@ -12,9 +12,9 @@ from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     emit,
-    get_actor,
     mutation,
     now,
+    require_actor_permission,
 )
 from app.shared import (
     ApiResponse,
@@ -35,7 +35,7 @@ router = APIRouter(prefix="/api/v1/admin/emails", tags=["Email delivery"])
 )
 async def jobs(
     status: JobStatus | None = None,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("emails.read")),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -56,7 +56,7 @@ async def jobs(
     description="Requires emails.read. Counts by delivery state and oldest pending job; no outbound SMTP health request.",
 )
 async def stats(
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("emails.read")),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -130,7 +130,7 @@ async def manage(
 )
 async def retry(
     job_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("emails.manage")),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await manage(db, actor, job_id, True)}
@@ -144,7 +144,7 @@ async def retry(
 )
 async def cancel(
     job_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("emails.manage")),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await manage(db, actor, job_id, False)}

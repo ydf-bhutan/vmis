@@ -30,6 +30,15 @@ import { updateMyProfile } from "../api/account-api"
 import type { AccountSettings, PersonalProfileInput } from "../types/account"
 
 const schema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3, "Use at least 3 characters.")
+    .max(100)
+    .regex(
+      /^[A-Za-z0-9_.-]+$/,
+      "Use letters, numbers, dots, underscores or hyphens."
+    ),
   first_name: z.string().trim().min(1, "First name is required.").max(100),
   middle_name: z.string().trim().max(100),
   last_name: z.string().trim().max(100),
@@ -47,6 +56,7 @@ const schema = z.object({
 function initialValues(data: AccountSettings) {
   const p = data.profile
   return {
+    username: data.account.username,
     first_name: p?.first_name ?? data.account.first_name ?? "",
     middle_name: p?.middle_name ?? data.account.middle_name ?? "",
     last_name: p?.last_name ?? data.account.last_name ?? "",
@@ -147,7 +157,12 @@ export function ProfileEditForm({
   }
   function text(
     field:
-      "first_name" | "middle_name" | "last_name" | "phone" | "date_of_birth",
+      | "username"
+      | "first_name"
+      | "middle_name"
+      | "last_name"
+      | "phone"
+      | "date_of_birth",
     label: string,
     type = "text",
     required = false
@@ -168,15 +183,17 @@ export function ProfileEditForm({
           disabled={mutation.isPending}
           maxLength={field === "phone" ? 30 : 100}
           autoComplete={
-            field === "first_name"
-              ? "given-name"
-              : field === "last_name"
-                ? "family-name"
-                : field === "middle_name"
-                  ? "additional-name"
-                  : field === "phone"
-                    ? "tel"
-                    : "bday"
+            field === "username"
+              ? "username"
+              : field === "first_name"
+                ? "given-name"
+                : field === "last_name"
+                  ? "family-name"
+                  : field === "middle_name"
+                    ? "additional-name"
+                    : field === "phone"
+                      ? "tel"
+                      : "bday"
           }
           aria-invalid={Boolean(errors[field])}
           aria-describedby={errors[field] ? `${id}-error` : undefined}
@@ -223,6 +240,7 @@ export function ProfileEditForm({
           <section className="space-y-4">
             <h2 className="font-semibold">Personal information</h2>
             <div className="grid gap-4 sm:grid-cols-2">
+              {text("username", "Username", "text", true)}
               {text("first_name", "First name", "text", true)}
               {text("middle_name", "Middle name")}
               {text("last_name", "Last name")}

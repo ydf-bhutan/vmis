@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -44,7 +46,7 @@ async def _register_account(
         role = await get_volunteer_role(session)
     user = User(
         email=str(data.email),
-        username=data.username,
+        username=data.username or f"vmis_{uuid.uuid4().hex}",
         password_hash=await run_in_threadpool(hash_password, data.password),
         status=UserStatus.ACTIVE,
     )

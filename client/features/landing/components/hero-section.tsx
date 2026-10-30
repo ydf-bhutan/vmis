@@ -348,7 +348,7 @@ export function HeroSection() {
               size="lg"
               nativeButton={false}
               render={<Link href="/resources" />}
-              className="hero-copy-cta mt-6 h-11 rounded-md bg-primary-button px-6 text-base text-primary-button-foreground shadow-lg shadow-black/20 hover:bg-primary-button-hover sm:mt-8"
+              className="hero-copy-cta mt-6 bg-primary-button px-6 text-base text-primary-button-foreground shadow-lg shadow-black/20 hover:bg-primary-button-hover sm:mt-8"
             >
               Explore opportunities
               <ArrowUpRight data-icon="inline-end" />
@@ -384,7 +384,7 @@ export function HeroSection() {
               aria-label={`Show slide ${index + 1}: ${item.eyebrow}`}
               aria-pressed={index === activeSlide}
               onClick={() => selectSlide(index)}
-              className="absolute left-1/2 size-5 -translate-x-1/2 rounded-full p-0 hover:bg-white/15"
+              className="absolute left-1/2 -translate-x-1/2 p-0 hover:bg-white/15"
               style={{ top: `${42 + index * 39}px` }}
             >
               <span
@@ -447,7 +447,7 @@ export function HeroSection() {
             size="icon"
             aria-label="Previous slide"
             onClick={showPrevious}
-            className="size-11 rounded-full bg-white/75 text-stone-900 shadow-lg shadow-black/15 backdrop-blur-sm transition-transform duration-300 hover:scale-105 hover:bg-white"
+            className="bg-white/75 text-stone-900 shadow-lg shadow-black/15 backdrop-blur-sm transition-transform duration-300 hover:scale-105 hover:bg-white"
           >
             <ArrowLeft aria-hidden="true" />
           </Button>
@@ -457,7 +457,7 @@ export function HeroSection() {
             size="icon"
             aria-label="Next slide"
             onClick={showNext}
-            className="size-11 rounded-full bg-white/75 text-stone-900 shadow-lg shadow-black/15 backdrop-blur-sm transition-transform duration-300 hover:scale-105 hover:bg-white"
+            className="bg-white/75 text-stone-900 shadow-lg shadow-black/15 backdrop-blur-sm transition-transform duration-300 hover:scale-105 hover:bg-white"
           >
             <ArrowRight aria-hidden="true" />
           </Button>
@@ -483,7 +483,7 @@ export function HeroSection() {
             aria-label={isPaused ? "Play slideshow" : "Pause slideshow"}
             aria-pressed={isPaused}
             onClick={() => setIsPaused((paused) => !paused)}
-            className="ml-1 size-11 rounded-full bg-black/25 text-white backdrop-blur-sm hover:bg-black/40 hover:text-white"
+            className="ml-1 bg-black/25 text-white backdrop-blur-sm hover:bg-black/40 hover:text-white"
           >
             {isPaused ? (
               <Play aria-hidden="true" />

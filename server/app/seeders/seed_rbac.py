@@ -4,13 +4,15 @@ import asyncio
 import re
 from uuid import uuid4
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.db.session import get_session_factory
+from app.modules.auth.models import AuthSession
 from app.modules.auth.services.security import hash_password
+from app.modules.permissions.catalog import DEFINITIONS, RETIRED_CODES
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
@@ -39,6 +41,10 @@ PERMISSIONS = {
     "qualifications.read": ("Read qualifications", "View qualification catalog."),
     "qualifications.create": ("Create qualifications", "Create qualification choices."),
     "qualifications.update": ("Update qualifications", "Edit qualification choices."),
+    "qualifications.delete": (
+        "Delete qualifications",
+        "Permanently delete unused qualification choices.",
+    ),
     "qualifications.deactivate": (
         "Activate or deactivate qualifications",
         "Change qualification availability.",
@@ -144,6 +150,9 @@ PERMISSIONS.update(TESTIMONIAL_PERMISSIONS)
 PERMISSIONS.update(FILE_PERMISSIONS)
 PERMISSIONS.update(ONBOARDING_PERMISSIONS)
 PERMISSIONS.update(EMAIL_PERMISSIONS)
+PERMISSIONS.update(
+    {code: (item["name"], item["description"]) for code, item in DEFINITIONS.items()}
+)
 COORDINATOR_ROLE = "COORDINATOR"
 VOLUNTEER_ROLE = "VOLUNTEER"
 
@@ -268,6 +277,7 @@ ROLE_DETAILS.update(
 )
 
 PERMISSION_CATEGORIES = {
+    "qualifications": "Categories & Frameworks",
     "announcements": "Organization & Administration",
     "testimonials": "Organization & Administration",
     "notifications": "Organization & Administration",
@@ -289,6 +299,9 @@ PERMISSION_CATEGORIES = {
     "registrations": "Event Management",
     "checkins": "Event Management",
     "hours": "Event Management",
+}
+ROLE_PERMISSIONS = {
+    role: set(codes) - RETIRED_CODES for role, codes in ROLE_PERMISSIONS.items()
 }
 
 
@@ -335,7 +348,15 @@ async def seed(session: AsyncSession) -> None:
 
     permissions: dict[str, Permission] = {}
     for code, (name, description) in PERMISSIONS.items():
-        category = PERMISSION_CATEGORIES.get(code.partition(".")[0], "Other")
+        definition = DEFINITIONS.get(code)
+        category = (
+            "Categories & Frameworks"
+            if code == "organizations.types.delete"
+            else PERMISSION_CATEGORIES.get(code.partition(".")[0], "Other")
+        )
+        if definition:
+            category = definition["category"]
+        module = definition["module"] if definition else code.split(".", 1)[0]
         permission = await session.scalar(
             select(Permission).where(Permission.code == code)
         )
@@ -344,15 +365,18 @@ async def seed(session: AsyncSession) -> None:
                 code=code,
                 name=name,
                 description=description,
-                module=code.split(".", 1)[0],
+                module=module,
                 category=category,
+                is_active=code not in RETIRED_CODES,
             )
             session.add(permission)
         else:
             permission.name = name
             permission.description = description
-            permission.module = code.split(".", 1)[0]
+            permission.module = module
             permission.category = category
+            if code in RETIRED_CODES:
+                permission.is_active = False
         permissions[code] = permission
 
     roles: dict[str, Role] = {}
@@ -393,10 +417,11 @@ async def seed(session: AsyncSession) -> None:
         (
             await session.scalars(
                 select(User).where(
+                    User.deleted_at.is_(None),
                     or_(
                         func.lower(User.email) == email,
                         func.lower(User.username) == username,
-                    )
+                    ),
                 )
             )
         ).all()
@@ -425,6 +450,19 @@ async def seed(session: AsyncSession) -> None:
         await session.flush()
 
     has_admin_role = await session.get(UserRole, (admin.id, roles[ADMIN_ROLE].id))
+    # This configured operator-controlled account is provisioned by the seeder;
+    # public registrations must prove ownership through email verification.
+    if admin.email_verified_at is None:
+        from datetime import UTC, datetime
+
+        timestamp = datetime.now(UTC)
+        admin.email_verified_at = timestamp
+        admin.auth_version = (admin.auth_version or 0) + 1
+        await session.execute(
+            update(AuthSession)
+            .where(AuthSession.user_id == admin.id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=timestamp)
+        )
     if has_admin_role is None:
         session.add(UserRole(user_id=admin.id, role_id=roles[ADMIN_ROLE].id))
     await session.commit()

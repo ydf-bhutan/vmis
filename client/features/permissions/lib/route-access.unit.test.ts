@@ -1,0 +1,77 @@
+import { readdirSync } from "node:fs"
+import { join } from "node:path"
+import { describe, expect, it } from "vitest"
+import { dashboardPageShapes, dashboardRouteAccess } from "./route-access"
+
+function pages(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? pages(join(directory, entry.name))
+      : entry.name === "page.tsx"
+        ? [join(directory, entry.name)]
+        : []
+  )
+}
+
+describe("dashboard route policy", () => {
+  it("covers every dashboard page, including direct editor URLs", () => {
+    const root = join(process.cwd(), "app", "dashboard")
+    const routes = pages(root).map(
+      (path) =>
+        "/dashboard" +
+        path
+          .slice(root.length)
+          .replaceAll("\\", "/")
+          .replace(/\/page\.tsx$/, "")
+          .replace(/\[[^\]]+\]/g, "record-id")
+    )
+    expect(routes.length).toBeGreaterThan(50)
+    for (const route of routes)
+      expect(dashboardRouteAccess(route), route).not.toBeNull()
+    for (const page of pages(root)) {
+      const relative = page
+        .slice(root.length)
+        .replaceAll("\\", "/")
+        .replace(/\/page\.tsx$/, "")
+        .replace(/^\//, "")
+      if (!relative) continue
+      const [section, ...parts] = relative.split("/")
+      const shape = parts
+        .map((part) => (part.startsWith("[") ? ":id" : part))
+        .join("/")
+      expect(dashboardPageShapes[section], relative).toContain(shape)
+    }
+  })
+
+  it("requires all API prerequisites for privileged editors", () => {
+    expect(dashboardRouteAccess("/dashboard/users/new")?.all).toEqual([
+      "users.create",
+      "roles.assign",
+    ])
+    expect(
+      dashboardRouteAccess("/dashboard/roles-permissions/new")?.all
+    ).toContain("permissions.update")
+    expect(dashboardRouteAccess("/dashboard/sdgs/id/edit")?.all).toEqual([
+      "sdgs.read",
+      "sdgs.update",
+    ])
+  })
+
+  it("fails closed for unclassified dashboard sections", () => {
+    expect(dashboardRouteAccess("/dashboard/new-sensitive-module")).toBeNull()
+    expect(dashboardRouteAccess("/dashboardish/users")).toBeNull()
+    expect(
+      dashboardRouteAccess("/dashboard/sdgs/id/unguarded-action")
+    ).toBeNull()
+  })
+
+  it("keeps authenticated audience content available without management rights", () => {
+    expect(dashboardRouteAccess("/dashboard/resources")).toEqual({ self: true })
+    expect(dashboardRouteAccess("/dashboard/announcements/id")).toEqual({
+      self: true,
+    })
+    expect(dashboardRouteAccess("/dashboard/settings/security")).toEqual({
+      self: true,
+    })
+  })
+})

@@ -1,6 +1,11 @@
 "use client"
 
-import { ChevronsLeft, ChevronsRight, ChevronLeft, ChevronRight } from "lucide-react"
+import {
+  ChevronsLeft,
+  ChevronsRight,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 
@@ -61,7 +66,7 @@ export function DataTablePagination({
               title={button.label}
               disabled={button.disabled}
               onClick={() => onPageChange(button.target)}
-              className="size-8 bg-background text-muted-foreground"
+              className="bg-background text-muted-foreground"
             >
               {button.icon}
             </Button>

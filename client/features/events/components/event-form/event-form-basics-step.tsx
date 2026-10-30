@@ -44,7 +44,7 @@ export function EventFormBasicsStep({
           value={values.title}
           onChange={(event) => update("title", event.target.value)}
           placeholder="e.g. Community service"
-          className="h-10 bg-card"
+          className="bg-card"
         />
         {fieldErrors.title && (
           <FieldError id="event-title-error">{fieldErrors.title}</FieldError>

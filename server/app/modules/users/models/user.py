@@ -30,9 +30,10 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
-    username: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    username: Mapped[str] = mapped_column(String(100), index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    auth_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     status: Mapped[UserStatus] = mapped_column(
         Enum(UserStatus, name="user_status"), default=UserStatus.ACTIVE
     )
@@ -67,6 +68,7 @@ class User(Base):
     )
 
     __table_args__ = (
+        CheckConstraint("auth_version >= 0", name="ck_users_auth_version"),
         CheckConstraint("failed_login_attempts >= 0", name="ck_users_failed_attempts"),
         CheckConstraint(
             "deleted_at IS NULL OR status = 'DEACTIVATED'",
@@ -76,6 +78,16 @@ class User(Base):
             "(deleted_at IS NULL AND deleted_by_user_id IS NULL AND deletion_reason IS NULL) OR (deleted_at IS NOT NULL AND deleted_by_user_id IS NOT NULL AND deletion_reason IS NOT NULL AND length(btrim(deletion_reason)) BETWEEN 3 AND 1000)",
             name="ck_users_deletion_metadata",
         ),
-        Index("uq_users_email_lower", func.lower(email), unique=True),
-        Index("uq_users_username_lower", func.lower(username), unique=True),
+        Index(
+            "uq_users_email_lower",
+            func.lower(email),
+            unique=True,
+            postgresql_where=deleted_at.is_(None),
+        ),
+        Index(
+            "uq_users_username_lower",
+            func.lower(username),
+            unique=True,
+            postgresql_where=deleted_at.is_(None),
+        ),
     )

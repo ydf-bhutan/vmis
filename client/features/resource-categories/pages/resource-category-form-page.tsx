@@ -1,5 +1,12 @@
 "use client"
 
+import { PageTitle } from "@/components/page-title"
+import {
+  CATALOG_NAME_MAX_LENGTH,
+  CATALOG_DESCRIPTION_MAX_LENGTH,
+} from "@/features/catalog-management/lib/catalog-limits"
+import { CatalogCharacterCount } from "@/features/catalog-management/components/catalog-character-count"
+
 import { useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
@@ -24,11 +31,18 @@ import { resourceCategoryKeys } from "@/features/resource-categories/api/query-k
 import { useResourceCategory } from "@/features/resource-categories/hooks/use-resource-categories"
 
 const categorySchema = z.object({
-  name: z.string().trim().min(1, "Resource category name is required."),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Resource category name is required.")
+    .max(CATALOG_NAME_MAX_LENGTH, "Name must be 255 characters or fewer."),
   description: z
     .string()
     .trim()
-    .max(2000, "Description must be 2,000 characters or fewer."),
+    .max(
+      CATALOG_DESCRIPTION_MAX_LENGTH,
+      "Description must be 10,000 characters or fewer."
+    ),
 })
 
 type Props = { categoryId?: string }
@@ -144,7 +158,7 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
           role="alert"
           className="mt-6 rounded-lg border border-border bg-card p-5"
         >
-          <h1 className="font-semibold">Resource category unavailable</h1>
+          <PageTitle>Resource category unavailable</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             This category could not be loaded.
           </p>
@@ -174,10 +188,10 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
       </Button>
 
       <div className="mt-6 mb-6">
-        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-          <Folder className="size-5" />{" "}
+        <PageTitle icon={Folder}>
+          {" "}
           {isEdit ? "Edit Resource Category" : "Add Resource Category"}
-        </h1>
+        </PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           {isEdit
             ? "Update this category’s name, description, or availability."
@@ -193,6 +207,7 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
             </Label>
             <Input
               id="resource-category-name"
+              maxLength={CATALOG_NAME_MAX_LENGTH}
               value={name}
               onChange={(event) => {
                 setName(event.target.value)
@@ -204,7 +219,11 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
                 errors.name ? "resource-category-name-error" : undefined
               }
               autoComplete="off"
-              className="h-10 bg-card"
+              className="bg-card"
+            />
+            <CatalogCharacterCount
+              value={name}
+              maxLength={CATALOG_NAME_MAX_LENGTH}
             />
             {errors.name ? (
               <FieldError id="resource-category-name-error">
@@ -231,18 +250,20 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
               }}
               placeholder="Describe what belongs in this resource category."
               rows={6}
-              maxLength={2000}
+              maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
               aria-invalid={Boolean(errors.description)}
               aria-describedby={
                 errors.description
                   ? "resource-category-description-error"
                   : undefined
               }
-              className="min-h-36 resize-y bg-card"
+              className="resize-y bg-card"
             />
-            <span className="block text-right text-xs text-muted-foreground">
-              {description.length}/2000
-            </span>
+            <CatalogCharacterCount
+              value={description}
+              maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+              plainText
+            />
             {errors.description ? (
               <FieldError id="resource-category-description-error">
                 {errors.description}

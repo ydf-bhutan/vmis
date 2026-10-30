@@ -61,9 +61,7 @@ describe("country-aware phone validation", () => {
       phoneCountry: "US" as const,
     }
     expect(validatePersonal(draft).phone).toContain("United States (+1)")
-    expect(
-      validateStep(0, draft, null, false, false, "new").phone
-    ).toBeDefined()
+    expect(validateStep(0, draft, null, false, false).phone).toBeDefined()
     expect(
       validatePersonal({ ...draft, phoneCountry: "CA" }).phone
     ).toBeUndefined()
@@ -71,7 +69,6 @@ describe("country-aware phone validation", () => {
       validateCoordinatorStep(
         "details",
         { ...initialCoordinatorDraft, phone: draft.phone, phoneCountry: "US" },
-        "new",
         "cluster",
         false
       ).phone
@@ -90,14 +87,8 @@ describe("country-aware phone validation", () => {
       "United States (+1)"
     )
     expect(
-      validateStep(
-        2,
-        draft,
-        new File(["synthetic"], "consent.pdf"),
-        true,
-        true,
-        "new"
-      ).guardianPhone
+      validateStep(2, draft, new File(["synthetic"], "consent.pdf"), true, true)
+        .guardianPhone
     ).toContain("Bhutan (+975)")
     expect(
       validateOrganization({ ...draft, organizationPhone: "" }, true)

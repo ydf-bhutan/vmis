@@ -1,5 +1,9 @@
 "use client"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
 import * as api from "@/features/locations/api/admin-locations-api"
 import { locationKeys as keys } from "@/features/locations/api/query-keys"
@@ -87,57 +91,7 @@ export function useLocationMutation() {
       }
     },
     onSuccess: async (_, input) => {
-      const countryId = input.kind === "country" ? input.id : input.countryId
-      const isCountry =
-        input.kind === "country" ||
-        ((input.kind === "status" || input.kind === "delete") &&
-          input.resource === "countries")
-      const isStructure =
-        input.kind === "type" ||
-        input.kind === "rule" ||
-        ((input.kind === "status" || input.kind === "delete") &&
-          input.resource === "types")
-      const prefixes: (readonly unknown[])[] = isCountry
-        ? [
-            keys.adminCountries,
-            keys.publicCountries,
-            [
-              "locations",
-              "public",
-              "structure",
-              ...(countryId ? [countryId] : []),
-            ],
-          ]
-        : isStructure
-          ? [
-              keys.adminTypes(countryId!),
-              keys.adminRules(countryId!),
-              keys.publicStructure(countryId!),
-              keys.adminAreas(countryId!),
-              keys.publicAreas(countryId!),
-            ]
-          : [
-              keys.adminAreas(countryId!),
-              keys.publicAreas(countryId!),
-              keys.publicAreas(""),
-              keys.paths,
-            ]
-      // Country lifecycle also changes visibility of every dependent public location.
-      if (isCountry && countryId)
-        prefixes.push(
-          keys.publicAreas(countryId),
-          keys.adminAreas(countryId),
-          keys.adminTypes(countryId),
-          keys.adminRules(countryId),
-          keys.paths
-        )
-      await Promise.all(
-        [
-          ...prefixes,
-          ["registration", "directory"],
-          ["registration", "location-children"],
-        ].map((queryKey) => client.invalidateQueries({ queryKey }))
-      )
+      await invalidateLocationMutation(client, input)
       toast.success(
         input.kind === "delete"
           ? "Record deleted."
@@ -153,4 +107,111 @@ export function useLocationMutation() {
       )
     },
   })
+}
+
+async function invalidateLocationMutation(
+  client: QueryClient,
+  input: LocationMutation
+) {
+  const countryId = input.kind === "country" ? input.id : input.countryId
+  const isCountry =
+    input.kind === "country" ||
+    ((input.kind === "status" || input.kind === "delete") &&
+      input.resource === "countries")
+  const isStructure =
+    input.kind === "type" ||
+    input.kind === "rule" ||
+    ((input.kind === "status" || input.kind === "delete") &&
+      input.resource === "types")
+  const prefixes: (readonly unknown[])[] = isCountry
+    ? [
+        keys.adminCountries,
+        keys.publicCountries,
+        ["locations", "public", "structure", ...(countryId ? [countryId] : [])],
+      ]
+    : isStructure
+      ? [
+          keys.adminTypes(countryId!),
+          keys.adminRules(countryId!),
+          keys.publicStructure(countryId!),
+          keys.adminAreas(countryId!),
+          keys.publicAreas(countryId!),
+        ]
+      : [
+          keys.adminAreas(countryId!),
+          keys.publicAreas(countryId!),
+          keys.publicAreas(""),
+          keys.paths,
+        ]
+  // Country lifecycle also changes visibility of every dependent public location.
+  if (isCountry && countryId)
+    prefixes.push(
+      keys.publicAreas(countryId),
+      keys.adminAreas(countryId),
+      keys.adminTypes(countryId),
+      keys.adminRules(countryId),
+      keys.paths
+    )
+  await Promise.all(
+    [
+      ...prefixes,
+      ["registration", "directory"],
+      ["registration", "location-children"],
+    ].map((queryKey) => client.invalidateQueries({ queryKey }))
+  )
+}
+
+// Bulk callers reuse the same transports and invalidation, without per-row refetches/toasts.
+export function useLocationBulkActions(
+  resource: "countries" | "types" | "areas" | "parent-rules",
+  countryId: string
+) {
+  const client = useQueryClient()
+  return {
+    onDelete: async (id: string) => {
+      if (resource === "parent-rules") {
+        const [parentId, childId] = id.split(":")
+        if (!parentId || !childId) throw new Error("Invalid parent rule.")
+        return api.deleteParentRule(parentId, childId)
+      }
+      return api.deleteRecord(resource, id)
+    },
+    onDeactivate: async (id: string) => {
+      if (resource === "parent-rules")
+        throw new Error("Parent rules cannot be deactivated.")
+      return api.setRecordActive(resource, id, false)
+    },
+    onReactivate: async (id: string) => {
+      if (resource === "parent-rules")
+        throw new Error("Parent rules cannot be reactivated.")
+      return api.setRecordActive(resource, id, true)
+    },
+    onComplete: () =>
+      resource === "countries"
+        ? Promise.all(
+            [
+              keys.all,
+              ["registration", "directory"],
+              ["registration", "location-children"],
+            ].map((queryKey) => client.invalidateQueries({ queryKey }))
+          )
+        : invalidateLocationMutation(
+            client,
+            resource === "parent-rules"
+              ? {
+                  kind: "rule",
+                  countryId,
+                  parentId: "",
+                  childId: "",
+                  remove: true,
+                }
+              : {
+                  kind: "status",
+                  resource,
+                  id: countryId,
+                  countryId,
+                  active: false,
+                }
+          ),
+  }
 }

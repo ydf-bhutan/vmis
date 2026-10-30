@@ -33,7 +33,7 @@ Sorting has a stable UUID tie-breaker. An out-of-range page returns an empty lis
 }
 ```
 
-`name`: required string, trimmed before length validation, 1-150 characters. Names are unique per catalog after trimming and case folding, including inactive records. Duplicates return 409, including concurrent writes enforced by the database unique index.
+`name`: required string, trimmed before length validation, 1-255 characters. Names are unique per catalog after trimming and case folding, including inactive records. Duplicates return 409, including concurrent writes enforced by the database unique index.
 
 `description`: optional string or null, up to 10,000 characters. Leading/trailing whitespace is trimmed; empty text becomes null. PUT requires a name and replaces description (omitting it clears it). Descriptions are stored as plain text; HTML-looking text is displayed as text by the dashboard. Unknown fields are rejected.
 

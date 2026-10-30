@@ -26,6 +26,9 @@ describe("login form, mutation and HTTP transport", () => {
     const { queryClient } = renderWithProviders(<LoginForm />)
     queryClient.setQueryDefaults(userQueryKeys.current(), { gcTime: Infinity })
     queryClient.setQueryData(userQueryKeys.current(), currentUser)
+    queryClient.setQueryData(["private-resources", "old-account"], {
+      secret: "fixture",
+    })
 
     await user.type(screen.getByLabelText("Email"), " person@example.com ")
     await user.type(screen.getByLabelText("Password"), " synthetic password ")
@@ -45,6 +48,9 @@ describe("login form, mutation and HTTP transport", () => {
     )
     expect(getAccessToken()).toBe("synthetic-access-token")
     expect(queryClient.getQueryData(userQueryKeys.current())).toBeUndefined()
+    expect(
+      queryClient.getQueryData(["private-resources", "old-account"])
+    ).toBeUndefined()
     expect(localStorage.length).toBe(0)
     expect(sessionStorage.length).toBe(0)
     queryClient.clear()

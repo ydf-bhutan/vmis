@@ -45,7 +45,7 @@ export function AssistantContext({
           <SelectTrigger
             id={`${id}-event`}
             aria-label="Selected event"
-            className="h-10! w-full min-w-0"
+            className="w-full min-w-0"
           >
             <SelectValue />
           </SelectTrigger>
@@ -113,7 +113,7 @@ export function AssistantContext({
           disabled={disabled}
           maxLength={500}
           placeholder="Add an outcome, challenge, or detail…"
-          className="min-h-28 resize-y text-sm leading-6"
+          className="resize-y text-sm leading-6"
         />
         <p className="text-[11px] leading-5 text-muted-foreground">
           User-provided notes are unverified. Context changes apply to your next

@@ -8,7 +8,12 @@ from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services import FileService
 from app.modules.onboarding.documentation import operation_description
-from app.modules.onboarding.services.common import WorkflowActor, found, get_actor
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    found,
+    get_actor,
+    require_actor_permission,
+)
 from app.modules.users.models import UserProfile
 from app.modules.volunteers.models import VolunteerProfile
 from app.modules.volunteers.schemas import (
@@ -31,8 +36,8 @@ router = APIRouter(prefix="/api/v1/me", tags=["Volunteer onboarding (own)"])
 @router.post(
     "/volunteer-registration",
     response_model=ApiResponse[VolunteerEligibility],
-    summary="Register existing account as a Volunteer",
-    description="Authenticated self-registration only. Adds VOLUNTEER to the current ACTIVE account without creating a duplicate account or granting any coordinator role. Idempotent; an expired existing Volunteer role requires administrator review.",
+    summary="Enable volunteer participation",
+    description="Dashboard participation setup for the current verified ACTIVE user. Adds VOLUNTEER without changing other roles. This authenticated action does not create accounts or accept sign-in credentials. Idempotent; expired Volunteer access requires administrator review.",
 )
 async def register_volunteer_account(
     actor: WorkflowActor = Depends(get_actor),
@@ -50,7 +55,8 @@ async def register_volunteer_account(
     description=operation_description("/api/v1/me/profile", "GET"),
 )
 async def personal(
-    actor: WorkflowActor = Depends(get_actor), db: AsyncSession = Depends(get_db)
+    actor: WorkflowActor = Depends(require_actor_permission("profile.read")),
+    db: AsyncSession = Depends(get_db),
 ):
     actor.require("profile.read")
     return {"data": found(await db.get(UserProfile, actor.user_id), "Profile")}
@@ -64,7 +70,7 @@ async def personal(
 )
 async def update_personal(
     data: PersonalProfileUpdate,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("profile.update")),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await profiles.update_personal(db, actor, data)}

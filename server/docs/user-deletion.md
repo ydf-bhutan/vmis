@@ -19,7 +19,11 @@ This is retained (soft) deletion. The account is marked `DEACTIVATED` with `dele
 
 Existing access tokens fail the account-status check. Refresh sessions are revoked; invitation/recovery tokens and email-verification tokens are consumed. Pending or leased email jobs for the account are cancelled. An email already being sent cannot be recalled.
 
-Deletion and credential revocation commit in the same transaction as the audit log and workflow outbox entry. Failure rolls back every change. Ordered user-row locks serialize competing deletion requests; retries return success without another audit event. There is no restore API, and the database rejects reactivating a deleted account. Its email, username, and CID remain reserved.
+Deletion and credential revocation commit in the same transaction as the audit log and workflow outbox entry. Failure rolls back every change. Ordered user-row locks serialize competing deletion requests; retries return success without another audit event. There is no restore API, and the database rejects reactivating a deleted account.
+
+After revision `20261030_0051`, a deleted account's email and username can be used to register a new volunteer or applicant account. The original identity values and history remain on the deleted UUID. Registration creates a new UUID with a new password, unverified email and only the requested registration role; it does not restore old sessions, files, memberships, approvals or roles. Login selects only accounts that have not been deleted. Pending, suspended and deactivated accounts that have not been deleted still reserve their identifiers. CID remains globally unique on retained profiles and is not collected by public registration.
+
+The migration replaces global email/username uniqueness with case-insensitive partial unique indexes for `deleted_at IS NULL`; existing deleted accounts are covered without rewriting history. Apply it before using the updated registration code. Downgrade refuses shared retained identifiers rather than deleting or renaming account history.
 
 ## Authorization and safeguards
 

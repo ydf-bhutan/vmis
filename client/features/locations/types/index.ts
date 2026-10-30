@@ -110,6 +110,7 @@ export type CountryFilters = PaginationParams & {
   sort?: "name" | "-name" | "iso2" | "-iso2" | "created_at" | "-created_at"
 }
 export type TypeFilters = PaginationParams & {
+  sort?: "name" | "-name"
   country_id?: string
   search?: string
   category?: LocationCategory

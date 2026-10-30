@@ -31,4 +31,6 @@ export type AccountSettings = {
   password_changed_at: string | null
   created_at: string
 }
-export type PersonalProfileInput = Partial<PersonalProfile>
+export type PersonalProfileInput = Partial<PersonalProfile> & {
+  username?: string
+}

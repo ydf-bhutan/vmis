@@ -6,6 +6,7 @@ export type CatalogFilters = {
   page: number
   search: string
   status: "all" | "active" | "inactive"
+  sort_order?: "asc" | "desc"
 }
 
 export const catalogKeys = {
@@ -26,7 +27,7 @@ export function listCatalog(
     page_size: "10",
     search: filters.search,
     sort_by: "name",
-    sort_order: "asc",
+    sort_order: filters.sort_order ?? "asc",
   })
   if (filters.status !== "all")
     query.set("is_active", String(filters.status === "active"))

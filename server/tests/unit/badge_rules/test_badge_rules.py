@@ -15,7 +15,7 @@ from tests.support.badges import payload
     "changes",
     [
         {"name": " "},
-        {"name": "x" * 151},
+        {"name": "x" * 256},
         {"description": "x" * 10001},
         {"threshold_value": None},
         {"threshold_value": 0},

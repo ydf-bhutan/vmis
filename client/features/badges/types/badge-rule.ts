@@ -42,6 +42,7 @@ export type BadgeOptions = {
   artwork: { purpose: string; max_size_bytes: number; mime_types: string[] }
 }
 export type BadgeFilters = {
+  sort_order?: "asc" | "desc"
   page: number
   search: string
   status: "all" | "active" | "inactive"

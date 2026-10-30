@@ -2,7 +2,13 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { LayoutDashboard, LogOut, Settings, ShieldCheck } from "lucide-react"
+import {
+  ClipboardList,
+  LayoutDashboard,
+  LogOut,
+  Settings,
+  ShieldCheck,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -27,12 +33,7 @@ export function UserAccountMenu({ user }: { user: User }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-9 rounded-full"
-            aria-label="Open account menu"
-          />
+          <Button variant="ghost" size="icon" aria-label="Open account menu" />
         }
       >
         <UserAvatar user={user} className="size-8" />
@@ -56,6 +57,11 @@ export function UserAccountMenu({ user }: { user: User }) {
           </DropdownMenuItem>
           <DropdownMenuItem render={<Link href="/dashboard/settings" />}>
             <Settings /> Account settings
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            render={<Link href="/dashboard/my-coordinator-applications" />}
+          >
+            <ClipboardList /> My coordinator applications
           </DropdownMenuItem>
           <DropdownMenuItem
             render={<Link href="/dashboard/settings/security" />}

@@ -16,6 +16,21 @@ class BasicAccountRegister(VolunteerRegister):
 
 
 class PersonalProfileUpdate(PatchInput):
+    username: (
+        Annotated[
+            str,
+            StringConstraints(
+                min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$"
+            ),
+        ]
+        | None
+    ) = None
+
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, value: str | None) -> str | None:
+        return value.strip().lower() if value else value
+
     nullable_fields: ClassVar[frozenset[str]] = frozenset(
         {
             "middle_name",

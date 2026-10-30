@@ -1,4 +1,9 @@
 "use client"
+import { ListEmptyState } from "@/components/empty-state"
+import { PageTitle } from "@/components/page-title"
+import { CatalogStatusFilter } from "@/features/catalog-management/components/catalog-status-filter"
+import { SortableTableHead } from "@/components/ui/table-sort"
+import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
 
 import { useState } from "react"
 import Link from "next/link"
@@ -6,24 +11,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   BadgeCheck,
   BriefcaseBusiness,
-  EllipsisVertical,
   Plus,
   Search,
   Shapes,
-  SlidersHorizontal,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
@@ -39,6 +36,7 @@ import { PermissionGate } from "@/features/permissions/components/permission-gat
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   catalogKeys,
+  deleteCatalogRecord,
   setCatalogStatus,
   type CatalogFilters,
 } from "../api/catalog-api"
@@ -48,6 +46,15 @@ import {
   type CatalogKind,
   type CatalogRecord,
 } from "../types/catalog"
+
+import { CatalogRowActions } from "../components/catalog-row-actions"
+
+import {
+  CatalogBulkProvider,
+  CatalogBulkActions,
+  BulkSelectAll,
+  BulkSelectRow,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
 
 function Content({ kind }: { kind: CatalogKind }) {
   const config = catalogConfig[kind]
@@ -62,8 +69,14 @@ function Content({ kind }: { kind: CatalogKind }) {
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState<CatalogFilters["status"]>("all")
   const [page, setPage] = useState(1)
+  const [sortOrder, setSortOrder] = useState<SortDirection>("asc")
   const debouncedSearch = useDebouncedSearch(search.trim())
-  const query = useCatalog(kind, { page, search: debouncedSearch, status })
+  const query = useCatalog(kind, {
+    page,
+    search: debouncedSearch,
+    status,
+    sort_order: sortOrder,
+  })
   const totalPages = Math.max(1, query.data?.meta.total_pages ?? 1)
   if (query.data && page > totalPages) setPage(totalPages)
 
@@ -90,183 +103,195 @@ function Content({ kind }: { kind: CatalogKind }) {
   const busy = statusMutation.isPending
 
   return (
-    <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
-      <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-        <Icon className="size-5 shrink-0" />
-        {config.title}
-      </h1>
-      <p className="mt-1 text-sm text-muted-foreground">{config.description}</p>
-      <div className="mt-7 mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            maxLength={255}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPage(1)
-            }}
-            aria-label={`Search ${config.plural}`}
-            placeholder={`Search ${config.plural}`}
-            className="h-9 bg-card pl-9"
-          />
-        </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="outline" className="h-9 bg-card" />}
-          >
-            <SlidersHorizontal className="size-4" />
-            {status === "all"
-              ? "Filters"
-              : status === "active"
-                ? "Active"
-                : "Inactive"}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuRadioGroup
-              value={status}
-              onValueChange={(value) => {
-                setStatus(value as CatalogFilters["status"])
+    <CatalogBulkProvider
+      records={query.data?.data ?? []}
+      scope={JSON.stringify([kind, page, search, status, sortOrder])}
+      disabled={query.isFetching || search.trim() !== debouncedSearch}
+      onDelete={
+        access.can(`${config.permission}.delete`)
+          ? (id) => deleteCatalogRecord(kind, id)
+          : undefined
+      }
+      onDeactivate={
+        canStatus ? (id) => setCatalogStatus(kind, id, false) : undefined
+      }
+      onReactivate={
+        canStatus ? (id) => setCatalogStatus(kind, id, true) : undefined
+      }
+      onComplete={invalidate}
+    >
+      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
+        <PageTitle icon={Icon}>{config.title}</PageTitle>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {config.description}
+        </p>
+        <div className="mt-7 mb-4 flex flex-wrap items-center gap-3">
+          <div className="relative w-full sm:w-[280px]">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              maxLength={255}
+              onChange={(event) => {
+                setSearch(event.target.value)
                 setPage(1)
               }}
-            >
-              <DropdownMenuRadioItem value="all">
-                All statuses
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="active">
-                Active
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="inactive">
-                Inactive
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {access.can(`${config.permission}.create`) && (
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<Link href={`/dashboard/${kind}/new`} />}
-            className="h-9 bg-card sm:ml-auto"
-          >
-            <Plus className="size-4" />
-            Add {config.singular}
-          </Button>
-        )}
-      </div>
-      {query.isError ? (
-        <div role="alert" className="rounded-lg border bg-card p-5">
-          <p>{query.error.message || `Could not load ${config.plural}.`}</p>
-          <Button
-            variant="outline"
-            className="mt-3"
-            onClick={() => void query.refetch()}
-          >
-            Retry
-          </Button>
-        </div>
-      ) : query.isPending ? (
-        <div
-          role="status"
-          aria-label={`Loading ${config.plural}`}
-          className="space-y-4 rounded-lg border bg-card p-5"
-        >
-          {Array.from({ length: 6 }, (_, index) => (
-            <Skeleton key={index} className="h-6 w-full" />
-          ))}
-        </div>
-      ) : (
-        <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
-          <Table className="min-w-[760px] table-fixed text-sm">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-14 pl-4">No</TableHead>
-                <TableHead className="w-[34%]">
-                  {config.singular} Name
-                </TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead className="w-40">Status</TableHead>
-                <TableHead className="w-20">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {query.data.data.map((record, index) => (
-                <TableRow key={record.id}>
-                  <TableCell className="pl-4">
-                    {(page - 1) * 10 + index + 1}
-                  </TableCell>
-                  <TableCell
-                    className="truncate font-medium"
-                    title={record.name}
-                  >
-                    {record.name}
-                  </TableCell>
-                  <TableCell
-                    className="truncate text-muted-foreground"
-                    title={record.description ?? undefined}
-                  >
-                    {record.description || (
-                      <span className="italic">No description</span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        checked={record.is_active}
-                        disabled={!canStatus || busy}
-                        onCheckedChange={(active) =>
-                          statusMutation.mutate({ record, active })
-                        }
-                        aria-label={`${record.is_active ? "Deactivate" : "Activate"} ${record.name}`}
-                      />
-                      <Badge variant={record.is_active ? "active" : "inactive"}>
-                        {record.is_active ? "Active" : "Inactive"}
-                      </Badge>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    {canEdit ? (
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        nativeButton={false}
-                        render={
-                          <Link href={`/dashboard/${kind}/${record.id}/edit`} />
-                        }
-                        aria-label={`Edit ${record.name}`}
-                      >
-                        <EllipsisVertical className="size-4" />
-                      </Button>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-              {query.data.data.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={5} className="py-14 text-center">
-                    <Icon className="mx-auto mb-3 size-8 text-muted-foreground" />
-                    <p className="font-medium">No {config.plural} found</p>
-                    <p className="mt-1 text-muted-foreground">
-                      {search || status !== "all"
-                        ? "Try a different search or filter."
-                        : `Add a ${config.singular.toLowerCase()} to get started.`}
-                    </p>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-          <DataTablePagination
-            page={Math.min(page, totalPages)}
-            pageSize={10}
-            totalItems={query.data.meta.total_items}
-            onPageChange={setPage}
+              aria-label={`Search ${config.plural}`}
+              placeholder={`Search ${config.plural}`}
+              className="bg-card pl-9"
+            />
+          </div>
+          <CatalogStatusFilter
+            value={status}
+            onChange={(value) => {
+              setStatus(value)
+              setPage(1)
+            }}
           />
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            <CatalogBulkActions />{" "}
+            {access.can(`${config.permission}.create`) && (
+              <Button
+                nativeButton={false}
+                render={<Link href={`/dashboard/${kind}/new`} />}
+              >
+                <Plus className="size-4" />
+                Add {config.singular}
+              </Button>
+            )}
+          </div>
         </div>
-      )}
-    </main>
+        {query.isError ? (
+          <div role="alert" className="rounded-lg border bg-card p-5">
+            <p>{query.error.message || `Could not load ${config.plural}.`}</p>
+            <Button
+              variant="outline"
+              className="mt-3"
+              onClick={() => void query.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : query.isPending ? (
+          <div
+            role="status"
+            aria-label={`Loading ${config.plural}`}
+            className="space-y-4 rounded-lg border bg-card p-5"
+          >
+            {Array.from({ length: 6 }, (_, index) => (
+              <Skeleton key={index} className="h-6 w-full" />
+            ))}
+          </div>
+        ) : query.data.data.length === 0 ? (
+          <ListEmptyState
+            icon={Icon}
+            title={`No ${config.plural} yet`}
+            description={`No ${config.plural} have been added yet.`}
+            filtered={Boolean(search.trim() || status !== "all" || page > 1)}
+            onReset={() => {
+              setSearch("")
+              setStatus("all")
+              setPage(1)
+            }}
+            createAction={
+              access.can(`${config.permission}.create`) && (
+                <Button
+                  nativeButton={false}
+                  render={<Link href={`/dashboard/${kind}/new`} />}
+                >
+                  <Plus className="size-4" />
+                  Add {config.singular}
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
+            <Table className="min-w-[760px] table-fixed text-sm">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-20 pl-4">
+                    <BulkSelectAll>No</BulkSelectAll>
+                  </TableHead>
+                  <SortableTableHead
+                    className="w-[34%]"
+                    label={`${config.singular} Name`}
+                    direction={sortOrder}
+                    onSort={() => {
+                      setSortOrder(nextSortDirection(sortOrder))
+                      setPage(1)
+                    }}
+                  />
+                  <TableHead>Description</TableHead>
+                  <TableHead className="w-40">Status</TableHead>
+                  <TableHead className="w-20">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {query.data.data.map((record, index) => (
+                  <TableRow key={record.id}>
+                    <TableCell className="pl-4">
+                      <BulkSelectRow id={record.id} name={record.name}>
+                        {(page - 1) * 10 + index + 1}
+                      </BulkSelectRow>
+                    </TableCell>
+                    <TableCell
+                      className="truncate font-medium"
+                      title={record.name}
+                    >
+                      {record.name}
+                    </TableCell>
+                    <TableCell
+                      className="truncate text-muted-foreground"
+                      title={record.description ?? undefined}
+                    >
+                      {record.description || (
+                        <span className="italic">No description</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={record.is_active}
+                          disabled={!canStatus || busy}
+                          onCheckedChange={(active) =>
+                            statusMutation.mutate({ record, active })
+                          }
+                          aria-label={`${record.is_active ? "Deactivate" : "Activate"} ${record.name}`}
+                        />
+                        <Badge
+                          variant={record.is_active ? "active" : "inactive"}
+                        >
+                          {record.is_active ? "Active" : "Inactive"}
+                        </Badge>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <CatalogRowActions
+                        name={record.name}
+                        singular={config.singular}
+                        editHref={`/dashboard/${kind}/${record.id}/edit`}
+                        canEdit={canEdit}
+                        canDelete={access.can(`${config.permission}.delete`)}
+                        onDelete={async () => {
+                          await deleteCatalogRecord(kind, record.id)
+                          await invalidate()
+                        }}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <DataTablePagination
+              page={Math.min(page, totalPages)}
+              pageSize={10}
+              totalItems={query.data.meta.total_items}
+              onPageChange={setPage}
+            />
+          </div>
+        )}
+      </main>
+    </CatalogBulkProvider>
   )
 }
 

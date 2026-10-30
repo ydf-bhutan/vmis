@@ -2,6 +2,7 @@
 import { useTransition } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { MapPinned } from "lucide-react"
+import { PageTitle } from "@/components/page-title"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -70,10 +71,7 @@ function Management() {
   return (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="mb-6">
-        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-          <MapPinned className="size-5" />
-          Location Management
-        </h1>
+        <PageTitle icon={MapPinned}>Location Management</PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           Manage countries, location structures, and geographic areas used
           across VMIS.

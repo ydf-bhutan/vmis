@@ -28,6 +28,23 @@ async function main() {
       })
       try {
         const page = await context.newPage()
+        const identity = {
+          id: "phone-fixture",
+          email: "phone@example.test",
+          username: "vmis_phone",
+          permissions: [],
+          status: "ACTIVE",
+        }
+        const profile = {
+          first_name: "",
+          middle_name: null,
+          last_name: null,
+          phone: null,
+          gender: null,
+          date_of_birth: null,
+          country_id: null,
+          location_id: null,
+        }
         page.on("pageerror", (error) => errors.push(error.message))
         await context.route("**/api/v1/**", async (route) => {
           const pathname = new URL(route.request().url()).pathname
@@ -35,8 +52,47 @@ async function main() {
           let body
           let status = 200
           if (pathname === "/api/v1/auth/refresh") {
-            status = 401
-            body = { detail: "No synthetic session" }
+            body = envelope({ access_token: "phone-fixture-access" })
+          } else if (pathname === "/api/v1/auth/me") {
+            body = envelope(identity)
+          } else if (pathname === "/api/v1/me/account") {
+            body = envelope({
+              account: identity,
+              profile,
+              country: null,
+              location_path: [],
+              membership: null,
+              volunteer_profile: null,
+              email_verified_at: new Date().toISOString(),
+            })
+          } else if (pathname === "/api/v1/me/onboarding-status") {
+            body = envelope({
+              account: { created: true, email_verified: true },
+              volunteer: {
+                volunteer_role: true,
+                eligible_for_participation: false,
+                blocking_reasons: ["PROFILE_INCOMPLETE"],
+                organization_membership_status: null,
+                consent_status: null,
+              },
+            })
+          } else if (
+            pathname === "/api/v1/me/profile" &&
+            route.request().method() === "PATCH"
+          ) {
+            Object.assign(profile, route.request().postDataJSON())
+            body = envelope(profile)
+          } else if (pathname === "/api/v1/me/volunteer-consent") {
+            status = 404
+            body = { detail: "No synthetic consent" }
+          } else if (pathname === "/api/v1/me/notifications/unread-count") {
+            body = envelope({ count: 0 })
+          } else if (pathname === "/api/v1/me/notifications/stream") {
+            return route.fulfill({
+              status: 200,
+              contentType: "text/event-stream",
+              body: ": connected\n\n",
+            })
           } else if (pathname === "/api/v1/onboarding/options") {
             body = envelope({
               consent_policy: "NONE",
@@ -50,6 +106,7 @@ async function main() {
               "/api/v1/locations/countries",
               "/api/v1/public/qualifications",
               "/api/v1/public/volunteer-terms",
+              "/api/v1/me/organization-registration-requests",
             ].includes(pathname)
           ) {
             body = {
@@ -73,7 +130,7 @@ async function main() {
             body: JSON.stringify(body),
           })
         })
-        await page.goto(`${web}/register`)
+        await page.goto(`${web}/dashboard/participation-setup`)
         const phone = page.locator("#phone")
         await phone.fill("17123456")
         const trigger = page.locator("#phone-country")
@@ -217,7 +274,7 @@ async function main() {
         await expect(page.locator("#gender")).toContainText("Other")
         await page.locator("#dateOfBirth").fill("2010-01-01")
         await page
-          .getByRole("button", { name: "Continue", exact: true })
+          .getByRole("button", { name: "Save and continue", exact: true })
           .click()
         await expect(page.locator("#phone-error")).toContainText(
           "United States (+1)"
@@ -241,7 +298,7 @@ async function main() {
         await phone.press("Tab")
         await expect(phone).toHaveAttribute("aria-invalid", "false")
         await page
-          .getByRole("button", { name: "Continue", exact: true })
+          .getByRole("button", { name: "Save and continue", exact: true })
           .click()
         await expect(
           page.getByRole("heading", {

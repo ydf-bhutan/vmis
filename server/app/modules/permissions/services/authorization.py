@@ -34,7 +34,12 @@ async def get_current_user(
             status.HTTP_401_UNAUTHORIZED, "Invalid bearer token"
         ) from exc
     user = await session.get(User, user_id)
-    if user is None or user.status != UserStatus.ACTIVE:
+    if (
+        user is None
+        or user.status != UserStatus.ACTIVE
+        or user.deleted_at is not None
+        or user.email_verified_at is None
+    ):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid bearer token")
     try:
         decode_access_token(
@@ -42,6 +47,7 @@ async def get_current_user(
             settings,
             password_changed_at=user.password_changed_at,
             validate_password_version=True,
+            auth_version=user.auth_version or 0,
         )
     except (InvalidTokenError, ValueError) as exc:
         raise HTTPException(

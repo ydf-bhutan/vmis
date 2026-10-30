@@ -46,7 +46,8 @@ describe("public registration directory", () => {
       })
     )
     const queryClient = createTestQueryClient()
-    const { result } = renderHook(() => useRegistrationDirectory(), {
+    // Consume query fields during render, as UI components do, to track refetch notifications.
+    const { result } = renderHook(() => ({ ...useRegistrationDirectory() }), {
       wrapper: ({ children }) => (
         <QueryClientProvider client={queryClient}>
           {children}
@@ -88,7 +89,8 @@ describe("public registration directory", () => {
       http.get(`${origin}/api/v1/public/volunteer-terms`, () => paged([], 1))
     )
     const queryClient = createTestQueryClient()
-    const { result } = renderHook(() => useRegistrationDirectory(), {
+    // Consume query fields during render, as UI components do, to track refetch notifications.
+    const { result } = renderHook(() => ({ ...useRegistrationDirectory() }), {
       wrapper: ({ children }) => (
         <QueryClientProvider client={queryClient}>
           {children}
@@ -100,9 +102,10 @@ describe("public registration directory", () => {
     expect(result.current.error?.message).toBe("Catalog unavailable")
     fail = false
     await act(async () => {
-      await result.current.refetch()
+      const refreshed = await result.current.refetch()
+      expect(refreshed.error?.message).toBeUndefined()
     })
-    expect(result.current.isSuccess).toBe(true)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
     queryClient.clear()
   })
 })

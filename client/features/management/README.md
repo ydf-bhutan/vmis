@@ -1,5 +1,25 @@
 # VMIS management frontend
 
+## Empty states
+
+`components/empty-state.tsx` composes the installed shadcn Empty primitives into a
+shared standalone panel. Lists render it instead of empty table headers,
+selection controls and pagination. `ListEmptyState` distinguishes a list with no
+records from a search/filter with no matches; only the latter offers Clear
+filters. Create actions reuse the page's permission checks. `QueryState` uses the
+same panel and accepts `emptyTitle`, `emptyIcon`, `emptyMessage` and `emptyAction`.
+Loading and failures retain their existing feedback and retry controls. Compact
+selector messages and terminal tree nodes keep their contextual presentation.
+
+## List toolbar placement
+
+List pages use `components/list-toolbar.tsx`, either directly or through
+`FilterBar`. Search, filters and Clear filters stay on the left; refresh, export,
+bulk and create actions form a right-aligned group, with the primary action last.
+The toolbar sits below the title and description. Actions keep their right
+alignment when controls wrap on smaller screens. `ManagementPage` contains the
+heading; pass create actions to `FilterBar.action` rather than the heading.
+
 ## Programme Structure UI refresh — 2026-10-08
 
 The seven management pages follow the User Accounts and Roles & Permissions layout: a plain inline icon and title, description underneath, and compact toolbar. Search and status/type dropdown buttons remain visible; **Filters** expands labeled location, organization, applicant, and date controls where supported. Filter counts and **Clear filters** make the current selection visible, and the refresh button reloads the current results. Primary toolbar controls use shadcn dropdown radio menus; form and advanced-filter controls retain labeled selects.

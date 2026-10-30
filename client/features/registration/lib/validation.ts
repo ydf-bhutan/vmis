@@ -48,23 +48,15 @@ export function validatePersonal(draft: PersonalDraft): Record<string, string> {
     errors.qualification = "Select an available qualification."
   return errors
 }
-export function validateAccount(
-  draft: PersonalDraft,
-  mode: "new" | "existing"
-): Record<string, string> {
+export function validateAccount(draft: PersonalDraft): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!validEmail(draft.email)) errors.email = "Enter a valid email address."
   if (!draft.password) errors.password = "Enter your password."
-  if (mode === "new") {
-    if (!/^[A-Za-z0-9_.-]{3,100}$/.test(draft.username))
-      errors.username =
-        "Use 3–100 letters, numbers, dots, underscores or hyphens."
-    Object.assign(errors, validateNames(draft))
-    if (draft.password.length < 12 || draft.password.length > 128)
-      errors.password = "Use between 12 and 128 characters."
-    if (!draft.confirmPassword || draft.confirmPassword !== draft.password)
-      errors.confirmPassword = "Your passwords must match."
-  }
+  Object.assign(errors, validateNames(draft))
+  if (draft.password.length < 12 || draft.password.length > 128)
+    errors.password = "Use between 12 and 128 characters."
+  if (!draft.confirmPassword || draft.confirmPassword !== draft.password)
+    errors.confirmPassword = "Your passwords must match."
   return errors
 }
 export function validateOrganization(
@@ -128,8 +120,8 @@ export function validateStep(
   file: File | null,
   request: boolean,
   required: boolean,
-  mode: "new" | "existing",
-  independent = false
+  independent = false,
+  retainedConsent = false
 ): RegistrationErrors {
   if (step === 0) {
     const errors = validatePersonal(draft)
@@ -149,12 +141,12 @@ export function validateStep(
     return independent
       ? validateGeography(draft)
       : validateOrganization(draft, request)
-  if (step === 3) return validateAccount(draft, mode)
   const errors: RegistrationErrors = {}
   if (!validId(draft.volunteerTerm))
     errors.volunteerTerm = "Select an available volunteer term."
-  if (required && !file) errors.consent = "Add a PDF consent form up to 10 MB."
-  if (file) {
+  if (required && !file && !retainedConsent)
+    errors.consent = "Add a PDF consent form up to 10 MB."
+  if (file || retainedConsent) {
     if (!draft.guardianName.trim())
       errors.guardianName = "Enter the parent or guardian's name."
     if (!draft.guardianRelationship.trim())

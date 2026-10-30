@@ -1,0 +1,23 @@
+info:
+  name: 26 Editor Options
+  type: http
+  seq: 26
+
+http:
+  method: GET
+  url: "{{base_url}}/events/options"
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  Requires any of events.read, events.create or events.update. Returns active event_types, skills, focus_areas, sdgs and gnh_pillars as ID/name lists. Each family is bounded to 1000, with 409 on overflow. Catalog management rights are not required.
+
+  Returns an ApiResponse envelope. Missing bearer returns 401; missing permission returns 403.

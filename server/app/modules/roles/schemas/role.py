@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 class RoleCreate(BaseModel):
     code: str = Field(default="", max_length=100)
     name: str = Field(min_length=1, max_length=150)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=1500)
     permission_ids: list[uuid.UUID] = Field(min_length=1)
 
     @field_validator("name")
@@ -39,7 +39,7 @@ class RoleCreate(BaseModel):
 
 class RoleUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=150)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=1500)
     permission_ids: list[uuid.UUID] = Field(default_factory=list)
 
     @field_validator("name")

@@ -13,6 +13,17 @@ export type Permission = {
   is_active: boolean
   updated_at: string
   created_at: string
+  module_name?: string
+  risk?: string
+  capabilities?: PermissionCapability[]
+}
+
+export type PermissionCapability = {
+  id: string
+  name: string
+  description: string
+  codes: PermissionCode[]
+  risk: string
 }
 
 export type PermissionResponse = ApiResponse<Permission>

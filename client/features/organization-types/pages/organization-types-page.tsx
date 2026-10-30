@@ -1,16 +1,17 @@
 "use client"
+import { ListEmptyState } from "@/components/empty-state"
+import { PageTitle } from "@/components/page-title"
+import {
+  CatalogStatusFilter,
+  type CatalogStatus,
+} from "@/features/catalog-management/components/catalog-status-filter"
+import { SortableTableHead } from "@/components/ui/table-sort"
+import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
-import {
-  ChevronDown,
-  Building2,
-  ListFilter,
-  EllipsisVertical,
-  Plus,
-  Search,
-} from "lucide-react"
+import { Building2, Plus, Search } from "lucide-react"
 
 import {
   Table,
@@ -26,27 +27,41 @@ import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Badge } from "@/components/ui/badge"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { useOrganizationTypes } from "@/features/organization-types/hooks/use-organization-types"
+
+import { useOrganizationTypesQuery } from "@/features/organization-types/hooks/use-organization-types"
 import {
   updateOrganizationTypeStatus,
+  deleteOrganizationType,
   importBrowserOrganizationTypes,
 } from "@/features/organization-types/api/organization-types-api"
+
+import { CatalogRowActions } from "@/features/catalog-management/components/catalog-row-actions"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+
+import {
+  CatalogBulkProvider,
+  CatalogBulkActions,
+  BulkSelectAll,
+  BulkSelectRow,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
+
+import { useQueryClient } from "@tanstack/react-query"
 
 type Sort = "NUMBER" | "NAME"
 
 export function OrganizationTypesPage() {
-  const organizationTypes = useOrganizationTypes()
+  const access = usePermissions()
+  const queryClient = useQueryClient()
+  const organizationTypesQuery = useOrganizationTypesQuery()
+  const organizationTypes = useMemo(
+    () =>
+      organizationTypesQuery.data ??
+      (organizationTypesQuery.isPending ? null : []),
+    [organizationTypesQuery.data, organizationTypesQuery.isPending]
+  )
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<Sort>("NUMBER")
+  const [sortOrder, setSortOrder] = useState<SortDirection>("asc")
   const [range, setRange] = useState("ALL")
   const [page, setPage] = useState(1)
   const [importing, setImporting] = useState(false)
@@ -64,10 +79,13 @@ export function OrganizationTypesPage() {
                 : !organizationType.active))
           )
         })
-        .sort((a, b) =>
-          sort === "NAME" ? a.name.localeCompare(b.name) : a.number - b.number
+        .sort(
+          (a, b) =>
+            (sort === "NAME"
+              ? a.name.localeCompare(b.name)
+              : a.number - b.number) * (sortOrder === "asc" ? 1 : -1)
         ),
-    [organizationTypes, search, sort, range]
+    [organizationTypes, search, sort, range, sortOrder]
   )
   const pageSize = 10
   const currentPage = Math.min(
@@ -80,238 +98,278 @@ export function OrganizationTypesPage() {
   )
 
   return (
-    <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
-      <div className="mb-6 flex flex-wrap justify-between">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight">
-            <Building2 className="size-5" />
-            Organization/Institution Type
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage the types used to classify organizations and institutions in
-            VMIS.
-          </p>
+    <CatalogBulkProvider
+      records={visible.map((row) => ({ ...row, is_active: row.active }))}
+      scope={JSON.stringify([currentPage, search, sort, range, sortOrder])}
+      disabled={organizationTypes === null}
+      onDelete={
+        access.can("organizations.types.delete")
+          ? deleteOrganizationType
+          : undefined
+      }
+      onDeactivate={
+        access.can("organizations.types.manage")
+          ? (id) => updateOrganizationTypeStatus(id, false)
+          : undefined
+      }
+      onReactivate={
+        access.can("organizations.types.manage")
+          ? (id) => updateOrganizationTypeStatus(id, true)
+          : undefined
+      }
+      onComplete={() =>
+        queryClient.invalidateQueries({ queryKey: ["organization-types"] })
+      }
+    >
+      <main className="mx-auto w-full max-w-[1500px] p-5 sm:p-7 lg:p-8">
+        <div className="mb-6 flex flex-wrap justify-between">
+          <div>
+            <PageTitle icon={Building2}>
+              Organization/Institution Type
+            </PageTitle>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Manage the types used to classify organizations and institutions
+              in VMIS.
+            </p>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            disabled={importing}
-            onClick={async () => {
-              setImporting(true)
-              try {
-                toast.success(
-                  `Imported ${await importBrowserOrganizationTypes()} browser records.`
-                )
-              } catch (cause) {
-                toast.error(
-                  cause instanceof Error ? cause.message : "Import failed."
-                )
-              } finally {
-                setImporting(false)
-              }
-            }}
-          >
-            Import browser records
-          </Button>
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/organization-types/new" />}
 
-            className="h-9 gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-          >
-            <Plus className="size-4" />
-            Add Type
-          </Button>
-        </div>
-      </div>
-
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-          <div className="relative w-full sm:w-[280px]">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <div className="contents">
+            <div className="relative w-full sm:w-[280px]">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  setPage(1)
+                }}
+                placeholder="Search types"
+                aria-label="Search organization/institution types"
+                className="bg-card pl-9"
+              />
+            </div>
+            <CatalogStatusFilter
+              value={range.toLowerCase() as CatalogStatus}
+              onChange={(value) => {
+                setRange(value.toUpperCase())
                 setPage(1)
               }}
-              placeholder="Search types"
-              aria-label="Search organization/institution types"
-              className="h-9 bg-card pl-9"
             />
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button variant="outline" className="h-9 gap-2 bg-card">
-                  <ListFilter className="size-4" />
-                  Filters{range !== "ALL" ? " (1)" : ""}
-                  <ChevronDown className="size-4" />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="start" className="w-48">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Status</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={range}
-                  onValueChange={(value) => {
-                    setRange(value)
-                    setPage(1)
-                  }}
-                >
-                  <DropdownMenuRadioItem value="ALL">
-                    All statuses
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="ACTIVE">
-                    Active
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="INACTIVE">
-                    Inactive
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={sort}
-                  onValueChange={(value) => {
-                    setSort(value as Sort)
-                    setPage(1)
-                  }}
-                >
-                  <DropdownMenuRadioItem value="NUMBER">
-                    Type number
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="NAME">
-                    Name (A–Z)
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            <CatalogBulkActions />
+            <Button
+              variant="outline"
+              disabled={importing}
+              onClick={async () => {
+                setImporting(true)
+                try {
+                  toast.success(
+                    `Imported ${await importBrowserOrganizationTypes()} browser records.`
+                  )
+                } catch (cause) {
+                  toast.error(
+                    cause instanceof Error ? cause.message : "Import failed."
+                  )
+                } finally {
+                  setImporting(false)
+                }
+              }}
+            >
+              Import browser records
+            </Button>
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/organization-types/new" />}
+              className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+            >
+              <Plus className="size-4" />
+              Add Type
+            </Button>
+          </div>
         </div>
-      </div>
-      {organizationTypes === null ? (
-        <div
-          role="status"
-          aria-label="Loading organization/institution types"
-          className="space-y-3 rounded-lg border border-border bg-card p-4"
-        >
-          {Array.from({ length: 7 }, (_, index) => (
-            <Skeleton key={index} className="h-7 w-full" />
-          ))}
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
-          <div className="overflow-x-auto">
-            <Table className="w-full min-w-[800px] table-fixed border-collapse text-left text-sm">
-              <colgroup>
-                <col className="w-[6%]" />
-                <col className="w-[25%]" />
-                <col className="w-[44%]" />
-                <col className="w-[18%]" />
-                <col className="w-[7%]" />
-              </colgroup>
-              <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
-                <TableRow>
-                  <TableHead className="w-20 px-3 py-2">No</TableHead>
-                  <TableHead className="w-[25%] px-3 py-2">Type Name</TableHead>
-                  <TableHead className="px-3 py-2">Description</TableHead>
-                  <TableHead className="px-3 py-2">Status</TableHead>
-                  <TableHead className="px-3 py-2">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="divide-y divide-border">
-                {visible.map((organizationType) => (
-                  <TableRow
-                    key={organizationType.id}
-                    className="hover:bg-muted"
-                  >
-                    <TableCell className="px-3 py-2">
-                      {organizationType.number}
-                    </TableCell>
-                    <TableCell className="px-3 py-2">
-                      <Link
-                        href={`/dashboard/organization-types/${organizationType.id}/edit`}
-                        className="hover:underline"
-                      >
-                        {organizationType.name}
-                      </Link>
-                    </TableCell>
-                    <TableCell
-                      className="truncate px-3 py-2 text-sm"
-                      title={organizationType.description}
+        {organizationTypesQuery.isError && !organizationTypes?.length ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-border bg-card p-5"
+          >
+            <p>Organization types could not be loaded.</p>
+            <Button
+              variant="outline"
+              className="mt-3"
+              onClick={() => void organizationTypesQuery.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : organizationTypes === null ? (
+          <div
+            role="status"
+            aria-label="Loading organization/institution types"
+            className="space-y-3 rounded-lg border border-border bg-card p-4"
+          >
+            {Array.from({ length: 7 }, (_, index) => (
+              <Skeleton key={index} className="h-7 w-full" />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <ListEmptyState
+            icon={Building2}
+            title={"No organization types yet"}
+            description={
+              "Organization types will appear here once they have been added."
+            }
+            filtered={Boolean(search.trim() || range !== "ALL")}
+            onReset={() => {
+              setSearch("")
+              setRange("ALL")
+              setPage(1)
+            }}
+            createAction={
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/organization-types/new" />}
+                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+              >
+                <Plus className="size-4" />
+                Add Type
+              </Button>
+            }
+          />
+        ) : (
+          <div className="overflow-hidden rounded-lg border border-border bg-card">
+            <div className="overflow-x-auto">
+              <Table className="w-full min-w-[800px] table-fixed border-collapse text-left text-sm">
+                <colgroup>
+                  <col className="w-[10%]" />
+                  <col className="w-[25%]" />
+                  <col className="w-[40%]" />
+                  <col className="w-[18%]" />
+                  <col className="w-[7%]" />
+                </colgroup>
+                <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
+                  <TableRow>
+                    <SortableTableHead
+                      className="w-24 px-3 py-2"
+                      label="No"
+                      direction={sort === "NUMBER" ? sortOrder : undefined}
+                      onSort={() => {
+                        setSortOrder(
+                          sort === "NUMBER"
+                            ? nextSortDirection(sortOrder)
+                            : "asc"
+                        )
+                        setSort("NUMBER")
+                        setPage(1)
+                      }}
+                      selection={<BulkSelectAll />}
+                    />
+                    <SortableTableHead
+                      className="w-[25%] px-3 py-2"
+                      label="Type Name"
+                      direction={sort === "NAME" ? sortOrder : undefined}
+                      onSort={() => {
+                        setSortOrder(
+                          sort === "NAME" ? nextSortDirection(sortOrder) : "asc"
+                        )
+                        setSort("NAME")
+                        setPage(1)
+                      }}
+                    />
+                    <TableHead className="px-3 py-2">Description</TableHead>
+                    <TableHead className="px-3 py-2">Status</TableHead>
+                    <TableHead className="px-3 py-2">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-y divide-border">
+                  {visible.map((organizationType) => (
+                    <TableRow
+                      key={organizationType.id}
+                      className="hover:bg-muted"
                     >
-                      {organizationType.description}
-                    </TableCell>
-                    <TableCell className="px-3 py-2">
-                      <div className="flex items-center gap-2 whitespace-nowrap">
-                        <Switch
-                          checked={organizationType.active}
-                          aria-label={`${organizationType.active ? "Deactivate" : "Activate"} ${organizationType.name}`}
-                          onCheckedChange={async (active) => {
-                            try {
-                              await updateOrganizationTypeStatus(
-                                organizationType.id,
-                                active
-                              )
-                            } catch {
-                              toast.error("Unable to save the status change.")
+                      <TableCell className="px-3 py-2">
+                        <BulkSelectRow
+                          id={organizationType.id}
+                          name={organizationType.name}
+                        >
+                          {organizationType.number}
+                        </BulkSelectRow>
+                      </TableCell>
+                      <TableCell className="px-3 py-2">
+                        <Link
+                          href={`/dashboard/organization-types/${organizationType.id}/edit`}
+                          className="hover:underline"
+                        >
+                          {organizationType.name}
+                        </Link>
+                      </TableCell>
+                      <TableCell
+                        className="truncate px-3 py-2 text-sm"
+                        title={organizationType.description}
+                      >
+                        {organizationType.description}
+                      </TableCell>
+                      <TableCell className="px-3 py-2">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <Switch
+                            checked={organizationType.active}
+                            aria-label={`${organizationType.active ? "Deactivate" : "Activate"} ${organizationType.name}`}
+                            onCheckedChange={async (active) => {
+                              try {
+                                await updateOrganizationTypeStatus(
+                                  organizationType.id,
+                                  active
+                                )
+                              } catch {
+                                toast.error("Unable to save the status change.")
+                              }
+                            }}
+                          />
+                          <Badge
+                            variant={
+                              organizationType.active ? "active" : "inactive"
                             }
+                          >
+                            {organizationType.active ? "Active" : "Inactive"}
+                          </Badge>
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-3 py-2">
+                        <CatalogRowActions
+                          name={organizationType.name}
+                          singular="Organization/institution type"
+                          editHref={`/dashboard/organization-types/${organizationType.id}/edit`}
+                          canEdit={access.can("organizations.types.manage")}
+                          canDelete={access.can("organizations.types.delete")}
+                          onDelete={async () => {
+                            await deleteOrganizationType(organizationType.id)
+                            await queryClient.invalidateQueries({
+                              queryKey: ["organization-types"],
+                            })
                           }}
                         />
-                        <Badge variant={organizationType.active ? "active" : "inactive"}>
-                          {organizationType.active ? "Active" : "Inactive"}
-                        </Badge>
-                      </div>
-                    </TableCell>
-                    <TableCell className="px-3 py-2">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        nativeButton={false}
-                        render={
-                          <Link
-                            href={`/dashboard/organization-types/${organizationType.id}/edit`}
-                          />
-                        }
-                        aria-label={`Edit ${organizationType.name}`}
-                        title="Edit organization/institution type"
-                      >
-                        <EllipsisVertical className="size-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {filtered.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={5}
-                      className="px-4 py-12 text-center text-muted-foreground"
-                    >
-                      No organization/institution types match your search or
-                      filters.
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </TableBody>
-            </Table>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <DataTablePagination
+              page={currentPage}
+              pageSize={pageSize}
+              totalItems={filtered.length}
+              onPageChange={setPage}
+            />
           </div>
-          <DataTablePagination
-            page={currentPage}
-            pageSize={pageSize}
-            totalItems={filtered.length}
-            onPageChange={setPage}
-          />
-        </div>
-      )}
-      <p className="mt-3 text-xs text-muted-foreground">
-        Active types are available when registering an organization or
-        institution.
-      </p>
-    </main>
+        )}
+        <p className="mt-3 text-xs text-muted-foreground">
+          Active types are available when registering an organization or
+          institution.
+        </p>
+      </main>
+    </CatalogBulkProvider>
   )
 }

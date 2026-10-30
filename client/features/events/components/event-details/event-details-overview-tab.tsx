@@ -1,6 +1,7 @@
 "use client"
 
 import Image from "next/image"
+import { EmptyState } from "@/components/empty-state"
 import type { EventStatus } from "@/features/events/api/events-api"
 import type { EventDetailsTabsContext } from "./event-details-tabs-context"
 import { Badge } from "@/components/ui/badge"
@@ -396,7 +397,11 @@ export function EventDetailsOverviewTab({
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">No attachments.</p>
+            <EmptyState
+              title="No attachments yet"
+              description="Files added to this event will appear here."
+              className="py-8 sm:py-8"
+            />
           )}
         </CardContent>
       </Card>

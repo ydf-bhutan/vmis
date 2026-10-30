@@ -284,6 +284,8 @@ async def review(
             await org_repo.get(db, Application, identifier, lock=True),
             "Coordinator application",
         )
+        if row.applicant_user_id == actor.user_id:
+            raise HTTPException(403, "Another reviewer must review your coordinator application")
         require_comment(target, comment)
         previous = transition(row, target, allowed={"PENDING"})
         if target == "APPROVED":

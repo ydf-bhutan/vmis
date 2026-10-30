@@ -4,10 +4,11 @@ import uuid
 from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.auth.models import AuthSession
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.schemas import (
     EmailVerificationConfirm,
@@ -21,14 +22,29 @@ from app.modules.onboarding.services.common import (
     mutation,
     now,
 )
-from app.modules.users.models import User
+from app.modules.users.models import User, UserStatus
+
+MAX_ATTEMPTS = 5
+RESEND_SECONDS = 60
+MAX_REQUESTS_PER_HOUR = 5
 
 
 def token_for(identifier: uuid.UUID, settings: Settings) -> str:
-    # Delivery workers can derive it from the outbox ID; raw tokens never enter SQL/logs.
+    # A random 128-bit challenge ID and a purpose-separated server key let the
+    # delivery worker reproduce a code without storing plaintext in SQL/outbox.
+    digest = hmac.new(
+        settings.jwt_secret_key.encode(),
+        f"vmis-email-otp-generation:v1:{identifier}".encode(),
+        hashlib.sha256,
+    ).digest()
+    return f"{int.from_bytes(digest, 'big') % 1_000_000:06d}"
+
+
+def hash_code(identifier: uuid.UUID, code: str, settings: Settings) -> str:
+    # A bare digest of a six-digit code is cheap to enumerate after a DB leak.
     return hmac.new(
         settings.jwt_secret_key.encode(),
-        f"vmis-email-verification:{identifier}".encode(),
+        f"vmis-email-otp-storage:v1:{identifier}:{code}".encode(),
         hashlib.sha256,
     ).hexdigest()
 
@@ -38,22 +54,41 @@ async def request(
 ) -> EmailVerificationResponse:
     async with mutation(db):
         await lock_users(db, actor.user_id)
-        user = found(await db.get(User, actor.user_id), "User")
+        user = found(await db.get(User, actor.user_id, populate_existing=True), "User")
+        if user.deleted_at is not None or user.status != UserStatus.ACTIVE:
+            raise HTTPException(401, "Account is unavailable")
         if user.email_verified_at:
             return EmailVerificationResponse(
                 email_verified=True, delivery_status="NOT_REQUIRED"
+            )
+        count = await db.scalar(
+            select(func.count())
+            .select_from(EmailVerification)
+            .where(
+                EmailVerification.user_id == actor.user_id,
+                EmailVerification.created_at > now() - timedelta(hours=1),
+            )
+        )
+        if count and count >= MAX_REQUESTS_PER_HOUR:
+            raise HTTPException(
+                429,
+                "Too many verification requests. Try again in an hour.",
+                headers={"Retry-After": "3600"},
             )
         recent = await db.scalar(
             select(EmailVerification.id)
             .where(
                 EmailVerification.user_id == actor.user_id,
-                EmailVerification.created_at > now() - timedelta(seconds=60),
+                EmailVerification.created_at
+                > now() - timedelta(seconds=RESEND_SECONDS),
             )
             .limit(1)
         )
         if recent:
             raise HTTPException(
-                429, "Wait before requesting another verification message"
+                429,
+                "Wait before requesting another verification message",
+                headers={"Retry-After": str(RESEND_SECONDS)},
             )
         await db.execute(
             update(EmailVerification)
@@ -69,9 +104,9 @@ async def request(
             id=identifier,
             user_id=user.id,
             email=user.email,
-            token_hash=hashlib.sha256(token.encode()).hexdigest(),
+            token_hash=hash_code(identifier, token, settings),
             expires_at=now()
-            + timedelta(seconds=settings.email_verification_ttl_seconds),
+            + timedelta(seconds=min(settings.email_verification_ttl_seconds, 600)),
         )
         db.add(challenge)
         db.add(
@@ -85,16 +120,18 @@ async def request(
         result = EmailVerificationResponse(
             verification_id=identifier,
             expires_at=challenge.expires_at,
-            development_token=token
-            if settings.email_verification_debug_tokens
-            else None,
+            resend_available_at=now() + timedelta(seconds=RESEND_SECONDS),
         )
     return result
 
 
 async def confirm(
-    db: AsyncSession, actor: WorkflowActor, data: EmailVerificationConfirm
+    db: AsyncSession,
+    actor: WorkflowActor,
+    data: EmailVerificationConfirm,
+    settings: Settings,
 ) -> EmailVerificationResponse:
+    failure = None
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await db.scalar(
@@ -102,20 +139,45 @@ async def confirm(
             .where(EmailVerification.id == data.verification_id)
             .with_for_update()
         )
-        user = found(await db.get(User, actor.user_id), "User")
+        user = found(await db.get(User, actor.user_id, populate_existing=True), "User")
         if (
             row is None
             or row.user_id != actor.user_id
             or row.email != user.email
             or row.consumed_at is not None
             or row.expires_at <= now()
-            or not hmac.compare_digest(
-                row.token_hash, hashlib.sha256(data.token.encode()).hexdigest()
-            )
+            or row.failed_attempts >= MAX_ATTEMPTS
+            or user.deleted_at is not None
+            or user.status != UserStatus.ACTIVE
         ):
-            raise HTTPException(
-                400, "Verification token is invalid, expired or already used"
+            failure = HTTPException(
+                400, "Verification code is invalid, expired or already used"
             )
-        row.consumed_at = user.email_verified_at = now()
-        await emit(db, actor, "user", user.id, "EMAIL_VERIFIED", recipient=user.id)
+        elif not hmac.compare_digest(
+            row.token_hash, hash_code(row.id, data.code, settings)
+        ):
+            row.failed_attempts += 1
+            if row.failed_attempts >= MAX_ATTEMPTS:
+                row.consumed_at = now()
+                failure = HTTPException(
+                    429, "Too many incorrect codes. Request a new code."
+                )
+            else:
+                failure = HTTPException(
+                    400,
+                    "Incorrect verification code. Check the latest email and try again.",
+                )
+        else:
+            row.consumed_at = user.email_verified_at = now()
+            user.auth_version = (user.auth_version or 0) + 1
+            await db.execute(
+                update(AuthSession)
+                .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
+                .values(revoked_at=now())
+            )
+            await emit(db, actor, "user", user.id, "EMAIL_VERIFIED", recipient=user.id)
+    # Failed-attempt counters must commit before returning an error; raising
+    # inside mutation() would roll them back and permit unlimited guesses.
+    if failure:
+        raise failure
     return EmailVerificationResponse(email_verified=True, delivery_status="VERIFIED")

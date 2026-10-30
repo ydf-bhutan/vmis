@@ -14,6 +14,7 @@ from app.modules.emails.services.quota import reserve
 from app.modules.emails.services.worker import EmailWorker
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
+from app.modules.onboarding.services.email_verification import token_for
 from app.modules.users.models import User
 from tests.support import onboarding as flows
 from tests.support.email import FakeMail, enqueue
@@ -188,6 +189,7 @@ async def test_verification_outbox_delivery_and_stale_challenge_suppression(mail
     user = await w["db"].get(User, w["users"]["applicant"])
     user.email_verified_at = None
     await w["db"].commit()
+    await flows.use_verification_session(w)
     challenge = await flows.call(
         w, "POST", "/auth/email-verification/request", as_user="applicant"
     )
@@ -203,9 +205,10 @@ async def test_verification_outbox_delivery_and_stale_challenge_suppression(mail
         select(EmailJob).where(EmailJob.workflow_event_id == event.id)
     )
     assert job.status == "SENT" and event.delivered_at is not None
-    assert challenge["development_token"] not in str(job.context)
+    code = token_for(uuid.UUID(challenge["verification_id"]), w["settings"])
+    assert code not in str(job.context)
     assert (
-        challenge["development_token"]
+        code
         in sender.messages[0].get_body(preferencelist=("plain",)).get_content()
     )
     await flows.call(
@@ -214,7 +217,7 @@ async def test_verification_outbox_delivery_and_stale_challenge_suppression(mail
         "/auth/email-verification/confirm",
         {
             "verification_id": challenge["verification_id"],
-            "token": challenge["development_token"],
+            "code": code,
         },
         as_user="applicant",
     )

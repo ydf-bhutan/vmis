@@ -4,7 +4,8 @@ import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { ArrowLeft, Check, Pencil } from "lucide-react"
+import { ArrowLeft, CalendarDays, Check, Pencil } from "lucide-react"
+import { PageTitle } from "@/components/page-title"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -565,12 +566,12 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
             variant="outline"
             nativeButton={false}
             render={<Link href="/dashboard/events" />}
-            className="mb-4 h-8"
+            className="mb-4"
           >
             <ArrowLeft className="mr-2 size-4" />
             Back to events
           </Button>
-          <h1 className="text-2xl font-semibold">{event.title}</h1>
+          <PageTitle icon={CalendarDays}>{event.title}</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {event.event_type_name}
           </p>
@@ -620,15 +621,19 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
       >
         <TabsList className="h-auto max-w-full flex-wrap justify-start gap-1 overflow-visible">
           <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="participants">Participants</TabsTrigger>
+          {access.can("registrations.read") && (
+            <TabsTrigger value="participants">Participants</TabsTrigger>
+          )}
           <TabsTrigger value="report">Report</TabsTrigger>
           <TabsTrigger value="feedback">Feedback</TabsTrigger>
           <TabsTrigger value="calendar">Calendar</TabsTrigger>
         </TabsList>
         <EventDetailsOverviewTab context={tabsContext} />
-        <TabsContent value="participants">
-          <EventParticipantsPage eventId={eventId} embedded />
-        </TabsContent>
+        {access.can("registrations.read") && (
+          <TabsContent value="participants">
+            <EventParticipantsPage eventId={eventId} embedded />
+          </TabsContent>
+        )}
         <EventReportTab context={tabsContext} />
         <EventFeedbackTab context={tabsContext} />
         <EventCalendarTab context={tabsContext} />

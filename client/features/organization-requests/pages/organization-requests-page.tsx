@@ -1,4 +1,5 @@
 "use client"
+import { Inbox } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -96,6 +97,10 @@ function RequestList() {
         />
       </main>
     )
+  const hasFilters = Boolean(
+    [search.trim(), status, type, location?.id, from, to].filter(Boolean)
+      .length || page > 1
+  )
   return (
     <ManagementPage
       title="Organization Registration Requests"
@@ -165,16 +170,26 @@ function RequestList() {
         />
       </FilterBar>
       <QueryState
+        emptyIcon={Inbox}
+        emptyTitle={
+          hasFilters ? "No matching records" : "No organization requests yet"
+        }
+        emptyMessage={
+          hasFilters
+            ? "No organization requests match the selected filters."
+            : "Submitted organization requests will appear here for review."
+        }
+        emptyAction={
+          hasFilters ? (
+            <Button variant="outline" onClick={clear}>
+              Clear Filters
+            </Button>
+          ) : null
+        }
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
-        emptyMessage="No organization requests match the selected filters."
-        emptyAction={
-          <Button variant="outline" onClick={clear}>
-            Clear Filters
-          </Button>
-        }
       >
         <RecordsTable
           headers={["Organization", "Type", "Submitted", "Status", "Actions"]}

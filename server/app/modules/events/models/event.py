@@ -327,7 +327,7 @@ class EventReport(IdentityTimestamps, Base):
     __tablename__ = "event_reports"
 
     event_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("events.id", ondelete="CASCADE"), unique=True, index=True
+        ForeignKey("events.id", ondelete="CASCADE"), index=True
     )
     submitted_by_user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
@@ -344,6 +344,7 @@ class EventReport(IdentityTimestamps, Base):
     )
 
     __table_args__ = (
+        UniqueConstraint("event_id"),
         CheckConstraint(
             "length(btrim(event_summary)) BETWEEN 1 AND 100000",
             name="ck_event_reports_summary",

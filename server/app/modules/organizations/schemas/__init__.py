@@ -6,6 +6,10 @@ from typing import Annotated, ClassVar
 from pydantic import EmailStr, Field, StringConstraints
 
 from app.modules.locations.schemas.location import Latitude, Longitude
+from app.shared.catalog_limits import (
+    CATALOG_DESCRIPTION_MAX_LENGTH,
+    CATALOG_NAME_MAX_LENGTH,
+)
 from app.shared.phone import RegistrationPhone
 from app.shared.workflow_schemas import ActionRead, Input, Name255, PatchInput, Read
 
@@ -20,14 +24,21 @@ class OrganizationTypeCreate(Input):
             max_length=50,
         ),
     ]
-    name: Annotated[str, StringConstraints(min_length=1, max_length=100)]
-    description: str | None = Field(None, max_length=2000)
+    name: Annotated[
+        str, StringConstraints(min_length=1, max_length=CATALOG_NAME_MAX_LENGTH)
+    ]
+    description: str | None = Field(None, max_length=CATALOG_DESCRIPTION_MAX_LENGTH)
 
 
 class OrganizationTypeUpdate(PatchInput):
     nullable_fields: ClassVar[frozenset[str]] = frozenset({"description"})
-    name: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
-    description: str | None = Field(None, max_length=2000)
+    name: (
+        Annotated[
+            str, StringConstraints(min_length=1, max_length=CATALOG_NAME_MAX_LENGTH)
+        ]
+        | None
+    ) = None
+    description: str | None = Field(None, max_length=CATALOG_DESCRIPTION_MAX_LENGTH)
 
 
 class OrganizationTypeResponse(Read):

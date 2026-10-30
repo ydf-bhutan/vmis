@@ -25,7 +25,7 @@ export function AboutSectionNav() {
             size="sm"
             nativeButton={false}
             render={<Link href={link.href} />}
-            className="shrink-0 rounded-full text-[#50473d] hover:bg-[#fff1df] hover:text-primary-text"
+            className="shrink-0 text-[#50473d] hover:bg-[#fff1df] hover:text-primary-text"
           >
             {link.label}
           </Button>

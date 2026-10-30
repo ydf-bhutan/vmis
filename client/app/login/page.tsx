@@ -1,5 +1,6 @@
 import Image from "next/image"
 
+import { PageTitle } from "@/components/page-title"
 import { LoginForm } from "@/features/auth/components/login-form"
 import { GuestGate } from "@/features/auth/components/guest-gate"
 import { Header } from "@/components/header"
@@ -35,12 +36,9 @@ export default function LoginPage() {
                 className="size-[104px] object-contain"
                 preload
               />
-              <h1
-                id="login-heading"
-                className="mt-3 text-base font-medium tracking-tight text-foreground"
-              >
+              <PageTitle id="login-heading" className="mt-3 text-foreground">
                 Welcome to VMIS
-              </h1>
+              </PageTitle>
             </div>
             <LoginForm />
           </section>

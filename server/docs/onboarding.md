@@ -60,6 +60,12 @@ Confirm them with the responsible business owner before production rollout.
 
 ## Accounts and email verification
 
+Public registration has no existing-account mode. Unknown fields, including mode
+flags, are rejected. After email verification and normal sign-in, the frontend
+opens the dashboard. Personal details, location, affiliation and consent are
+completed there using authenticated owner endpoints. Saving a completed step
+persists it for subsequent visits; pending reviews are not missing user actions.
+
 An individual uses one account across roles. Existing Volunteers log in before
 applying as coordinators. `/volunteers/register` retains the existing Volunteer
 registration contract. `/auth/register` creates a basic APPLICANT account for
@@ -67,20 +73,25 @@ coordinator applicants; it grants neither Volunteer nor coordinator privileges.
 Duplicate normalized email or username returns 409. Existing accounts keep their
 existing roles when a coordinator role is subsequently approved.
 
-`POST /auth/login` returns an access JWT in `data.access_token`. Refresh remains in
+Registration generates a username when omitted, and the owner may change it through
+`PATCH /me/profile` later. `POST /auth/login` requires verified email and returns an access JWT in `data.access_token`. Refresh remains in
 the HttpOnly `vmis_refresh` cookie. Send the configured trusted `Origin` header on
 login/refresh/logout; preserve the native client's cookie jar. Use separate bearer
 variables for Volunteer, applicant, Admin and Cluster Coordinator. A new login on
 the same API origin replaces the refresh cookie with that account's session.
 
-Authenticated `/auth/email-verification/request` creates an expiring, hashed
-challenge and transactional outbox event. `/auth/email-verification/confirm` accepts
-`verification_id` and the one-time token for the authenticated owner. Changed email,
-expiry, other ownership, wrong token and token reuse fail. Google SMTP delivery is
+Before full login, use `/auth/email-verification/session` with email/password to
+obtain a 15-minute verification-only credential. It is rejected by ordinary private
+APIs. `/auth/email-verification/request` creates an expiring keyed-hash challenge
+and transactional outbox event. `/auth/email-verification/confirm` accepts
+`verification_id` and the six-digit string `code` for that owner. Changed email,
+expiry, other ownership, wrong code and code reuse fail. Five incorrect attempts
+exhaust a challenge. Resend cooldown is 60 seconds with five requests per hour.
+Confirmation invalidates old sessions; full login follows verification. Google SMTP delivery is
 implemented by the email worker; configure it using [email.md](email.md). It runs with
 the API by default when enabled, or separately when EMAIL_WORKER_IN_APP=false.
-**QUEUED does not mean sent.** Development testing can opt into the debug flag;
-production uses the configured worker and SMTP mailbox.
+**QUEUED does not mean sent.** Codes are never returned in API/debug responses;
+delivery uses the configured worker and SMTP mailbox.
 
 ## Canonical organizations and proposals
 

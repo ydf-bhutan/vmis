@@ -14,6 +14,8 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { ListEmptyState } from "@/components/empty-state"
+import { PageTitle } from "@/components/page-title"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -359,9 +361,7 @@ function MyParticipationContent() {
   return (
     <main className="w-full min-w-0 p-5 sm:p-7 lg:p-8">
       <header className="mb-6">
-        <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
-          <Compass className="size-5" /> My participation
-        </h1>
+        <PageTitle icon={Compass}>My participation</PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           Manage your event registrations and review your attendance.
         </p>
@@ -446,7 +446,7 @@ function MyParticipationContent() {
             }}
             placeholder="Search by name, location, or keyword"
             aria-label="Search participation events"
-            className="h-10 pl-9"
+            className="pl-9"
           />
         </div>
       </div>
@@ -469,27 +469,25 @@ function MyParticipationContent() {
           ))}
         </div>
       ) : events.length === 0 ? (
-        <div className="rounded-xl border bg-card px-5 py-14 text-center">
-          <CalendarDays className="mx-auto mb-3 size-8 text-muted-foreground" />
-          <p className="font-medium">
-            {period === "UPCOMING"
-              ? "No upcoming registered events"
-              : period === "COMPLETED"
-                ? "No completed registered events"
-                : "You have not registered for an event yet"}
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Events you register for will appear here.
-          </p>
-          <Button
-            variant="outline"
-            className="mt-4"
-            nativeButton={false}
-            render={<Link href="/dashboard/volunteer-events" />}
-          >
-            Discover events
-          </Button>
-        </div>
+        <ListEmptyState
+          icon={CalendarDays}
+          title="No registered events yet"
+          description="Events you register for will appear here."
+          filtered={Boolean(search.trim() || period !== "ALL")}
+          onReset={() => {
+            setSearch("")
+            setPeriod("ALL")
+          }}
+          createAction={
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/dashboard/volunteer-events" />}
+            >
+              Discover events
+            </Button>
+          }
+        />
       ) : (
         <>
           <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

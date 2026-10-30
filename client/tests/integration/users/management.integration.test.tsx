@@ -3,18 +3,24 @@ import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { setAccessToken } from "@/features/auth/lib/access-token"
+import { UserDetailsPage } from "@/features/users/pages/user-details-page"
 import { UsersPage } from "@/features/users/pages/users-page"
 import type { ApiManagedUser } from "@/features/users/types/managed-user"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
 
 const origin = "https://api.vmis.test"
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ userId: "user-1" }),
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
+}))
 beforeEach(() => {
   setAccessToken("synthetic-access")
   server.use(
     http.get(`${origin}/api/v1/auth/me`, () =>
-      HttpResponse.json({ data: { id: "administrator-1", permissions: [] } })
+      HttpResponse.json({
+        data: { id: "administrator-1", permissions: ["users.read"] },
+      })
     )
   )
 })
@@ -94,28 +100,30 @@ describe("managed user list and status updates", () => {
   it("updates status through the API and refreshes the displayed state", async () => {
     setAccessToken("synthetic-access")
     let status: ApiManagedUser["status"] = "ACTIVE"
-    let updateBody: unknown
+    const actions: string[] = []
     server.use(
+      http.get(`${origin}/api/v1/auth/me`, () =>
+        HttpResponse.json({
+          data: {
+            id: "administrator-1",
+            permissions: ["users.read", "users.deactivate", "users.activate"],
+          },
+        })
+      ),
       http.get(`${origin}/api/v1/users`, () =>
         page([{ ...user, status }], 1, false)
       ),
-      http.patch(
-        `${origin}/api/v1/users/user-1/status`,
-        async ({ request }) => {
-          updateBody = await request.json()
-          status = "DEACTIVATED"
-          return HttpResponse.json({ data: { ...user, status } })
-        }
-      )
+      http.post(`${origin}/api/v1/users/user-1/:action`, ({ params }) => {
+        actions.push(String(params.action))
+        status = params.action === "activate" ? "ACTIVE" : "DEACTIVATED"
+        return HttpResponse.json({ data: { ...user, status } })
+      })
     )
     renderWithProviders(<UsersPage />)
-
-    await userEvent
-      .setup()
-      .click(
-        await screen.findByRole("switch", { name: "Deactivate Pema Dorji" })
-      )
-    await waitFor(() => expect(updateBody).toEqual({ status: "DEACTIVATED" }))
+    await userEvent.click(
+      await screen.findByRole("switch", { name: "Deactivate Pema Dorji" })
+    )
+    await waitFor(() => expect(actions).toEqual(["deactivate"]))
     expect(
       await screen.findByRole("switch", { name: "Activate Pema Dorji" })
     ).not.toBeChecked()
@@ -140,5 +148,63 @@ describe("managed user list and status updates", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }))
     expect(await screen.findByText("Pema Dorji")).toBeVisible()
     expect(calls).toBe(2)
+  })
+})
+
+describe("read-only account management", () => {
+  it("renders account details without mounting the editor or unauthorized lookups", async () => {
+    server.use(
+      http.get(`${origin}/api/v1/users/user-1`, () =>
+        HttpResponse.json({ data: user })
+      )
+    )
+    renderWithProviders(<UserDetailsPage />)
+    expect(
+      await screen.findByRole("heading", { name: "Pema Dorji" })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "Save Changes" })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Send recovery link" })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+  })
+
+  it("only offers reactivation to a role granted reactivation", async () => {
+    server.use(
+      http.get(`${origin}/api/v1/auth/me`, () =>
+        HttpResponse.json({
+          data: {
+            id: "administrator-1",
+            permissions: ["users.read", "users.activate"],
+          },
+        })
+      ),
+      http.get(`${origin}/api/v1/users`, () =>
+        page(
+          [
+            user,
+            {
+              ...user,
+              id: "user-2",
+              status: "DEACTIVATED",
+              full_name: "Sonam Wangmo",
+            },
+          ],
+          1,
+          false
+        )
+      )
+    )
+    renderWithProviders(<UsersPage />)
+    expect(await screen.findByText("Pema Dorji")).toBeVisible()
+    expect(
+      screen.queryByRole("switch", { name: "Deactivate Pema Dorji" })
+    ).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole("switch", { name: "Activate Sonam Wangmo" })
+    ).toBeVisible()
   })
 })

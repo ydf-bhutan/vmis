@@ -22,7 +22,9 @@ async def find_duplicate(
     duplicate_conditions = [func.lower(User.email) == email.lower()]
     if username is not None:
         duplicate_conditions.append(func.lower(User.username) == username.lower())
-    statement = select(User).where(or_(*duplicate_conditions))
+    statement = select(User).where(
+        User.deleted_at.is_(None), or_(*duplicate_conditions)
+    )
     if exclude_user_id is not None:
         statement = statement.where(User.id != exclude_user_id)
     return await session.scalar(statement)
@@ -48,7 +50,9 @@ async def get_user_by_email_for_update(
     session: AsyncSession, email: str
 ) -> User | None:
     return await session.scalar(
-        select(User).where(User.email == email).with_for_update()
+        select(User)
+        .where(User.deleted_at.is_(None), func.lower(User.email) == email.lower())
+        .with_for_update()
     )
 
 

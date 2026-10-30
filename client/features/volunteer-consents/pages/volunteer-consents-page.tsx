@@ -1,8 +1,10 @@
 "use client"
+import { ShieldCheck } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import {
@@ -100,6 +102,10 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
         />
       </main>
     )
+  const hasFilters = Boolean(
+    [search.trim(), status, organization?.id, from, to].filter(Boolean)
+      .length || page > 1
+  )
   return (
     <ManagementPage
       title="Consent Verification"
@@ -172,20 +178,26 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
         />
       </FilterBar>
       <QueryState
+        emptyIcon={ShieldCheck}
+        emptyTitle={hasFilters ? "No matching records" : "No consent forms yet"}
+        emptyMessage={
+          hasFilters
+            ? status === "PENDING"
+              ? "No consent forms are waiting for verification."
+              : "No consent forms match the selected filters."
+            : "Submitted consent forms will appear here for review."
+        }
+        emptyAction={
+          hasFilters ? (
+            <Button variant="outline" onClick={clear}>
+              Clear Filters
+            </Button>
+          ) : null
+        }
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
-        emptyMessage={
-          status === "PENDING"
-            ? "No consent forms are waiting for verification."
-            : "No consent forms match the selected filters."
-        }
-        emptyAction={
-          <Button variant="outline" onClick={clear}>
-            Clear Filters
-          </Button>
-        }
       >
         <RecordsTable
           headers={[
@@ -251,6 +263,7 @@ function ConsentDetails({
   id: string
   onClose: () => void
 }) {
+  const currentUser = useCurrentUser()
   const access = usePermissions(),
     query = useConsent(mode, id),
     mutation = useReviewConsent(),
@@ -317,7 +330,9 @@ function ConsentDetails({
               label="View Signed Consent Document"
             />
             <WorkflowHistory actions={row.actions} />
-            {canUseReview ? (
+            {canUseReview &&
+            currentUser.data &&
+            row.volunteer_user_id !== currentUser.data.id ? (
               <ReviewActions
                 status={row.status}
                 prefix="volunteers.consents"

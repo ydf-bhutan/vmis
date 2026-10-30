@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { ArrowLeft, ArrowRight, Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert"
@@ -27,7 +28,6 @@ import { validateCoordinatorStep } from "@/features/registration/lib/coordinator
 import { todayDate } from "@/features/registration/lib/validation"
 import {
   personalPayload,
-  profileDraft,
   organizationPayload,
 } from "@/features/registration/lib/payloads"
 import {
@@ -39,14 +39,11 @@ import {
   uploadDocument,
 } from "@/features/registration/api/registration-api"
 import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
+import { accountDraft } from "../lib/account-draft"
+import { ApiError } from "@/lib/api/http"
 import { useRegistrationAccount } from "@/features/registration/hooks/use-registration-account"
 import { changeLocation } from "../lib/location-draft"
-import {
-  getLocationPath,
-  getCountryTypes,
-} from "@/features/locations/api/locations-api"
 import type {
-  AccountMode,
   ApplicationDocuments,
   ApplicationErrors,
   CoordinatorDraft,
@@ -62,7 +59,7 @@ export function CoordinatorApplicationForm({
 }: {
   kind: CoordinatorKind
 }) {
-  const [mode, setMode] = useState<AccountMode>("new")
+  const router = useRouter()
   const [index, setIndex] = useState(0)
   const [draft, setDraft] = useState<CoordinatorDraft>(initialCoordinatorDraft)
   const [errors, setErrors] = useState<ApplicationErrors>({})
@@ -87,6 +84,33 @@ export function CoordinatorApplicationForm({
   const shouldFocus = useRef(false)
   const directory = useRegistrationDirectory()
   const session = useRegistrationAccount()
+  const [restoring, setRestoring] = useState(true)
+  const [restoreAttempt, setRestoreAttempt] = useState(0)
+  const [restoreError, setRestoreError] = useState("")
+  const restore = session.restore
+  useEffect(() => {
+    let cancelled = false
+    void restore()
+      .then((active) => {
+        if (cancelled) return
+        setDraft((current) => ({ ...current, ...accountDraft(active.details) }))
+        setIndex(active.account.verified ? 2 : 1)
+      })
+      .catch((error) => {
+        if (!cancelled && !(error instanceof ApiError && error.status === 401))
+          setRestoreError(
+            error instanceof Error
+              ? error.message
+              : "Could not restore your account."
+          )
+      })
+      .finally(() => {
+        if (!cancelled) setRestoring(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [restore, restoreAttempt])
   const steps = applicationSteps(kind)
   const current = steps[index]
   const verified = session.account?.verified === true
@@ -132,34 +156,18 @@ export function CoordinatorApplicationForm({
       current.id === "account" &&
       !session.account &&
       showErrors(
-        validateCoordinatorStep(
-          current.id,
-          draft,
-          mode,
-          kind,
-          requestOrganization
-        )
+        validateCoordinatorStep(current.id, draft, kind, requestOrganization)
       )
     )
       return
     if (
       current.id !== "account" &&
       showErrors(
-        validateCoordinatorStep(
-          current.id,
-          draft,
-          mode,
-          kind,
-          requestOrganization
-        )
+        validateCoordinatorStep(current.id, draft, kind, requestOrganization)
       )
     )
       return
-    if (
-      current.id === "verification" &&
-      directory.data.policies.coordinator_email_verification_required &&
-      !verified
-    ) {
+    if (current.id === "verification" && !verified) {
       setMessage("Verify your email to continue.")
       return
     }
@@ -167,12 +175,10 @@ export function CoordinatorApplicationForm({
       pending.current = true
       setBusy(true)
       try {
-        const result = await session.authenticate(
+        const result = await session.register(
           "applicant",
-          mode,
           {
             email: draft.email,
-            username: draft.username,
             password: draft.password,
             first_name: draft.firstName.trim(),
             middle_name: draft.middleName.trim() || null,
@@ -185,33 +191,11 @@ export function CoordinatorApplicationForm({
               confirmPassword: "",
             }))
         )
-        const path = result.profile.location_id
-          ? await getLocationPath(result.profile.location_id).catch(() => null)
-          : null
-        const countryId = result.profile.country_id ?? path?.country.id ?? ""
-        const locationTypes = path
-          ? await getCountryTypes(path.country.id).catch(() => [])
-          : []
-        const locationFor = (code: string) =>
-          path?.locations.find(
-            (row) =>
-              locationTypes.find((type) => type.id === row.location_type_id)
-                ?.code === code
-          )?.id ?? ""
-        setDraft((previous) => ({
-          ...previous,
-          ...profileDraft(result.profile),
-          country: countryId,
-          countryCode:
-            directory.data.countries.find((row) => row.id === countryId)
-              ?.iso2 ?? "",
-          dzongkhag: locationFor("DZONGKHAG"),
-          gewog: locationFor("GEWOG"),
-          chiwog: locationFor("CHIWOG"),
-          email: result.account.email,
-          password: "",
-          confirmPassword: "",
-        }))
+        if (result.details)
+          setDraft((previous) => ({
+            ...previous,
+            ...accountDraft(result.details),
+          }))
         shouldFocus.current = true
         setIndex(index + 1)
       } catch (problem) {
@@ -247,7 +231,7 @@ export function CoordinatorApplicationForm({
     const allErrors = Object.assign(
       {},
       ...(["details", "scope", "application"] as const).map((step) =>
-        validateCoordinatorStep(step, draft, mode, kind, requestOrganization)
+        validateCoordinatorStep(step, draft, kind, requestOrganization)
       )
     ) as ApplicationErrors
     if (showErrors(allErrors)) {
@@ -366,6 +350,26 @@ export function CoordinatorApplicationForm({
       />
     )
   }
+  if (restoring || restoreError)
+    return (
+      <div
+        className="mx-auto max-w-xl space-y-4"
+        role={restoreError ? "alert" : "status"}
+      >
+        <p>{restoreError || "Checking your account…"}</p>
+        {restoreError && (
+          <Button
+            onClick={() => {
+              setRestoreError("")
+              setRestoring(true)
+              setRestoreAttempt((value) => value + 1)
+            }}
+          >
+            Try again
+          </Button>
+        )}
+      </div>
+    )
   const districtName =
     directory.data?.districts.find((row) => row.id === draft.dzongkhag)?.name ??
     ""
@@ -388,15 +392,19 @@ export function CoordinatorApplicationForm({
               application can be approved.
             </p>
           )}
+          <p className="mt-4 text-sm text-muted-foreground">
+            You can also participate as a volunteer through this account.
+            Complete any missing participation requirements from your dashboard.
+          </p>
           <p className="mt-4 text-xs break-all text-muted-foreground">
             Application reference: {saved.id}
           </p>
           <Button
             className="mt-5"
             nativeButton={false}
-            render={<Link href="/dashboard" />}
+            render={<Link href="/dashboard/my-coordinator-applications" />}
           >
-            Go to your account
+            View application status
           </Button>
         </CardContent>
       </Card>
@@ -515,20 +523,7 @@ export function CoordinatorApplicationForm({
                   </AlertDescription>
                 </Alert>
               ) : (
-                <CoordinatorAccount
-                  mode={mode}
-                  onModeChange={(next) => {
-                    if (busy || session.account) return
-                    setMode(next)
-                    setErrors({})
-                    setDraft((previous) => ({
-                      ...previous,
-                      password: "",
-                      confirmPassword: "",
-                    }))
-                  }}
-                  field={field}
-                />
+                <CoordinatorAccount field={field} />
               ))}
             {current.id === "verification" &&
               (verified ? (
@@ -542,7 +537,11 @@ export function CoordinatorApplicationForm({
                 session.account && (
                   <EmailVerification
                     email={session.account.email}
-                    onVerified={session.markVerified}
+                    verificationToken={session.verificationToken}
+                    onVerified={async () => {
+                      await session.markVerified()
+                      router.replace("/dashboard")
+                    }}
                   />
                 )
               ))}
@@ -698,9 +697,7 @@ export function CoordinatorApplicationForm({
                 : current.id === "application"
                   ? "Review application"
                   : current.id === "account"
-                    ? mode === "new"
-                      ? "Create account and continue"
-                      : "Sign in and continue"
+                    ? "Create account"
                     : "Continue"}
               <ArrowRight aria-hidden="true" />
             </Button>

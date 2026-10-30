@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, MessageSquareQuote } from "lucide-react"
 import { toast } from "sonner"
 
+import { PageTitle } from "@/components/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -133,10 +134,7 @@ export function TestimonialDetailPage({
 
       <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            <MessageSquareQuote className="size-5" />
-            Testimonial Details
-          </h1>
+          <PageTitle icon={MessageSquareQuote}>Testimonial Details</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Submitted {formatDateTime(record.created_at)}
           </p>

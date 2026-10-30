@@ -13,12 +13,16 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { ListEmptyState } from "@/components/empty-state"
+import { PageTitle } from "@/components/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { ParticipationNotice } from "@/features/registration/components/participation-notice"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   eventKeys,
   removeSavedVolunteerEvent,
@@ -55,6 +59,7 @@ export function VolunteerEventsPage() {
 }
 
 function VolunteerEventsContent() {
+  const access = usePermissions()
   const [view, setView] = useState<VolunteerEventView>("ALL")
   const [search, setSearch] = useState("")
   const deferredSearch = useDeferredValue(search)
@@ -110,13 +115,12 @@ function VolunteerEventsContent() {
   return (
     <main className="w-full min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="mb-6">
-        <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
-          <Compass className="size-5" /> Discover events
-        </h1>
+        <PageTitle icon={Compass}>Discover events</PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           Browse published events across organizations and Dzongkhags.
         </p>
       </div>
+      <ParticipationNotice />
       <Tabs
         value={view}
         onValueChange={(value) => {
@@ -142,7 +146,7 @@ function VolunteerEventsContent() {
             }}
             placeholder="Search events by name or keyword"
             aria-label="Search events by name or keyword"
-            className="h-10 pl-9"
+            className="pl-9"
           />
         </div>
         <p className="text-sm text-muted-foreground">
@@ -171,23 +175,30 @@ function VolunteerEventsContent() {
           ))}
         </div>
       ) : events.length === 0 ? (
-        <div className="rounded-xl border bg-card px-5 py-14 text-center">
-          <CalendarDays className="mx-auto mb-3 size-8 text-muted-foreground" />
-          <p className="font-medium">
-            {view === "SAVED"
+        <ListEmptyState
+          icon={CalendarDays}
+          title={
+            view === "SAVED"
               ? "You have no saved events"
               : view === "DESIGNATED"
-                ? "No events are designated for your organization"
-                : "No events are open for registration"}
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {view === "SAVED"
+                ? "No events for your organization"
+                : "No events open for registration"
+          }
+          description={
+            view === "SAVED"
               ? "Save an event to find it here later."
-              : view === "DESIGNATED"
-                ? "Organization events will appear here when registration opens."
-                : "New published events will appear here when registration opens."}
-          </p>
-        </div>
+              : "Published events will appear here when registration opens."
+          }
+          filtered={Boolean(search.trim())}
+          onReset={() => setSearch("")}
+          createAction={
+            view !== "ALL" && (
+              <Button variant="outline" onClick={() => setView("ALL")}>
+                Browse all events
+              </Button>
+            )
+          }
+        />
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -210,7 +221,7 @@ function VolunteerEventsContent() {
                     type="button"
                     variant="secondary"
                     size="icon"
-                    className="absolute top-3 right-14 size-9 rounded-md bg-background/90 shadow-sm hover:bg-background"
+                    className="absolute top-3 right-14 bg-background/90 shadow-sm hover:bg-background"
                     aria-label={
                       event.is_saved ? "Remove saved event" : "Save event"
                     }
@@ -320,7 +331,7 @@ function VolunteerEventsContent() {
                     >
                       View details
                     </Button>
-                    {!event.current_user_registered &&
+                    {access.can("registrations.create") && !event.current_user_registered &&
                       event.audience_matches &&
                       event.status === "OPEN" && (
                         <Button

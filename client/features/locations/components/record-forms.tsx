@@ -1,4 +1,7 @@
 "use client"
+import { CatalogEditorSection as RecordPage } from "@/features/catalog-management/components/catalog-editor-section"
+import { CATALOG_NAME_MAX_LENGTH } from "@/features/catalog-management/lib/catalog-limits"
+import { CatalogCharacterCount } from "@/features/catalog-management/components/catalog-character-count"
 import { useId, useState, type FormEvent } from "react"
 import type { ZodError } from "zod"
 import { Input } from "@/components/ui/input"
@@ -10,10 +13,7 @@ import {
   countrySchema,
   locationTypeSchema,
 } from "@/features/locations/schemas/location-schemas"
-import {
-  Choice,
-  RecordPage,
-} from "@/features/locations/components/management-controls"
+import { Choice } from "@/features/locations/components/management-controls"
 import {
   errorMessage,
   readableLabel,
@@ -66,8 +66,14 @@ export function TextField({
         step={type === "number" ? "any" : undefined}
         aria-invalid={Boolean(error)}
         aria-describedby={error || helper ? `${id}-help` : undefined}
-        className="h-10 bg-card"
+        className="bg-card"
       />
+      {maxLength === CATALOG_NAME_MAX_LENGTH && (
+        <CatalogCharacterCount
+          value={value}
+          maxLength={CATALOG_NAME_MAX_LENGTH}
+        />
+      )}
       {(error || helper) && (
         <p
           id={`${id}-help`}
@@ -204,8 +210,8 @@ export function CountryForm({
               required={["name", "iso2", "iso3"].includes(key)}
               maxLength={
                 {
-                  name: 150,
-                  official_name: 255,
+                  name: CATALOG_NAME_MAX_LENGTH,
+                  official_name: CATALOG_NAME_MAX_LENGTH,
                   iso2: 2,
                   iso3: 3,
                   numeric_code: 3,
@@ -316,7 +322,11 @@ export function LocationTypeForm({
                 required={key !== "sort_order"}
                 type={key.endsWith("order") ? "number" : "text"}
                 maxLength={
-                  key === "name" ? 100 : key === "code" ? 50 : undefined
+                  key === "name"
+                    ? CATALOG_NAME_MAX_LENGTH
+                    : key === "code"
+                      ? 50
+                      : undefined
                 }
                 value={values[key]}
                 error={errors[key]}

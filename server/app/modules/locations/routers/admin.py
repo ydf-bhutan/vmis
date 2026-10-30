@@ -153,6 +153,7 @@ async def list_types(
     is_active: bool | None = True,
     include_inactive: bool = False,
     search: str | None = Query(None, max_length=100),
+    sort: Literal["name", "-name"] | None = None,
     user: User = Depends(read_access),
     pagination: PaginationParams = Depends(pagination_params),
     session: AsyncSession = Depends(get_db),
@@ -164,6 +165,7 @@ async def list_types(
         country_id=country_id,
         category=category,
         level_order=level_order,
+        sort=sort,
         is_active=None if include_inactive else is_active,
         search=search,
     )

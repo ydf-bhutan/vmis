@@ -1,4 +1,13 @@
+import uuid
+
 from pydantic import BaseModel, EmailStr, Field
+
+
+class VerificationSessionRead(BaseModel):
+    user_id: uuid.UUID
+    email: EmailStr
+    verification_token: str
+    email_verified: bool
 
 
 class LoginRequest(BaseModel):

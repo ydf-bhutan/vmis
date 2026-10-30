@@ -16,6 +16,7 @@ from app.modules.coordinators.models import OrganizationCoordinatorAssignment as
 from app.modules.files.models import File
 from app.modules.onboarding.models import AuditLog
 from app.modules.onboarding.services.common import now
+from app.modules.onboarding.services.email_verification import token_for
 from app.modules.organizations.models import (
     OrganizationMembership,
     OrganizationType,
@@ -623,17 +624,18 @@ async def test_email_verification_is_one_time_and_does_not_grant_coordinator(wor
     user = await w["db"].get(User, w["users"]["applicant"])
     user.email_verified_at = None
     await w["db"].commit()
+    await fixture_support.use_verification_session(w)
     challenge = await call(
         w, "POST", "/auth/email-verification/request", as_user="applicant"
     )
-    assert challenge["development_token"] and challenge["delivery_status"] == "QUEUED"
+    assert "development_token" not in challenge and challenge["delivery_status"] == "QUEUED"
     await call(
         w,
         "POST",
         "/auth/email-verification/confirm",
-        {"verification_id": challenge["verification_id"], "token": "x" * 64},
+        {"verification_id": challenge["verification_id"], "code": "invalid"},
         as_user="applicant",
-        expected=400,
+        expected=422,
     )
     confirmed = await call(
         w,
@@ -641,7 +643,7 @@ async def test_email_verification_is_one_time_and_does_not_grant_coordinator(wor
         "/auth/email-verification/confirm",
         {
             "verification_id": challenge["verification_id"],
-            "token": challenge["development_token"],
+            "code": token_for(uuid.UUID(challenge["verification_id"]), w["settings"]),
         },
         as_user="applicant",
     )
@@ -652,7 +654,7 @@ async def test_email_verification_is_one_time_and_does_not_grant_coordinator(wor
         "/auth/email-verification/confirm",
         {
             "verification_id": challenge["verification_id"],
-            "token": challenge["development_token"],
+            "code": token_for(uuid.UUID(challenge["verification_id"]), w["settings"]),
         },
         as_user="applicant",
         expected=400,
@@ -761,7 +763,9 @@ async def test_volunteer_directory_is_scoped_without_guardian_data(workflow):
         as_user="applicant",
         expected=403,
     )
-    assert len(await call(w, "GET", "/admin/volunteers")) == 2
+    assert {row["user_id"] for row in await call(w, "GET", "/admin/volunteers")} == {
+        str(w["users"][name]) for name in ("volunteer", "other_volunteer", "applicant")
+    }
 
 
 async def test_area_consent_fallback_only_when_enabled_and_cluster_absent(workflow):
@@ -828,7 +832,7 @@ async def test_unverified_applicant_and_required_document_are_policy_gates(workf
         "reason": "test",
     }
     await call(
-        w, "POST", "/coordinator-applications", body, as_user="applicant", expected=403
+        w, "POST", "/coordinator-applications", body, as_user="applicant", expected=401
     )
     user = await w["db"].get(User, w["users"]["applicant"])
     user.email_verified_at = now()
@@ -1087,6 +1091,7 @@ async def test_email_challenge_owner_expiry_and_cooldown(workflow):
     user = await w["db"].get(User, w["users"]["applicant"])
     user.email_verified_at = None
     await w["db"].commit()
+    await fixture_support.use_verification_session(w)
     challenge = await call(
         w, "POST", "/auth/email-verification/request", as_user="applicant"
     )
@@ -1096,7 +1101,7 @@ async def test_email_challenge_owner_expiry_and_cooldown(workflow):
     )
     body = {
         "verification_id": challenge["verification_id"],
-        "token": challenge["development_token"],
+        "code": token_for(uuid.UUID(challenge["verification_id"]), w["settings"]),
     }
     await call(
         w,
@@ -1129,11 +1134,12 @@ async def test_default_verification_response_never_returns_a_token(workflow):
     user = await w["db"].get(User, w["users"]["applicant"])
     user.email_verified_at = None
     await w["db"].commit()
+    await fixture_support.use_verification_session(w)
     challenge = await call(
         w, "POST", "/auth/email-verification/request", as_user="applicant"
     )
     assert (
-        challenge["development_token"] is None
+        "development_token" not in challenge
         and challenge["delivery_status"] == "QUEUED"
     )
     from app.modules.onboarding.models import WorkflowEvent

@@ -7,6 +7,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Megaphone } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -31,6 +33,7 @@ const titleSchema = z
   .max(200)
 
 export function AnnouncementFormPage() {
+  const access = usePermissions()
   const router = useRouter()
   const queryClient = useQueryClient()
   const options = useAnnouncementOptions()
@@ -138,10 +141,7 @@ export function AnnouncementFormPage() {
         Back
       </Button>
       <div className="mt-5">
-        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-          <Megaphone className="size-5" />
-          Create Announcement
-        </h1>
+        <PageTitle icon={Megaphone}>Create Announcement</PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           Share a clear update with everyone or a selected audience.
         </p>
@@ -150,7 +150,9 @@ export function AnnouncementFormPage() {
         className="mt-8 space-y-6"
         onSubmit={(event) => {
           event.preventDefault()
-          mutation.mutate("PUBLISH_NOW")
+          mutation.mutate(
+            access.can("announcements.publish") ? "PUBLISH_NOW" : "DRAFT"
+          )
         }}
       >
         <div className="grid gap-2">
@@ -177,7 +179,7 @@ export function AnnouncementFormPage() {
             aria-describedby={
               errors.title ? "announcement-title-error" : undefined
             }
-            className="h-10 bg-card"
+            className="bg-card"
           />
           {errors.title && (
             <p
@@ -209,7 +211,7 @@ export function AnnouncementFormPage() {
               }))
             }}
             placeholder="Add a short description"
-            className="min-h-32 resize-y bg-card"
+            className="resize-y bg-card"
           />
         </div>
 
@@ -254,17 +256,19 @@ export function AnnouncementFormPage() {
           )}
         </section>
 
-        <section className="grid gap-2">
-          <Label>Attachments (optional)</Label>
-          <AttachmentPicker
-            files={files}
-            onChange={setFiles}
-            progress={progress}
-            disabled={mutation.isPending}
-            maxSizeBytes={options.data?.attachment.max_size_bytes}
-            mimeTypes={options.data?.attachment.mime_types}
-          />
-        </section>
+        {access.can("files.upload") && (
+          <section className="grid gap-2">
+            <Label>Attachments (optional)</Label>
+            <AttachmentPicker
+              files={files}
+              onChange={setFiles}
+              progress={progress}
+              disabled={mutation.isPending}
+              maxSizeBytes={options.data?.attachment.max_size_bytes}
+              mimeTypes={options.data?.attachment.mime_types}
+            />
+          </section>
+        )}
 
         <div className="flex flex-wrap gap-3 border-t pt-5">
           {errors.form && (
@@ -280,9 +284,11 @@ export function AnnouncementFormPage() {
           >
             Save as Draft
           </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving…" : "Publish Announcement"}
-          </Button>
+          {access.can("announcements.publish") && (
+            <Button type="submit" disabled={mutation.isPending}>
+              {mutation.isPending ? "Saving…" : "Publish Announcement"}
+            </Button>
+          )}
         </div>
       </form>
     </main>

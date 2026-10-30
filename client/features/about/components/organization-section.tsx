@@ -76,7 +76,7 @@ export function OrganizationSection() {
                 rel="noopener noreferrer"
               />
             }
-            className="mt-7 rounded-xl"
+            className="mt-7"
           >
             Learn more about YDF <ArrowUpRight aria-hidden="true" />
           </Button>

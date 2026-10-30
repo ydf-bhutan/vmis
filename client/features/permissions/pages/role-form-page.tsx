@@ -6,8 +6,11 @@ import { useRouter } from "next/navigation"
 import { z } from "zod"
 import { toast } from "sonner"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, Trash2 } from "lucide-react"
+import { ArrowLeft, SlidersHorizontal, Trash2 } from "lucide-react"
 
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { userQueryKeys } from "@/features/users/api/query-keys"
+import { PageTitle } from "@/components/page-title"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -23,12 +26,19 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import type { Permission, PermissionCode } from "@/features/permissions/types/permission"
+import type {
+  Permission,
+  PermissionCode,
+} from "@/features/permissions/types/permission"
 import { PermissionSelector } from "@/features/permissions/components/permission-selector"
 import { getPermissionGroups } from "@/features/permissions/data/permission-groups"
 import { usePermissionCatalog } from "@/features/permissions/hooks/use-permission-catalog"
 import { useRole, useRoles } from "@/features/permissions/hooks/use-roles"
-import { createRole, deleteRole, updateRole } from "@/features/permissions/api/rbac-api"
+import {
+  createRole,
+  deleteRole,
+  updateRole,
+} from "@/features/permissions/api/rbac-api"
 import { rolePermissionKeys } from "@/features/permissions/api/query-keys"
 import type { Role } from "@/features/permissions/types/role"
 import { ApiError } from "@/lib/api/http"
@@ -46,13 +56,24 @@ type RoleEditorProps = {
 }
 
 const roleSchema = z.object({
-  name: z.string().trim().min(1, "Role name is required.").max(150, "Role name must be 150 characters or fewer."),
-  description: z.string().trim().max(240, "Description must be 240 characters or fewer."),
-  permissions: z.array(z.string()).min(1, "Select at least one permission for this role."),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Role name is required.")
+    .max(150, "Role name must be 150 characters or fewer."),
+  description: z
+    .string()
+    .trim()
+    .max(1500, "Description must be 1500 characters or fewer."),
+  permissions: z
+    .array(z.string())
+    .min(1, "Select at least one permission for this role."),
 })
 
 export function RoleFormPage(props: RoleFormPageProps) {
-  const rolesQuery = useRoles()
+  const access = usePermissions()
+  const canReadRoles = access.can("roles.read")
+  const rolesQuery = useRoles(canReadRoles)
   const permissionQuery = usePermissionCatalog()
   const singleRoleQuery = useRole(props.mode === "edit" ? props.roleId : "")
   const roles = rolesQuery.data ?? []
@@ -61,16 +82,60 @@ export function RoleFormPage(props: RoleFormPageProps) {
     [permissionQuery.data]
   )
 
-  if (rolesQuery.isPending || permissionQuery.isPending || (props.mode === "edit" && singleRoleQuery.isPending)) {
-    return <main className="mx-auto w-full max-w-[900px] space-y-5 px-5 py-7 sm:px-8 sm:py-9" role="status" aria-label="Loading role form"><Skeleton className="h-8 w-20" /><Skeleton className="h-10 w-full" /><Skeleton className="h-64 w-full" /></main>
+  if (
+    (canReadRoles && rolesQuery.isPending) ||
+    permissionQuery.isPending ||
+    (props.mode === "edit" && singleRoleQuery.isPending)
+  ) {
+    return (
+      <main
+        className="mx-auto w-full max-w-[900px] space-y-5 px-5 py-7 sm:px-8 sm:py-9"
+        role="status"
+        aria-label="Loading role form"
+      >
+        <Skeleton className="h-8 w-20" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </main>
+    )
   }
-  if (rolesQuery.isError || permissionQuery.isError || (props.mode === "edit" && singleRoleQuery.isError)) {
-    return <main className="mx-auto w-full max-w-[900px] px-5 py-7 sm:px-8 sm:py-9"><p role="alert" className="rounded-md border border-border bg-card p-4 text-sm">Could not load role and permission data from the API.</p><Button type="button" className="mt-3" onClick={() => { void rolesQuery.refetch(); void permissionQuery.refetch(); if (props.mode === "edit") void singleRoleQuery.refetch() }}>Retry</Button></main>
+  if (
+    (canReadRoles && rolesQuery.isError) ||
+    permissionQuery.isError ||
+    (props.mode === "edit" && singleRoleQuery.isError)
+  ) {
+    return (
+      <main className="mx-auto w-full max-w-[900px] px-5 py-7 sm:px-8 sm:py-9">
+        <p
+          role="alert"
+          className="rounded-md border border-border bg-card p-4 text-sm"
+        >
+          Could not load role and permission data from the API.
+        </p>
+        <Button
+          type="button"
+          className="mt-3"
+          onClick={() => {
+            if (canReadRoles) void rolesQuery.refetch()
+            void permissionQuery.refetch()
+            if (props.mode === "edit") void singleRoleQuery.refetch()
+          }}
+        >
+          Retry
+        </Button>
+      </main>
+    )
   }
 
   if (props.mode === "create") {
     return (
-      <RoleEditor key="new-role" mode="create" roles={roles} groups={groups} permissionCatalog={permissionQuery.data ?? []} />
+      <RoleEditor
+        key="new-role"
+        mode="create"
+        roles={roles}
+        groups={groups}
+        permissionCatalog={permissionQuery.data ?? []}
+      />
     )
   }
 
@@ -85,7 +150,7 @@ export function RoleFormPage(props: RoleFormPageProps) {
         >
           <ArrowLeft data-icon="inline-start" /> Back to roles
         </Button>
-        <h1 className="mt-6 text-xl font-semibold">Role not found</h1>
+        <PageTitle className="mt-6">Role not found</PageTitle>
         <p className="mt-2 text-sm text-muted-foreground">
           This role is not available in the API.
         </p>
@@ -114,6 +179,7 @@ function RoleEditor({
   groups,
   permissionCatalog,
 }: RoleEditorProps) {
+  const access = usePermissions()
   const router = useRouter()
   const queryClient = useQueryClient()
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -125,31 +191,55 @@ function RoleEditor({
   const [errors, setErrors] = useState<FormErrors>({})
   const isEdit = mode === "edit"
   const saveMutation = useMutation({
-    mutationFn: (input: { roleId?: string; code: string; name: string; description: string | null; permissionIds: string[] }) =>
+    mutationFn: (input: {
+      roleId?: string
+      code: string
+      name: string
+      description: string | null
+      permissionIds: string[]
+    }) =>
       input.roleId
-        ? updateRole(input.roleId, { name: input.name, description: input.description, permission_ids: input.permissionIds })
-        : createRole({ code: input.code, name: input.name, description: input.description, permission_ids: input.permissionIds }),
+        ? updateRole(input.roleId, {
+            name: input.name,
+            description: input.description,
+            permission_ids: input.permissionIds,
+          })
+        : createRole({
+            code: input.code,
+            name: input.name,
+            description: input.description,
+            permission_ids: input.permissionIds,
+          }),
     onSuccess: async () => {
       toast.success(isEdit ? "Role updated." : "Role created.")
       await queryClient.invalidateQueries({ queryKey: rolePermissionKeys.all })
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.current() })
       router.push("/dashboard/roles-permissions")
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save the role."),
+    onError: (error) =>
+      toast.error(
+        error instanceof Error ? error.message : "Could not save the role."
+      ),
   })
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteRole(id),
     onSuccess: async () => {
       toast.success("Role deleted.")
       await queryClient.invalidateQueries({ queryKey: rolePermissionKeys.all })
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.current() })
       router.push("/dashboard/roles-permissions")
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {
         setDeleteDialogOpen(false)
-        toast.error("This role is assigned to one or more users. Reassign those users to another role before deleting it.")
+        toast.error(
+          "This role is assigned to one or more users. Reassign those users to another role before deleting it."
+        )
         return
       }
-      toast.error(error instanceof Error ? error.message : "Could not delete the role.")
+      toast.error(
+        error instanceof Error ? error.message : "Could not delete the role."
+      )
     },
   })
 
@@ -168,7 +258,9 @@ function RoleEditor({
       }
     } else if (
       roles.some(
-        (role) => role.id !== roleId && role.name.trim().toLowerCase() === result.data.name.toLowerCase()
+        (role) =>
+          role.id !== roleId &&
+          role.name.trim().toLowerCase() === result.data.name.toLowerCase()
       )
     ) {
       nextErrors.name = "A role with this name already exists."
@@ -182,10 +274,20 @@ function RoleEditor({
     if (!validate()) return
 
     const normalizedName = name.trim()
-    const roleCode = normalizedName.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "")
-    const permissionIds = permissions.map((code) => permissionCatalog.find((permission) => permission.code === code)?.id)
+    const roleCode = normalizedName
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "_")
+      .replace(/^_|_$/g, "")
+    const permissionIds = permissions.map(
+      (code) =>
+        permissionCatalog.find((permission) => permission.code === code)?.id
+    )
     if (permissionIds.some((id) => !id)) {
-      setErrors((current) => ({ ...current, permissions: "The permission catalog has not loaded completely. Refresh and try again." }))
+      setErrors((current) => ({
+        ...current,
+        permissions:
+          "The permission catalog has not loaded completely. Refresh and try again.",
+      }))
       return
     }
     saveMutation.mutate({
@@ -200,18 +302,18 @@ function RoleEditor({
     <main className="mx-auto w-full max-w-[900px] px-5 py-7 sm:px-8 sm:py-9">
       <Button
         variant="outline"
-        size="sm"
+
         nativeButton={false}
         render={<Link href="/dashboard/roles-permissions" />}
-        className="h-8 gap-1.5 px-2.5"
+        className="gap-1.5 px-2.5"
       >
         <ArrowLeft className="size-3.5" /> Back
       </Button>
 
       <div className="mt-4 mb-7">
-        <h1 className="text-lg font-semibold tracking-tight">
+        <PageTitle icon={SlidersHorizontal}>
           {isEdit ? "Edit Role" : "Add New Role"}
-        </h1>
+        </PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           {isEdit
             ? "Update the role details and adjust the permissions assigned to this role."
@@ -236,7 +338,7 @@ function RoleEditor({
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? "role-name-error" : undefined}
             maxLength={150}
-            className="h-10 bg-card"
+            className="bg-card"
           />
           {errors.name ? (
             <p
@@ -250,7 +352,12 @@ function RoleEditor({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="role-description">Brief Description  <span className="font-normal text-muted-foreground">(optional)</span></Label>
+          <Label htmlFor="role-description">
+            Brief Description{" "}
+            <span className="font-normal text-muted-foreground">
+              (optional)
+            </span>
+          </Label>
           <Textarea
             id="role-description"
             name="description"
@@ -268,7 +375,7 @@ function RoleEditor({
                 ? "role-description-error"
                 : "role-description-help"
             }
-            className="flex min-h-36 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20"
+            className="flex w-full border border-input bg-card px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20"
           />
           {errors.description ? (
             <p
@@ -297,11 +404,26 @@ function RoleEditor({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
           <div>
-            {isEdit ? (
-              <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+            {isEdit && access.can("roles.delete") ? (
+              <AlertDialog
+                open={deleteDialogOpen}
+                onOpenChange={setDeleteDialogOpen}
+              >
                 <AlertDialogTrigger
-                  render={<Button type="button" variant="destructive" disabled={initialRole?.is_system_role || deleteMutation.isPending} />}
-                  title={initialRole?.is_system_role ? "System roles cannot be deleted." : undefined}
+                  render={
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      disabled={
+                        initialRole?.is_system_role || deleteMutation.isPending
+                      }
+                    />
+                  }
+                  title={
+                    initialRole?.is_system_role
+                      ? "System roles cannot be deleted."
+                      : undefined
+                  }
                 >
                   <Trash2 className="size-4" /> Delete Role
                 </AlertDialogTrigger>
@@ -311,12 +433,20 @@ function RoleEditor({
                     <div className="space-y-2">
                       <AlertDialogTitle>Delete this role?</AlertDialogTitle>
                       <AlertDialogDescription>
-                        This permanently deletes “{initialRole?.name}”. This action cannot be undone. Roles assigned to users cannot be deleted; reassign those users first.
+                        This permanently deletes “{initialRole?.name}”. This
+                        action cannot be undone. Roles assigned to users cannot
+                        be deleted; reassign those users first.
                       </AlertDialogDescription>
                     </div>
                     <div className="flex justify-end gap-2">
                       <AlertDialogCancel
-                        render={<Button type="button" variant="outline" disabled={deleteMutation.isPending} />}
+                        render={
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={deleteMutation.isPending}
+                          />
+                        }
                       >
                         Cancel
                       </AlertDialogCancel>

@@ -106,7 +106,7 @@ export default function JoinPage() {
                   <Button
                     nativeButton={false}
                     render={<Link href={path.href} />}
-                    className="mt-4 h-auto min-h-11 w-full justify-between gap-2 px-4 py-2 text-left whitespace-normal"
+                    className="mt-4 h-auto w-full justify-between gap-2 px-4 py-2 text-left whitespace-normal"
                   >
                     {path.action}
                     <ArrowUpRight aria-hidden="true" />

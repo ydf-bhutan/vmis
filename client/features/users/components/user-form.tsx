@@ -1,13 +1,14 @@
 "use client"
 
 import { useMemo, useState, type FormEvent, type ReactNode } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { toast } from "sonner"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Save } from "lucide-react"
+import { ArrowLeft, Save, UserRoundPlus } from "lucide-react"
 
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { FieldError } from "@/components/ui/field"
@@ -23,16 +24,22 @@ import {
 } from "@/components/ui/select"
 import {
   createManagedUser,
+  getAssignableRoles,
   toApiUserInput,
   updateManagedUser,
 } from "@/features/users/api/users-api"
-import { useRoles } from "@/features/permissions/hooks/use-roles"
 import { userQueryKeys } from "@/features/users/api/query-keys"
 import type {
   ManagedUser,
   ManagedUserInput,
+  UpdateApiUserInput,
 } from "@/features/users/types/managed-user"
-import { useVolunteerTerms } from "@/features/volunteer-terms/hooks/use-volunteer-terms"
+import { publicCatalog } from "@/features/registration/api/registration-api"
+import type {
+  DirectoryItem,
+  Organization,
+} from "@/features/registration/types/api"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { CountrySelect } from "@/features/locations/components/selectors/country-select"
 import {
   useCountryHierarchy,
@@ -41,8 +48,8 @@ import {
   useRootLocations,
 } from "@/features/locations/hooks/use-public-locations"
 import type { LocationSummary } from "@/features/locations/types"
-import { useQualifications } from "@/features/qualifications/hooks/use-qualifications"
-import { useOrganizations } from "@/features/organizations/hooks/use-organizations"
+
+const KEEP_ROLES = "__KEEP_CURRENT_ROLES__"
 
 const emptyForm: ManagedUserInput = {
   fullName: "",
@@ -152,14 +159,32 @@ export function UserForm({
 }: Props) {
   const router = useRouter()
   const queryClient = useQueryClient()
-  const rolesQuery = useRoles()
-  const volunteerTermsQuery = useVolunteerTerms()
+  const currentUser = useCurrentUser()
+  const rolesQuery = useQuery({
+    queryKey: ["assignable-roles", currentUser.data?.id],
+    queryFn: getAssignableRoles,
+    enabled: Boolean(currentUser.data?.id),
+  })
+  const volunteerTermsQuery = useQuery({
+    queryKey: ["public", "volunteer-terms"],
+    queryFn: ({ signal }) =>
+      publicCatalog<DirectoryItem>("/public/volunteer-terms", signal),
+  })
   const countriesQuery = useCountryOptions()
-  const qualificationsQuery = useQualifications({ page: 1, page_size: 100 })
-  const organizationsQuery = useOrganizations({
-    page: 1,
-    page_size: 100,
-    status: "ACTIVE",
+  const qualificationsQuery = useQuery({
+    queryKey: ["public", "qualifications"],
+    queryFn: async ({ signal }) => ({
+      data: await publicCatalog<DirectoryItem>(
+        "/public/qualifications",
+        signal
+      ),
+    }),
+  })
+  const organizationsQuery = useQuery({
+    queryKey: ["public", "organizations"],
+    queryFn: async ({ signal }) => ({
+      data: await publicCatalog<Organization>("/organizations", signal),
+    }),
   })
   const [selectedCountryId, setSelectedCountryId] = useState("")
   const [selectedLocationPath, setSelectedLocationPath] = useState<
@@ -183,7 +208,7 @@ export function UserForm({
             dzongkhag: user.dzongkhag,
             gewog: user.gewog,
             chiwog: user.chiwog,
-            role: user.role,
+            role: KEEP_ROLES,
             reasonForJoining: user.reasonForJoining,
           }
         : emptyForm,
@@ -242,7 +267,7 @@ export function UserForm({
       ),
   })
   const updateMutation = useMutation({
-    mutationFn: (payload: ReturnType<typeof toApiUserInput>) =>
+    mutationFn: (payload: UpdateApiUserInput) =>
       updateManagedUser(user!.id, payload),
     onSuccess: async () => {
       toast.success("User details updated.")
@@ -277,7 +302,8 @@ export function UserForm({
     const role = rolesQuery.data?.find(
       (item) => item.is_active && item.name === result.data.role
     )
-    if (!role) {
+    const keepRoles = mode === "edit" && result.data.role === KEEP_ROLES
+    if (!role && !keepRoles) {
       setErrors((current) => ({
         ...current,
         role: "Select a role available from the API.",
@@ -309,9 +335,9 @@ export function UserForm({
       chiwog: selectedLocationPath.length
         ? (selectedLocationPath[2]?.name ?? "")
         : result.data.chiwog,
-      role_id: role.id,
+      role_id: keepRoles ? null : role!.id,
     })
-    if (mode === "create") createMutation.mutate(payload)
+    if (mode === "create") createMutation.mutate({ ...payload, role_id: role!.id })
     else updateMutation.mutate(payload)
   }
 
@@ -335,7 +361,7 @@ export function UserForm({
           placeholder={placeholder}
           aria-invalid={Boolean(errors[key])}
           aria-describedby={errors[key] ? `${key}-error` : undefined}
-          className="h-9 bg-card"
+          className="bg-card"
         />
         {errors[key] ? (
           <FieldError id={`${key}-error`}>{errors[key]}</FieldError>
@@ -358,6 +384,7 @@ export function UserForm({
         </Label>
         <Select
           name={key}
+          items={key === "role" ? [...(mode === "edit" ? [{ value: KEEP_ROLES, label: "Keep current roles" }] : []), ...(rolesQuery.data ?? []).filter((item) => item.is_active).map((item) => ({ value: item.name, label: item.name }))] : undefined}
           disabled={
             (key === "role" && rolesQuery.isPending) ||
             (key === "volunteerTerm" && volunteerTermsQuery.isPending)
@@ -369,7 +396,7 @@ export function UserForm({
         >
           <SelectTrigger
             id={key}
-            className="w-full bg-card data-[size=default]:h-9"
+            className="w-full bg-card"
             aria-invalid={Boolean(errors[key])}
             aria-describedby={errors[key] ? `${key}-error` : undefined}
           >
@@ -384,17 +411,13 @@ export function UserForm({
             />
           </SelectTrigger>
           <SelectContent searchable>
+            {key === "role" && mode === "edit" && <SelectItem value={KEEP_ROLES}>Keep current roles</SelectItem>}
             {(key === "role"
               ? (rolesQuery.data
                   ?.filter((item) => item.is_active)
                   .map((item) => item.name) ?? [])
               : key === "volunteerTerm"
-                ? (volunteerTermsQuery.data
-                    ?.filter(
-                      (term) =>
-                        term.is_active || term.name === values.volunteerTerm
-                    )
-                    .map((term) => term.name) ?? [])
+                ? (volunteerTermsQuery.data?.map((term) => term.name) ?? [])
                 : (choices[key] ?? [])
             ).map((choice) => (
               <SelectItem key={choice} value={choice}>
@@ -406,6 +429,7 @@ export function UserForm({
         {errors[key] ? (
           <FieldError id={`${key}-error`}>{errors[key]}</FieldError>
         ) : null}
+        {key === "role" && mode === "edit" && <p className="text-xs text-muted-foreground">Current roles: {user?.role}. Keep them for profile edits; choosing another role replaces the selection.</p>}
         {key === "role" && rolesQuery.isError ? (
           <p role="alert" className="text-xs text-destructive">
             Could not load roles from the API.
@@ -446,14 +470,14 @@ export function UserForm({
             variant="outline"
             nativeButton={false}
             render={<Link href="/dashboard/users" />}
-            className="mb-5 h-8 gap-2 bg-card"
+            className="mb-5 gap-2 bg-card"
           >
             <ArrowLeft className="size-4" /> Back
           </Button>
           <div className="mb-6">
-            <h1 className="text-lg font-semibold">
+            <PageTitle icon={UserRoundPlus}>
               {mode === "create" ? "Add new user" : "Edit user details"}
-            </h1>
+            </PageTitle>
             <p className="mt-1 text-sm text-muted-foreground">
               {mode === "create"
                 ? "Create a new account and assign a user role."
@@ -526,7 +550,7 @@ export function UserForm({
             >
               <SelectTrigger
                 id="qualification"
-                className="w-full bg-card data-[size=default]:h-9"
+                className="w-full bg-card"
                 aria-invalid={Boolean(errors.qualification)}
               >
                 <SelectValue
@@ -546,16 +570,11 @@ export function UserForm({
                     {values.qualification}
                   </SelectItem>
                 ) : null}
-                {(qualificationsQuery.data?.data ?? [])
-                  .filter(
-                    (item) =>
-                      item.is_active || item.name === values.qualification
-                  )
-                  .map((item) => (
-                    <SelectItem key={item.id} value={item.name}>
-                      {item.name}
-                    </SelectItem>
-                  ))}
+                {(qualificationsQuery.data?.data ?? []).map((item) => (
+                  <SelectItem key={item.id} value={item.name}>
+                    {item.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             {errors.qualification ? (
@@ -602,10 +621,7 @@ export function UserForm({
                 update("organization", value === "none" ? "" : (value ?? ""))
               }
             >
-              <SelectTrigger
-                id="organization"
-                className="w-full bg-card data-[size=default]:h-9"
-              >
+              <SelectTrigger id="organization" className="w-full bg-card">
                 <SelectValue
                   placeholder={
                     organizationsQuery.isPending
@@ -676,7 +692,7 @@ export function UserForm({
             >
               <SelectTrigger
                 id="dzongkhag"
-                className="w-full bg-card data-[size=default]:h-9"
+                className="w-full bg-card"
                 aria-invalid={Boolean(errors.dzongkhag)}
               >
                 <SelectValue placeholder="Select Dzongkhag" />
@@ -740,7 +756,7 @@ export function UserForm({
               >
                 <SelectTrigger
                   id="gewog"
-                  className="w-full bg-card data-[size=default]:h-9"
+                  className="w-full bg-card"
                   aria-invalid={Boolean(errors.gewog)}
                 >
                   <SelectValue placeholder="Select Gewog" />
@@ -792,10 +808,7 @@ export function UserForm({
                   update("chiwog", row?.name ?? "")
                 }}
               >
-                <SelectTrigger
-                  id="chiwog"
-                  className="w-full bg-card data-[size=default]:h-9"
-                >
+                <SelectTrigger id="chiwog" className="w-full bg-card">
                   <SelectValue placeholder="Select Chiwog (optional)" />
                 </SelectTrigger>
                 <SelectContent searchable>
@@ -824,7 +837,7 @@ export function UserForm({
                   id="activationSent"
                   value={user?.activationSent ?? "Not available"}
                   disabled
-                  className="h-9 bg-card"
+                  className="bg-card"
                 />
               </div>
               <div className="space-y-2 lg:col-span-6">
@@ -833,7 +846,7 @@ export function UserForm({
                   id="lastLogin"
                   value={user?.lastLogin ?? "Not available"}
                   disabled
-                  className="h-9 bg-card"
+                  className="bg-card"
                 />
               </div>
               {statusControl ? (
@@ -856,7 +869,7 @@ export function UserForm({
                   update("reasonForJoining", event.target.value)
                 }
                 rows={4}
-                className="min-h-28 bg-card"
+                className="bg-card"
               />
             </div>
           ) : null}

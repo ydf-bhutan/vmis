@@ -86,7 +86,7 @@ export function AboutJoinSection() {
                 <Button
                   nativeButton={false}
                   render={<Link href={path.href} />}
-                  className="mt-8 w-full rounded-xl sm:w-fit"
+                  className="mt-8 w-full sm:w-fit"
                 >
                   {path.action} <ArrowUpRight aria-hidden="true" />
                 </Button>

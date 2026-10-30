@@ -52,7 +52,7 @@ export function ApplicationProgress({
               aria-current={index === current && !review ? "step" : undefined}
               onClick={() => onChange(index)}
               className={cn(
-                "relative rounded-full disabled:opacity-100",
+                "relative disabled:opacity-100",
                 index === current && !review
                   ? "border-primary-text text-primary-text"
                   : index < current || review

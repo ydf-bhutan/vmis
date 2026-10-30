@@ -42,7 +42,7 @@ docs: |
 
   `POST /api/v1/event-types`. Permission: `event_types.create`. Success: `201`.
 
-  Creates an active record. name is required, trimmed and limited to 100 characters. description is optional/null, trimmed and limited to 10000 characters; blank becomes null. No code or status field is accepted.
+  Creates an active record. name is required, trimmed and limited to 255 characters. description is optional/null, trimmed and limited to 10000 characters; blank becomes null. No code or status field is accepted.
 
   Success uses `{ success: true, message, data }`; list also includes `meta`.
   Record fields: `id`, `name`, `description`, `is_active`, `created_at`, `updated_at`.

@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.modules.permissions.catalog import RETIRED_CODES
 from app.modules.permissions.models import Permission
 from app.modules.permissions.schemas import PermissionRead
 from app.modules.permissions.services import (
@@ -29,12 +30,17 @@ async def get_grouped_permissions(
 ) -> ApiResponse[dict[str, list[PermissionRead]]]:
     rows = (
         await session.scalars(
-            select(Permission).order_by(Permission.category, Permission.code)
+            select(Permission)
+            .where(
+                Permission.is_active.is_(True), Permission.code.not_in(RETIRED_CODES)
+            )
+            .order_by(Permission.category, Permission.code)
         )
     ).all()
     grouped: defaultdict[str, list[PermissionRead]] = defaultdict(list)
     for permission in rows:
-        grouped[permission.category].append(PermissionRead.model_validate(permission))
+        reviewed = PermissionRead.model_validate(permission)
+        grouped[reviewed.category].append(reviewed)
     return ApiResponse[dict[str, list[PermissionRead]]](
         message="Permissions retrieved by module successfully", data=dict(grouped)
     )

@@ -60,6 +60,7 @@ async def retrieve_role(
 async def post_role(
     data: RoleCreate,
     _: User = Depends(require_permission("roles.create")),
+    __: User = Depends(require_permission("permissions.update")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[RoleRead]:
     role = await create_role(session, data)

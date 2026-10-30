@@ -1,4 +1,5 @@
 "use client"
+import { HeartHandshake } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import Link from "next/link"
@@ -57,6 +58,7 @@ function VolunteerList() {
         />
       </main>
     )
+  const hasFilters = Boolean([search.trim()].filter(Boolean).length || page > 1)
   return (
     <ManagementPage
       title="Volunteers"
@@ -83,11 +85,30 @@ function VolunteerList() {
         />
       </FilterBar>
       <QueryState
+        emptyIcon={HeartHandshake}
+        emptyTitle={hasFilters ? "No matching records" : "No volunteers yet"}
+        emptyMessage={
+          hasFilters
+            ? "No Volunteers match your search."
+            : "Volunteer profiles will appear here when they are available."
+        }
+        emptyAction={
+          hasFilters ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSearch("")
+                setPage(1)
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : null
+        }
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
-        emptyMessage="No Volunteers match your search."
       >
         <RecordsTable
           headers={["Volunteer", "Username", "Account status", "Actions"]}

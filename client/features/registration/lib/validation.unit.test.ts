@@ -45,17 +45,16 @@ describe("registration validation", () => {
       phone: "+97517123456",
       dateOfBirth: "2018-10-24",
     }
-    expect(
-      validateStep(0, draft, null, false, false, "new").dateOfBirth
-    ).toContain("8–24")
+    expect(validateStep(0, draft, null, false, false).dateOfBirth).toContain(
+      "8–24"
+    )
     expect(
       validateStep(
         0,
         { ...draft, dateOfBirth: "2001-10-23" },
         null,
         false,
-        false,
-        "new"
+        false
       ).dateOfBirth
     ).toContain("8–24")
     expect(
@@ -64,8 +63,7 @@ describe("registration validation", () => {
         { ...draft, dateOfBirth: "2018-10-23" },
         null,
         false,
-        false,
-        "new"
+        false
       ).dateOfBirth
     ).toBeUndefined()
   })
@@ -89,22 +87,19 @@ describe("registration validation", () => {
 
   it("requires a consent document only when policy says it is required", () => {
     const draft = { ...initialDraft, volunteerTerm: id }
-    expect(
-      validateStep(2, draft, null, false, true, "new").consent
-    ).toBeDefined()
-    expect(
-      validateStep(2, draft, null, false, false, "new").consent
-    ).toBeUndefined()
+    expect(validateStep(2, draft, null, false, true).consent).toBeDefined()
+    expect(validateStep(2, draft, null, false, false).consent).toBeUndefined()
   })
 
-  it("checks new account credentials without requiring new-account fields for an existing user", () => {
+  it("requires new-account credentials and generates the username", () => {
     const draft = {
       ...initialDraft,
       email: "test@example.com",
       password: "short",
     }
-    expect(validateAccount(draft, "new")).toHaveProperty("username")
-    expect(validateAccount(draft, "new")).toHaveProperty("confirmPassword")
-    expect(validateAccount(draft, "existing")).toEqual({})
+    expect(validateAccount(draft)).not.toHaveProperty("username")
+    expect(validateAccount(draft)).toHaveProperty("confirmPassword")
+    expect(validateAccount(draft)).toHaveProperty("firstName")
+    expect(validateAccount(draft)).toHaveProperty("password")
   })
 })

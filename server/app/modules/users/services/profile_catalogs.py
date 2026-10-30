@@ -5,10 +5,10 @@ from datetime import UTC, datetime
 from fastapi import HTTPException
 from sqlalchemy import func, select, text
 
-from app.modules.users.repositories.profile_lookups import profile_location_statement
 from app.modules.organizations.models import Organization, OrganizationMembership
-from app.modules.volunteer_terms.models.volunteer_term import VolunteerTerm
 from app.modules.qualifications.repositories import qualifications
+from app.modules.users.repositories.profile_lookups import profile_location_statement
+from app.modules.volunteer_terms.models.volunteer_term import VolunteerTerm
 from app.modules.volunteers.models import VolunteerProfile
 
 
@@ -73,7 +73,6 @@ async def synchronize_profile(db, user, data, *, actor=None, role=None, target=N
             select(OrganizationMembership)
             .where(
                 OrganizationMembership.user_id == user.id,
-                OrganizationMembership.is_primary.is_(True),
                 OrganizationMembership.status.in_(["ACTIVE", "PENDING"]),
             )
             .with_for_update()
@@ -88,12 +87,16 @@ async def synchronize_profile(db, user, data, *, actor=None, role=None, target=N
         None,
     )
     for row in current:
-        if row is not selected:
+        if row.is_primary and row is not selected:
             row.status = "LEFT"
             row.is_primary = False
             row.left_at = datetime.now(UTC)
     await db.flush()
-    if organization and selected is None:
+    if selected is not None:
+        # Reuse an existing secondary affiliation without losing its review
+        # history or violating the unique current user/organization relationship.
+        selected.is_primary = True
+    elif organization:
         # Declaring an affiliation does not bypass registration verification.
         db.add(
             OrganizationMembership(

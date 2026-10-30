@@ -14,12 +14,16 @@ from pydantic import (
 )
 
 from app.modules.badge_rules.constants import AwardMethod, Measurement, Recipient
+from app.shared.catalog_limits import (
+    CATALOG_DESCRIPTION_MAX_LENGTH,
+    CATALOG_NAME_MAX_LENGTH,
+)
 
 
 class BadgeRuleFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: str = Field(min_length=1, max_length=150)
-    description: str | None = Field(None, max_length=10000)
+    name: str = Field(min_length=1, max_length=CATALOG_NAME_MAX_LENGTH)
+    description: str | None = Field(None, max_length=CATALOG_DESCRIPTION_MAX_LENGTH)
     badge_file_id: uuid.UUID | None = None
     eligible_user_type: Recipient
     measurement_type: Measurement

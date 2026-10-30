@@ -1,4 +1,5 @@
 "use client"
+import { CatalogEditorSection as RecordPage } from "@/features/catalog-management/components/catalog-editor-section"
 import { useState, type FormEvent } from "react"
 import {
   useAdminTypeOptions,
@@ -6,10 +7,7 @@ import {
 } from "@/features/locations/hooks/use-admin-locations"
 import { useLocationMutation } from "@/features/locations/hooks/use-location-mutations"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import {
-  QueryState,
-  RecordPage,
-} from "@/features/locations/components/management-controls"
+import { QueryState } from "@/features/locations/components/management-controls"
 import {
   FormFooter,
   ToggleField,

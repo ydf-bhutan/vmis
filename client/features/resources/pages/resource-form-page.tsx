@@ -15,6 +15,8 @@ import {
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { PageTitle } from "@/components/page-title"
 import { FileUploadPicker } from "@/components/file-upload-picker"
 import {
   AlertDialog,
@@ -66,6 +68,7 @@ function formatFileSize(bytes: number) {
 
 export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
   const editing = Boolean(resourceId)
+  const access = usePermissions()
   const router = useRouter()
   const queryClient = useQueryClient()
   const options = useResourceOptions()
@@ -261,10 +264,10 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
 
       <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            <LibraryBig className="size-5" />{" "}
+          <PageTitle icon={LibraryBig}>
+            {" "}
             {editing ? "Edit Resource" : "Add Resource"}
-          </h1>
+          </PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {editing
               ? "Update the resource and its attachments."
@@ -409,7 +412,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
               placeholder="Describe what this resource contains..."
               maxLength={100000}
               rows={6}
-              className="min-h-32 resize-y bg-card"
+              className="resize-y bg-card"
             />
           </div>
 
@@ -448,22 +451,24 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
             </section>
           ) : null}
 
-          <section className="grid gap-2">
-            <Label>{editing ? "Upload New File" : "Upload Attachment"}</Label>
-            <FileUploadPicker
-              files={files}
-              onChange={setFiles}
-              progress={progress}
-              disabled={busy}
-              maxSizeBytes={options.data?.attachment.max_size_bytes}
-              mimeTypes={options.data?.attachment.mime_types ?? []}
-              accept=".pdf,.mp3,.m4a,.ogg,.mp4,.mov,.webm,application/pdf,audio/mpeg,audio/mp4,audio/ogg,video/mp4,video/quicktime,video/webm"
-              typeDescription="PDF, Audio, or Video"
-            />
-          </section>
+          {access.can("files.upload") && (
+            <section className="grid gap-2">
+              <Label>{editing ? "Upload New File" : "Upload Attachment"}</Label>
+              <FileUploadPicker
+                files={files}
+                onChange={setFiles}
+                progress={progress}
+                disabled={busy}
+                maxSizeBytes={options.data?.attachment.max_size_bytes}
+                mimeTypes={options.data?.attachment.mime_types ?? []}
+                accept=".pdf,.mp3,.m4a,.ogg,.mp4,.mov,.webm,application/pdf,audio/mpeg,audio/mp4,audio/ogg,video/mp4,video/quicktime,video/webm"
+                typeDescription="PDF, Audio, or Video"
+              />
+            </section>
+          )}
         </fieldset>
 
-        {editing && (
+        {editing && access.can("resources.archive") && (
           <section className="rounded-lg border bg-card p-5">
             <h2 className="font-semibold">
               {archived ? "Restore Resource" : "Archive Resource"}

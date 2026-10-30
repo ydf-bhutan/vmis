@@ -71,7 +71,7 @@ function PasswordField({
           type="button"
           variant="ghost"
           size="icon"
-          className="absolute top-0 right-0 size-9 text-muted-foreground"
+          className="absolute top-0 right-0 text-muted-foreground"
           aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
           aria-pressed={visible}
           disabled={pending}

@@ -18,7 +18,7 @@ from app.shared.named_catalog_service import commit_name
 
 @pytest.mark.parametrize(
     "schema,limit",
-    [(EventTypeCreate, 100), (SkillCreate, 150), (OccupationCreate, 150)],
+    [(EventTypeCreate, 255), (SkillCreate, 255), (OccupationCreate, 255)],
 )
 def test_normalization_and_payload_boundaries(schema, limit):
     assert schema(name=" Name ", description=" ").model_dump() == {

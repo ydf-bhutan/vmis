@@ -200,7 +200,7 @@ export function Calendar({
           onBlur={validateDraft}
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
-          className="h-9 rounded-r-none bg-card"
+          className="rounded-r-none bg-card"
         />
       )}
       <Popover.Root
@@ -222,6 +222,12 @@ export function Calendar({
       >
         <Popover.Trigger
           type="button"
+          render={
+            <Button
+              variant="outline"
+              size={hasTimePicker ? "default" : "icon"}
+            />
+          }
           aria-label={
             hasTimePicker
               ? "Select date and time"
@@ -229,10 +235,10 @@ export function Calendar({
           }
           aria-invalid={ariaInvalid}
           className={cn(
-            "inline-flex h-9 shrink-0 items-center justify-center border border-input bg-card text-muted-foreground outline-none hover:bg-muted focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/50",
+            "bg-card text-muted-foreground focus-visible:z-10",
             hasTimePicker
-              ? "w-full justify-between rounded-lg px-3 text-sm"
-              : "w-10 rounded-r-lg border-l-0",
+              ? "w-full justify-between"
+              : "rounded-l-none border-l-0",
             ariaInvalid && "border-destructive"
           )}
         >
@@ -247,7 +253,7 @@ export function Calendar({
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner sideOffset={6} className="z-50 outline-none">
-            <Popover.Popup className="w-[312px] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
+            <Popover.Popup className="w-[312px] rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-lg outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
               <div className="mb-3 flex items-center justify-between gap-1">
                 <Button
                   type="button"
@@ -280,7 +286,8 @@ export function Calendar({
                 >
                   <SelectTrigger
                     aria-label="Select month"
-                    className="h-8 min-w-[112px] px-2 text-xs"
+                    size="sm"
+                    className="min-w-[112px] px-2 text-xs"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -305,7 +312,8 @@ export function Calendar({
                 >
                   <SelectTrigger
                     aria-label="Select year"
-                    className="h-8 min-w-[82px] px-2 text-xs"
+                    size="sm"
+                    className="min-w-[82px] px-2 text-xs"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -359,9 +367,11 @@ export function Calendar({
                     const isToday = iso === dateToIso(new Date())
                     const isDisabled = disabled?.(date) ?? false
                     return (
-                      <button
+                      <Button
                         key={iso}
                         type="button"
+                        variant="ghost"
+                        size="icon-sm"
                         role="gridcell"
                         aria-selected={isSelected}
                         aria-label={date.toLocaleDateString("en", {
@@ -370,7 +380,7 @@ export function Calendar({
                         disabled={isDisabled}
                         onClick={() => selectDate(date)}
                         className={cn(
-                          "mx-auto flex size-9 items-center justify-center rounded-md text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30",
+                          "mx-auto text-sm hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30",
                           !isCurrentMonth && "text-muted-foreground/50",
                           isToday &&
                             !isSelected &&
@@ -380,7 +390,7 @@ export function Calendar({
                         )}
                       >
                         {date.getDate()}
-                      </button>
+                      </Button>
                     )
                   })}
                 </div>

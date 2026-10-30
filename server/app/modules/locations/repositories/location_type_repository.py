@@ -40,6 +40,7 @@ async def list_filtered(
     level_order: int | None = None,
     is_active: bool | None = True,
     search: str | None = None,
+    sort: str | None = None,
 ):
     statement = select(LocationType).join(Country)
     if is_active is True:
@@ -59,10 +60,21 @@ async def list_filtered(
     return await paginate_statement(
         session,
         statement.order_by(
-            LocationType.level_order,
-            LocationType.sort_order,
-            LocationType.name,
-            LocationType.id,
+            *(
+                (
+                    LocationType.name.desc()
+                    if sort == "-name"
+                    else LocationType.name.asc(),
+                    LocationType.id,
+                )
+                if sort
+                else (
+                    LocationType.level_order,
+                    LocationType.sort_order,
+                    LocationType.name,
+                    LocationType.id,
+                )
+            )
         ),
         pagination,
     )

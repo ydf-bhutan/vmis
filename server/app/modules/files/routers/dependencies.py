@@ -1,4 +1,4 @@
-from fastapi import Depends
+from fastapi import Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -20,3 +20,22 @@ def get_file_service(
     db: AsyncSession = Depends(get_db), settings: Settings = Depends(get_settings)
 ) -> FileService:
     return FileService(db, settings)
+
+
+def require_file_permission(permission_code: str):
+    """Declare route access without replacing file ownership/domain authorization."""
+
+    async def dependency(actor: FileActor = Depends(get_file_actor)) -> FileActor:
+        actor.require(permission_code)
+        return actor
+
+    return dependency
+
+
+def require_any_file_permission(*permission_codes: str):
+    async def dependency(actor: FileActor = Depends(get_file_actor)) -> FileActor:
+        if not actor.permissions.intersection(permission_codes):
+            raise HTTPException(403, "Insufficient permissions")
+        return actor
+
+    return dependency

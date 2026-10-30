@@ -54,7 +54,7 @@ export function AssistantComposer({
       <Label htmlFor="assistant-message" className="sr-only">
         Your message
       </Label>
-      <InputGroup className="rounded-2xl bg-card! opacity-100! shadow-[0_2px_12px_-6px_rgb(0_0_0/0.12)]">
+      <InputGroup className="bg-card! opacity-100! shadow-[0_2px_12px_-6px_rgb(0_0_0/0.12)]">
         <InputGroupTextarea
           ref={composer}
           id="assistant-message"
@@ -63,7 +63,7 @@ export function AssistantComposer({
           placeholder="Ask Vimo to help with your programme…"
           maxLength={MAX_PROMPT_LENGTH}
           disabled={busy}
-          className="min-h-24 px-4 pt-4 text-base leading-6 md:text-sm"
+          className="px-4 pt-4 text-base leading-6 md:text-sm"
           aria-describedby="assistant-message-help"
           onKeyDown={(event) => {
             if (
@@ -138,7 +138,8 @@ export function AssistantComposer({
             >
               <SelectTrigger
                 aria-label="Assistant task"
-                className="h-8! max-w-[175px] border-0 bg-transparent px-2 text-[11px] shadow-none sm:max-w-[240px]"
+                size="sm"
+                className="max-w-[175px] border-0 bg-transparent px-2 text-[11px] shadow-none sm:max-w-[240px]"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -162,7 +163,6 @@ export function AssistantComposer({
               size="icon"
               aria-label="Send"
               disabled={!prompt.trim()}
-              className="rounded-xl"
             >
               <ArrowUp />
             </Button>

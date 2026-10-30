@@ -3,10 +3,17 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.shared.catalog_limits import (
+    CATALOG_DESCRIPTION_MAX_LENGTH,
+    CATALOG_NAME_MAX_LENGTH,
+)
+
 
 class VolunteerTermCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=150)
-    description: str | None = Field(default=None, max_length=10_000)
+    name: str = Field(min_length=1, max_length=CATALOG_NAME_MAX_LENGTH)
+    description: str | None = Field(
+        default=None, max_length=CATALOG_DESCRIPTION_MAX_LENGTH
+    )
     duration_years: int = Field(ge=1, le=100)
 
     @field_validator("name")

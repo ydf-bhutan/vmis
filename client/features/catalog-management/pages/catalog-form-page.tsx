@@ -1,5 +1,12 @@
 "use client"
 
+import { PageTitle } from "@/components/page-title"
+import {
+  CATALOG_NAME_MAX_LENGTH,
+  CATALOG_DESCRIPTION_MAX_LENGTH,
+} from "@/features/catalog-management/lib/catalog-limits"
+import { CatalogCharacterCount } from "@/features/catalog-management/components/catalog-character-count"
+
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -8,14 +15,6 @@ import { ArrowLeft, BadgeCheck, BriefcaseBusiness, Shapes } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
 
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogDescription,
-  AlertDialogPopup,
-  AlertDialogPortal,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -23,13 +22,8 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
-import {
-  catalogKeys,
-  deleteCatalogRecord,
-  saveCatalogRecord,
-} from "../api/catalog-api"
+import { catalogKeys, saveCatalogRecord } from "../api/catalog-api"
 import { useCatalogRecord } from "../hooks/use-catalog"
-import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   catalogConfig,
   type CatalogInput,
@@ -47,8 +41,6 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
         : BadgeCheck
   const router = useRouter()
   const queryClient = useQueryClient()
-  const access = usePermissions()
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [name, setName] = useState(record?.name ?? "")
   const [description, setDescription] = useState(record?.description ?? "")
   const [errors, setErrors] = useState<{ name?: string; description?: string }>(
@@ -66,22 +58,16 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
     description: z
       .string()
       .trim()
-      .max(10000, "Description must be 10,000 characters or fewer."),
+      .max(
+        CATALOG_DESCRIPTION_MAX_LENGTH,
+        "Description must be 10,000 characters or fewer."
+      ),
   })
   const mutation = useMutation({
     mutationFn: (input: CatalogInput) =>
       saveCatalogRecord(kind, input, record?.id),
     onSuccess: async () => {
       toast.success(`${config.singular} ${record ? "updated" : "created"}.`)
-      await queryClient.invalidateQueries({ queryKey: catalogKeys.all(kind) })
-      router.push(`/dashboard/${kind}`)
-    },
-    onError: (error) => toast.error(error.message),
-  })
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteCatalogRecord(kind, record!.id),
-    onSuccess: async () => {
-      toast.success(`${config.singular} deleted.`)
       await queryClient.invalidateQueries({ queryKey: catalogKeys.all(kind) })
       router.push(`/dashboard/${kind}`)
     },
@@ -116,10 +102,9 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
         <ArrowLeft className="size-4" />
         Back
       </Button>
-      <h1 className="mt-6 flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
-        <Icon className="size-5 shrink-0" />
+      <PageTitle icon={Icon} className="mt-6">
         {record ? "Edit" : "Add"} {config.singular}
-      </h1>
+      </PageTitle>
       <p className="mt-1 text-sm text-muted-foreground">
         {record
           ? `Update this ${config.singular.toLowerCase()}'s name and description.`
@@ -145,6 +130,10 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
             placeholder="Name"
             className="bg-card"
           />
+          <CatalogCharacterCount
+            value={name}
+            maxLength={CATALOG_NAME_MAX_LENGTH}
+          />
           {errors.name && (
             <FieldError id="catalog-name-error">{errors.name}</FieldError>
           )}
@@ -157,22 +146,23 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
             id="catalog-description"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            maxLength={10000}
+            maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
             rows={6}
             aria-invalid={Boolean(errors.description)}
             aria-describedby="catalog-description-help"
             disabled={mutation.isPending}
             placeholder={`Describe this ${config.singular.toLowerCase()} (optional)`}
-            className="min-h-36 resize-y bg-card"
+            className="resize-y bg-card"
           />
           <div id="catalog-description-help">
             {errors.description && (
               <FieldError>{errors.description}</FieldError>
             )}
-            <p className="text-xs text-muted-foreground">
-              Plain text · {description.length.toLocaleString()} / 10,000
-              characters
-            </p>
+            <CatalogCharacterCount
+              value={description}
+              maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+              plainText
+            />
           </div>
         </div>
         {mutation.isError && (
@@ -181,73 +171,19 @@ function Form({ kind, record }: { kind: CatalogKind; record?: CatalogRecord }) {
           </p>
         )}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          {record && access.can(`${config.permission}.delete`) && (
-            <Button
-              type="button"
-              variant="destructive"
-              className="sm:mr-auto"
-              disabled={mutation.isPending || deleteMutation.isPending}
-              onClick={() => {
-                deleteMutation.reset()
-                setConfirmDelete(true)
-              }}
-            >
-              Delete {config.singular}
-            </Button>
-          )}
           <Button
             type="button"
             variant="outline"
-            disabled={mutation.isPending || deleteMutation.isPending}
+            disabled={mutation.isPending}
             onClick={() => router.push(`/dashboard/${kind}`)}
           >
             Cancel
           </Button>
-          <Button
-            type="submit"
-            disabled={mutation.isPending || deleteMutation.isPending}
-          >
+          <Button type="submit" disabled={mutation.isPending}>
             {mutation.isPending ? "Saving…" : record ? "Save Changes" : "Add"}
           </Button>
         </div>
       </form>
-      <AlertDialog
-        open={confirmDelete}
-        onOpenChange={(open) => {
-          if (!open && !deleteMutation.isPending) setConfirmDelete(false)
-        }}
-      >
-        <AlertDialogPortal>
-          <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>Delete {config.singular}?</AlertDialogTitle>
-            <AlertDialogDescription className="wrap-anywhere">
-              Permanently delete “{record?.name}”? This cannot be undone.
-            </AlertDialogDescription>
-            {deleteMutation.isError && (
-              <p role="alert" className="text-sm text-destructive">
-                {deleteMutation.error.message}
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                disabled={deleteMutation.isPending}
-                onClick={() => setConfirmDelete(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={deleteMutation.isPending}
-                onClick={() => deleteMutation.mutate()}
-              >
-                {deleteMutation.isPending ? "Deleting…" : "Delete"}
-              </Button>
-            </div>
-          </AlertDialogPopup>
-        </AlertDialogPortal>
-      </AlertDialog>
     </main>
   )
 }
@@ -280,9 +216,7 @@ function Content({ kind, recordId }: { kind: CatalogKind; recordId?: string }) {
           Back
         </Button>
         <div role="alert" className="mt-6 rounded-lg border bg-card p-5">
-          <h1 className="font-semibold">
-            {catalogConfig[kind].singular} unavailable
-          </h1>
+          <PageTitle>{catalogConfig[kind].singular} unavailable</PageTitle>
           <p className="mt-2 text-sm text-muted-foreground">
             {query.error.message}
           </p>

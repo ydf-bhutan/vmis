@@ -1,7 +1,9 @@
 "use client"
+import { UsersRound } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
 import { useMemberships, useReviewMembership } from "../hooks/use-memberships"
@@ -84,6 +86,9 @@ function MembershipList() {
         />
       </main>
     )
+  const hasFilters = Boolean(
+    [status, organization?.id].filter(Boolean).length || page > 1
+  )
   return (
     <ManagementPage
       title="Membership Requests"
@@ -128,11 +133,33 @@ function MembershipList() {
         />
       </FilterBar>
       <QueryState
+        emptyIcon={UsersRound}
+        emptyTitle={
+          hasFilters ? "No matching records" : "No membership requests yet"
+        }
+        emptyMessage={
+          hasFilters
+            ? "No membership requests match the selected filters."
+            : "Membership requests will appear here for review."
+        }
+        emptyAction={
+          hasFilters ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setStatus("PENDING")
+                setOrganization(null)
+                setPage(1)
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : null
+        }
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
-        emptyMessage="No membership requests match the selected filters."
       >
         <RecordsTable
           headers={[
@@ -194,6 +221,7 @@ function MembershipDetails({
   membership: Membership
   onClose: () => void
 }) {
+  const currentUser = useCurrentUser()
   const access = usePermissions(),
     mutation = useReviewMembership(),
     [action, setAction] = useState<"approve" | "reject" | null>(null)
@@ -229,7 +257,7 @@ function MembershipDetails({
             ["Left", formatDate(row.left_at)],
           ]}
         />
-        {row.status === "PENDING" &&
+        {row.user_id !== currentUser.data?.id && row.status === "PENDING" &&
           access.can("organizations.memberships.review") && (
             <div className="flex gap-2">
               <Button

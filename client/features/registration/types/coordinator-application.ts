@@ -3,7 +3,6 @@ import type {
   PersonalDraft,
 } from "@/features/registration/types/registration"
 export type CoordinatorKind = "cluster" | "dzongkhag"
-export type AccountMode = "new" | "existing"
 export type ApplicationStep =
   "account" | "verification" | "details" | "scope" | "application"
 export type CoordinatorDraft = PersonalDraft &

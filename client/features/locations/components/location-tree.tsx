@@ -12,6 +12,11 @@ import {
 } from "@/features/locations/components/management-controls"
 import type { LocationSummary, LocationType } from "@/features/locations/types"
 
+import {
+  BulkSelectAll,
+  BulkSelectRow,
+} from "@/features/catalog-management/components/catalog-bulk-actions"
+
 type TreeProps = {
   countryId: string
   types: LocationType[]
@@ -42,6 +47,7 @@ function TreeNode({
   return (
     <li className="min-w-0">
       <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border/60 px-3 py-3">
+        {depth === 0 && <BulkSelectRow id={row.id} name={row.name} />}
         {mayHaveChildren && depth < 63 ? (
           <Button
             variant="ghost"
@@ -143,8 +149,16 @@ export function LocationTree({
   footer,
   ...props
 }: TreeProps & { rows: LocationSummary[]; footer?: ReactNode }) {
+  const access = usePermissions()
   return (
     <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+      {(access.can("locations.areas.delete") ||
+        access.can("locations.areas.deactivate") ||
+        access.can("locations.areas.activate")) && (
+        <div className="border-b p-3 text-sm">
+          <BulkSelectAll>Select root locations on this page</BulkSelectAll>
+        </div>
+      )}
       <ul
         aria-label="Location hierarchy"
         className="min-w-0 [&>li:last-child>div:first-child]:border-b-0"

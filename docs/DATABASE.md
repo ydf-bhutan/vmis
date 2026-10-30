@@ -32,6 +32,35 @@ PostgreSQL/asyncpg is required. Setup documentation recommends PostgreSQL 17; id
 
 Historical `legacy_*` tables may remain in migrated databases; Alembic excludes them from automatic schema-diff removal. Event management, registration, and attendance tables are implemented; verified-hour ledger, portfolio, issued award/certificate and GYA tables are not.
 
+Application sessions and Alembic both call `app.db.models.register_models()` so
+standalone commands and schema comparison include every domain, including
+testimonials, the Resource Library and notifications. Event reports use a unique
+`event_id` constraint and a separate lookup index, matching the published migration.
+
+Revision `20261030_0052` adds `users.auth_version` and bounded
+`email_verifications.failed_attempts`, retires old long-token challenges, and
+enforces one unconsumed challenge per user. A user/creation-time index supports
+the resend limit. Six-digit codes are purpose-separated HMAC values bound to a
+random challenge UUID; `token_hash` stores a separate keyed verifier. Outbox and
+email-job context hold IDs only. Confirmation atomically consumes the challenge,
+verifies email, rotates credentials and revokes refresh sessions. Downgrade refuses
+to remove the credential version after verification has rotated an account.
+
+For an explicitly authorized **development reset**, back up the full database and
+verify a restore into a disposable database before rebuilding from migrations.
+Historical migrations can recreate superseded geography tables and compatibility
+copies of countries, organizations, audit logs and framework catalogs, depending on
+which merged branch executes first. Inventory these against the full model registry.
+After a full reset, confirmed archives can be removed in dependency order using
+ordinary restricted drops; no application model or route reads them. Do not turn
+this into a blanket `legacy_*` drop on a database
+whose historical records must be preserved. Keep applied migration history intact.
+Seed the configured administrator/RBAC, organization types and reviewed Bhutan
+hierarchy with `app.seeders.seed_rbac`, `app.seeders.seed_organization_types` and
+`app.seeders.seed_bhutan_locations`; the geography seeder also loads countries.
+Run `alembic check` and the schema-integrity integration tests against the result.
+Database resets do not delete objects from private file storage.
+
 ## Relationship overview
 
 ```mermaid
@@ -100,13 +129,15 @@ This is a selected FK relationship diagram, not an exhaustive ERD or a claim of 
 - Membership/assignment/consent partial uniqueness preserves current/primary invariants while retaining history.
 - File READY/deletion/purge/session/checksum states are constrained; physical JSONB `metadata` is exposed as `File.attributes` because SQLAlchemy reserves the name.
 - User deletion is retained soft deletion. Some FK ON DELETE behavior exists for physical deletion, but it does not authorize bypassing domain retention policies.
+- Revision `20261030_0051` scopes case-insensitive email/username uniqueness to `users.deleted_at IS NULL`. Retained deleted accounts keep their original identifiers while fresh accounts may reuse them. Login and duplicate lookup exclude deleted rows; inactive but undeleted accounts still reserve identifiers. Profile CID uniqueness remains global. Downgrade refuses duplicate retained login identifiers before changing indexes.
 - Service transactions own commits. Onboarding promotion, records, action histories, audit and outbox must commit together. Lock order and independent-session concurrency tests matter.
 
 See [business rules](BUSINESS_RULES.md) and exact model/migration definitions for deletion and scope.
 
 ## Migration history
 
-The observed source head is **20261023_0046**, not an asserted applied DB revision.
+The source head is **20261030_0052**. An application's applied revision must be
+checked against its configured database.
 
 ```mermaid
 flowchart LR
@@ -166,6 +197,8 @@ Use `upgrade head` with this unified graph rather than bypassing the conflict wi
 `upgrade heads`.
 
 ## Schema-change procedure
+
+Categories & Frameworks text limits are standardized by revision `20261028_0047`: human-readable names use `VARCHAR(255)` and descriptions use `TEXT` with a 10,000-character CHECK constraint. This includes geographic names/local names while preserving ISO codes and other identifiers. Upgrade widens name columns and refuses any previously unconstrained descriptions over the maximum rather than truncating them. Downgrade preflights all narrower limits and refuses incompatible content before DDL. This revision is source-controlled; its presence does not establish that an application database has been migrated.
 
 From `server/`, inspect revision files/graph and the approved target before mutation:
 

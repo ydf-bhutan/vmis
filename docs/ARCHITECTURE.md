@@ -42,7 +42,7 @@ Routes are thin wrappers over `features/`; installed primitives are in `componen
 
 [Authenticated transport](../client/lib/api/authenticated-request.ts) obtains a memory bearer token, deduplicates refresh, and retries once on 401. [HTTP transport](../client/lib/api/http.ts) applies credentialed JSON/no-store requests, abort propagation and `ApiError`. Guest onboarding has a specialized owner-aware wrapper for recovery after uncertain submissions. Direct presigned PUT and streaming SSE are intentional exceptions, not invitations to create more ad hoc API clients.
 
-Newer private queries include account IDs and invalidate affected families. Older users/RBAC/audit/location queries are not uniformly account-keyed. See [status](PROJECT_STATUS.md) before assuming cross-account cache isolation.
+Newer private queries include account IDs and invalidate affected families. Older users/RBAC/audit/location queries are not uniformly account-keyed. Login/logout cancel and clear all query families, and session revision checks reject stale refresh responses after account changes. Continue including identity in new private keys. See the [permission model](PERMISSIONS.md) for the route and component policy.
 
 ## Backend composition and transactions
 

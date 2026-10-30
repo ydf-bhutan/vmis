@@ -9,6 +9,7 @@ import {
   type ComponentProps,
 } from "react"
 import { ChevronDown, RotateCcw, SlidersHorizontal } from "lucide-react"
+import { ListToolbar } from "@/components/list-toolbar"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -25,6 +26,8 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
+import { TableSortButton } from "@/components/ui/table-sort"
+import { ariaSort, type SortDirection } from "@/lib/table-sort"
 
 // Only primary toolbar controls use compact menus; forms and advanced filters
 // keep their labeled selects.
@@ -40,6 +43,8 @@ export function FilterBar({
   total,
   noun = "records",
   showCount = true,
+  action,
+  filterLabel = "Filters",
 }: {
   children: ReactNode
   advanced?: ReactNode
@@ -50,20 +55,41 @@ export function FilterBar({
   total?: number
   noun?: string
   showCount?: boolean
+  action?: ReactNode
+  filterLabel?: string
 }) {
   const [open, setOpen] = useState(false)
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="mb-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
+      <ListToolbar
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="shrink-0 bg-card text-muted-foreground"
+              aria-label="Refresh records"
+              title="Refresh records"
+            >
+              <RotateCcw
+                className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+            </Button>
+            {action}
+          </>
+        }
+      >
         <FilterToolbarContext.Provider value={true}>
           {children}
         </FilterToolbarContext.Provider>
         {advanced && (
           <CollapsibleTrigger
-            render={<Button variant="outline" className="h-9 gap-2 bg-card" />}
+            render={<Button variant="outline" className="gap-2 bg-card" />}
           >
             <SlidersHorizontal className="size-4 text-muted-foreground" />
-            Filters
+            {filterLabel}
             <ChevronDown
               className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`}
             />
@@ -72,8 +98,8 @@ export function FilterBar({
         {activeCount > 0 && (
           <Button
             variant="ghost"
-            size="sm"
-            className="h-9 text-muted-foreground"
+
+            className="text-muted-foreground"
             onClick={onClear}
           >
             <RotateCcw className="size-3.5" />
@@ -85,22 +111,9 @@ export function FilterBar({
             {activeCount} {activeCount === 1 ? "filter" : "filters"} applied
           </Badge>
         )}
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onRefresh}
-          disabled={refreshing}
-          className="ml-auto size-9 shrink-0 bg-card text-muted-foreground"
-          aria-label="Refresh records"
-          title="Refresh records"
-        >
-          <RotateCcw
-            className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
-          />
-        </Button>
-      </div>
+      </ListToolbar>
       {advanced && (
-        <CollapsibleContent className="rounded-lg border border-border bg-card [&_[data-slot=select-trigger]]:h-9!">
+        <CollapsibleContent className="rounded-lg border border-border bg-card">
           <div className="grid items-start gap-5 p-4 sm:p-5 lg:grid-cols-2">
             {advanced}
           </div>
@@ -162,10 +175,14 @@ export function RecordsTable({
   headers,
   children,
   footer,
+  selection,
+  sort,
 }: {
   headers: string[]
   children: ReactNode
   footer?: ReactNode
+  selection?: ReactNode
+  sort?: { column: number; direction: SortDirection; onToggle: () => void }
 }) {
   const rows = Children.toArray(children)
   const statusIndex = headers.findIndex((header) =>
@@ -178,12 +195,28 @@ export function RecordsTable({
         <Table className="[&_td]:px-3 [&_td]:py-2.5 [&_td]:align-middle [&_td_[data-slot=button][data-variant=link]]:font-medium [&_td_[data-slot=button][data-variant=link]]:text-foreground [&_td:first-child]:max-w-sm [&_td:last-child]:w-16 [&_td:last-child]:text-right">
           <TableHeader>
             <TableRow className="bg-muted/60 hover:bg-muted/60">
-              {headers.map((header) => (
+              {headers.map((header, index) => (
                 <TableHead
                   key={header}
+                  aria-sort={
+                    sort?.column === index
+                      ? ariaSort(sort.direction)
+                      : undefined
+                  }
                   className="h-10 px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground last:text-right"
                 >
-                  {header}
+                  <span className="inline-flex items-center gap-3">
+                    {index === 0 && selection}
+                    {sort?.column === index ? (
+                      <TableSortButton
+                        label={header}
+                        direction={sort.direction}
+                        onSort={sort.onToggle}
+                      />
+                    ) : (
+                      header
+                    )}
+                  </span>
                 </TableHead>
               ))}
             </TableRow>
@@ -191,6 +224,23 @@ export function RecordsTable({
           <TableBody>{children}</TableBody>
         </Table>
       </div>
+      {sort && (
+        <div className="flex justify-end border-b border-border px-4 py-2 md:hidden">
+          <TableSortButton
+            label={headers[sort.column]}
+            direction={sort.direction}
+            onSort={sort.onToggle}
+          />
+        </div>
+      )}
+      {selection && (
+        <div className="border-b p-4 md:hidden">
+          {selection}
+          <span className="ml-3 text-sm text-muted-foreground">
+            Select this page
+          </span>
+        </div>
+      )}
       <div className="divide-y divide-border md:hidden">
         {rows.map((row, rowIndex) => {
           if (!isValidElement<{ children: ReactNode }>(row)) return null
