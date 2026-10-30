@@ -18,7 +18,7 @@ http:
 runtime:
   variables:
     - name: admin_password
-      value: Pelden@w2002
+      value: vmis_admin@123
   scripts:
     - type: after-response
       code: |-
