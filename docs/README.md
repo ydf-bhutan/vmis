@@ -10,7 +10,7 @@ This is the navigation layer for developers and coding agents. The application w
 | Find code                             | [Codebase map](CODEBASE_MAP.md)              | The nearest feature/domain and its existing README                              |
 | Frontend feature                      | [client instructions](../client/AGENTS.md)   | [Architecture](ARCHITECTURE.md), actual API consumer and shared UI              |
 | Backend feature                       | [server instructions](../server/AGENTS.md)   | [API](API.md), [business rules](BUSINESS_RULES.md), domain tests                |
-| Authentication / permission change    | [Security](SECURITY.md)                      | Actor/scope helpers, seeder defaults, integration/concurrency tests             |
+| Authentication / permission change    | [Security](SECURITY.md)                      | [Permission model](PERMISSIONS.md), actor/scope helpers, integration/concurrency tests             |
 | Schema / migration                    | [Database](DATABASE.md)                      | Model registry, Alembic graph and actual constraints                            |
 | Setup / debugging                     | [Development guide](DEVELOPMENT_GUIDE.md)    | Existing [client](../client/README.md) and [server](../server/README.md) guides |
 | Tests                                 | [Testing](TESTING.md)                        | Fixture guards and the selected test/script implementation                      |

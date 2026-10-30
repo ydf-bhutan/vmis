@@ -92,10 +92,14 @@ def test_sdg_number_is_validated_when_supplied(number):
         SdgCreate(number=number, name="Invalid")
 
 
-@pytest.mark.parametrize("name", ["", "   ", "a" * 151])
+@pytest.mark.parametrize("name", ["", "   ", "a" * 256])
 def test_sdg_name_is_validated(name):
     with pytest.raises(ValidationError):
         SdgCreate(name=name)
+
+
+def test_sdg_name_accepts_the_standard_255_character_limit():
+    assert SdgCreate(name="a" * 255).name == "a" * 255
 
 
 @pytest.mark.asyncio

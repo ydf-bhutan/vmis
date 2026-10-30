@@ -34,6 +34,7 @@ import {
 import { useRoles } from "@/features/permissions/hooks/use-roles"
 import { usePermissionCatalog } from "@/features/permissions/hooks/use-permission-catalog"
 import { updateRoleStatus } from "@/features/permissions/api/rbac-api"
+import { userQueryKeys } from "@/features/users/api/query-keys"
 import { rolePermissionKeys } from "@/features/permissions/api/query-keys"
 
 type StatusFilter = "all" | "active" | "inactive"
@@ -41,7 +42,14 @@ type StatusFilter = "all" | "active" | "inactive"
 export function RolesPermissionsPage() {
   const access = usePermissions()
   const rolesQuery = useRoles()
-  const permissionsQuery = usePermissionCatalog()
+  const canReadPermissions = access.can("permissions.read")
+  const canManageRoles = access.can([
+    "roles.read",
+    "roles.update",
+    "permissions.update",
+    "permissions.read",
+  ])
+  const permissionsQuery = usePermissionCatalog(canReadPermissions)
   const queryClient = useQueryClient()
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<StatusFilter>("all")
@@ -57,6 +65,7 @@ export function RolesPermissionsPage() {
         variables.isActive ? "Role activated." : "Role deactivated."
       )
       await queryClient.invalidateQueries({ queryKey: rolePermissionKeys.all })
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.current() })
     },
     onError: (error) =>
       toast.error(
@@ -104,7 +113,8 @@ export function RolesPermissionsPage() {
         </div>
       </div>
 
-      {rolesQuery.isError || permissionsQuery.isError ? (
+      {rolesQuery.isError ||
+      (canReadPermissions && permissionsQuery.isError) ? (
         <div
           role="alert"
           className="mb-4 rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
@@ -116,7 +126,7 @@ export function RolesPermissionsPage() {
             size="sm"
             onClick={() => {
               void rolesQuery.refetch()
-              void permissionsQuery.refetch()
+              if (canReadPermissions) void permissionsQuery.refetch()
             }}
             className="ml-1 h-auto p-0"
           >
@@ -128,7 +138,11 @@ export function RolesPermissionsPage() {
       <ListToolbar
         className="mb-4"
         actions={
-          access.can("roles.create") && (
+          access.can([
+            "roles.create",
+            "permissions.update",
+            "permissions.read",
+          ]) && (
             <Button
               nativeButton={false}
               render={<Link href="/dashboard/roles-permissions/new" />}
@@ -181,7 +195,8 @@ export function RolesPermissionsPage() {
         </DropdownMenu>
       </ListToolbar>
 
-      {rolesQuery.isPending || permissionsQuery.isPending ? (
+      {rolesQuery.isPending ||
+      (canReadPermissions && permissionsQuery.isPending) ? (
         <div
           role="status"
           aria-label="Loading roles"
@@ -191,7 +206,8 @@ export function RolesPermissionsPage() {
             <Skeleton key={index} className="h-11 w-full" />
           ))}
         </div>
-      ) : (rolesQuery.isError || permissionsQuery.isError) &&
+      ) : (rolesQuery.isError ||
+          (canReadPermissions && permissionsQuery.isError)) &&
         filteredRoles.length === 0 ? null : filteredRoles.length === 0 ? (
         <ListEmptyState
           icon={SlidersHorizontal}
@@ -204,7 +220,11 @@ export function RolesPermissionsPage() {
             setPage(1)
           }}
           createAction={
-            access.can("roles.create") && (
+            access.can([
+              "roles.create",
+              "permissions.update",
+              "permissions.read",
+            ]) && (
               <Button
                 nativeButton={false}
                 render={<Link href="/dashboard/roles-permissions/new" />}
@@ -262,41 +282,48 @@ export function RolesPermissionsPage() {
                     </TableCell>
                     <TableCell className="px-4 py-2.5">
                       <span className="rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs tabular-nums">
-                        {role.permissions.length}/{permissionCount}
+                        {role.permissions.length}
+                        {canReadPermissions ? `/${permissionCount}` : ""}
                       </span>
                     </TableCell>
                     <TableCell className="px-4 py-2.5">
                       <div className="flex items-center gap-2">
-                        <Switch
-                          className="shrink-0"
-                          checked={role.is_active}
-                          onCheckedChange={(checked) =>
-                            toggleStatus(role.id, checked)
-                          }
-                          disabled={
-                            statusMutation.isPending || role.code === "ADMIN"
-                          }
-                          aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
-                        />
+                        {access.can("roles.update") &&
+                          role.code !== "ADMIN" && (
+                            <Switch
+                              className="shrink-0"
+                              checked={role.is_active}
+                              onCheckedChange={(checked) =>
+                                toggleStatus(role.id, checked)
+                              }
+                              disabled={
+                                statusMutation.isPending ||
+                                role.code === "ADMIN"
+                              }
+                              aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
+                            />
+                          )}
                         <Badge variant={role.is_active ? "active" : "inactive"}>
                           {role.is_active ? "Active" : "Inactive"}
                         </Badge>
                       </div>
                     </TableCell>
                     <TableCell className="px-3 py-2">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        nativeButton={false}
-                        render={
-                          <Link
-                            href={`/dashboard/roles-permissions/${role.id}/edit`}
-                          />
-                        }
-                        aria-label={`Edit ${role.name}`}
-                      >
-                        <EllipsisVertical className="size-4" />
-                      </Button>
+                      {canManageRoles && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          nativeButton={false}
+                          render={
+                            <Link
+                              href={`/dashboard/roles-permissions/${role.id}/edit`}
+                            />
+                          }
+                          aria-label={`Edit ${role.name}`}
+                        >
+                          <EllipsisVertical className="size-4" />
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

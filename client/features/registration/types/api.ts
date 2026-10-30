@@ -35,11 +35,14 @@ export type OnboardingStatus = {
   account: { created: boolean; email_verified: boolean }
   volunteer: {
     volunteer_role: boolean
+    profile_complete?: boolean
+    consent_required?: boolean
     consent_status: string | null
     organization_membership_status: string | null
     eligible_for_participation: boolean
     blocking_reasons: string[]
   }
+  coordinator_applications?: Application[]
 }
 export type SavedRecord = { id: string; status: string }
 export type OrganizationRequest = SavedRecord & {
@@ -64,14 +67,23 @@ export type Application = SavedRecord & {
   experience: string | null
   supporting_file_id: string | null
   psea_certificate_file_id: string | null
+  submitted_at?: string
+  review_comment?: string | null
 }
 export type Membership = SavedRecord & {
   organization_id: string
   is_primary: boolean
 }
-export type Consent = SavedRecord & { document_file_id: string }
+export type Consent = SavedRecord & {
+  document_file_id: string
+  guardian_name?: string
+  guardian_relationship?: string
+  guardian_phone?: string
+  guardian_email?: string | null
+  review_comment?: string | null
+}
 export type AccountInput = {
-  username: string
+  username?: string
   email: string
   password: string
   first_name: string
@@ -83,4 +95,5 @@ export type Verification = {
   email_verified: boolean
   delivery_status: string
   expires_at: string | null
+  resend_available_at: string | null
 }

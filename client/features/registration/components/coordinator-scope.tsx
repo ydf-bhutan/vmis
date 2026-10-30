@@ -133,9 +133,11 @@ export function CoordinatorScope({
           countryId={draft.country}
           locationId={draft.dzongkhag}
           selected={draft.organizationId}
+          selectedName={draft.organizationName}
           onSelect={onSelectOrganization}
           onRequest={() => onRequestChange(true)}
           error={errors.organizationId}
+          disabled={disabled}
         />
       )}
     </div>

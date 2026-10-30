@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/sidebar"
 import {
   ChevronsUpDownIcon,
+  ClipboardListIcon,
   UserRoundIcon,
   ShieldCheckIcon,
   LogOutIcon,
@@ -74,6 +75,12 @@ export function NavUser() {
               <DropdownMenuItem render={<Link href="/dashboard/settings" />}>
                 <UserRoundIcon />
                 Account settings
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                render={<Link href="/dashboard/my-coordinator-applications" />}
+              >
+                <ClipboardListIcon />
+                My coordinator applications
               </DropdownMenuItem>
               <DropdownMenuItem
                 render={<Link href="/dashboard/settings/security" />}

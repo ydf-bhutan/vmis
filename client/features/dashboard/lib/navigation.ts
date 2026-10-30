@@ -350,6 +350,12 @@ export const primaryItems: NavigationItem[] = [dashboardItem, vimoItem]
 export const personalItems: NavigationItem[] = [
   { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
   vimoItem,
+  {
+    label: "My coordinator applications",
+    href: "/dashboard/my-coordinator-applications",
+    icon: ClipboardList,
+    aliases: ["My applications", "Coordinator application status"],
+  },
   { label: "Account Settings", href: "/dashboard/settings", icon: Settings2 },
 ]
 

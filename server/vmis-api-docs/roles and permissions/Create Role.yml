@@ -56,7 +56,7 @@ docs: |-
   | Method | `POST` |
   | Path | `/api/v1/roles` |
   | Authentication | Bearer access token |
-  | Required permission | `roles.create` |
+  | Required permissions | `roles.create` and `permissions.update` |
   | Success | `201 Created` |
 
   ## JSON input
@@ -106,7 +106,7 @@ docs: |-
   | Status | Meaning |
   | --- | --- |
   | `401` | Access token is missing, invalid, or expired. |
-  | `403` | Logged-in user lacks `roles.create`. |
+  | `403` | Logged-in user lacks `roles.create` or `permissions.update`. |
   | `409` | Role code, role name, or both already exist. |
   | `422` | Body validation failed or a permission ID does not exist. |
 

@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     onboarding_require_coordinator_documents: bool = False
     onboarding_require_verified_email_for_applications: bool = True
     onboarding_allow_manual_coordinator_assignment: bool = False
-    email_verification_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
+    email_verification_ttl_seconds: int = Field(default=600, ge=60, le=86400)
     email_verification_debug_tokens: bool = False
 
     email_enabled: bool = False

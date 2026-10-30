@@ -135,7 +135,7 @@ export function UsersPage() {
       <ListToolbar
         className="mb-4"
         actions={
-          access.can("users.create") && (
+          access.can(["users.create", "roles.assign"]) && (
             <Button
               nativeButton={false}
               render={<Link href="/dashboard/users/new" />}
@@ -232,7 +232,7 @@ export function UsersPage() {
             setPage(1)
           }}
           createAction={
-            access.can("users.create") && (
+            access.can(["users.create", "roles.assign"]) && (
               <Button
                 nativeButton={false}
                 render={<Link href="/dashboard/users/new" />}
@@ -298,13 +298,19 @@ export function UsersPage() {
                     </TableCell>
                     <TableCell className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
-                        <Switch
-                          checked={user.status === "ACTIVE"}
-                          onCheckedChange={(checked) => toggle(user, checked)}
-                          disabled={statusMutation.isPending}
-                          aria-label={`${user.status === "ACTIVE" ? "Deactivate" : "Activate"} ${user.fullName}`}
-                          className="shrink-0"
-                        />
+                        {access.can(
+                          user.status === "ACTIVE"
+                            ? "users.deactivate"
+                            : "users.activate"
+                        ) && (
+                          <Switch
+                            checked={user.status === "ACTIVE"}
+                            onCheckedChange={(checked) => toggle(user, checked)}
+                            disabled={statusMutation.isPending}
+                            aria-label={`${user.status === "ACTIVE" ? "Deactivate" : "Activate"} ${user.fullName}`}
+                            className="shrink-0"
+                          />
+                        )}
                         <UserStatusBadge status={user.status} />
                       </div>
                     </TableCell>

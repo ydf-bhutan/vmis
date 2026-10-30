@@ -31,6 +31,7 @@ def register_models() -> None:
         "focus_areas",
         "gnh_pillars",
         "sdgs",
+        "testimonials",
         "events",
     ):
         import_module(f"app.modules.{domain}.models")

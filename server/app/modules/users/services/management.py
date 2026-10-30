@@ -295,12 +295,12 @@ async def update_user(
             status.HTTP_409_CONFLICT,
             "CID already registered",
         )
-    role = await get_role(session, data.role_id)
-    if role is None:
+    role = await get_role(session, data.role_id) if data.role_id else None
+    if data.role_id and role is None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Role ID does not exist"
         )
-    if not role.is_active:
+    if role is not None and not role.is_active:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Selected role is inactive; activate it before assigning users",
@@ -317,7 +317,8 @@ async def update_user(
     if lookup_error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, lookup_error)
     if (
-        user.id == assigned_by.id
+        role is not None
+        and user.id == assigned_by.id
         and any(assignment.role.code == "ADMIN" for assignment in user.roles)
         and role.code != "ADMIN"
     ):
@@ -338,17 +339,18 @@ async def update_user(
     )
     user.profile.phone = data.phone
     user.profile.qualification = data.qualification
-    current_assignment = next(
-        (assignment for assignment in user.roles if assignment.role_id == role.id), None
-    )
-    user.roles = [
-        current_assignment
-        or UserRole(
-            role_id=role.id,
-            role=role,
-            assigned_by_user_id=assigned_by.id,
+    if role is not None:
+        current_assignment = next(
+            (assignment for assignment in user.roles if assignment.role_id == role.id), None
         )
-    ]
+        user.roles = [
+            current_assignment
+            or UserRole(
+                role_id=role.id,
+                role=role,
+                assigned_by_user_id=assigned_by.id,
+            )
+        ]
     user.updated_at = datetime.now(UTC)
     try:
         await synchronize_profile(

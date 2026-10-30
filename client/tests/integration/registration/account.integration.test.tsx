@@ -18,7 +18,6 @@ import { server } from "@/tests/mocks/server"
 
 const origin = "https://api.vmis.test"
 const account: AccountInput = {
-  username: "volunteer",
   email: " Volunteer@Example.Test ",
   password: "synthetic-password",
   first_name: "Test",
@@ -40,12 +39,14 @@ const status = {
 beforeEach(() => setRegistrationOwner(""))
 
 describe("registration account and authenticated API", () => {
-  it("creates an account, signs in, restores identity, and starts volunteer registration", async () => {
+  it("creates an account and performs no private reads until verification finishes", async () => {
     const requests: string[] = []
+    let verified = false
     server.use(
       http.post(`${origin}/api/v1/volunteers/register`, async ({ request }) => {
         const body = (await request.json()) as AccountInput
         expect(body.email).toBe("volunteer@example.test")
+        expect(body).not.toHaveProperty("username")
         requests.push("register")
         return HttpResponse.json({ data: { id: user.id } })
       }),
@@ -53,8 +54,28 @@ describe("registration account and authenticated API", () => {
         const body = (await request.json()) as { email: string }
         expect(body.email).toBe("volunteer@example.test")
         requests.push("login")
+        if (!verified)
+          return HttpResponse.json(
+            {
+              detail: {
+                code: "EMAIL_VERIFICATION_REQUIRED",
+                message: "Verify your email.",
+              },
+            },
+            { status: 403 }
+          )
         return HttpResponse.json({
           data: { access_token: "registration-access" },
+        })
+      }),
+      http.post(`${origin}/api/v1/auth/email-verification/session`, () => {
+        requests.push("verification-session")
+        return HttpResponse.json({
+          data: {
+            user_id: user.id,
+            email: user.email,
+            verification_token: "limited-verification-only",
+          },
         })
       }),
       http.get(`${origin}/api/v1/auth/me`, ({ request }) => {
@@ -75,6 +96,16 @@ describe("registration account and authenticated API", () => {
       http.get(`${origin}/api/v1/me/profile`, () => {
         requests.push("profile")
         return HttpResponse.json({ data: { first_name: "Test" } })
+      }),
+      http.get(`${origin}/api/v1/me/account`, () => {
+        requests.push("account")
+        return HttpResponse.json({
+          data: {
+            account: user,
+            profile: { first_name: "Test" },
+            email_verified_at: new Date().toISOString(),
+          },
+        })
       })
     )
     const queryClient = createTestQueryClient()
@@ -87,27 +118,32 @@ describe("registration account and authenticated API", () => {
       ),
     })
 
-    let output:
-      Awaited<ReturnType<typeof result.current.authenticate>> | undefined
+    let output: Awaited<ReturnType<typeof result.current.register>> | undefined
     await act(async () => {
-      output = await result.current.authenticate("volunteer", "new", account)
+      output = await result.current.register("volunteer", account)
     })
 
     expect(output).toMatchObject({
       account: { id: user.id, email: user.email, verified: false },
-      profile: { first_name: "Test" },
+      profile: null,
     })
     expect(result.current.account?.id).toBe(user.id)
-    expect(getAccessToken()).toBe("registration-access")
+    expect(getAccessToken()).toBeNull()
     expect(queryClient.getQueryData(userQueryKeys.current())).toBeUndefined()
+    expect(requests).toEqual(["register", "login", "verification-session"])
+    verified = true
+    await act(async () => {
+      await result.current.markVerified()
+    })
+    expect(result.current.account?.verified).toBe(true)
+    expect(getAccessToken()).toBe("registration-access")
     expect(requests).toEqual([
       "register",
       "login",
+      "verification-session",
+      "login",
       "identity",
-      "identity",
-      "status",
-      "volunteer",
-      "profile",
+      "account",
     ])
     queryClient.clear()
   })

@@ -8,6 +8,8 @@ import { toast } from "sonner"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, SlidersHorizontal, Trash2 } from "lucide-react"
 
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { userQueryKeys } from "@/features/users/api/query-keys"
 import { PageTitle } from "@/components/page-title"
 import {
   AlertDialog,
@@ -62,14 +64,16 @@ const roleSchema = z.object({
   description: z
     .string()
     .trim()
-    .max(240, "Description must be 240 characters or fewer."),
+    .max(1500, "Description must be 1500 characters or fewer."),
   permissions: z
     .array(z.string())
     .min(1, "Select at least one permission for this role."),
 })
 
 export function RoleFormPage(props: RoleFormPageProps) {
-  const rolesQuery = useRoles()
+  const access = usePermissions()
+  const canReadRoles = access.can("roles.read")
+  const rolesQuery = useRoles(canReadRoles)
   const permissionQuery = usePermissionCatalog()
   const singleRoleQuery = useRole(props.mode === "edit" ? props.roleId : "")
   const roles = rolesQuery.data ?? []
@@ -79,7 +83,7 @@ export function RoleFormPage(props: RoleFormPageProps) {
   )
 
   if (
-    rolesQuery.isPending ||
+    (canReadRoles && rolesQuery.isPending) ||
     permissionQuery.isPending ||
     (props.mode === "edit" && singleRoleQuery.isPending)
   ) {
@@ -96,7 +100,7 @@ export function RoleFormPage(props: RoleFormPageProps) {
     )
   }
   if (
-    rolesQuery.isError ||
+    (canReadRoles && rolesQuery.isError) ||
     permissionQuery.isError ||
     (props.mode === "edit" && singleRoleQuery.isError)
   ) {
@@ -112,7 +116,7 @@ export function RoleFormPage(props: RoleFormPageProps) {
           type="button"
           className="mt-3"
           onClick={() => {
-            void rolesQuery.refetch()
+            if (canReadRoles) void rolesQuery.refetch()
             void permissionQuery.refetch()
             if (props.mode === "edit") void singleRoleQuery.refetch()
           }}
@@ -175,6 +179,7 @@ function RoleEditor({
   groups,
   permissionCatalog,
 }: RoleEditorProps) {
+  const access = usePermissions()
   const router = useRouter()
   const queryClient = useQueryClient()
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -208,6 +213,7 @@ function RoleEditor({
     onSuccess: async () => {
       toast.success(isEdit ? "Role updated." : "Role created.")
       await queryClient.invalidateQueries({ queryKey: rolePermissionKeys.all })
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.current() })
       router.push("/dashboard/roles-permissions")
     },
     onError: (error) =>
@@ -220,6 +226,7 @@ function RoleEditor({
     onSuccess: async () => {
       toast.success("Role deleted.")
       await queryClient.invalidateQueries({ queryKey: rolePermissionKeys.all })
+      await queryClient.invalidateQueries({ queryKey: userQueryKeys.current() })
       router.push("/dashboard/roles-permissions")
     },
     onError: (error) => {
@@ -397,7 +404,7 @@ function RoleEditor({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
           <div>
-            {isEdit ? (
+            {isEdit && access.can("roles.delete") ? (
               <AlertDialog
                 open={deleteDialogOpen}
                 onOpenChange={setDeleteDialogOpen}

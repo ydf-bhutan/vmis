@@ -4,6 +4,7 @@ import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import {
@@ -262,6 +263,7 @@ function ConsentDetails({
   id: string
   onClose: () => void
 }) {
+  const currentUser = useCurrentUser()
   const access = usePermissions(),
     query = useConsent(mode, id),
     mutation = useReviewConsent(),
@@ -328,7 +330,9 @@ function ConsentDetails({
               label="View Signed Consent Document"
             />
             <WorkflowHistory actions={row.actions} />
-            {canUseReview ? (
+            {canUseReview &&
+            currentUser.data &&
+            row.volunteer_user_id !== currentUser.data.id ? (
               <ReviewActions
                 status={row.status}
                 prefix="volunteers.consents"

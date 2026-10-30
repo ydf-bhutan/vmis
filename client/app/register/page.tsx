@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { Footer } from "@/components/footer"
 import { InnerPageHero } from "@/components/inner-page-hero"
-import { VolunteerRegistrationForm } from "@/features/registration/components/volunteer-registration-form"
+import { AccountRegistrationForm } from "@/features/registration/components/account-registration-form"
 import { GuestGate } from "@/features/auth/components/guest-gate"
 
 export const metadata: Metadata = {
@@ -27,7 +27,7 @@ export default function RegisterPage() {
           aria-label="Volunteer registration form"
           className="min-h-[680px] bg-card px-5 py-12 text-card-foreground sm:py-16"
         >
-          <VolunteerRegistrationForm />
+          <AccountRegistrationForm />
         </section>
       </main>
       <Footer />

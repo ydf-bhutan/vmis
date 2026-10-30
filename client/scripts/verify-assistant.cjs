@@ -21,6 +21,7 @@ async function main() {
   const errors = []
   const requests = []
   let checks = 0
+  let grantedPermissions = []
   try {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
@@ -41,7 +42,7 @@ async function main() {
           email: "preview@example.test",
           first_name: "Preview",
           status: "ACTIVE",
-          permissions: [],
+          permissions: grantedPermissions,
         }
       else if (endpoint.endsWith("/notifications/unread-count"))
         data = { count: 0 }
@@ -415,25 +416,125 @@ async function main() {
     )
     checks += 4
 
+    // The panel and full page share the same session while navigating the dashboard.
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`${web}/dashboard/notifications`, {
       waitUntil: "domcontentloaded",
     })
-    await page.getByRole("link", { name: "Ask Vimo", exact: true }).waitFor()
+    const launcher = page.getByRole("button", { name: "Ask Vimo", exact: true })
+    await launcher.click()
+    const panel = page.getByRole("dialog", {
+      name: "Vimo assistant",
+      exact: true,
+    })
+    await panel.waitFor()
+    assert(page.url().endsWith("/dashboard/notifications"))
+    await prompt.fill("Keep this unsent message while I work.")
+    // Desktop remains interactive outside the non-modal panel.
+    await page.getByRole("link", { name: "Dashboard", exact: true }).click()
+    await page.waitForURL("**/dashboard")
+    await panel.waitFor()
+    assert.equal(
+      await prompt.inputValue(),
+      "Keep this unsent message while I work."
+    )
+    await page.getByRole("button", { name: "Close Vimo", exact: true }).click()
+    await panel.waitFor({ state: "hidden" })
+    await launcher.click()
+    assert.equal(
+      await prompt.inputValue(),
+      "Keep this unsent message while I work."
+    )
+    await send("Keep this conversation across pages.")
+    await responses
+      .first()
+      .getByRole("button", { name: /Review draft/ })
+      .click()
+    await page
+      .getByRole("textbox", { name: "Report draft" })
+      .fill("Draft written in the Vimo panel.")
+    await page.getByRole("button", { name: "Keep draft in session" }).click()
+
+    await page.screenshot({
+      path: path.join(output, "panel-1440.png"),
+      fullPage: true,
+      animations: "disabled",
+    })
+    await page
+      .getByRole("link", { name: "Open full Vimo page", exact: true })
+      .click()
+    await page.waitForURL("**/dashboard/assistant")
+    await heading.waitFor()
+    assert.equal(await responses.count(), 1)
+    await responses
+      .first()
+      .getByRole("button", { name: /Review draft/ })
+      .click()
+    assert.equal(
+      await page.getByRole("textbox", { name: "Report draft" }).inputValue(),
+      "Draft written in the Vimo panel."
+    )
+    await page.getByRole("button", { name: "Close", exact: true }).click()
+    assert.equal(await launcher.count(), 0)
+    await prompt.fill("Draft continues from the full page.")
+    await page.getByRole("link", { name: "Dashboard", exact: true }).click()
+    await page.waitForURL("**/dashboard")
+    await launcher.click()
+    await panel.waitFor()
+    assert.equal(
+      await prompt.inputValue(),
+      "Draft continues from the full page."
+    )
+    assert.equal(await responses.count(), 1)
+    await page.keyboard.press("Escape")
+    await panel.waitFor({ state: "hidden" })
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("aria-label") === "Ask Vimo"
+    )
+    checks += 8
+
+    // On small screens the same entry opens a full-width, modal workspace.
+    await page.setViewportSize({ width: 320, height: 740 })
+    await launcher.click()
+    await panel.waitFor()
+    await noOverflow()
+    const box = await panel.boundingBox()
+    assert(box.width <= 320 && box.width >= 318)
+    const composerBox = await prompt.boundingBox()
+    assert(composerBox.y >= 0 && composerBox.y + composerBox.height <= 740)
+    await page.getByRole("button", { name: "Context", exact: true }).click()
+    await page.getByRole("heading", { name: "Task context" }).waitFor()
+    await page.keyboard.press("Escape")
+    await page
+      .getByRole("heading", { name: "Task context" })
+      .waitFor({ state: "hidden" })
+    assert(
+      await panel.isVisible(),
+      "Closing nested context must keep Vimo open"
+    )
+    await page.screenshot({
+      path: path.join(output, "panel-320.png"),
+      fullPage: true,
+      animations: "disabled",
+    })
+    await page.getByRole("button", { name: "Close Vimo", exact: true }).click()
+    await panel.waitFor({ state: "hidden" })
+    await noOverflow()
+    checks += 5
+    grantedPermissions = ["gnh_pillars.read"]
+    await page.goto(`${web}/dashboard/gnh-pillars`, {
+      waitUntil: "domcontentloaded",
+    })
+    await page
+      .getByRole("heading", { name: "GNH Pillars", exact: true })
+      .waitFor()
+    await launcher.waitFor()
     await noOverflow()
     await page.screenshot({
-      path: path.join(output, "header-entry-1440.png"),
+      path: path.join(output, "header-catalog-320.png"),
       fullPage: true,
+      animations: "disabled",
     })
-    await page.setViewportSize({ width: 320, height: 740 })
-    await noOverflow()
-    await page.getByRole("link", { name: "Ask Vimo", exact: true }).click()
-    await heading.waitFor()
-    assert.equal(
-      await page.getByRole("link", { name: "Ask Vimo", exact: true }).count(),
-      0
-    )
-    checks++
     assert(
       requests.every(
         (request) =>

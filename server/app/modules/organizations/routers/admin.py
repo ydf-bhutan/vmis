@@ -7,7 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.modules.onboarding.documentation import operation_description
-from app.modules.onboarding.services.common import WorkflowActor, found, get_actor
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    found,
+    require_actor_permission,
+)
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import Organization, OrganizationType
 from app.modules.organizations.schemas import (
@@ -37,7 +41,9 @@ router = APIRouter(prefix="/api/v1/admin", tags=["organizations (admin)"])
     description=operation_description("/api/v1/admin/organization-types", "GET"),
 )
 async def types(
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.types.manage")
+    ),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -59,7 +65,9 @@ async def types(
 )
 async def create_type(
     data: OrganizationTypeCreate,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.types.manage")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.create_type(db, actor, data)}
@@ -76,7 +84,9 @@ async def create_type(
 async def update_type(
     type_id: uuid.UUID,
     data: OrganizationTypeUpdate,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.types.manage")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.update_type(db, actor, type_id, data)}
@@ -90,7 +100,9 @@ async def update_type(
 )
 async def delete_type(
     type_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.types.delete")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     await service.delete_type(db, actor, type_id)
@@ -107,7 +119,9 @@ async def delete_type(
 )
 async def activate_type(
     type_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.types.manage")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.set_type_active(db, actor, type_id, True)}
@@ -123,7 +137,9 @@ async def activate_type(
 )
 async def deactivate_type(
     type_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.types.manage")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.set_type_active(db, actor, type_id, False)}
@@ -141,7 +157,7 @@ async def organizations(
     organization_type_code: str | None = Query(None, max_length=50),
     location_id: uuid.UUID | None = None,
     status: Literal["ACTIVE", "SUSPENDED", "ARCHIVED"] | None = None,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("organizations.read")),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -168,7 +184,7 @@ async def organizations(
 )
 async def create(
     data: OrganizationCreate,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("organizations.create")),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.create(db, actor, data)}
@@ -184,7 +200,7 @@ async def create(
 )
 async def get(
     organization_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("organizations.read")),
     db: AsyncSession = Depends(get_db),
 ):
     actor.require("organizations.read")
@@ -204,7 +220,7 @@ async def get(
 async def update(
     organization_id: uuid.UUID,
     data: OrganizationUpdate,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("organizations.update")),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.update(db, actor, organization_id, data)}
@@ -220,7 +236,7 @@ async def update(
 )
 async def activate(
     organization_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("organizations.activate")),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.set_status(db, actor, organization_id, "ACTIVE")}
@@ -236,7 +252,7 @@ async def activate(
 )
 async def suspend(
     organization_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("organizations.suspend")),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.set_status(db, actor, organization_id, "SUSPENDED")}
@@ -252,7 +268,7 @@ async def suspend(
 )
 async def archive(
     organization_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("organizations.archive")),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.set_status(db, actor, organization_id, "ARCHIVED")}

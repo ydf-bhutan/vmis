@@ -1,6 +1,7 @@
 """Real PostgreSQL/API tests; each test rolls back an outer transaction."""
 
 import os
+from datetime import UTC, datetime
 from functools import lru_cache
 
 import httpx
@@ -72,12 +73,14 @@ async def api():
             role = Role(code="TEST_LOCATION_MANAGER", name="Test location manager")
             admin = User(
                 email="location-admin@example.com",
+                email_verified_at=datetime.now(UTC),
                 username="location-admin",
                 password_hash=password_hash(),
                 status=UserStatus.ACTIVE,
             )
             ordinary = User(
                 email="location-user@example.com",
+                email_verified_at=datetime.now(UTC),
                 username="location-user",
                 password_hash=password_hash(),
                 status=UserStatus.ACTIVE,

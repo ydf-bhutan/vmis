@@ -4,7 +4,11 @@ from fastapi import APIRouter, Depends, Path, Response
 
 from app.modules.files import repositories as repo
 from app.modules.files.policies.access import FileActor
-from app.modules.files.routers.dependencies import get_file_actor, get_file_service
+from app.modules.files.routers.dependencies import (
+    get_file_actor,
+    get_file_service,
+    require_file_permission,
+)
 from app.modules.files.schemas import (
     DownloadResponse,
     FileMetadata,
@@ -33,7 +37,7 @@ def private_response(response: Response) -> None:
 @router.get("/storage/health", response_model=ApiResponse[StorageHealth])
 async def storage_health(
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("files.manage")),
     service: FileService = Depends(get_file_service),
 ):
     actor.require("files.manage")
@@ -45,7 +49,7 @@ async def storage_health(
 @router.get("", response_model=PaginatedApiResponse[FileMetadata])
 async def list_my_files(
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("files.view_own")),
     service: FileService = Depends(get_file_service),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -59,7 +63,7 @@ async def list_my_files(
 async def create_upload(
     data: UploadCreate,
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("files.upload")),
     service: FileService = Depends(get_file_service),
 ):
     private_response(response)
@@ -85,7 +89,7 @@ async def complete_upload(
 async def initiate_multipart(
     data: UploadCreate,
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("files.upload")),
     service: FileService = Depends(get_file_service),
 ):
     private_response(response)
@@ -177,7 +181,7 @@ async def soft_delete(
 async def purge_file(
     file_id: uuid.UUID,
     response: Response,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("files.manage")),
     service: FileService = Depends(get_file_service),
 ):
     private_response(response)

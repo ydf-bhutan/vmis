@@ -37,10 +37,13 @@ async def restore_admin(user_id: uuid.UUID) -> None:
         )
         if user is None:
             raise SystemExit(f"User {user_id} does not exist; no changes made")
+        if user.deleted_at is not None:
+            raise SystemExit("Deleted accounts cannot be restored; no changes made")
 
         conflict = await session.scalar(
             select(User).where(
                 User.id != user_id,
+                User.deleted_at.is_(None),
                 or_(
                     func.lower(User.email) == email,
                     func.lower(User.username) == username,

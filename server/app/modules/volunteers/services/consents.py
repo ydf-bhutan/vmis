@@ -206,6 +206,8 @@ async def review(
     async with mutation(db):
         await lock_users(db, actor.user_id, uid)
         row = found(await org_repo.get(db, Consent, identifier, lock=True), "Consent")
+        if row.volunteer_user_id == actor.user_id:
+            raise HTTPException(403, "Another reviewer must review your consent")
         await require_consent_scope(db, actor, settings, identifier, permission)
         require_comment(target, comment)
         previous = transition(row, target, allowed={"PENDING"})

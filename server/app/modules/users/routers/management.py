@@ -6,7 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
-from app.modules.onboarding.services.common import WorkflowActor, get_actor
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    require_actor_permission,
+)
 from app.modules.permissions.services import require_permission
 from app.modules.users.models import User, UserStatus
 from app.modules.users.schemas import (
@@ -47,7 +50,7 @@ router = APIRouter(prefix="/api/v1/users", tags=["user management"])
 async def remove_user(
     user_id: uuid.UUID,
     data: UserDelete,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("users.delete")),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
     await delete_user(session, actor, user_id, data)

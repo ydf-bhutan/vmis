@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Eye, EyeOff } from "lucide-react"
@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useLogin } from "@/features/auth/hooks/use-login"
+import type { VerificationSession } from "@/features/auth/api/auth-api"
+import { EmailVerification } from "@/features/registration/components/email-verification"
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -21,6 +23,12 @@ export function LoginForm() {
   const login = useLogin()
   const [showPassword, setShowPassword] = useState(false)
   const [validationError, setValidationError] = useState("")
+  const [verification, setVerification] = useState<VerificationSession | null>(
+    null
+  )
+  const pendingCredentials = useRef<{ email: string; password: string } | null>(
+    null
+  )
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -38,12 +46,34 @@ export function LoginForm() {
     setValidationError("")
 
     try {
-      await login.mutateAsync({ email, password })
+      const result = await login.mutateAsync({ email, password })
+      if (result?.verificationRequired) {
+        pendingCredentials.current = { email, password }
+        setVerification(result)
+        return
+      }
       router.replace("/dashboard")
     } catch {
       // The mutation renders the API error below the password field.
     }
   }
+
+  if (verification)
+    return (
+      <EmailVerification
+        email={verification.email}
+        verificationToken={verification.verification_token}
+        onVerified={async () => {
+          if (!pendingCredentials.current)
+            throw new Error("Sign in again to continue.")
+          const result = await login.mutateAsync(pendingCredentials.current)
+          if (result?.verificationRequired)
+            throw new Error("Your email is not verified yet.")
+          pendingCredentials.current = null
+          router.replace("/dashboard")
+        }}
+      />
+    )
 
   return (
     <div className="w-full">

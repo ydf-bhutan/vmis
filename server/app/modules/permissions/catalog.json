@@ -1,0 +1,2600 @@
+{
+  "version": 1,
+  "permissions": [
+    {
+      "code": "audit_logs.read",
+      "name": "View audit history",
+      "description": "Read retained audit history and deletion reasons.",
+      "module": "audit_logs",
+      "module_name": "Audit history",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "qualifications.read",
+      "name": "View qualifications",
+      "description": "View qualification catalog.",
+      "module": "qualifications",
+      "module_name": "Qualifications",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "qualifications.create",
+      "name": "Add qualifications",
+      "description": "Create qualification choices.",
+      "module": "qualifications",
+      "module_name": "Qualifications",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "qualifications.update",
+      "name": "Edit qualifications",
+      "description": "Edit qualification choices.",
+      "module": "qualifications",
+      "module_name": "Qualifications",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "qualifications.delete",
+      "name": "Delete qualifications",
+      "description": "Permanently delete unused qualification choices.",
+      "module": "qualifications",
+      "module_name": "Qualifications",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "qualifications.deactivate",
+      "name": "Activate or deactivate qualifications",
+      "description": "Activate or deactivate qualifications without deleting their history.",
+      "module": "qualifications",
+      "module_name": "Qualifications",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "users.read",
+      "name": "View user accounts",
+      "description": "View account details within your authorized area. This does not allow editing accounts or changing roles.",
+      "module": "users",
+      "module_name": "User accounts",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "users.create",
+      "name": "Invite user accounts",
+      "description": "Create an account and send an invitation. Assigning its role also requires Assign account roles.",
+      "module": "users",
+      "module_name": "User accounts",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "users.update",
+      "name": "Edit user accounts",
+      "description": "Update account and profile details within your authorized area. Assigning the role also requires Assign account roles.",
+      "module": "users",
+      "module_name": "User accounts",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "users.activate",
+      "name": "Activate user accounts",
+      "description": "Allow a pending or inactive account to sign in, subject to account restrictions.",
+      "module": "users",
+      "module_name": "User accounts",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "users.delete",
+      "name": "Delete user accounts",
+      "description": "Delete user accounts while preserving history.",
+      "module": "users",
+      "module_name": "User accounts",
+      "category": "People & access",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "users.deactivate",
+      "name": "Deactivate user accounts",
+      "description": "Stop an account from signing in. Protected-account and area restrictions still apply.",
+      "module": "users",
+      "module_name": "User accounts",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "users.resend_invitation",
+      "name": "Resend invitations",
+      "description": "Issue replacement invitations to pending users.",
+      "module": "users",
+      "module_name": "User accounts",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "users.send_recovery_link",
+      "name": "Send recovery links",
+      "description": "Issue password recovery links to active users.",
+      "module": "users",
+      "module_name": "User accounts",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "roles.read",
+      "name": "View roles",
+      "description": "View role details and their assigned permissions.",
+      "module": "roles",
+      "module_name": "Roles & permissions",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "roles.create",
+      "name": "Create roles",
+      "description": "Create custom roles. Selecting their permissions also requires Change role permissions.",
+      "module": "roles",
+      "module_name": "Roles & permissions",
+      "category": "People & access",
+      "active": true,
+      "risk": "access"
+    },
+    {
+      "code": "roles.update",
+      "name": "Edit and activate roles",
+      "description": "Change role details or activate/deactivate roles. Changing assigned permissions also requires Change role permissions. Activating a role restores its existing grants to members.",
+      "module": "roles",
+      "module_name": "Roles & permissions",
+      "category": "People & access",
+      "active": true,
+      "risk": "access"
+    },
+    {
+      "code": "roles.delete",
+      "name": "Delete custom roles",
+      "description": "Delete unused custom roles. Built-in roles and roles assigned to users are protected.",
+      "module": "roles",
+      "module_name": "Roles & permissions",
+      "category": "People & access",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "roles.assign",
+      "name": "Assign account roles",
+      "description": "Assign available roles to user accounts. This can grant privileged access; it does not change the permissions within a role.",
+      "module": "users",
+      "module_name": "User accounts",
+      "category": "People & access",
+      "active": true,
+      "risk": "access"
+    },
+    {
+      "code": "permissions.read",
+      "name": "View available permissions",
+      "description": "Read the permission catalog, descriptions, and role-configuration choices.",
+      "module": "roles",
+      "module_name": "Roles & permissions",
+      "category": "People & access",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "permissions.update",
+      "name": "Change role permissions",
+      "description": "Grant or remove permissions on roles. This is sensitive access administration and can grant administrative capabilities.",
+      "module": "roles",
+      "module_name": "Roles & permissions",
+      "category": "People & access",
+      "active": true,
+      "risk": "access"
+    },
+    {
+      "code": "activities.read",
+      "name": "Browse volunteer events",
+      "description": "Discover eligible events, view event details, and use personal saved-event views. Registering requires Participate in events.",
+      "module": "activities",
+      "module_name": "Event discovery",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "activities.create",
+      "name": "Add event discovery",
+      "description": "Create volunteer activities.",
+      "module": "activities",
+      "module_name": "Event discovery",
+      "category": "Events",
+      "active": false,
+      "risk": "standard"
+    },
+    {
+      "code": "activities.update",
+      "name": "Edit event discovery",
+      "description": "Update volunteer activities.",
+      "module": "activities",
+      "module_name": "Event discovery",
+      "category": "Events",
+      "active": false,
+      "risk": "standard"
+    },
+    {
+      "code": "activities.delete",
+      "name": "Delete event discovery",
+      "description": "Delete volunteer activities.",
+      "module": "activities",
+      "module_name": "Event discovery",
+      "category": "Events",
+      "active": false,
+      "risk": "destructive"
+    },
+    {
+      "code": "registrations.read",
+      "name": "View event participants",
+      "description": "View event registrations and participant information within the event scope you manage.",
+      "module": "registrations",
+      "module_name": "Event participation",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "registrations.create",
+      "name": "Register and give feedback",
+      "description": "Register yourself for eligible events and submit feedback after participation. Volunteer eligibility checks still apply.",
+      "module": "registrations",
+      "module_name": "Event participation",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "registrations.cancel",
+      "name": "Withdraw from events",
+      "description": "Cancel your own event registration while withdrawal is allowed.",
+      "module": "registrations",
+      "module_name": "Event participation",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "checkins.read",
+      "name": "View attendance",
+      "description": "View volunteer check-ins.",
+      "module": "checkins",
+      "module_name": "Attendance",
+      "category": "Events",
+      "active": false,
+      "risk": "standard"
+    },
+    {
+      "code": "checkins.record",
+      "name": "Mark participant attendance",
+      "description": "Mark participants present or absent within your event-management scope. Volunteer self-service QR attendance is part of personal event participation.",
+      "module": "checkins",
+      "module_name": "Attendance",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "hours.read",
+      "name": "View service hours",
+      "description": "View verified service hours.",
+      "module": "hours",
+      "module_name": "Service hours",
+      "category": "Unavailable features",
+      "active": false,
+      "risk": "standard"
+    },
+    {
+      "code": "hours.verify",
+      "name": "Verify service hours",
+      "description": "Verify submitted service hours.",
+      "module": "hours",
+      "module_name": "Service hours",
+      "category": "Unavailable features",
+      "active": false,
+      "risk": "sensitive"
+    },
+    {
+      "code": "reports.read",
+      "name": "View reports",
+      "description": "View operational reports.",
+      "module": "reports",
+      "module_name": "Reports",
+      "category": "Unavailable features",
+      "active": false,
+      "risk": "standard"
+    },
+    {
+      "code": "settings.read",
+      "name": "View system settings",
+      "description": "View system settings.",
+      "module": "settings",
+      "module_name": "System settings",
+      "category": "Unavailable features",
+      "active": false,
+      "risk": "standard"
+    },
+    {
+      "code": "settings.update",
+      "name": "Edit system settings",
+      "description": "Update system settings.",
+      "module": "settings",
+      "module_name": "System settings",
+      "category": "Unavailable features",
+      "active": false,
+      "risk": "standard"
+    },
+    {
+      "code": "profile.read",
+      "name": "View my profile",
+      "description": "Read your own personal profile. This does not give access to another account.",
+      "module": "profile",
+      "module_name": "My profile",
+      "category": "Personal workspace",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "profile.update",
+      "name": "Edit my profile",
+      "description": "Update your own personal profile. This does not allow editing another account.",
+      "module": "profile",
+      "module_name": "My profile",
+      "category": "Personal workspace",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "volunteer_terms.read",
+      "name": "View volunteer terms",
+      "description": "View volunteer terms.",
+      "module": "volunteer_terms",
+      "module_name": "Volunteer terms",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "volunteer_terms.create",
+      "name": "Add volunteer terms",
+      "description": "Create volunteer terms.",
+      "module": "volunteer_terms",
+      "module_name": "Volunteer terms",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "volunteer_terms.update",
+      "name": "Edit volunteer terms",
+      "description": "Edit volunteer terms.",
+      "module": "volunteer_terms",
+      "module_name": "Volunteer terms",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "volunteer_terms.delete",
+      "name": "Delete volunteer terms",
+      "description": "Delete unused volunteer terms.",
+      "module": "volunteer_terms",
+      "module_name": "Volunteer terms",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "volunteer_terms.deactivate",
+      "name": "Activate or deactivate volunteer terms",
+      "description": "Activate or deactivate volunteer terms without deleting their history.",
+      "module": "volunteer_terms",
+      "module_name": "Volunteer terms",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "resource_categories.read",
+      "name": "View resource categories",
+      "description": "View resource categories.",
+      "module": "resource_categories",
+      "module_name": "Resource categories",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "resource_categories.create",
+      "name": "Add resource categories",
+      "description": "Create resource categories.",
+      "module": "resource_categories",
+      "module_name": "Resource categories",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "resource_categories.update",
+      "name": "Edit resource categories",
+      "description": "Edit resource categories.",
+      "module": "resource_categories",
+      "module_name": "Resource categories",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "resource_categories.delete",
+      "name": "Delete resource categories",
+      "description": "Delete unused resource categories.",
+      "module": "resource_categories",
+      "module_name": "Resource categories",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "resource_categories.deactivate",
+      "name": "Activate or deactivate resource categories",
+      "description": "Activate or deactivate resource categories without deleting their history.",
+      "module": "resource_categories",
+      "module_name": "Resource categories",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "sdgs.read",
+      "name": "View SDGs",
+      "description": "Read the catalog of SDGs.",
+      "module": "sdgs",
+      "module_name": "SDGs",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "sdgs.create",
+      "name": "Add SDGs",
+      "description": "Add new SDGs.",
+      "module": "sdgs",
+      "module_name": "SDGs",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "sdgs.update",
+      "name": "Edit SDGs",
+      "description": "Change names and descriptions of SDGs.",
+      "module": "sdgs",
+      "module_name": "SDGs",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "sdgs.delete",
+      "name": "Delete SDGs",
+      "description": "Permanently delete unused SDGs.",
+      "module": "sdgs",
+      "module_name": "SDGs",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "sdgs.deactivate",
+      "name": "Activate or deactivate SDGs",
+      "description": "Activate or deactivate SDGs without deleting their history.",
+      "module": "sdgs",
+      "module_name": "SDGs",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "event_types.read",
+      "name": "View event types",
+      "description": "Read the catalog of event types.",
+      "module": "event_types",
+      "module_name": "Event types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "event_types.create",
+      "name": "Add event types",
+      "description": "Add new event types.",
+      "module": "event_types",
+      "module_name": "Event types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "event_types.update",
+      "name": "Edit event types",
+      "description": "Change names and descriptions of event types.",
+      "module": "event_types",
+      "module_name": "Event types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "event_types.deactivate",
+      "name": "Activate or deactivate event types",
+      "description": "Activate or deactivate event types without deleting their history.",
+      "module": "event_types",
+      "module_name": "Event types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "event_types.delete",
+      "name": "Delete event types",
+      "description": "Permanently delete unused event types.",
+      "module": "event_types",
+      "module_name": "Event types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "skills.read",
+      "name": "View skills",
+      "description": "Read the catalog of skills.",
+      "module": "skills",
+      "module_name": "Skills",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "skills.create",
+      "name": "Add skills",
+      "description": "Add new skills.",
+      "module": "skills",
+      "module_name": "Skills",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "skills.update",
+      "name": "Edit skills",
+      "description": "Change names and descriptions of skills.",
+      "module": "skills",
+      "module_name": "Skills",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "skills.deactivate",
+      "name": "Activate or deactivate skills",
+      "description": "Activate or deactivate skills without deleting their history.",
+      "module": "skills",
+      "module_name": "Skills",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "skills.delete",
+      "name": "Delete skills",
+      "description": "Permanently delete unused skills.",
+      "module": "skills",
+      "module_name": "Skills",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "events.read",
+      "name": "View managed events",
+      "description": "View events visible within your event-management scope. Participant details require View event participants.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "events.create",
+      "name": "Create event drafts",
+      "description": "Create event drafts within your authorized organization or administrative area.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "events.update",
+      "name": "Edit and complete events",
+      "description": "Edit draft or rejected events and mark published events completed, subject to organizer and event-scope checks.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "events.publish",
+      "name": "Publish or submit events",
+      "description": "Publish school events or submit administrative-area events for approval, subject to your appointment and current submission policy.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "events.approve",
+      "name": "Approve or reject events",
+      "description": "Review submitted events and approve or reject them with the required reason.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "events.cancel",
+      "name": "Cancel events",
+      "description": "Cancel published events with a reason.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "events.archive",
+      "name": "Archive events",
+      "description": "Archive completed or cancelled events within your authorized event scope.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "events.delete",
+      "name": "Delete event drafts",
+      "description": "Delete eligible unsubmitted drafts within your authorized event scope. Published event history is retained.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "badge_rules.read",
+      "name": "View badge & milestone rules",
+      "description": "Read recognition rule definitions.",
+      "module": "badge_rules",
+      "module_name": "Badge & milestone rules",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "badge_rules.create",
+      "name": "Add badge & milestone rules",
+      "description": "Create recognition rule definitions.",
+      "module": "badge_rules",
+      "module_name": "Badge & milestone rules",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "badge_rules.update",
+      "name": "Edit badge & milestone rules",
+      "description": "Edit recognition rule definitions.",
+      "module": "badge_rules",
+      "module_name": "Badge & milestone rules",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "badge_rules.deactivate",
+      "name": "Activate or deactivate badge & milestone rules",
+      "description": "Activate or deactivate badge & milestone rules without deleting their history.",
+      "module": "badge_rules",
+      "module_name": "Badge & milestone rules",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "badge_rules.delete",
+      "name": "Delete badge & milestone rules",
+      "description": "Delete unused recognition rule definitions.",
+      "module": "badge_rules",
+      "module_name": "Badge & milestone rules",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "notifications.send",
+      "name": "Send notifications",
+      "description": "Send in-app/email notifications to authorized system users.",
+      "module": "notifications",
+      "module_name": "System notifications",
+      "category": "System administration",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "notifications.manage",
+      "name": "Manage system notifications",
+      "description": "Inspect notification outbox and channel delivery health.",
+      "module": "notifications",
+      "module_name": "System notifications",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "occupations.read",
+      "name": "View occupations",
+      "description": "Read the catalog of occupations.",
+      "module": "occupations",
+      "module_name": "Occupations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "occupations.create",
+      "name": "Add occupations",
+      "description": "Add new occupations.",
+      "module": "occupations",
+      "module_name": "Occupations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "occupations.update",
+      "name": "Edit occupations",
+      "description": "Change names and descriptions of occupations.",
+      "module": "occupations",
+      "module_name": "Occupations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "occupations.deactivate",
+      "name": "Activate or deactivate occupations",
+      "description": "Activate or deactivate occupations without deleting their history.",
+      "module": "occupations",
+      "module_name": "Occupations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "occupations.delete",
+      "name": "Delete occupations",
+      "description": "Permanently delete unused occupations.",
+      "module": "occupations",
+      "module_name": "Occupations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "gnh_pillars.read",
+      "name": "View GNH pillars",
+      "description": "Read the catalog of GNH pillars.",
+      "module": "gnh_pillars",
+      "module_name": "GNH pillars",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "gnh_pillars.create",
+      "name": "Add GNH pillars",
+      "description": "Add new GNH pillars.",
+      "module": "gnh_pillars",
+      "module_name": "GNH pillars",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "gnh_pillars.update",
+      "name": "Edit GNH pillars",
+      "description": "Change names and descriptions of GNH pillars.",
+      "module": "gnh_pillars",
+      "module_name": "GNH pillars",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "gnh_pillars.deactivate",
+      "name": "Activate or deactivate GNH pillars",
+      "description": "Activate or deactivate GNH pillars without deleting their history.",
+      "module": "gnh_pillars",
+      "module_name": "GNH pillars",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "gnh_pillars.delete",
+      "name": "Delete GNH pillars",
+      "description": "Permanently delete unused GNH pillars.",
+      "module": "gnh_pillars",
+      "module_name": "GNH pillars",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "focus_areas.read",
+      "name": "View focus areas",
+      "description": "Read the catalog of focus areas.",
+      "module": "focus_areas",
+      "module_name": "Focus areas",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "focus_areas.create",
+      "name": "Add focus areas",
+      "description": "Add new focus areas.",
+      "module": "focus_areas",
+      "module_name": "Focus areas",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "focus_areas.update",
+      "name": "Edit focus areas",
+      "description": "Change names and descriptions of focus areas.",
+      "module": "focus_areas",
+      "module_name": "Focus areas",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "focus_areas.deactivate",
+      "name": "Activate or deactivate focus areas",
+      "description": "Activate or deactivate focus areas without deleting their history.",
+      "module": "focus_areas",
+      "module_name": "Focus areas",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "focus_areas.delete",
+      "name": "Delete focus areas",
+      "description": "Permanently delete unused focus areas.",
+      "module": "focus_areas",
+      "module_name": "Focus areas",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "locations.read",
+      "name": "View geography",
+      "description": "View active countries, location types, and geographic areas in the management workspace.",
+      "module": "locations",
+      "module_name": "Geography",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.read_inactive",
+      "name": "View inactive geography",
+      "description": "Include inactive countries, location types, and areas in geography results.",
+      "module": "locations",
+      "module_name": "Geography",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.countries.create",
+      "name": "Add countries",
+      "description": "Create location countries.",
+      "module": "locations.countries",
+      "module_name": "Countries",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.countries.update",
+      "name": "Edit countries",
+      "description": "Update location countries.",
+      "module": "locations.countries",
+      "module_name": "Countries",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.countries.activate",
+      "name": "Activate countries",
+      "description": "Activate location countries.",
+      "module": "locations.countries",
+      "module_name": "Countries",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.countries.deactivate",
+      "name": "Deactivate countries",
+      "description": "Deactivate location countries.",
+      "module": "locations.countries",
+      "module_name": "Countries",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.countries.delete",
+      "name": "Delete countries",
+      "description": "Delete location countries.",
+      "module": "locations.countries",
+      "module_name": "Countries",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "locations.types.create",
+      "name": "Add location types",
+      "description": "Create location types.",
+      "module": "locations.types",
+      "module_name": "Location types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.types.update",
+      "name": "Edit location types",
+      "description": "Update location types.",
+      "module": "locations.types",
+      "module_name": "Location types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.types.activate",
+      "name": "Activate location types",
+      "description": "Activate location types.",
+      "module": "locations.types",
+      "module_name": "Location types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.types.deactivate",
+      "name": "Deactivate location types",
+      "description": "Deactivate location types.",
+      "module": "locations.types",
+      "module_name": "Location types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.types.delete",
+      "name": "Delete location types",
+      "description": "Delete location types.",
+      "module": "locations.types",
+      "module_name": "Location types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "locations.areas.create",
+      "name": "Add locations",
+      "description": "Create location areas.",
+      "module": "locations.areas",
+      "module_name": "Locations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.areas.update",
+      "name": "Edit locations",
+      "description": "Update location areas.",
+      "module": "locations.areas",
+      "module_name": "Locations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.areas.activate",
+      "name": "Activate locations",
+      "description": "Activate location areas.",
+      "module": "locations.areas",
+      "module_name": "Locations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.areas.deactivate",
+      "name": "Deactivate locations",
+      "description": "Deactivate location areas.",
+      "module": "locations.areas",
+      "module_name": "Locations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.areas.delete",
+      "name": "Delete locations",
+      "description": "Delete location areas.",
+      "module": "locations.areas",
+      "module_name": "Locations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "locations.parent_rules.manage",
+      "name": "Manage location hierarchy",
+      "description": "Configure country hierarchy rules.",
+      "module": "locations.parent_rules",
+      "module_name": "Location hierarchy",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.areas.move",
+      "name": "Move locations",
+      "description": "Move a location within its country hierarchy.",
+      "module": "locations.areas",
+      "module_name": "Locations",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "locations.areas.bulk_manage",
+      "name": "Bulk manage locations",
+      "description": "Reserved for controlled geography imports.",
+      "module": "locations.areas",
+      "module_name": "Locations",
+      "category": "Categories & Frameworks",
+      "active": false,
+      "risk": "standard"
+    },
+    {
+      "code": "announcements.read",
+      "name": "View announcements",
+      "description": "View announcement management history.",
+      "module": "announcements",
+      "module_name": "Announcements",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "announcements.create",
+      "name": "Add announcements",
+      "description": "Create announcement drafts.",
+      "module": "announcements",
+      "module_name": "Announcements",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "announcements.update",
+      "name": "Edit announcements",
+      "description": "Edit announcements and attachments.",
+      "module": "announcements",
+      "module_name": "Announcements",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "announcements.publish",
+      "name": "Publish announcements",
+      "description": "Publish, schedule, reschedule, or cancel announcements.",
+      "module": "announcements",
+      "module_name": "Announcements",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "announcements.archive",
+      "name": "Archive announcements",
+      "description": "Archive published announcements.",
+      "module": "announcements",
+      "module_name": "Announcements",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "resources.read",
+      "name": "View all library records",
+      "description": "View draft, active and archived library records, including content outside your normal reader audience.",
+      "module": "resources",
+      "module_name": "Resource Library",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "resources.create",
+      "name": "Create library resources",
+      "description": "Create draft or active library resources and choose their reader audience. File uploads require Upload files.",
+      "module": "resources",
+      "module_name": "Resource Library",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "resources.update",
+      "name": "Edit library resources",
+      "description": "Edit library details, reader audiences and attachments. File uploads require Upload files.",
+      "module": "resources",
+      "module_name": "Resource Library",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "resources.archive",
+      "name": "Archive and restore library resources",
+      "description": "Archive library resources or restore them to their previous status.",
+      "module": "resources",
+      "module_name": "Resource Library",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "testimonials.read_own",
+      "name": "Read own testimonials",
+      "description": "View testimonial submissions created by the signed-in user.",
+      "module": "testimonials",
+      "module_name": "Testimonials",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "testimonials.create_own",
+      "name": "Submit testimonials",
+      "description": "Create a testimonial about Y-VIA experiences and lessons learned.",
+      "module": "testimonials",
+      "module_name": "Testimonials",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "testimonials.read_all",
+      "name": "View all testimonials",
+      "description": "View testimonials submitted by volunteers and coordinators.",
+      "module": "testimonials",
+      "module_name": "Testimonials",
+      "category": "Communication",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "testimonials.publish",
+      "name": "Publish testimonials",
+      "description": "Publish approved testimonials.",
+      "module": "testimonials",
+      "module_name": "Testimonials",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "testimonials.reject",
+      "name": "Reject testimonials",
+      "description": "Reject submitted testimonials.",
+      "module": "testimonials",
+      "module_name": "Testimonials",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "testimonials.unpublish",
+      "name": "Unpublish testimonials",
+      "description": "Remove a published testimonial from publication.",
+      "module": "testimonials",
+      "module_name": "Testimonials",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "files.upload",
+      "name": "Upload files",
+      "description": "Create and complete own private upload sessions.",
+      "module": "files",
+      "module_name": "Private files",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "files.view_own",
+      "name": "View own files",
+      "description": "Read metadata and download own private files.",
+      "module": "files",
+      "module_name": "Private files",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "files.delete_own",
+      "name": "Delete own temporary files",
+      "description": "Soft delete own unattached temporary files.",
+      "module": "files",
+      "module_name": "Private files",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "files.view_all",
+      "name": "View all files",
+      "description": "Access any user's private files with an audit event.",
+      "module": "files",
+      "module_name": "Private files",
+      "category": "System administration",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "files.manage",
+      "name": "Manage private files",
+      "description": "Manage upload sessions, purge deleted files and inspect storage health.",
+      "module": "files",
+      "module_name": "Private files",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.read",
+      "name": "View organizations",
+      "description": "Read canonical organizations including inactive lifecycle states.",
+      "module": "organizations",
+      "module_name": "Organizations",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.create",
+      "name": "Add organizations",
+      "description": "Create accepted canonical organizations.",
+      "module": "organizations",
+      "module_name": "Organizations",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.update",
+      "name": "Edit organizations",
+      "description": "Update canonical organization attributes.",
+      "module": "organizations",
+      "module_name": "Organizations",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.activate",
+      "name": "Activate organizations",
+      "description": "Activate organizations.",
+      "module": "organizations",
+      "module_name": "Organizations",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.suspend",
+      "name": "Suspend organizations",
+      "description": "Suspend an organization while retaining its membership and appointment history.",
+      "module": "organizations",
+      "module_name": "Organizations",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.archive",
+      "name": "Archive organizations",
+      "description": "Archive organizations while retaining history.",
+      "module": "organizations",
+      "module_name": "Organizations",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.types.manage",
+      "name": "Manage organization types",
+      "description": "Manage organization type master data.",
+      "module": "organizations.types",
+      "module_name": "Organization types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.types.delete",
+      "name": "Delete organization types",
+      "description": "Permanently delete unused organization types while preserving referenced records.",
+      "module": "organizations.types",
+      "module_name": "Organization types",
+      "category": "Categories & Frameworks",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
+      "code": "organizations.requests.read_all",
+      "name": "View all organization requests",
+      "description": "Read all organization registration proposals.",
+      "module": "organizations.requests",
+      "module_name": "Organization requests",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "organizations.requests.review",
+      "name": "Review organization requests nationally",
+      "description": "Provide national review authority for organization requests. The specific approval, rejection, or revision permission is still required.",
+      "module": "organizations.requests",
+      "module_name": "Organization requests",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "organizations.requests.read_scoped",
+      "name": "View assigned organization requests",
+      "description": "Read organization proposals within assigned administrative areas.",
+      "module": "organizations.requests",
+      "module_name": "Organization requests",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.requests.approve",
+      "name": "Approve organization requests",
+      "description": "Approve organization proposals within authorized scope.",
+      "module": "organizations.requests",
+      "module_name": "Organization requests",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "organizations.requests.reject",
+      "name": "Reject organization requests",
+      "description": "Reject organization proposals within authorized scope.",
+      "module": "organizations.requests",
+      "module_name": "Organization requests",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.requests.request_revision",
+      "name": "Request changes to organization requests",
+      "description": "Return an organization registration proposal for corrections within your authorized review scope.",
+      "module": "organizations.requests",
+      "module_name": "Organization requests",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.memberships.read_scoped",
+      "name": "View assigned membership requests",
+      "description": "Read affiliations within authorized organization scope.",
+      "module": "organizations.memberships",
+      "module_name": "Membership requests",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.memberships.review",
+      "name": "Review membership requests",
+      "description": "Review affiliations within authorized organization scope.",
+      "module": "organizations.memberships",
+      "module_name": "Membership requests",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.memberships.manage",
+      "name": "Manage membership requests",
+      "description": "Administer affiliation review across organizations.",
+      "module": "organizations.memberships",
+      "module_name": "Membership requests",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "volunteers.read_scoped",
+      "name": "View assigned volunteer profiles",
+      "description": "Read safe Volunteer summaries within coordinator scope.",
+      "module": "volunteers",
+      "module_name": "Volunteer profiles",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "volunteers.read_all",
+      "name": "View all volunteer profiles",
+      "description": "Read safe Volunteer summaries across scopes.",
+      "module": "volunteers",
+      "module_name": "Volunteer profiles",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "volunteers.consents.read_scoped",
+      "name": "View assigned consent submissions",
+      "description": "Read private consent submissions within your live coordinator scope.",
+      "module": "volunteers.consents",
+      "module_name": "Consent review",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "volunteers.consents.read_all",
+      "name": "View all consent submissions",
+      "description": "Read private consent submissions nationally. This does not itself grant review actions.",
+      "module": "volunteers.consents",
+      "module_name": "Consent review",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "volunteers.consents.verify",
+      "name": "Verify consent submissions",
+      "description": "Verify submitted consent within your authorized review scope.",
+      "module": "volunteers.consents",
+      "module_name": "Consent review",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "volunteers.consents.request_revision",
+      "name": "Request changes to consent submissions",
+      "description": "Return a consent submission for correction within your authorized review scope.",
+      "module": "volunteers.consents",
+      "module_name": "Consent review",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "volunteers.consents.reject",
+      "name": "Reject consent submissions",
+      "description": "Reject a consent submission with a review reason within your authorized scope.",
+      "module": "volunteers.consents",
+      "module_name": "Consent review",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "volunteers.consents.admin_override",
+      "name": "Review consent outside assigned scope",
+      "description": "Allow authorized administrators to review consent outside their coordinator assignment. Review-action permissions are still required.",
+      "module": "volunteers.consents",
+      "module_name": "Consent review",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "coordinators.applications.read_all",
+      "name": "View all coordinator applications",
+      "description": "Read coordinator applications.",
+      "module": "coordinators.applications",
+      "module_name": "Coordinator applications",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "coordinators.applications.approve",
+      "name": "Approve coordinator applications",
+      "description": "Approve applications and atomically assign role and scope.",
+      "module": "coordinators.applications",
+      "module_name": "Coordinator applications",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "coordinators.applications.request_revision",
+      "name": "Request changes to coordinator applications",
+      "description": "Return a coordinator application for corrections with a review reason.",
+      "module": "coordinators.applications",
+      "module_name": "Coordinator applications",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "coordinators.applications.reject",
+      "name": "Reject coordinator applications",
+      "description": "Reject coordinator applications.",
+      "module": "coordinators.applications",
+      "module_name": "Coordinator applications",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "coordinators.assignments.read",
+      "name": "View coordinator appointments",
+      "description": "Read current and historical coordinator assignments.",
+      "module": "coordinators.assignments",
+      "module_name": "Coordinator appointments",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "coordinators.assignments.manage",
+      "name": "Manage coordinator appointments",
+      "description": "Manage coordinator assignment lifecycle; manual grants require explicit policy.",
+      "module": "coordinators.assignments",
+      "module_name": "Coordinator appointments",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "emails.read",
+      "name": "View email delivery",
+      "description": "Inspect email delivery metadata and queue statistics; bodies and tokens are excluded.",
+      "module": "emails",
+      "module_name": "Email delivery",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "emails.manage",
+      "name": "Manage email delivery",
+      "description": "Retry failed jobs and cancel queued jobs; does not permit arbitrary recipient sending.",
+      "module": "emails",
+      "module_name": "Email delivery",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "skills.view",
+      "name": "View skills",
+      "codes": [
+        "skills.read"
+      ],
+      "description": "View and search skills.",
+      "risk": "standard"
+    },
+    {
+      "id": "skills.manage",
+      "name": "Manage skills",
+      "codes": [
+        "skills.read",
+        "skills.create",
+        "skills.update",
+        "skills.deactivate"
+      ],
+      "description": "View, add, edit, activate and deactivate skills. Deletion is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "skills.delete",
+      "name": "Delete skills",
+      "codes": [
+        "skills.delete"
+      ],
+      "description": "Permanently delete unused skills.",
+      "risk": "destructive"
+    },
+    {
+      "id": "occupations.view",
+      "name": "View occupations",
+      "codes": [
+        "occupations.read"
+      ],
+      "description": "View and search occupations.",
+      "risk": "standard"
+    },
+    {
+      "id": "occupations.manage",
+      "name": "Manage occupations",
+      "codes": [
+        "occupations.read",
+        "occupations.create",
+        "occupations.update",
+        "occupations.deactivate"
+      ],
+      "description": "View, add, edit, activate and deactivate occupations. Deletion is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "occupations.delete",
+      "name": "Delete occupations",
+      "codes": [
+        "occupations.delete"
+      ],
+      "description": "Permanently delete unused occupations.",
+      "risk": "destructive"
+    },
+    {
+      "id": "event_types.view",
+      "name": "View event types",
+      "codes": [
+        "event_types.read"
+      ],
+      "description": "View and search event types.",
+      "risk": "standard"
+    },
+    {
+      "id": "event_types.manage",
+      "name": "Manage event types",
+      "codes": [
+        "event_types.read",
+        "event_types.create",
+        "event_types.update",
+        "event_types.deactivate"
+      ],
+      "description": "View, add, edit, activate and deactivate event types. Deletion is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "event_types.delete",
+      "name": "Delete event types",
+      "codes": [
+        "event_types.delete"
+      ],
+      "description": "Permanently delete unused event types.",
+      "risk": "destructive"
+    },
+    {
+      "id": "sdgs.view",
+      "name": "View SDGs",
+      "codes": [
+        "sdgs.read"
+      ],
+      "description": "View and search SDGs.",
+      "risk": "standard"
+    },
+    {
+      "id": "sdgs.manage",
+      "name": "Manage SDGs",
+      "codes": [
+        "sdgs.read",
+        "sdgs.create",
+        "sdgs.update",
+        "sdgs.deactivate"
+      ],
+      "description": "View, add, edit, activate and deactivate SDGs. Deletion is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "sdgs.delete",
+      "name": "Delete SDGs",
+      "codes": [
+        "sdgs.delete"
+      ],
+      "description": "Permanently delete unused SDGs.",
+      "risk": "destructive"
+    },
+    {
+      "id": "gnh_pillars.view",
+      "name": "View GNH pillars",
+      "codes": [
+        "gnh_pillars.read"
+      ],
+      "description": "View and search GNH pillars.",
+      "risk": "standard"
+    },
+    {
+      "id": "gnh_pillars.manage",
+      "name": "Manage GNH pillars",
+      "codes": [
+        "gnh_pillars.read",
+        "gnh_pillars.create",
+        "gnh_pillars.update",
+        "gnh_pillars.deactivate"
+      ],
+      "description": "View, add, edit, activate and deactivate GNH pillars. Deletion is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "gnh_pillars.delete",
+      "name": "Delete GNH pillars",
+      "codes": [
+        "gnh_pillars.delete"
+      ],
+      "description": "Permanently delete unused GNH pillars.",
+      "risk": "destructive"
+    },
+    {
+      "id": "focus_areas.view",
+      "name": "View focus areas",
+      "codes": [
+        "focus_areas.read"
+      ],
+      "description": "View and search focus areas.",
+      "risk": "standard"
+    },
+    {
+      "id": "focus_areas.manage",
+      "name": "Manage focus areas",
+      "codes": [
+        "focus_areas.read",
+        "focus_areas.create",
+        "focus_areas.update",
+        "focus_areas.deactivate"
+      ],
+      "description": "View, add, edit, activate and deactivate focus areas. Deletion is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "focus_areas.delete",
+      "name": "Delete focus areas",
+      "codes": [
+        "focus_areas.delete"
+      ],
+      "description": "Permanently delete unused focus areas.",
+      "risk": "destructive"
+    },
+    {
+      "id": "qualifications.view",
+      "name": "View qualifications",
+      "codes": [
+        "qualifications.read"
+      ],
+      "description": "View and search qualifications.",
+      "risk": "standard"
+    },
+    {
+      "id": "qualifications.manage",
+      "name": "Manage qualifications",
+      "codes": [
+        "qualifications.read",
+        "qualifications.create",
+        "qualifications.update",
+        "qualifications.deactivate"
+      ],
+      "description": "View, add, edit, activate and deactivate qualifications. Deletion is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "qualifications.delete",
+      "name": "Delete qualifications",
+      "codes": [
+        "qualifications.delete"
+      ],
+      "description": "Permanently delete unused qualification choices.",
+      "risk": "destructive"
+    },
+    {
+      "id": "volunteer_terms.view",
+      "name": "View volunteer terms",
+      "codes": [
+        "volunteer_terms.read"
+      ],
+      "description": "View and search volunteer terms.",
+      "risk": "standard"
+    },
+    {
+      "id": "volunteer_terms.manage",
+      "name": "Manage volunteer terms",
+      "codes": [
+        "volunteer_terms.read",
+        "volunteer_terms.create",
+        "volunteer_terms.update",
+        "volunteer_terms.deactivate"
+      ],
+      "description": "View, add, edit, activate and deactivate volunteer terms. Deletion is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "volunteer_terms.delete",
+      "name": "Delete volunteer terms",
+      "codes": [
+        "volunteer_terms.delete"
+      ],
+      "description": "Delete unused volunteer terms.",
+      "risk": "destructive"
+    },
+    {
+      "id": "resource_categories.view",
+      "name": "View resource categories",
+      "codes": [
+        "resource_categories.read"
+      ],
+      "description": "View and search resource categories.",
+      "risk": "standard"
+    },
+    {
+      "id": "resource_categories.manage",
+      "name": "Manage resource categories",
+      "codes": [
+        "resource_categories.read",
+        "resource_categories.create",
+        "resource_categories.update",
+        "resource_categories.deactivate"
+      ],
+      "description": "View, add, edit, activate and deactivate resource categories. Deletion is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "resource_categories.delete",
+      "name": "Delete resource categories",
+      "codes": [
+        "resource_categories.delete"
+      ],
+      "description": "Delete unused resource categories.",
+      "risk": "destructive"
+    },
+    {
+      "id": "badge_rules.view",
+      "name": "View badge & milestone rules",
+      "codes": [
+        "badge_rules.read"
+      ],
+      "description": "View and search badge & milestone rules.",
+      "risk": "standard"
+    },
+    {
+      "id": "badge_rules.manage",
+      "name": "Manage badge & milestone rules",
+      "codes": [
+        "badge_rules.read",
+        "badge_rules.create",
+        "badge_rules.update",
+        "badge_rules.deactivate"
+      ],
+      "description": "View, add, edit, activate and deactivate badge & milestone rules. Deletion is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "badge_rules.delete",
+      "name": "Delete badge & milestone rules",
+      "codes": [
+        "badge_rules.delete"
+      ],
+      "description": "Delete unused recognition rule definitions.",
+      "risk": "destructive"
+    },
+    {
+      "id": "users.manage",
+      "name": "Manage user accounts",
+      "codes": [
+        "users.read",
+        "users.create",
+        "users.update",
+        "roles.assign"
+      ],
+      "description": "View, invite and edit accounts, including assigning available roles. Area and protected-account restrictions still apply.",
+      "risk": "access"
+    },
+    {
+      "id": "users.status",
+      "name": "Change account availability",
+      "codes": [
+        "users.activate",
+        "users.deactivate"
+      ],
+      "description": "Activate and deactivate user accounts. This does not change their assigned role.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "users.access_links",
+      "name": "Send account access links",
+      "codes": [
+        "users.resend_invitation",
+        "users.send_recovery_link"
+      ],
+      "description": "Resend invitations and send password-recovery links. No password or token is displayed.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "roles.view",
+      "name": "View roles and permissions",
+      "codes": [
+        "roles.read",
+        "permissions.read"
+      ],
+      "description": "View roles, assigned permissions, and the available permission catalog.",
+      "risk": "standard"
+    },
+    {
+      "id": "roles.manage",
+      "name": "Manage roles and access",
+      "codes": [
+        "roles.read",
+        "roles.create",
+        "roles.update",
+        "permissions.read",
+        "permissions.update"
+      ],
+      "description": "Create and edit roles and change the permissions their members receive. This can grant administrative access.",
+      "risk": "access"
+    },
+    {
+      "id": "profile.manage",
+      "name": "View and edit my profile",
+      "codes": [
+        "profile.read",
+        "profile.update"
+      ],
+      "description": "View and edit your own personal profile. Other accounts are not included.",
+      "risk": "standard"
+    },
+    {
+      "id": "participation.manage",
+      "name": "Participate in events",
+      "codes": [
+        "registrations.create",
+        "registrations.cancel"
+      ],
+      "description": "Register for eligible events, withdraw when allowed, and submit feedback after participation.",
+      "risk": "standard"
+    },
+    {
+      "id": "events.drafts",
+      "name": "Manage event drafts",
+      "codes": [
+        "events.read",
+        "events.create",
+        "events.update"
+      ],
+      "description": "View events, create and edit drafts, and complete published events within your event scope.",
+      "risk": "standard"
+    },
+    {
+      "id": "events.lifecycle",
+      "name": "Publish and close events",
+      "codes": [
+        "events.publish",
+        "events.cancel",
+        "events.archive"
+      ],
+      "description": "Submit or publish events, cancel published events, and archive completed or cancelled events. Approval remains separate.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "locations.countries.manage",
+      "name": "Manage countries",
+      "codes": [
+        "locations.countries.create",
+        "locations.countries.update",
+        "locations.countries.activate",
+        "locations.countries.deactivate"
+      ],
+      "description": "Add, edit, activate and deactivate countries. Geography viewing and deletion are separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "locations.types.manage",
+      "name": "Manage location types",
+      "codes": [
+        "locations.types.create",
+        "locations.types.update",
+        "locations.types.activate",
+        "locations.types.deactivate"
+      ],
+      "description": "Add, edit, activate and deactivate location types. Geography viewing and deletion are separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "locations.areas.manage",
+      "name": "Manage locations",
+      "codes": [
+        "locations.areas.create",
+        "locations.areas.update",
+        "locations.areas.activate",
+        "locations.areas.deactivate"
+      ],
+      "description": "Add, edit, activate and deactivate locations. Geography viewing and deletion are separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "announcements.edit",
+      "name": "Manage announcement drafts",
+      "codes": [
+        "announcements.read",
+        "announcements.create",
+        "announcements.update"
+      ],
+      "description": "View management history and create or edit announcement drafts and attachments. Publishing is separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "announcements.publish",
+      "name": "Publish announcements",
+      "codes": [
+        "announcements.publish",
+        "announcements.archive"
+      ],
+      "description": "Publish, schedule, reschedule, or cancel announcements.",
+      "risk": "standard"
+    },
+    {
+      "id": "resources.manage",
+      "name": "Manage library resources",
+      "codes": [
+        "resources.read",
+        "resources.create",
+        "resources.update",
+        "resources.archive"
+      ],
+      "description": "View all library records, create and edit resources, and archive or restore them.",
+      "risk": "standard"
+    },
+    {
+      "id": "testimonials.submit",
+      "name": "Share my experience",
+      "codes": [
+        "testimonials.read_own",
+        "testimonials.create_own"
+      ],
+      "description": "View your own testimonial submissions and submit a new one.",
+      "risk": "standard"
+    },
+    {
+      "id": "testimonials.review",
+      "name": "Moderate testimonials",
+      "codes": [
+        "testimonials.read_all",
+        "testimonials.publish",
+        "testimonials.reject",
+        "testimonials.unpublish"
+      ],
+      "description": "View submitted testimonials and publish, reject or unpublish them.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "files.own",
+      "name": "Use my private files",
+      "codes": [
+        "files.upload",
+        "files.view_own",
+        "files.delete_own"
+      ],
+      "description": "Upload and access your own private files, and remove your unattached temporary files.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.requests.changes",
+      "name": "Request changes or reject organization requests",
+      "codes": [
+        "organizations.requests.reject",
+        "organizations.requests.request_revision"
+      ],
+      "description": "Request corrections or reject organization requests within your authorized scope. Approval or verification remains separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "coordinators.applications.changes",
+      "name": "Request changes or reject coordinator applications",
+      "codes": [
+        "coordinators.applications.reject",
+        "coordinators.applications.request_revision"
+      ],
+      "description": "Request corrections or reject coordinator applications within your authorized scope. Approval or verification remains separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "volunteers.consents.changes",
+      "name": "Request changes or reject consent submissions",
+      "codes": [
+        "volunteers.consents.reject",
+        "volunteers.consents.request_revision"
+      ],
+      "description": "Request corrections or reject consent submissions within your authorized scope. Approval or verification remains separate.",
+      "risk": "standard"
+    },
+    {
+      "id": "audit_logs.read",
+      "name": "View audit history",
+      "codes": [
+        "audit_logs.read"
+      ],
+      "description": "Read retained audit history and deletion reasons.",
+      "risk": "standard"
+    },
+    {
+      "id": "users.delete",
+      "name": "Delete user accounts",
+      "codes": [
+        "users.delete"
+      ],
+      "description": "Delete user accounts while preserving history.",
+      "risk": "destructive"
+    },
+    {
+      "id": "roles.delete",
+      "name": "Delete custom roles",
+      "codes": [
+        "roles.delete"
+      ],
+      "description": "Delete unused custom roles. Built-in roles and roles assigned to users are protected.",
+      "risk": "destructive"
+    },
+    {
+      "id": "activities.read",
+      "name": "Browse volunteer events",
+      "codes": [
+        "activities.read"
+      ],
+      "description": "Discover eligible events, view event details, and use personal saved-event views. Registering requires Participate in events.",
+      "risk": "standard"
+    },
+    {
+      "id": "registrations.read",
+      "name": "View event participants",
+      "codes": [
+        "registrations.read"
+      ],
+      "description": "View event registrations and participant information within the event scope you manage.",
+      "risk": "standard"
+    },
+    {
+      "id": "checkins.record",
+      "name": "Mark participant attendance",
+      "codes": [
+        "checkins.record"
+      ],
+      "description": "Mark participants present or absent within your event-management scope. Volunteer self-service QR attendance is part of personal event participation.",
+      "risk": "standard"
+    },
+    {
+      "id": "events.approve",
+      "name": "Approve or reject events",
+      "codes": [
+        "events.approve"
+      ],
+      "description": "Review submitted events and approve or reject them with the required reason.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "events.delete",
+      "name": "Delete event drafts",
+      "codes": [
+        "events.delete"
+      ],
+      "description": "Delete eligible unsubmitted drafts within your authorized event scope. Published event history is retained.",
+      "risk": "destructive"
+    },
+    {
+      "id": "notifications.send",
+      "name": "Send notifications",
+      "codes": [
+        "notifications.send"
+      ],
+      "description": "Send in-app/email notifications to authorized system users.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "notifications.manage",
+      "name": "Manage system notifications",
+      "codes": [
+        "notifications.manage"
+      ],
+      "description": "Inspect notification outbox and channel delivery health.",
+      "risk": "standard"
+    },
+    {
+      "id": "locations.read",
+      "name": "View geography",
+      "codes": [
+        "locations.read"
+      ],
+      "description": "View active countries, location types, and geographic areas in the management workspace.",
+      "risk": "standard"
+    },
+    {
+      "id": "locations.read_inactive",
+      "name": "View inactive geography",
+      "codes": [
+        "locations.read_inactive"
+      ],
+      "description": "Include inactive countries, location types, and areas in geography results.",
+      "risk": "standard"
+    },
+    {
+      "id": "locations.countries.delete",
+      "name": "Delete countries",
+      "codes": [
+        "locations.countries.delete"
+      ],
+      "description": "Delete location countries.",
+      "risk": "destructive"
+    },
+    {
+      "id": "locations.types.delete",
+      "name": "Delete location types",
+      "codes": [
+        "locations.types.delete"
+      ],
+      "description": "Delete location types.",
+      "risk": "destructive"
+    },
+    {
+      "id": "locations.areas.delete",
+      "name": "Delete locations",
+      "codes": [
+        "locations.areas.delete"
+      ],
+      "description": "Delete location areas.",
+      "risk": "destructive"
+    },
+    {
+      "id": "locations.parent_rules.manage",
+      "name": "Manage location hierarchy",
+      "codes": [
+        "locations.parent_rules.manage"
+      ],
+      "description": "Configure country hierarchy rules.",
+      "risk": "standard"
+    },
+    {
+      "id": "locations.areas.move",
+      "name": "Move locations",
+      "codes": [
+        "locations.areas.move"
+      ],
+      "description": "Move a location within its country hierarchy.",
+      "risk": "standard"
+    },
+    {
+      "id": "files.view_all",
+      "name": "View all files",
+      "codes": [
+        "files.view_all"
+      ],
+      "description": "Access any user's private files with an audit event.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "files.manage",
+      "name": "Manage private files",
+      "codes": [
+        "files.manage"
+      ],
+      "description": "Manage upload sessions, purge deleted files and inspect storage health.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.read",
+      "name": "View organizations",
+      "codes": [
+        "organizations.read"
+      ],
+      "description": "Read canonical organizations including inactive lifecycle states.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.create",
+      "name": "Add organizations",
+      "codes": [
+        "organizations.create"
+      ],
+      "description": "Create accepted canonical organizations.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.update",
+      "name": "Edit organizations",
+      "codes": [
+        "organizations.update"
+      ],
+      "description": "Update canonical organization attributes.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.activate",
+      "name": "Activate organizations",
+      "codes": [
+        "organizations.activate"
+      ],
+      "description": "Activate organizations.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.suspend",
+      "name": "Suspend organizations",
+      "codes": [
+        "organizations.suspend"
+      ],
+      "description": "Suspend an organization while retaining its membership and appointment history.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.archive",
+      "name": "Archive organizations",
+      "codes": [
+        "organizations.archive"
+      ],
+      "description": "Archive organizations while retaining history.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.types.manage",
+      "name": "Manage organization types",
+      "codes": [
+        "organizations.types.manage"
+      ],
+      "description": "Manage organization type master data.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.types.delete",
+      "name": "Delete organization types",
+      "codes": [
+        "organizations.types.delete"
+      ],
+      "description": "Permanently delete unused organization types while preserving referenced records.",
+      "risk": "destructive"
+    },
+    {
+      "id": "organizations.requests.read_all",
+      "name": "View all organization requests",
+      "codes": [
+        "organizations.requests.read_all"
+      ],
+      "description": "Read all organization registration proposals.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "organizations.requests.review",
+      "name": "Review organization requests nationally",
+      "codes": [
+        "organizations.requests.review"
+      ],
+      "description": "Provide national review authority for organization requests. The specific approval, rejection, or revision permission is still required.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "organizations.requests.read_scoped",
+      "name": "View assigned organization requests",
+      "codes": [
+        "organizations.requests.read_scoped"
+      ],
+      "description": "Read organization proposals within assigned administrative areas.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.requests.approve",
+      "name": "Approve organization requests",
+      "codes": [
+        "organizations.requests.approve"
+      ],
+      "description": "Approve organization proposals within authorized scope.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "organizations.memberships.read_scoped",
+      "name": "View assigned membership requests",
+      "codes": [
+        "organizations.memberships.read_scoped"
+      ],
+      "description": "Read affiliations within authorized organization scope.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.memberships.review",
+      "name": "Review membership requests",
+      "codes": [
+        "organizations.memberships.review"
+      ],
+      "description": "Review affiliations within authorized organization scope.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.memberships.manage",
+      "name": "Manage membership requests",
+      "codes": [
+        "organizations.memberships.manage"
+      ],
+      "description": "Administer affiliation review across organizations.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "volunteers.read_scoped",
+      "name": "View assigned volunteer profiles",
+      "codes": [
+        "volunteers.read_scoped"
+      ],
+      "description": "Read safe Volunteer summaries within coordinator scope.",
+      "risk": "standard"
+    },
+    {
+      "id": "volunteers.read_all",
+      "name": "View all volunteer profiles",
+      "codes": [
+        "volunteers.read_all"
+      ],
+      "description": "Read safe Volunteer summaries across scopes.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "volunteers.consents.read_scoped",
+      "name": "View assigned consent submissions",
+      "codes": [
+        "volunteers.consents.read_scoped"
+      ],
+      "description": "Read private consent submissions within your live coordinator scope.",
+      "risk": "standard"
+    },
+    {
+      "id": "volunteers.consents.read_all",
+      "name": "View all consent submissions",
+      "codes": [
+        "volunteers.consents.read_all"
+      ],
+      "description": "Read private consent submissions nationally. This does not itself grant review actions.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "volunteers.consents.verify",
+      "name": "Verify consent submissions",
+      "codes": [
+        "volunteers.consents.verify"
+      ],
+      "description": "Verify submitted consent within your authorized review scope.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "volunteers.consents.admin_override",
+      "name": "Review consent outside assigned scope",
+      "codes": [
+        "volunteers.consents.admin_override"
+      ],
+      "description": "Allow authorized administrators to review consent outside their coordinator assignment. Review-action permissions are still required.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "coordinators.applications.read_all",
+      "name": "View all coordinator applications",
+      "codes": [
+        "coordinators.applications.read_all"
+      ],
+      "description": "Read coordinator applications.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "coordinators.applications.approve",
+      "name": "Approve coordinator applications",
+      "codes": [
+        "coordinators.applications.approve"
+      ],
+      "description": "Approve applications and atomically assign role and scope.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "coordinators.assignments.read",
+      "name": "View coordinator appointments",
+      "codes": [
+        "coordinators.assignments.read"
+      ],
+      "description": "Read current and historical coordinator assignments.",
+      "risk": "standard"
+    },
+    {
+      "id": "coordinators.assignments.manage",
+      "name": "Manage coordinator appointments",
+      "codes": [
+        "coordinators.assignments.manage"
+      ],
+      "description": "Manage coordinator assignment lifecycle; manual grants require explicit policy.",
+      "risk": "standard"
+    },
+    {
+      "id": "emails.read",
+      "name": "View email delivery",
+      "codes": [
+        "emails.read"
+      ],
+      "description": "Inspect email delivery metadata and queue statistics; bodies and tokens are excluded.",
+      "risk": "standard"
+    },
+    {
+      "id": "emails.manage",
+      "name": "Manage email delivery",
+      "codes": [
+        "emails.manage"
+      ],
+      "description": "Retry failed jobs and cancel queued jobs; does not permit arbitrary recipient sending.",
+      "risk": "standard"
+    }
+  ]
+}

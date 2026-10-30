@@ -6,7 +6,10 @@ from pydantic import AwareDatetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.modules.onboarding.services.common import WorkflowActor, get_actor
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    require_actor_permission,
+)
 from app.modules.testimonials import repositories as repo
 from app.modules.testimonials.schemas import (
     TestimonialCreate,
@@ -40,7 +43,7 @@ async def list_my_testimonials(
     response: Response,
     search: str | None = Query(default=None, max_length=200),
     status: TestimonialStatus | None = None,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.read_own")),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -66,7 +69,7 @@ async def list_my_testimonials(
 async def create_testimonial(
     data: TestimonialCreate,
     response: Response,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.create_own")),
     db: AsyncSession = Depends(get_db),
 ):
     private(response)
@@ -80,7 +83,7 @@ async def create_testimonial(
 async def get_my_testimonial(
     testimonial_id: uuid.UUID,
     response: Response,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.read_own")),
     db: AsyncSession = Depends(get_db),
 ):
     private(response)
@@ -101,7 +104,7 @@ async def list_admin_testimonials(
     sort_order: Literal["asc", "desc"] = "desc",
     submitted_from: AwareDatetime | None = None,
     submitted_to: AwareDatetime | None = None,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.read_all")),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -131,7 +134,7 @@ async def list_admin_testimonials(
 async def get_admin_testimonial(
     testimonial_id: uuid.UUID,
     response: Response,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.read_all")),
     db: AsyncSession = Depends(get_db),
 ):
     require_permission(actor, "testimonials.read_all")
@@ -146,7 +149,7 @@ async def get_admin_testimonial(
 async def publish_testimonial(
     testimonial_id: uuid.UUID,
     response: Response,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.publish")),
     db: AsyncSession = Depends(get_db),
 ):
     private(response)
@@ -163,7 +166,7 @@ async def publish_testimonial(
 async def reject_testimonial(
     testimonial_id: uuid.UUID,
     response: Response,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.reject")),
     db: AsyncSession = Depends(get_db),
 ):
     private(response)
@@ -180,7 +183,7 @@ async def reject_testimonial(
 async def unpublish_testimonial(
     testimonial_id: uuid.UUID,
     response: Response,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.unpublish")),
     db: AsyncSession = Depends(get_db),
 ):
     private(response)

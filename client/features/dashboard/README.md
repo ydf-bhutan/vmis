@@ -6,6 +6,16 @@ always visible as sibling links. Notifications, Vimo and account settings also
 remain available from the header and navigation search.
 Placeholder destinations are not displayed.
 
+The dashboard home reuses permitted sidebar destinations for management shortcuts.
+Personal event discovery and public content do not by themselves make an account a
+manager. Management links stay available when personal onboarding fails. Accounts
+without an active Volunteer role see optional volunteer setup rather than missing
+affiliation/consent warnings. Enrolled volunteers, including managers who also
+volunteer, continue to see current participation requirements. Personal coordinator
+applications are reached from the avatar/account menu, the sidebar account menu
+and navigation search; the dashboard home has no applications card. Neither management permissions nor these
+presentation rules bypass backend participation eligibility.
+
 `lib/navigation.ts` defines the shared destination labels, permission requirements,
 catalog descriptions and route matching. `hooks/use-navigation.ts` filters this
 configuration for the sidebar, command search and catalog hub. Permission arrays

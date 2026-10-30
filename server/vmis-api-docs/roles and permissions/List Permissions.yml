@@ -38,7 +38,7 @@ docs: |-
   | `page` | `1` | Minimum 1. |
   | `page_size` | `100` | 1-100. |
 
-  Each `data` item contains `id`, `code`, `name`, `description`, `category`, and `created_at`. Group checkboxes by `category`, display `name`/`description`, and submit `id` in `permission_ids`.
+  Each active `data` item includes `id`, `code`, `name`, `description`, `category`, `module`, `module_name`, `risk`, `capabilities` and timestamps. Capabilities contain friendly task names, descriptions and atomic `codes`; explicitly selecting a task selects those actions. Preserve partial grants until the user changes them. Submit permission UUIDs in `permission_ids`. Retired choices are excluded.
 
   `page_size` is 1-100. If `meta.has_next` is true, request the following pages before rendering the full permission checklist. A role may contain any number of unique permission IDs; the API does not impose a role permission-count limit.
 

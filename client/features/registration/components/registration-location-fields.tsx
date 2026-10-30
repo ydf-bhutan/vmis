@@ -63,7 +63,7 @@ export function RegistrationLocationFields({
     />
   )
   return (
-    <div className="space-y-5">
+    <div className="grid gap-5 sm:grid-cols-2">
       {field("country", "Country", countries, {
         required: true,
         searchable: true,
@@ -73,6 +73,8 @@ export function RegistrationLocationFields({
         <>
           {field("dzongkhag", "Dzongkhag", districts, {
             required: true,
+            searchable: true,
+            placeholder: "Search or select a Dzongkhag",
             description: districts.length
               ? undefined
               : "No active Dzongkhag is available. Please contact support.",
@@ -81,7 +83,9 @@ export function RegistrationLocationFields({
             searchable: true,
             disabled: disabled || !draft.dzongkhag || gewogs.isPending,
             placeholder: draft.dzongkhag
-              ? "Select Gewog (optional)"
+              ? gewogs.isFetching
+                ? "Loading Gewogs..."
+                : "Select Gewog (optional)"
               : "Select Dzongkhag first",
             description:
               draft.dzongkhag && gewogs.isSuccess && !gewogs.data.length
@@ -92,13 +96,41 @@ export function RegistrationLocationFields({
             searchable: true,
             disabled: disabled || !draft.gewog || chiwogs.isPending,
             placeholder: draft.gewog
-              ? "Select chiwog (optional)"
+              ? chiwogs.isFetching
+                ? "Loading Chiwogs..."
+                : "Select Chiwog (optional)"
               : "Select Gewog first",
             description:
               draft.gewog && chiwogs.isSuccess && !chiwogs.data.length
                 ? "No chiwogs are listed yet. You can continue with your Gewog."
                 : undefined,
           })}
+          {(draft.gewog || draft.chiwog) && (
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
+              {draft.gewog && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={disabled}
+                  onClick={() => onChange("gewog", "")}
+                >
+                  Clear optional Gewog and Chiwog
+                </Button>
+              )}
+              {draft.chiwog && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={disabled}
+                  onClick={() => onChange("chiwog", "")}
+                >
+                  Clear Chiwog
+                </Button>
+              )}
+            </div>
+          )}
           {[gewogs, chiwogs].map(
             (query, index) =>
               query.isError && (

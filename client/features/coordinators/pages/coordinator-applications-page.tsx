@@ -4,6 +4,7 @@ import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import type { LocationSummary } from "@/features/locations/types"
@@ -313,6 +314,7 @@ export function CoordinatorApplicationDetails({
   id: string
   onClose: () => void
 }) {
+  const currentUser = useCurrentUser()
   const access = usePermissions(),
     query = useApplication(id),
     mutation = useReviewApplication(),
@@ -426,7 +428,7 @@ export function CoordinatorApplicationDetails({
               />
             </div>
             <WorkflowHistory actions={row.actions} />
-            <ReviewActions
+            {row.applicant_user_id !== currentUser.data?.id && <ReviewActions
               status={row.status}
               prefix="coordinators.applications"
               pending={mutation.isPending}
@@ -440,7 +442,7 @@ export function CoordinatorApplicationDetails({
                   comment: comment || undefined,
                 })
               }}
-            />
+            />}
           </div>
         )}
       </QueryState>

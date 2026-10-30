@@ -32,7 +32,11 @@ from app.modules.notifications.schemas import (
 from app.modules.notifications.services.notifications import NotificationService
 from app.modules.notifications.services.realtime import hub
 from app.modules.onboarding.models import WorkflowEvent
-from app.modules.onboarding.services.common import get_actor, mutation, now
+from app.modules.onboarding.services.common import (
+    mutation,
+    now,
+    require_actor_permission,
+)
 from app.modules.permissions.services.authorization import get_current_user
 from app.modules.users.models import User
 from app.shared import ApiResponse
@@ -236,7 +240,9 @@ async def dismiss(
     "/api/v1/admin/notifications", status_code=201, response_model=ApiResponse[dict]
 )
 async def send_notification(
-    data: NotificationSend, actor=Depends(get_actor), db: AsyncSession = Depends(get_db)
+    data: NotificationSend,
+    actor=Depends(require_actor_permission("notifications.send")),
+    db: AsyncSession = Depends(get_db),
 ):
     actor.require("notifications.send")
     async with mutation(db):
@@ -245,7 +251,10 @@ async def send_notification(
 
 
 @router.get("/api/v1/admin/notifications/stats", response_model=ApiResponse[dict])
-async def stats(actor=Depends(get_actor), db: AsyncSession = Depends(get_db)):
+async def stats(
+    actor=Depends(require_actor_permission("notifications.manage")),
+    db: AsyncSession = Depends(get_db),
+):
     actor.require("notifications.manage")
     jobs = {
         status: total

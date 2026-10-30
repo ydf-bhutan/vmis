@@ -3,7 +3,6 @@ import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import type { User } from "@/features/users/types/user"
 import type {
   ApiManagedUser,
-  ApiManagedUserStatus,
   CreateApiUserInput,
   ManagedUser,
   ManagedUsersParams,
@@ -130,11 +129,11 @@ export async function updateManagedUser(
 }
 
 export function toApiUserInput(
-  input: Omit<CreateApiUserInput, "gender" | "marital_status"> & {
+  input: Omit<UpdateApiUserInput, "gender" | "marital_status"> & {
     gender: string
     marital_status: string
   }
-): CreateApiUserInput {
+): UpdateApiUserInput {
   return {
     ...input,
     gender: apiEnumValue(input.gender),
@@ -146,12 +145,18 @@ export async function updateManagedUserStatus(
   userId: string,
   active: boolean
 ): Promise<ManagedUser> {
-  const status: ApiManagedUserStatus = active ? "ACTIVE" : "DEACTIVATED"
   const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>(
-    `/api/v1/users/${encodeURIComponent(userId)}/status`,
-    { method: "PATCH", body: JSON.stringify({ status }) }
+    `/api/v1/users/${encodeURIComponent(userId)}/${active ? "activate" : "deactivate"}`,
+    { method: "POST" }
   )
   return mapApiManagedUser(response.data)
+}
+
+export async function getAssignableRoles() {
+  const response = await authenticatedApiRequest<
+    ApiResponse<{ id: string; name: string; is_active: boolean }[]>
+  >("/api/v1/lookups/roles")
+  return response.data
 }
 
 export async function resendManagedUserAccessLink(

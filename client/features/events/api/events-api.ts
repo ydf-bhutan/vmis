@@ -654,51 +654,24 @@ export async function deleteEventDraft(id: string) {
   )
 }
 
-async function listActiveOptions(
-  resource: "event-types" | "skills" | "focus-areas" | "sdgs" | "gnh-pillars",
-  signal?: AbortSignal
-): Promise<EventCatalogItem[]> {
-  const rows: EventCatalogItem[] = []
-  for (let page = 1; ; page++) {
-    const response = await authenticatedApiRequest<
-      PaginatedApiResponse<EventCatalogItem & { is_active: boolean }>
-    >(
-      `/api/v1/${resource}?page=${page}&page_size=100&is_active=true&sort_by=name&sort_order=asc`,
-      { signal }
-    )
-    rows.push(...response.data)
-    if (!response.meta.has_next) return rows
-  }
-}
 export async function getEventOptions(
   signal?: AbortSignal
 ): Promise<EventOptions> {
-  const [eventTypes, skills, focusAreas, sdgs, gnhPillars] =
-    await Promise.allSettled([
-      listActiveOptions("event-types", signal),
-      listActiveOptions("skills", signal),
-      listActiveOptions("focus-areas", signal),
-      listActiveOptions("sdgs", signal),
-      listActiveOptions("gnh-pillars", signal),
-    ])
-  if (signal?.aborted) throw signal.reason ?? new Error("Request cancelled")
-
-  const results = { eventTypes, skills, focusAreas, sdgs, gnhPillars }
-  const failedCatalogs = (Object.keys(results) as EventCatalogKey[]).filter(
-    (key) => results[key].status === "rejected"
-  )
-  if (failedCatalogs.length === 5) {
-    throw eventTypes.status === "rejected"
-      ? eventTypes.reason
-      : new Error("Could not load event catalogs")
-  }
-
+  const { data } = await authenticatedApiRequest<
+    ApiResponse<{
+      event_types: EventCatalogItem[]
+      skills: EventCatalogItem[]
+      focus_areas: EventCatalogItem[]
+      sdgs: EventCatalogItem[]
+      gnh_pillars: EventCatalogItem[]
+    }>
+  >("/api/v1/events/options", { signal })
   return {
-    eventTypes: eventTypes.status === "fulfilled" ? eventTypes.value : [],
-    skills: skills.status === "fulfilled" ? skills.value : [],
-    focusAreas: focusAreas.status === "fulfilled" ? focusAreas.value : [],
-    sdgs: sdgs.status === "fulfilled" ? sdgs.value : [],
-    gnhPillars: gnhPillars.status === "fulfilled" ? gnhPillars.value : [],
-    failedCatalogs,
+    eventTypes: data.event_types,
+    skills: data.skills,
+    focusAreas: data.focus_areas,
+    sdgs: data.sdgs,
+    gnhPillars: data.gnh_pillars,
+    failedCatalogs: [],
   }
 }

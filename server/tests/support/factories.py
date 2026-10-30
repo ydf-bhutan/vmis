@@ -15,6 +15,8 @@ def make_user(**overrides: object) -> User:
         "username": "test-person",
         "password_hash": "synthetic-password-hash",
         "status": UserStatus.ACTIVE,
+        "email_verified_at": datetime.now(UTC),
+        "auth_version": 0,
         "failed_login_attempts": 0,
         "locked_until": None,
         "password_changed_at": None,

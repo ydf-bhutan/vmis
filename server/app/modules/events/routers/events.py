@@ -31,10 +31,16 @@ from app.modules.events.schemas import (
     EventVolunteerDetailRead,
     EventWithdrawalInput,
 )
+from app.modules.events.schemas.event import EventEditorOptions
 from app.modules.events.services import events as service
+from app.modules.events.services.options import editor_options
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
-from app.modules.files.routers.dependencies import get_file_actor, get_file_service
+from app.modules.files.routers.dependencies import (
+    get_file_actor,
+    get_file_service,
+    require_any_file_permission,
+)
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.permissions.services import require_permission
@@ -48,6 +54,16 @@ from app.shared import (
 )
 
 router = APIRouter(prefix="/api/v1/events", tags=["events"])
+
+
+@router.get("/options", response_model=ApiResponse[EventEditorOptions])
+async def options(
+    _: FileActor = Depends(
+        require_any_file_permission("events.read", "events.create", "events.update")
+    ),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventEditorOptions]:
+    return ApiResponse(data=await editor_options(session))
 
 
 @router.get(

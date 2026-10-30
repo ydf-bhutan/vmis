@@ -91,6 +91,8 @@ async def review(
     async with mutation(db):
         await lock_users(db, uid, actor.user_id)
         row = found(await repo.get(db, Membership, identifier, lock=True), "Membership")
+        if row.user_id == actor.user_id:
+            raise HTTPException(403, "Another reviewer must review your organization affiliation")
         await require_organization_scope(
             db, actor, row.organization_id, "organizations.memberships.review"
         )

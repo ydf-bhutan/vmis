@@ -21,6 +21,8 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { ParticipationNotice } from "@/features/registration/components/participation-notice"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   eventKeys,
   removeSavedVolunteerEvent,
@@ -57,6 +59,7 @@ export function VolunteerEventsPage() {
 }
 
 function VolunteerEventsContent() {
+  const access = usePermissions()
   const [view, setView] = useState<VolunteerEventView>("ALL")
   const [search, setSearch] = useState("")
   const deferredSearch = useDeferredValue(search)
@@ -117,6 +120,7 @@ function VolunteerEventsContent() {
           Browse published events across organizations and Dzongkhags.
         </p>
       </div>
+      <ParticipationNotice />
       <Tabs
         value={view}
         onValueChange={(value) => {
@@ -327,7 +331,7 @@ function VolunteerEventsContent() {
                     >
                       View details
                     </Button>
-                    {!event.current_user_registered &&
+                    {access.can("registrations.create") && !event.current_user_registered &&
                       event.audience_matches &&
                       event.status === "OPEN" && (
                         <Button

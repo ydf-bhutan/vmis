@@ -15,7 +15,6 @@ http:
     data: |-
       {
         "email": "{{user_email}}",
-        "username": "{{user_username}}",
         "password": "{{user_password}}",
         "first_name": "Example",
         "last_name": "Example"
@@ -25,9 +24,9 @@ runtime:
     - type: before-request
       code: |
         const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
-        for (const name of ["base_url", "user_email", "user_password", "user_username"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
+        for (const name of ["base_url", "user_email", "user_password"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
         function resolveBody(value) { if (typeof value === "string") return value.replace(/\{\{([^}]+)\}\}/g, (_, name) => String(lookup(name))); if (Array.isArray(value)) return value.map(resolveBody); if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, resolveBody(entry)])); return value; }
-        req.setBody(resolveBody({"email": "{{user_email}}", "username": "{{user_username}}", "password": "{{user_password}}", "first_name": "Example", "last_name": "Example"}));
+        req.setBody(resolveBody({"email": "{{user_email}}", "password": "{{user_password}}", "first_name": "Example", "last_name": "Example"}));
     - type: tests
       code: |
         test("Expected HTTP 201", function () { expect(res.getStatus()).to.equal(201); });
@@ -52,7 +51,7 @@ docs: |
   | Field | Required | Type and constraints |
   | --- | --- | --- |
   | `email` | True | email; maxLength=255 |
-  | `username` | True | string; minLength=3; maxLength=100; pattern=^[A-Za-z0-9_.-]+$ |
+  | `username` | False | Generated when omitted; legacy clients may supply a unique string, 3-100 characters, pattern=^[A-Za-z0-9_.-]+$ |
   | `password` | True | string; minLength=12; maxLength=128 |
   | `first_name` | True | string; minLength=1; maxLength=100 |
   | `middle_name` | False | string; maxLength=100 or null |
@@ -61,12 +60,11 @@ docs: |
   | `gender` | False | MALE, FEMALE, OTHER, PREFER_NOT_TO_SAY or null |
   | `phone` | False | string; maxLength=30 or null |
 
-  First name is required; middle and last names are optional. Optional names are trimmed and empty/whitespace-only values become null. Responses include nullable middle_name and last_name. Single-name applicants can complete their profile and submit coordinator applications. Unknown fields are rejected; workflow status and reviewer fields are server-controlled.
+  First name is required; middle and last names are optional. The generated username can be changed later from the user's profile. Email verification must complete before normal login or private API access. Optional names are trimmed and empty/whitespace-only values become null. Responses include nullable middle_name and last_name. Single-name applicants can complete their profile and submit coordinator applications. Unknown fields are rejected; workflow status and reviewer fields are server-controlled.
 
   ```json
   {
     "email": "{{user_email}}",
-    "username": "{{user_username}}",
     "password": "{{user_password}}",
     "first_name": "Example",
     "last_name": "Example"

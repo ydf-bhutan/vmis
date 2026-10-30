@@ -1,5 +1,42 @@
 # Registration controls
 
+Run `node scripts/verify-registration-onboarding.cjs` against the local Next dev
+server to verify signup, automatic OTP, dashboard entry, saved-step recovery and
+pending-review messaging at desktop/tablet/mobile widths. All API calls use
+synthetic fixtures; no real accounts or email are created. The phone-country
+verification script below starts at authenticated dashboard participation setup.
+
+Public registration creates a new account and automatically requests email OTP.
+After confirmation, normal sign-in completes and the user goes directly to
+`/dashboard`. The public form has no existing-account mode; sign-in uses `/login`.
+Coordinator account creation follows the same verification-to-dashboard flow.
+Registration accepts no account-mode fields; duplicate accounts remain conflicts.
+
+The dashboard separates participation tasks from pending reviews. Its checklist
+links to `/dashboard/participation-setup`, which restores the verified user's
+saved data and never registers or signs into an account. Personal details and
+location/affiliation changes save with **Save and continue**. Pending organization
+requests and memberships are restored on return; consent files are submitted at
+the final review. A file selected but not submitted must be selected again after
+leaving the page. Admin/coordinator permissions remain independent of setup.
+
+Volunteer/applicant account forms omit username. The server generates a unique
+username, editable later in the dashboard profile editor. Registration/login for
+an unverified account retains only a password-proven verification credential in
+memory; it cannot access private APIs or establish a refresh session. Six-digit
+email codes are requested automatically when the verification step opens, with
+manual retry if sending fails and a resend button after the cooldown. Codes
+support leading zeroes, paste/autofill, expiry, resend cooldown and
+retry after a successful confirmation followed by a failed sign-in. Full login
+and private onboarding requests begin only after verification.
+
+Country and Bhutan district selectors are searchable. Changing a parent clears
+dependent selections; optional Gewog/Chiwog choices can be cleared explicitly.
+Organization search starts in a selected district and can expand to the country,
+keeps a visible selected-name summary across result pages/searches, disables stale
+results while a new search loads, and offers an organization request when no
+approved result exists. Country/location/error/retry rules remain server-owned.
+
 `PhoneInput` is the shared phone-number control used by registration fields. It uses the installed shadcn/Base UI combobox and the fixed calling-code dataset from `libphonenumber-js`; calling-code choices do not come from the managed location-country API.
 
 The country-code popup keeps search and its result count outside a bounded, natively scrollable list. It renders 20 matching countries initially, appends 20 near the scroll boundary, and offers a shadcn **Load more** button for keyboard and assistive-technology access. Keyboard highlighting across the last visible option also reveals the next page. Wheel/touch scrolling is isolated from Lenis page scrolling. Search matches country names, ISO codes and calling codes across the complete local dataset, ignores accents/case, and resets pagination and scroll position. Reopening starts at page one with the current country first. Selecting a country retains the national phone digits and returns focus to the phone field.

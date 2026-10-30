@@ -87,6 +87,7 @@ async def test_refresh_rotates_stored_hash_and_issues_access_token(
 ) -> None:
     old_token = new_refresh_token()
     user = User(
+        email_verified_at=datetime.now(UTC),
         id=uuid.uuid4(),
         email="person@example.com",
         username="person",

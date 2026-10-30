@@ -6,7 +6,6 @@ import {
   validateGeography,
 } from "@/features/registration/lib/validation"
 import type {
-  AccountMode,
   ApplicationErrors,
   ApplicationStep,
   CoordinatorDraft,
@@ -15,11 +14,10 @@ import type {
 export function validateCoordinatorStep(
   step: ApplicationStep,
   draft: CoordinatorDraft,
-  mode: AccountMode,
   kind: CoordinatorKind,
   request: boolean
 ): ApplicationErrors {
-  if (step === "account") return validateAccount(draft, mode)
+  if (step === "account") return validateAccount(draft)
   if (step === "details") {
     const errors = validatePersonal(draft)
     if (!draft.designation.trim())

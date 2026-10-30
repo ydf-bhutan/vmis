@@ -102,7 +102,7 @@ class ManagedUserCreate(BaseModel):
 
 
 class ManagedUserUpdate(ManagedUserCreate):
-    pass
+    role_id: uuid.UUID | None = Field(default=None, description="Omit or use null to preserve all current roles. A supplied ID explicitly replaces the role selection.")
 
 
 class UserStatusUpdate(BaseModel):

@@ -23,6 +23,7 @@ from app.modules.organizations import repositories as repo
 from app.modules.organizations.services.organizations import active_organization
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserStatus
+from app.modules.volunteers.services.registration import ensure_volunteer_access
 
 
 async def ensure_role(
@@ -128,6 +129,7 @@ async def create_assignment(
     db.add(row)
     await db.flush()
     await ensure_role(db, actor, user_id, code)
+    await ensure_volunteer_access(db, actor, user_id)
     await emit(
         db,
         actor,

@@ -13,14 +13,18 @@ import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
 import { UserForm } from "@/features/users/components/user-form"
 import { DeleteUserButton } from "@/features/users/components/delete-user-button"
+import { UserStatusBadge } from "@/features/users/components/user-status-badge"
 import { useManagedUser } from "@/features/users/hooks/use-managed-users"
 import {
   resendManagedUserAccessLink,
   updateManagedUserStatus,
 } from "@/features/users/api/users-api"
 import { userQueryKeys } from "@/features/users/api/query-keys"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 
 export function UserDetailsPage() {
+  const access = usePermissions()
+  const canEdit = access.can(["users.update", "roles.assign"])
   const router = useRouter()
   const params = useParams<{ userId: string }>()
   const queryClient = useQueryClient()
@@ -155,13 +159,18 @@ export function UserDetailsPage() {
           will immediately revoke their ability to log in.
         </p>
       </div>
-      <Switch
-        checked={currentUser.status === "ACTIVE"}
-        onCheckedChange={changeStatus}
-        disabled={statusMutation.isPending}
-        aria-label="User account active status"
-        className="shrink-0"
-      />
+      <UserStatusBadge status={currentUser.status} />
+      {access.can(
+        currentUser.status === "ACTIVE" ? "users.deactivate" : "users.activate"
+      ) && (
+        <Switch
+          checked={currentUser.status === "ACTIVE"}
+          onCheckedChange={changeStatus}
+          disabled={statusMutation.isPending}
+          aria-label="User account active status"
+          className="shrink-0"
+        />
+      )}
     </div>
   )
 
@@ -193,49 +202,79 @@ export function UserDetailsPage() {
         </div>
       </div>
 
-      <UserForm
-        mode="edit"
-        user={currentUser}
-        showHeader={false}
-        showActions={false}
-        formId="user-detail-form"
-        statusControl={accountStatusControl}
-      />
+      {canEdit ? (
+        <UserForm
+          mode="edit"
+          user={currentUser}
+          showHeader={false}
+          showActions={false}
+          formId="user-detail-form"
+          statusControl={accountStatusControl}
+        />
+      ) : (
+        <div className="rounded-lg border bg-card p-5">
+          <dl className="grid gap-5 sm:grid-cols-2">
+            {Object.entries({
+              "Full name": user.fullName,
+              Email: user.email,
+              Phone: user.phone,
+              Role: user.role,
+              Country: user.country,
+              Qualification: user.qualification,
+              Organization: user.organization,
+              "Volunteer term": user.volunteerTerm,
+            }).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="mt-1 text-sm">{value || "—"}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-5">{accountStatusControl}</div>
+        </div>
+      )}
       <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
         <DeleteUserButton
           user={currentUser}
           onDeleted={() => router.replace("/dashboard/users")}
         />
-        <Button
-          type="button"
-          variant="outline"
-          loading={resendMutation.isPending}
-          onClick={resendInvitation}
-          disabled={
-            resendMutation.isPending || user.apiStatus === "DEACTIVATED"
-          }
-          className="gap-2"
-        >
-          <Mail className="size-4" />{" "}
-          {user.apiStatus === "ACTIVE" || user.apiStatus === "SUSPENDED"
-            ? "Send recovery link"
-            : "Resend invitation"}
-        </Button>
+        {user.apiStatus !== "DEACTIVATED" &&
+          access.can(
+            user.apiStatus === "PENDING"
+              ? "users.resend_invitation"
+              : "users.send_recovery_link"
+          ) && (
+            <Button
+              type="button"
+              variant="outline"
+              loading={resendMutation.isPending}
+              onClick={resendInvitation}
+              disabled={resendMutation.isPending}
+              className="gap-2"
+            >
+              <Mail className="size-4" />{" "}
+              {user.apiStatus === "ACTIVE" || user.apiStatus === "SUSPENDED"
+                ? "Send recovery link"
+                : "Resend invitation"}
+            </Button>
+          )}
         <Button
           variant="outline"
           nativeButton={false}
           render={<Link href="/dashboard/users" />}
         >
-          Cancel
+          {canEdit ? "Cancel" : "Back to users"}
         </Button>
-        <Button
-          type="submit"
-          form="user-detail-form"
-          disabled={apiUserQuery.isFetching}
-          className="bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-        >
-          Save Changes
-        </Button>
+        {canEdit && (
+          <Button
+            type="submit"
+            form="user-detail-form"
+            disabled={apiUserQuery.isFetching}
+            className="bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+          >
+            Save Changes
+          </Button>
+        )}
       </div>
     </main>
   )

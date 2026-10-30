@@ -3,10 +3,6 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.modules.files.policies.access import FileActor
-from app.modules.files.routers.dependencies import get_file_actor, get_file_service
-from app.modules.files.schemas import DownloadResponse
-from app.modules.files.services.files import FileService
 from app.modules.badge_rules.repositories.badge_rules import list_rules
 from app.modules.badge_rules.schemas.badge_rule import (
     AwardMethod,
@@ -18,6 +14,14 @@ from app.modules.badge_rules.schemas.badge_rule import (
     Recipient,
 )
 from app.modules.badge_rules.services import badge_rules as service
+from app.modules.files.policies.access import FileActor
+from app.modules.files.routers.dependencies import (
+    get_file_service,
+    require_any_file_permission,
+    require_file_permission,
+)
+from app.modules.files.schemas import DownloadResponse
+from app.modules.files.services.files import FileService
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -30,7 +34,11 @@ router = APIRouter(prefix="/api/v1/badge-rules", tags=["badge and milestone rule
 
 @router.get("/options", response_model=ApiResponse[dict])
 async def options(
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(
+        require_any_file_permission(
+            "badge_rules.read", "badge_rules.create", "badge_rules.update"
+        )
+    ),
     files: FileService = Depends(get_file_service),
 ):
     if not actor.permissions & {
@@ -79,7 +87,7 @@ async def options(
 
 @router.get("", response_model=PaginatedApiResponse[BadgeRuleRead])
 async def list_catalog(
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("badge_rules.read")),
     files: FileService = Depends(get_file_service),
     pagination: PaginationParams = Depends(pagination_params),
     search: str | None = Query(None, max_length=255),
@@ -119,7 +127,7 @@ async def list_catalog(
 @router.get("/{rule_id}", response_model=ApiResponse[BadgeRuleRead])
 async def get_record(
     rule_id: uuid.UUID,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("badge_rules.read")),
     files: FileService = Depends(get_file_service),
 ):
     actor.require("badge_rules.read")
@@ -132,7 +140,7 @@ async def get_record(
 @router.post("", response_model=ApiResponse[BadgeRuleRead], status_code=201)
 async def create_record(
     data: BadgeRuleCreate,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("badge_rules.create")),
     files: FileService = Depends(get_file_service),
 ):
     return ApiResponse(
@@ -144,7 +152,7 @@ async def create_record(
 async def update_record(
     rule_id: uuid.UUID,
     data: BadgeRuleUpdate,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("badge_rules.update")),
     files: FileService = Depends(get_file_service),
 ):
     return ApiResponse(
@@ -157,7 +165,7 @@ async def update_record(
 async def change_status(
     rule_id: uuid.UUID,
     data: BadgeRuleStatus,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("badge_rules.deactivate")),
     files: FileService = Depends(get_file_service),
 ):
     return ApiResponse(
@@ -169,7 +177,7 @@ async def change_status(
 @router.delete("/{rule_id}", response_model=ApiResponse[None])
 async def delete_record(
     rule_id: uuid.UUID,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("badge_rules.delete")),
     files: FileService = Depends(get_file_service),
 ):
     await service.delete(files, actor, rule_id)
@@ -181,7 +189,7 @@ async def delete_record(
 )
 async def get_artwork(
     rule_id: uuid.UUID,
-    actor: FileActor = Depends(get_file_actor),
+    actor: FileActor = Depends(require_file_permission("badge_rules.read")),
     files: FileService = Depends(get_file_service),
 ):
     return ApiResponse(

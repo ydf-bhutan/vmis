@@ -30,7 +30,7 @@ Read the [root instructions](../AGENTS.md) and this scoped guide before client e
 - Keep access tokens only in memory; refresh cookies are backend-managed HttpOnly. Do not add localStorage token persistence.
 - AuthGate protects dashboard sessions; `Can`/`PermissionGate` use backend permission codes. UI visibility is not backend authorization.
 - Follow TanStack Query patterns, abort signals, bounded server pagination and relevant invalidation. Include account identity in new private query keys.
-- Older users/RBAC/audit/location keys are not uniformly account-scoped, and logout does not clear every cache family. See the status snapshot; do not claim otherwise or silently broaden a task to refactor them.
+- Older users/RBAC/audit/location keys are not uniformly account-scoped. Login/logout cancel and clear all query caches; include account identity in new private keys rather than relying on cache clearing alone.
 - Older small reference lists collect pages for selectors/local display; newer operational/catalog tables use server pagination. Preserve intentional differences and avoid full-country/full-population downloads.
 - Registration has an owner-aware request/reconciliation wrapper; inspect it before replacing it with the generic transport.
 - Mutation failures retain values/reasons. Workflow/status changes are server-confirmed; do not invent optimistic approval or eligibility.

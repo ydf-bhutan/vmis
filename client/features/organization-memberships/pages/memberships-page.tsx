@@ -3,6 +3,7 @@ import { UsersRound } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
 import { useMemberships, useReviewMembership } from "../hooks/use-memberships"
@@ -220,6 +221,7 @@ function MembershipDetails({
   membership: Membership
   onClose: () => void
 }) {
+  const currentUser = useCurrentUser()
   const access = usePermissions(),
     mutation = useReviewMembership(),
     [action, setAction] = useState<"approve" | "reject" | null>(null)
@@ -255,7 +257,7 @@ function MembershipDetails({
             ["Left", formatDate(row.left_at)],
           ]}
         />
-        {row.status === "PENDING" &&
+        {row.user_id !== currentUser.data?.id && row.status === "PENDING" &&
           access.can("organizations.memberships.review") && (
             <div className="flex gap-2">
               <Button

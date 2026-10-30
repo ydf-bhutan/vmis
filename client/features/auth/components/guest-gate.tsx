@@ -14,9 +14,15 @@ type Admission =
   | { status: "error"; message: string }
 
 // Verify on entry, then retain admission until this page unmounts. Registration
-// creates a session before email verification, document uploads, and onboarding
-// finish; reacting to that new session would interrupt the active flow.
-export function GuestGate({ children }: { children: ReactNode }) {
+// creates a full session only after email verification and then navigates to
+// the dashboard itself; retain the form while that transition completes.
+export function GuestGate({
+  children,
+  authenticatedDestination = "/dashboard",
+}: {
+  children: ReactNode
+  authenticatedDestination?: "/dashboard" | "/dashboard/participation-setup"
+}) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const [attempt, setAttempt] = useState(0)
@@ -35,7 +41,7 @@ export function GuestGate({ children }: { children: ReactNode }) {
         if (cancelled) return
         if (!user?.id) throw new Error("The session response was invalid.")
         setAdmission({ status: "redirecting" })
-        router.replace("/dashboard")
+        router.replace(authenticatedDestination)
       } catch (error) {
         if (cancelled) return
         if (error instanceof ApiError && error.status === 401) {
@@ -53,7 +59,7 @@ export function GuestGate({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [attempt, queryClient, router])
+  }, [attempt, authenticatedDestination, queryClient, router])
 
   if (admission.status === "guest") return children
 

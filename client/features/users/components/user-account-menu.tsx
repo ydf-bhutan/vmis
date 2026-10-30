@@ -2,7 +2,13 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { LayoutDashboard, LogOut, Settings, ShieldCheck } from "lucide-react"
+import {
+  ClipboardList,
+  LayoutDashboard,
+  LogOut,
+  Settings,
+  ShieldCheck,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -51,6 +57,11 @@ export function UserAccountMenu({ user }: { user: User }) {
           </DropdownMenuItem>
           <DropdownMenuItem render={<Link href="/dashboard/settings" />}>
             <Settings /> Account settings
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            render={<Link href="/dashboard/my-coordinator-applications" />}
+          >
+            <ClipboardList /> My coordinator applications
           </DropdownMenuItem>
           <DropdownMenuItem
             render={<Link href="/dashboard/settings/security" />}

@@ -14,9 +14,10 @@ from app.modules.onboarding.services.common import (
     lock_users,
     mutation,
 )
-from app.modules.volunteer_terms.models.volunteer_term import VolunteerTerm
 from app.modules.qualifications.repositories import qualifications
-from app.modules.users.models import UserProfile
+from app.modules.users.models import User, UserProfile
+from app.modules.users.repositories.users import find_duplicate
+from app.modules.volunteer_terms.models.volunteer_term import VolunteerTerm
 from app.modules.volunteers.models import VolunteerProfile
 from app.modules.volunteers.schemas import PersonalProfileUpdate, VolunteerProfileUpdate
 
@@ -47,6 +48,14 @@ async def update_personal(
                 "Active location",
             )
         values = data.model_dump(exclude_unset=True)
+        if "username" in values:
+            assert data.username is not None
+            user = found(await db.get(User, actor.user_id), "User")
+            if await find_duplicate(
+                db, user.email, data.username, exclude_user_id=user.id
+            ):
+                raise HTTPException(409, "This username is already in use")
+            user.username = data.username
         country_id = data.country_id if "country_id" in values else row.country_id
         if location is not None:
             if "country_id" in values and country_id != location.country_id:
@@ -94,7 +103,8 @@ async def update_personal(
             {
                 key: value
                 for key, value in values.items()
-                if key not in {"qualification", "qualification_id", "country_id"}
+                if key
+                not in {"qualification", "qualification_id", "country_id", "username"}
             },
         )
         row.country_id = country_id

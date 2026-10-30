@@ -87,9 +87,9 @@ def operation_description(path: str, method: str) -> str:
     if path.endswith("/assign"):
         auth += " Manual assignment is disabled by default and requires ONBOARDING_ALLOW_MANUAL_COORDINATOR_ASSIGNMENT=true."
     if path.endswith("email-verification/request"):
-        auth += " Queues a verification event for the Google SMTP email worker. Delivery requires EMAIL_ENABLED and configured SMTP credentials. EMAIL_WORKER_IN_APP=true runs the worker with the API; otherwise start it separately. QUEUED does not mean sent. The default response never returns the token. Request cooldown is 60 seconds."
+        auth = "Requires a password-proven verification-only credential, or a verified full bearer identity. Queues a six-digit code through the existing email worker. Delivery requires enabled/configured email delivery. Codes expire within ten minutes and are never returned by the API. Resend cooldown is 60 seconds, with at most five requests per account per hour. QUEUED does not mean delivered."
     if path.endswith("email-verification/confirm"):
-        auth += " Requires the current owner's unexpired one-time token; reused, changed-email or invalid tokens are rejected."
+        auth = "Requires the account's verification credential. Submit verification_id and a six-digit string code. Codes are account/email-bound and single-use; five incorrect attempts exhaust a challenge. Success verifies email and invalidates earlier account credentials. Sign in normally afterward."
     return (
         auth
         + " Errors: 401 authentication; 403 permission/scope; 404 missing/private record; 409 duplicate, invalid transition or target conflict; 422 input/policy validation; 503 unavailable required service. Lists use page/page_size (maximum 100); error responses contain detail."

@@ -12,7 +12,11 @@ from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services import FileService
 from app.modules.onboarding.documentation import operation_description
-from app.modules.onboarding.services.common import WorkflowActor, get_actor
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    require_actor_permission,
+    require_any_actor_permission,
+)
 from app.modules.volunteers import repositories as repo
 from app.modules.volunteers.schemas import ConsentResponse, ConsentSummary
 from app.modules.volunteers.services import consents
@@ -46,7 +50,11 @@ async def list_consents(
     submitted_from: AwareDatetime | None = None,
     submitted_to: AwareDatetime | None = None,
     volunteer_search: str | None = Query(None, max_length=150),
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission(
+            "volunteers.consents.read_all", "volunteers.consents.read_scoped"
+        )
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
     pagination: PaginationParams = Depends(pagination_params),
@@ -87,7 +95,11 @@ async def list_consents(
 )
 async def detail(
     consent_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission(
+            "volunteers.consents.read_all", "volunteers.consents.read_scoped"
+        )
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -117,7 +129,9 @@ async def detail(
 async def verify(
     consent_id: uuid.UUID,
     data: Review,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("volunteers.consents.verify")
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -150,7 +164,9 @@ async def verify(
 async def revise(
     consent_id: uuid.UUID,
     data: RequiredReview,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("volunteers.consents.request_revision")
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -183,7 +199,9 @@ async def revise(
 async def reject(
     consent_id: uuid.UUID,
     data: RequiredReview,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("volunteers.consents.reject")
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -215,7 +233,11 @@ async def reject(
 )
 async def document(
     consent_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission(
+            "volunteers.consents.read_all", "volunteers.consents.read_scoped"
+        )
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
     files: FileService = Depends(get_file_service),

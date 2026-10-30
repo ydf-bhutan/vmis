@@ -1,0 +1,135 @@
+"use client"
+
+import { useRef, useState, type FormEvent } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { CoordinatorAccount } from "./coordinator-account"
+import { EmailVerification } from "./email-verification"
+import { RegistrationField } from "./registration-field"
+import { initialDraft } from "../data/registration-options"
+import { useRegistrationAccount } from "../hooks/use-registration-account"
+import { validateAccount } from "../lib/validation"
+import type { PersonalDraft } from "../types/registration"
+import type { RenderCoordinatorField } from "./coordinator-fields"
+
+export function AccountRegistrationForm() {
+  const router = useRouter()
+  const session = useRegistrationAccount()
+  const [draft, setDraft] = useState<PersonalDraft>(initialDraft)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [message, setMessage] = useState("")
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending.current) return
+    const problems = validateAccount(draft)
+    setErrors(problems)
+    const first = Object.keys(problems)[0]
+    if (first) {
+      document.getElementById(first)?.focus()
+      return
+    }
+    pending.current = true
+    setBusy(true)
+    setMessage("")
+    try {
+      const result = await session.register(
+        "volunteer",
+        {
+          email: draft.email,
+          password: draft.password,
+          first_name: draft.firstName.trim(),
+          middle_name: draft.middleName.trim() || null,
+          last_name: draft.lastName.trim() || null,
+        },
+        () =>
+          setDraft((current) => ({
+            ...current,
+            password: "",
+            confirmPassword: "",
+          }))
+      )
+      if (result.account.verified) router.replace("/dashboard")
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to create your account."
+      )
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
+  }
+  const field = (
+    name: keyof PersonalDraft,
+    label: string,
+    options: Parameters<RenderCoordinatorField>[2] = {}
+  ) => (
+    <RegistrationField
+      name={name}
+      label={label}
+      value={draft[name]}
+      error={errors[name]}
+      disabled={busy}
+      {...options}
+      onChange={(key, value) => {
+        setDraft((current) => ({ ...current, [key]: value }))
+        setErrors((current) => ({ ...current, [key]: "" }))
+      }}
+    />
+  )
+  return (
+    <Card className="mx-auto w-full max-w-xl">
+      <CardHeader>
+        <CardTitle>
+          {session.account ? "Verify your email" : "Create your VMIS account"}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {session.account ? (
+          <EmailVerification
+            email={session.account.email}
+            verificationToken={session.verificationToken}
+            onVerified={async () => {
+              await session.markVerified()
+              router.replace("/dashboard")
+            }}
+          />
+        ) : (
+          <form
+            noValidate
+            aria-busy={busy}
+            onSubmit={(event) => void submit(event)}
+            className="space-y-5"
+          >
+            <CoordinatorAccount field={field} />
+            {message && (
+              <Alert variant="destructive" role="alert">
+                <AlertDescription>{message}</AlertDescription>
+              </Alert>
+            )}
+            <Button type="submit" disabled={busy}>
+              {busy ? "Creating account…" : "Create account"}
+            </Button>
+          </form>
+        )}
+        {!session.account && (
+          <Button
+            nativeButton={false}
+            role="link"
+            variant="link"
+            render={<Link href="/login" />}
+          >
+            Sign in
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

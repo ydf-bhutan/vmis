@@ -8,8 +8,12 @@ from app.shared.phone import RegistrationPhone
 
 
 class VolunteerRegister(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr = Field(max_length=255)
-    username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
+    username: str | None = Field(
+        default=None, min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$"
+    )
     password: str = Field(min_length=12, max_length=128)
     first_name: str = Field(min_length=1, max_length=100)
     middle_name: str | None = Field(default=None, max_length=100)
@@ -25,8 +29,8 @@ class VolunteerRegister(BaseModel):
 
     @field_validator("username")
     @classmethod
-    def normalize_username(cls, value: str) -> str:
-        return value.lower()
+    def normalize_username(cls, value: str | None) -> str | None:
+        return value.lower() if value else None
 
     @field_validator("first_name")
     @classmethod

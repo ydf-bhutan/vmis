@@ -44,7 +44,7 @@ export function applicationSteps(kind: CoordinatorKind): {
       label: "Your account",
       title: "Start with one VMIS account.",
       description:
-        "Use your existing account or create a basic account. You do not need to register as a volunteer first.",
+        "Create an account and verify your email to open your dashboard. Signed-in users can continue with their saved profile.",
     },
     {
       id: "verification",

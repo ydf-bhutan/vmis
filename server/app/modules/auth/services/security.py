@@ -34,12 +34,14 @@ def create_access_token(
     settings: Settings,
     *,
     password_changed_at: datetime | None = None,
+    auth_version: int = 0,
 ) -> str:
     now = datetime.now(UTC)
     return jwt.encode(
         {
             "sub": str(user_id),
             "typ": "access",
+            "ver": auth_version,
             "iss": settings.jwt_issuer,
             "iat": now.timestamp(),
             "pwd_changed_at": password_changed_at.timestamp()
@@ -58,6 +60,7 @@ def decode_access_token(
     *,
     password_changed_at: datetime | None = None,
     validate_password_version: bool = False,
+    auth_version: int = 0,
 ) -> uuid.UUID:
     claims = jwt.decode(
         token,
@@ -69,6 +72,8 @@ def decode_access_token(
     if claims["typ"] != "access":
         raise jwt.InvalidTokenError("Wrong token type")
     if validate_password_version:
+        if claims.get("ver", 0) != auth_version:
+            raise jwt.InvalidTokenError("Account credential version changed")
         version = password_changed_at.timestamp() if password_changed_at else None
         if "pwd_changed_at" in claims and claims["pwd_changed_at"] != version:
             raise jwt.InvalidTokenError("Password credential version changed")

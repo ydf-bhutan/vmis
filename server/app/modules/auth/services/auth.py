@@ -43,19 +43,19 @@ def client_ip(request: Request) -> str | None:
         return None
 
 
-async def login(
+async def authenticate_password(
     session: AsyncSession,
     email: str,
     password: str,
     request: Request,
     settings: Settings,
-) -> tuple[str, str]:
+) -> User:
     now = datetime.now(UTC)
     user = await get_user_by_email_for_update(session, email.lower())
     if user is None:
         await run_in_threadpool(verify_password, password, DUMMY_PASSWORD_HASH)
         raise INVALID_CREDENTIALS
-    if user.status != UserStatus.ACTIVE:
+    if user.status != UserStatus.ACTIVE or user.deleted_at is not None:
         await run_in_threadpool(verify_password, password, user.password_hash)
         raise INVALID_CREDENTIALS
     if user.locked_until and user.locked_until > now:
@@ -68,6 +68,29 @@ async def login(
         await session.commit()
         raise INVALID_CREDENTIALS
 
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    return user
+
+
+async def login(
+    session: AsyncSession,
+    email: str,
+    password: str,
+    request: Request,
+    settings: Settings,
+) -> tuple[str, str]:
+    user = await authenticate_password(session, email, password, request, settings)
+    if user.email_verified_at is None:
+        await session.commit()
+        raise HTTPException(
+            403,
+            {
+                "code": "EMAIL_VERIFICATION_REQUIRED",
+                "message": "Verify your email address before signing in.",
+            },
+        )
+    now = datetime.now(UTC)
     refresh = new_refresh_token()
     session.add(
         AuthSession(
@@ -83,7 +106,10 @@ async def login(
     user.last_login_at = now
     await session.commit()
     return create_access_token(
-        user.id, settings, password_changed_at=user.password_changed_at
+        user.id,
+        settings,
+        password_changed_at=user.password_changed_at,
+        auth_version=user.auth_version or 0,
     ), refresh
 
 
@@ -101,13 +127,21 @@ async def rotate_refresh(
     ):
         raise INVALID_SESSION
     user = await get_user_by_id(session, auth_session.user_id)
-    if user is None or user.status != UserStatus.ACTIVE:
+    if (
+        user is None
+        or user.status != UserStatus.ACTIVE
+        or user.deleted_at is not None
+        or user.email_verified_at is None
+    ):
         raise INVALID_SESSION
     refresh = new_refresh_token()
     auth_session.token_hash = hash_refresh_token(refresh)
     await session.commit()
     return create_access_token(
-        user.id, settings, password_changed_at=user.password_changed_at
+        user.id,
+        settings,
+        password_changed_at=user.password_changed_at,
+        auth_version=user.auth_version or 0,
     ), refresh
 
 

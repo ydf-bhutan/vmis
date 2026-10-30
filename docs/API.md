@@ -1,5 +1,11 @@
 # API architecture and integration
 
+Public account-registration requests create new accounts only and reject unknown
+fields, including account-mode flags. Duplicate identifiers return 409; existing
+users sign in through `/api/v1/auth/login`. After email verification and normal
+login, the client opens the dashboard. Profile, affiliation and consent writes
+use authenticated owner endpoints during dashboard participation setup.
+
 ## Authoritative definitions
 
 [main.py](../server/app/main.py) mounts domain routers. With a configured running server, `/docs`, `/redoc` and `/openapi.json` expose generated contracts. [API collection guide](../server/vmis-api-docs/README.md) and focused module docs provide executable requests. Do not maintain a second exhaustive copied endpoint catalog here.
@@ -23,6 +29,18 @@
 Paths are principally under `/api/v1`. Owner, admin and coordinator variants have distinct contracts. Event management, registration, attendance and post-completion event-report endpoints are implemented; service-hour endpoints are not. There is no server Vimo endpoint.
 
 ## Client transport
+
+Public Volunteer/applicant registration accepts an omitted username; the server
+generates one. Own-profile `PATCH /api/v1/me/profile` accepts a validated, unique
+`username` change. Normal login returns 403 with
+`detail.code=EMAIL_VERIFICATION_REQUIRED` until email is verified and issues no
+refresh cookie for that account. Clients can submit the same credentials to
+`POST /api/v1/auth/email-verification/session` to obtain a 15-minute
+`verification_token`. It is accepted only by email-verification request/confirm,
+never by dashboard or other ordinary private APIs. Confirm accepts
+`{verification_id, code}` with a six-character numeric string. Code responses
+include expiry and resend availability, and never include the OTP. After
+confirmation, ordinary login establishes the full session.
 
 [http.ts](../client/lib/api/http.ts) is the JSON transport; [authenticated-request.ts](../client/lib/api/authenticated-request.ts) supplies memory bearer/refresh-once behaviour. `NEXT_PUBLIC_API_BASE_URL` is an origin, embedded at build, never a credential. Origin validation requires HTTPS outside permitted development localhost cases.
 
@@ -51,3 +69,13 @@ Inject current user/WorkflowActor and enforce the required permission plus owner
 For an endpoint change, inspect its consumer and tests, update schema/types together, preserve error/204/page behaviour, register the router if new, and update runnable request docs where materially needed. Trace transaction ownership and file/outbox side effects. [Business rules](BUSINESS_RULES.md), [security](SECURITY.md), [testing](TESTING.md).
 
 Known differences such as account-keyed versus older unscoped query families and incomplete audit coverage are documented in [status](PROJECT_STATUS.md). Do not invent API fields to fill UI columns; existing views sometimes explicitly label missing values.
+
+## Permission catalog and editor lookups
+
+Permission responses include `module_name`, `risk` and `capabilities` alongside the existing atomic `code`, name and description. A capability contains `id`, `name`, `description`, `codes` and `risk`; selecting one explicitly selects its atomic codes. Role write payloads still use permission UUIDs. Disabled/retired codes cannot be newly assigned. Both creation and replacement of role grants require `permissions.update` in addition to the corresponding role write right.
+
+`GET /api/v1/lookups/roles` requires `roles.assign` and returns an `ApiResponse` array of active `{id,name,is_active}` choices, restricted to assignable role types for live administrative-area coordinators. It exposes no role permission lists.
+
+`GET /api/v1/events/options` accepts any event read/create/update right and returns `ApiResponse` data with `event_types`, `skills`, `focus_areas`, `sdgs`, `gnh_pillars`: arrays of active `{id,name}` choices. More than 1,000 entries in a family returns 409 rather than incomplete choices. This lookup grants no catalog administration access.
+
+[Permission model, task descriptions and route coverage](PERMISSIONS.md).

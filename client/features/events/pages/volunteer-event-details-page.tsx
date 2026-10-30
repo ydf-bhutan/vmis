@@ -28,7 +28,9 @@ import {
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { ParticipationNotice } from "@/features/registration/components/participation-notice"
 import {
   cancelMyEventRegistration,
   eventKeys,
@@ -76,6 +78,7 @@ export function VolunteerEventDetailsPage({ eventId }: { eventId: string }) {
 }
 
 function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
+  const access = usePermissions()
   const queryClient = useQueryClient()
   const user = useCurrentUser()
   const query = useVolunteerEventDetail(eventId)
@@ -159,7 +162,8 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
   const participated =
     registered && event.current_user_attendance_status === "PRESENT"
   const completed = event.status === "COMPLETED" || event.status === "ARCHIVED"
-  const canGiveFeedback = participated && completed
+  const canGiveFeedback =
+    access.can("registrations.create") && participated && completed
   const canGetCertificate =
     registered && participated && completed && event.cancelled_at === null
   const canViewFeedback =
@@ -184,6 +188,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
     ) &&
     Boolean(event.start_at && new Date(event.start_at) > new Date())
   const canWithdraw =
+    access.can("registrations.cancel") &&
     registered &&
     !participated &&
     (!event.start_at || new Date(event.start_at) > new Date())
@@ -283,6 +288,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
       >
         ← Back to events
       </Button>
+      <ParticipationNotice />
       <section className="relative flex min-h-48 items-end overflow-hidden rounded-xl border bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200 p-6 sm:p-8">
         <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-r from-orange-600/80 via-orange-400/25 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]" />
         <div className="relative">
@@ -575,21 +581,23 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                       </p>
                     </div>
                   )}
-                  {registrationOpen && event.current_user_audience_matches && (
-                    <Button
-                      className="w-full"
-                      disabled={
-                        registrationMutation.isPending || spotsLeft === 0
-                      }
-                      onClick={() =>
-                        registrationMutation.mutate({ action: "REGISTER" })
-                      }
-                    >
-                      {event.current_user_registration_status === "CANCELLED"
-                        ? "Register again"
-                        : "Register for event"}
-                    </Button>
-                  )}
+                  {access.can("registrations.create") &&
+                    registrationOpen &&
+                    event.current_user_audience_matches && (
+                      <Button
+                        className="w-full"
+                        disabled={
+                          registrationMutation.isPending || spotsLeft === 0
+                        }
+                        onClick={() =>
+                          registrationMutation.mutate({ action: "REGISTER" })
+                        }
+                      >
+                        {event.current_user_registration_status === "CANCELLED"
+                          ? "Register again"
+                          : "Register for event"}
+                      </Button>
+                    )}
                   {registrationOpen && !event.current_user_audience_matches && (
                     <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
                       Registration is limited to volunteers designated by this

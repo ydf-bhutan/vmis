@@ -29,7 +29,7 @@ from app.modules.notifications.schemas import NotificationContext
 from app.modules.notifications.services.email_template import email_html
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.services.common import now
-from app.modules.onboarding.services.email_verification import token_for
+from app.modules.onboarding.services.email_verification import hash_code, token_for
 from app.modules.users.models import User, UserStatus
 
 
@@ -112,12 +112,12 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
             raise SuppressedEmail("CHALLENGE_NOT_CURRENT")
         token = token_for(challenge.id, settings)
         if not hmac.compare_digest(
-            challenge.token_hash, hashlib.sha256(token.encode()).hexdigest()
+            challenge.token_hash, hash_code(challenge.id, token, settings)
         ):
             raise SuppressedEmail("CHALLENGE_KEY_CHANGED")
         subject = "Verify your VMIS email address"
         expires = challenge.expires_at.astimezone(ZoneInfo("Asia/Thimphu")).isoformat()
-        text = f"Verify your email address in VMIS using this token:\n\n{token}\n\nVerification reference: {challenge.id}\nExpires: {expires}\n\nIf you did not request this, you can ignore this email."
+        text = f"Your VMIS email verification code is:\n\n{token}\n\nEnter this six-digit code in VMIS. It expires at {expires} and can only be used once. Do not share this code.\n\nIf you did not request this, you can ignore this email."
         content = TransactionalContent(subject=subject, text=text)
     elif job.template_name == "WORKFLOW_NOTIFICATION":
         preference = await db.scalar(

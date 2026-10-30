@@ -102,6 +102,8 @@ async def test_new_assignment_grants_matching_role_and_emits_event(monkeypatch, 
     reviewer, user_id, target_id = actor(), uuid.uuid4(), uuid.uuid4()
     active_org = AsyncMock()
     validate_area = AsyncMock()
+    ensure_volunteer = AsyncMock()
+    monkeypatch.setattr(service, "ensure_volunteer_access", ensure_volunteer)
     ensure_role = AsyncMock()
     emit = AsyncMock()
     monkeypatch.setattr(service, "active_organization", active_org)
@@ -126,6 +128,7 @@ async def test_new_assignment_grants_matching_role_and_emits_event(monkeypatch, 
         "CLUSTER_COORDINATOR" if scope == "organization" else "DZONGKHAG_COORDINATOR"
     )
     ensure_role.assert_awaited_once_with(db, reviewer, user_id, expected_role)
+    ensure_volunteer.assert_awaited_once_with(db, reviewer, user_id)
     (active_org if scope == "organization" else validate_area).assert_awaited_once()
     emit.assert_awaited_once()
     db.add.assert_called_once_with(row)

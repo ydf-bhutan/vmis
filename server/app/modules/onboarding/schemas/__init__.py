@@ -13,12 +13,12 @@ class EmailVerificationResponse(Input):
     expires_at: datetime | None = None
     email_verified: bool = False
     delivery_status: str = "QUEUED"
-    development_token: str | None = None
+    resend_available_at: datetime | None = None
 
 
 class EmailVerificationConfirm(Input):
     verification_id: uuid.UUID
-    token: str = Field(min_length=32, max_length=128)
+    code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 class OnboardingStatus(Input):

@@ -23,7 +23,7 @@ from app.modules.onboarding.services.common import (
     WorkflowActor,
     active_roles,
     found,
-    get_actor,
+    require_actor_permission,
 )
 from app.modules.users.models import User
 from app.shared import (
@@ -49,7 +49,9 @@ async def list_coordinators(
     administrative_area_id: uuid.UUID | None = None,
     active: bool = True,
     search: str | None = Query(None, max_length=150),
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.read")
+    ),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -91,7 +93,9 @@ async def list_coordinators(
 )
 async def coordinator(
     user_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.read")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     actor.require("coordinators.assignments.read")
@@ -130,7 +134,9 @@ async def coordinator(
 )
 async def organization_coordinators(
     organization_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.read")
+    ),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -155,7 +161,9 @@ async def organization_coordinators(
 )
 async def area_coordinators(
     area_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.read")
+    ),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
@@ -183,7 +191,9 @@ async def manual_organization(
     organization_id: uuid.UUID,
     user_id: uuid.UUID,
     data: ManualAssignment,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.manage")
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -213,7 +223,9 @@ async def manual_area(
     area_id: uuid.UUID,
     user_id: uuid.UUID,
     data: ManualAssignment,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.manage")
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -235,7 +247,9 @@ async def manual_area(
 )
 async def deactivate_organization(
     assignment_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.manage")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.deactivate(db, actor, assignment_id, area=False)}
@@ -252,7 +266,9 @@ async def deactivate_organization(
 )
 async def deactivate_area(
     assignment_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.manage")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.deactivate(db, actor, assignment_id, area=True)}

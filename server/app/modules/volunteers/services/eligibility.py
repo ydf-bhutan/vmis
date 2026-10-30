@@ -45,7 +45,11 @@ async def calculate(
             OrganizationMembership.status.in_(["ACTIVE", "PENDING"]),
             Organization.status == "ACTIVE",
         )
-        .order_by(OrganizationMembership.created_at.desc(), OrganizationMembership.id)
+        .order_by(
+            (OrganizationMembership.status == "ACTIVE").desc(),
+            OrganizationMembership.created_at.desc(),
+            OrganizationMembership.id,
+        )
     )
     age = (
         age_on(profile.date_of_birth, business_today())

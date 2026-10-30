@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { PageTitle } from "@/components/page-title"
 import { FileUploadPicker } from "@/components/file-upload-picker"
 import {
@@ -67,6 +68,7 @@ function formatFileSize(bytes: number) {
 
 export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
   const editing = Boolean(resourceId)
+  const access = usePermissions()
   const router = useRouter()
   const queryClient = useQueryClient()
   const options = useResourceOptions()
@@ -449,22 +451,24 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
             </section>
           ) : null}
 
-          <section className="grid gap-2">
-            <Label>{editing ? "Upload New File" : "Upload Attachment"}</Label>
-            <FileUploadPicker
-              files={files}
-              onChange={setFiles}
-              progress={progress}
-              disabled={busy}
-              maxSizeBytes={options.data?.attachment.max_size_bytes}
-              mimeTypes={options.data?.attachment.mime_types ?? []}
-              accept=".pdf,.mp3,.m4a,.ogg,.mp4,.mov,.webm,application/pdf,audio/mpeg,audio/mp4,audio/ogg,video/mp4,video/quicktime,video/webm"
-              typeDescription="PDF, Audio, or Video"
-            />
-          </section>
+          {access.can("files.upload") && (
+            <section className="grid gap-2">
+              <Label>{editing ? "Upload New File" : "Upload Attachment"}</Label>
+              <FileUploadPicker
+                files={files}
+                onChange={setFiles}
+                progress={progress}
+                disabled={busy}
+                maxSizeBytes={options.data?.attachment.max_size_bytes}
+                mimeTypes={options.data?.attachment.mime_types ?? []}
+                accept=".pdf,.mp3,.m4a,.ogg,.mp4,.mov,.webm,application/pdf,audio/mpeg,audio/mp4,audio/ogg,video/mp4,video/quicktime,video/webm"
+                typeDescription="PDF, Audio, or Video"
+              />
+            </section>
+          )}
         </fieldset>
 
-        {editing && (
+        {editing && access.can("resources.archive") && (
           <section className="rounded-lg border bg-card p-5">
             <h2 className="font-semibold">
               {archived ? "Restore Resource" : "Archive Resource"}

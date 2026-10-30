@@ -12,7 +12,13 @@ from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services import FileService
 from app.modules.onboarding.documentation import operation_description
-from app.modules.onboarding.services.common import WorkflowActor, found, get_actor
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    found,
+    get_actor,
+    require_actor_permission,
+    require_any_actor_permission,
+)
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import OrganizationRegistrationRequest
 from app.modules.organizations.schemas import (
@@ -169,7 +175,11 @@ async def admin_requests(
     submitted_from: AwareDatetime | None = None,
     submitted_to: AwareDatetime | None = None,
     search: str | None = Query(None, max_length=255),
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission(
+            "organizations.requests.read_all", "organizations.requests.read_scoped"
+        )
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
     pagination: PaginationParams = Depends(pagination_params),
@@ -206,7 +216,11 @@ async def admin_requests(
 )
 async def admin_request(
     request_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission(
+            "organizations.requests.read_all", "organizations.requests.read_scoped"
+        )
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -234,7 +248,9 @@ async def admin_request(
 async def approve(
     request_id: uuid.UUID,
     data: OrganizationRequestApprove,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.requests.approve")
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -260,7 +276,9 @@ async def approve(
 async def revise(
     request_id: uuid.UUID,
     data: RequiredReview,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.requests.request_revision")
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
@@ -285,7 +303,9 @@ async def revise(
 async def reject(
     request_id: uuid.UUID,
     data: RequiredReview,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.requests.reject")
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):

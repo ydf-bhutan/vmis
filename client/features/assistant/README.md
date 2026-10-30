@@ -1,10 +1,10 @@
 # Vimo — VMIS assistant frontend preview
 
-Route: `/dashboard/assistant`, linked as **Vimo Assistant** under Overview and through **Ask Vimo** in the dashboard header. The header shortcut is hidden on the assistant page itself. The existing `AuthGate` protects this route. All authenticated users can view this fictional-data preview; no new permission codes or live record access are introduced.
+Route: `/dashboard/assistant`, linked as **Vimo Assistant** under Overview. **Ask Vimo** in the shared dashboard header opens a side panel from any other dashboard page, including on mobile. The shortcut is hidden on the dedicated assistant page itself. The existing `AuthGate` protects this route. All authenticated users can view this fictional-data preview; no new permission codes or live record access are introduced.
 
 The restrained conversation workspace includes starter prompts, a compact task selector, a message composer, progress/cancellation, source inspection, an editable report sheet, and a local text download. Sample event details and optional notes live in an on-demand context sheet at every viewport. It uses the installed shadcn/Base UI components and existing dashboard colors.
 
-**Vimo** is the user-selected name for the VMIS assistant. The name appears consistently in navigation, greetings, replies, metadata, accessibility labels, components, and assets. The header shortcut keeps assistance available without covering tables, forms, or mobile actions.
+**Vimo** is the user-selected name for the VMIS assistant. The name appears consistently in navigation, greetings, replies, metadata, accessibility labels, components, and assets. The header shortcut opens an on-demand shadcn Sheet. Desktop uses a non-modal side panel so the underlying workspace remains interactive; mobile uses a full-width modal with a close control. The panel supports Escape, returns focus to its trigger, and includes an Open full Vimo page action.
 
 The artwork uses consistent Vimo names and maps to interaction states:
 
@@ -25,7 +25,7 @@ All responses are scripted from the selected task and event fixture, **not gener
 
 Attachments are a metadata-only UI preview: PDF/PNG/JPEG, up to three non-empty files of 10 MiB each. Contents are never read or uploaded. File validation is convenience validation for this preview, not a substitute for backend upload validation.
 
-Conversation data and edited drafts remain only in component memory. Reloading or leaving this route discards them. New conversation asks before clearing messages, unsent text, attachments, or drafts. Requests can be stopped; timers are cleared on cancellation/reset/unmount. Nothing sends invitations, changes attendance/hours, or submits a report.
+Conversation data, unsent text, selected context, attachment metadata and edited drafts live in an account-keyed `AssistantSessionProvider` in the dashboard shell. The panel and full page render the same `AssistantWorkspace` and share this in-memory session. Closing the panel or navigating between dashboard pages preserves it; reloading, signing out, changing accounts or leaving the dashboard discards it. Runs can finish while the panel is closed. New conversation asks before clearing messages, unsent text, attachments, or drafts. Requests can be stopped; timers are cleared on cancellation, reset or session-provider unmount. Nothing sends invitations, changes attendance/hours, or submits a report.
 
 Before connecting a real agent, replace the demo hook with the shared authenticated API client/TanStack Query pattern and a defined typed run contract. Bind identity and permissions on the server; add authorized object scope, current policy, durable state, cancellation, failure recovery, source references, concurrency checks, and concrete approval for any consequential action. The fixtures must not become fallback production facts.
 
@@ -38,4 +38,4 @@ pnpm build
 node scripts/verify-assistant.cjs
 ```
 
-Browser verification uses controlled authentication/dashboard API fixtures and the existing local Playwright installation. It checks this frontend only, not a live agent, model, or event database.
+Browser verification uses controlled authentication/dashboard API fixtures and the existing local Playwright installation. It checks this frontend only, not a live agent, model, or event database. Panel checks cover close/reopen, navigation while open, shared drafts/conversation on the full page, desktop Escape/focus return, nested context dismissal and 320px mobile layout.
