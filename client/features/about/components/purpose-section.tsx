@@ -36,8 +36,8 @@ export function PurposeSection() {
                 Youth leadership for a happier Bhutan.
               </h3>
               <p className="mt-4 text-sm leading-7 text-[#50473d] sm:text-base">
-                To be recognized as Bhutan&apos;s leading youth network
-                dedicated to achieving Gross National Happiness through
+                To be recognized as the leading youth network in Bhutan
+                dedicated towards achieving Gross National Happiness (GNH) through
                 volunteerism and leadership.
               </p>
             </CardContent>
@@ -56,8 +56,9 @@ export function PurposeSection() {
               </h3>
               <p className="mt-4 text-sm leading-7 text-[#50473d] sm:text-base">
                 Through advocacy, active participation, capacity building and
-                volunteerism, we work with relevant agencies while building a
-                dynamic, strong and sustainable youth network.
+                volunteerism, Y-VIA addresses issues concerning communities,
+                people, culture and the environment in partnership with relevant
+                agencies, and builds a dynamic, strong and sustainable youth network.
               </p>
             </CardContent>
           </Card>

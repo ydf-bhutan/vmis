@@ -1,23 +1,22 @@
 import type { Metadata } from "next"
 
 import { Footer } from "@/components/footer"
-import { AboutClosingCta } from "@/features/about/components/about-closing-cta"
 import { AboutHero } from "@/features/about/components/about-hero"
-import { AboutJoinSection } from "@/features/about/components/about-join-section"
-import { AboutProgrammesSection } from "@/features/about/components/about-programmes-section"
-import { AboutSectionNav } from "@/features/about/components/about-section-nav"
-import { ActionAreasSection } from "@/features/about/components/action-areas-section"
+import { StorySection } from "@/features/about/components/story-section"
 import { GuidanceSection } from "@/features/about/components/guidance-section"
+import { PurposeSection } from "@/features/about/components/purpose-section"
+import { ObjectivesSection } from "@/features/about/components/objectives-section"
+import { ValuesSection } from "@/features/about/components/values-section"
+import { ActionAreasSection } from "@/features/about/components/action-areas-section"
+import { AboutProgrammesSection } from "@/features/about/components/about-programmes-section"
 import { OrganizationSection } from "@/features/about/components/organization-section"
 import { ProjectApproachSection } from "@/features/about/components/project-approach-section"
-import { PurposeSection } from "@/features/about/components/purpose-section"
-import { StorySection } from "@/features/about/components/story-section"
-import { ValuesSection } from "@/features/about/components/values-section"
+import { WhyJoinSection } from "@/features/about/components/why-join-section"
+import { AboutJoinSection } from "@/features/about/components/about-join-section"
 
 export const metadata: Metadata = {
   title: "About Y-VIA | Young Volunteers In Action",
-  description:
-    "Learn about Y-VIA's story, purpose, values and work supporting youth volunteerism and leadership across Bhutan.",
+  description: "Discover Y-VIA’s story, vision, mission, values and programmes, and learn how volunteers and coordinators contribute across Bhutan.",
 }
 
 export default function AboutUsPage() {
@@ -25,17 +24,17 @@ export default function AboutUsPage() {
     <>
       <main>
         <AboutHero />
-        <AboutSectionNav />
         <StorySection />
         <GuidanceSection />
         <PurposeSection />
+        <ObjectivesSection />
         <ValuesSection />
         <ActionAreasSection />
         <AboutProgrammesSection />
         <OrganizationSection />
-        <AboutJoinSection />
-        <AboutClosingCta />
         <ProjectApproachSection />
+        <WhyJoinSection />
+        <AboutJoinSection />
       </main>
       <Footer />
     </>

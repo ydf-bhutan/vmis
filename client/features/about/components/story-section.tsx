@@ -1,10 +1,8 @@
 const statistics = [
-  { value: "1999", label: "Founded" },
-  { value: "19", label: "Dzongkhags" },
-  { value: "1", label: "GMC" },
-  { value: "9,000+", label: "Youth volunteers" },
+  { value: "2003", label: "Established" },
+  { value: "20", label: "Dzongkhags" },
+  { value: "5,000+", label: "Active volunteers" },
   { value: "67", label: "Schools linked" },
-  { value: "619+", label: "Social entrepreneurs" },
 ] as const
 
 export function StorySection() {
@@ -29,9 +27,10 @@ export function StorySection() {
           </div>
           <div className="space-y-5 text-sm leading-7 text-[#50473d] sm:text-base sm:leading-8">
             <p>
-              Young Volunteers in Action began in 2003 with 30 members and a
+              Young Volunteers In Action (Y-VIA) began in 2003 with 30 members and a
               commitment to volunteerism and youth leadership. Since then, the
-              network has grown across schools and communities, connecting young
+              network has grown to over 5,000 active volunteers across 67 schools
+              in 20 Dzongkhags, connecting young
               people through service and shared responsibility.
             </p>
             <p>
@@ -43,7 +42,7 @@ export function StorySection() {
           </div>
         </div>
 
-        <dl className="mt-12 grid grid-cols-2 gap-x-5 gap-y-8 border-t border-[#eadbc9] pt-8 sm:grid-cols-3 lg:grid-cols-6">
+        <dl className="mt-12 grid grid-cols-2 gap-x-5 gap-y-8 border-t border-[#eadbc9] pt-8 sm:grid-cols-3 lg:grid-cols-4">
           {statistics.map((item) => (
             <div key={item.label}>
               <dd className="text-2xl font-semibold text-primary-text tabular-nums sm:text-3xl">

@@ -15,9 +15,9 @@ const programmes: {
 }[] = [
   {
     title: "Nurture A Tree",
-    category: "Climate action",
+    category: "Climate Change",
     description:
-      "Young people take part in tree-planting initiatives and develop as Earth Ambassadors, encouraging environmental stewardship and community resilience.",
+      "Scaling up tree plantation initiatives while empowering young people to lead climate action as Earth Ambassadors, promoting environmental stewardship, sustainability and community resilience.",
     image: nurtureImage,
     alt: "Y-VIA members caring for newly planted trees",
   },
@@ -25,15 +25,15 @@ const programmes: {
     title: "Walk the Talk",
     category: "Health & wellbeing",
     description:
-      "Young people promote healthier lifestyles and raise awareness of non-communicable diseases through peer education and community outreach.",
+      "Creating awareness and advocacy on non-communicable diseases (NCDs) through partnership with relevant organisations, while empowering young people as Health Ambassadors to lead peer education, community outreach and healthy lifestyle promotion.",
     image: walkImage,
     alt: "Y-VIA volunteers gathered for a health programme",
   },
   {
     title: "UPSHIFT",
-    category: "Social innovation & skills development",
+    category: "Skills Building",
     description:
-      "Delivered with the Ministry of Education & Skills Development and UNICEF, UPSHIFT helps young people develop creative solutions through social innovation and entrepreneurship.",
+      "A social innovation and entrepreneurship programme implemented in collaboration with the Ministry of Education & Skills Development (MoESD) and UNICEF, equipping young people with the mindset, skills and opportunities to address real-world challenges through creativity, critical thinking and civic engagement.",
     image: upshiftImage,
     alt: "Young volunteers participating in a community programme",
   },
@@ -89,6 +89,15 @@ export function AboutProgrammesSection() {
               </CardContent>
             </Card>
           ))}
+        </div>
+        <div className="mt-8 rounded-2xl border border-[#eadbc9] bg-white p-6 sm:p-8">
+          <h3 className="text-xl font-semibold">The Eight Essential Skills</h3>
+          <p className="mt-3 text-sm leading-7 text-[#625950]">
+            The Building Eight Essential Skills Universal Framework focuses on
+            Communication (Listening, Speaking), Creative Problem Solving
+            (Creativity, Problem Solving), Self-Management (adapting, planning),
+            and Collaboration (Leadership, Teamwork).
+          </p>
         </div>
       </div>
     </section>

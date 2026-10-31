@@ -19,9 +19,9 @@ const values = [
   },
   {
     number: "04",
-    title: "Community responsibility",
+    title: "Respectful and safe spaces for all",
     description:
-      "Work together, respect local needs and follow through on actions that strengthen communities across Bhutan.",
+      "Maintain respectful and safe spaces for all youth. Respect peers and the community, and support participation with care.",
   },
 ] as const
 
