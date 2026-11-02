@@ -2,6 +2,20 @@ import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
 import type { ApiResponse } from "@/lib/api/types"
 import type { AccountSettings, PersonalProfileInput } from "../types/account"
 
+export type UsernameAvailability = { username: string; available: boolean }
+
+export async function checkUsernameAvailability(
+  username: string,
+  signal?: AbortSignal
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<UsernameAvailability>>(
+      "/api/v1/me/account/username-availability",
+      { method: "POST", body: JSON.stringify({ username }), signal }
+    )
+  ).data
+}
+
 export async function getAccountSettings(signal?: AbortSignal) {
   return (
     await authenticatedApiRequest<ApiResponse<AccountSettings>>(

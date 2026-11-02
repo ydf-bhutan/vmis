@@ -395,6 +395,13 @@ describe("combined owner profile and separate settings", () => {
     navigation.pathname = "/dashboard/settings/edit"
     let saved: Record<string, unknown> | undefined
     server.use(
+      http.post(
+        `${origin}/api/v1/me/account/username-availability`,
+        async ({ request }) => {
+          const { username } = (await request.json()) as { username: string }
+          return HttpResponse.json({ data: { username, available: true } })
+        }
+      ),
       http.patch(`${origin}/api/v1/me/account`, async ({ request }) => {
         saved = (await request.json()) as Record<string, unknown>
         return HttpResponse.json({ data: {} })
@@ -405,6 +412,7 @@ describe("combined owner profile and separate settings", () => {
     const username = await screen.findByLabelText(/Username/)
     await user.clear(username)
     await user.type(username, "updated_username")
+    await screen.findByText("This username is available.")
     expect(screen.queryByLabelText(/First name/)).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(saved).toEqual({ username: "updated_username" }))

@@ -155,3 +155,9 @@ Skills and achievements owner/staff routes and category administration are descr
 
 
 Administrator verification policies use `GET/PUT /api/v1/admin/portfolio-review-settings`; owner forms read effective rules from `GET /api/v1/me/portfolio-records/policy`. Migration `20261102_0065` adds saved policy snapshots and explicit publication without verification. See [policy contracts and behavior](SKILLS_AND_ACHIEVEMENTS.md#administrator-verification-settings).
+
+## Username availability and allocation
+
+`POST /api/v1/me/account/username-availability` requires an active authenticated account and `profile.update`. Body: `{ "username": "pema.dorji" }`; response data: `{ "username": "pema.dorji", "available": true }`. The bounded, normalized input uses the same format as account editing. The server excludes the current account and retained deleted accounts, returns no identity information, and sends `Cache-Control: no-store`. The lookup uses `SELECT EXISTS` against the existing partial unique `lower(username)` index, with no table-wide counts or name-prefix scans. Availability is advisory; saving still claims the name under the unique index and returns 409 with `detail.code = USERNAME_TAKEN` on a conflict, including concurrent saves. Usernames are sent in the request body rather than query URLs.
+
+Public volunteer/applicant registration without an explicit username creates a normalized name prefix plus a random 12-character hexadecimal suffix, for example `pema.dorji.a4b519f62c30`. Names without ASCII letters/numbers use `volunteer` as the prefix. Generation performs no prefix search or population count, and length remains within the 100-character contract. A database username collision rolls back and retries with a new suffix, up to five attempts; the password hash is computed once. Duplicate email or explicitly chosen username conflicts remain 409. Existing usernames are retained. No schema migration is required.

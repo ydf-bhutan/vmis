@@ -11,6 +11,23 @@ from app.modules.users.models import User, UserProfile, UserStatus
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
 
 
+async def username_taken(
+    session: AsyncSession, username: str, *, exclude_user_id: uuid.UUID
+) -> bool:
+    # Matches the expression and predicate of uq_users_username_lower.
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    User.deleted_at.is_(None),
+                    func.lower(User.username) == username.lower(),
+                    User.id != exclude_user_id,
+                )
+            )
+        )
+    )
+
+
 async def find_duplicate(
     session: AsyncSession,
     email: str,

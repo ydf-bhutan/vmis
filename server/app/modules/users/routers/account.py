@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
@@ -6,18 +6,45 @@ from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
-from app.modules.permissions.services.authorization import get_current_user
+from app.modules.permissions.services.authorization import (
+    get_current_user,
+    require_permission,
+)
 from app.modules.users.models import User
 from app.modules.users.schemas.account import AccountSettingsRead
 from app.modules.users.schemas.avatar import AvatarRead, AvatarUpdate
-from app.modules.users.schemas.identity import AccountIdentityUpdate
+from app.modules.users.schemas.identity import (
+    AccountIdentityUpdate,
+    UsernameAvailabilityInput,
+    UsernameAvailabilityRead,
+)
 from app.modules.users.services.account import settings_view
 from app.modules.users.services.avatars import avatar_download, update_avatar
+from app.modules.users.services.usernames import availability
 from app.modules.volunteers.schemas import PersonalProfileUpdate
 from app.modules.volunteers.services.profiles import update_personal
 from app.shared import ApiResponse
 
 router = APIRouter(prefix="/api/v1/me", tags=["Account settings"])
+
+
+@router.post(
+    "/account/username-availability",
+    response_model=ApiResponse[UsernameAvailabilityRead],
+)
+async def username_availability(
+    data: UsernameAvailabilityInput,
+    response: Response,
+    user: User = Depends(require_permission("profile.update")),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "data": UsernameAvailabilityRead(
+            username=data.username,
+            available=await availability(db, user.id, data.username),
+        )
+    }
 
 
 @router.patch("/account", response_model=ApiResponse[AccountSettingsRead])

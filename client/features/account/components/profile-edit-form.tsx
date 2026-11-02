@@ -1,8 +1,8 @@
 ﻿"use client"
 import { useId, useState, type FormEvent } from "react"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { UserRound, AtSign } from "lucide-react"
+import { UserRound, AtSign, LoaderCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -11,6 +11,11 @@ import { managementError } from "@/features/management/lib/workflow"
 import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
 import { useRefreshAccount } from "../hooks/use-account"
 import type { AccountSettings } from "../types/account"
+import {
+  useUsernameAvailability,
+  usernameAvailabilityKey,
+} from "../hooks/use-username-availability"
+import { ApiError } from "@/lib/api/http"
 
 export function ProfileEditForm({
   data,
@@ -29,6 +34,19 @@ export function ProfileEditForm({
     last_name: data.account.last_name ?? "",
     username: data.account.username,
   })
+  const [touched, setTouched] = useState(false)
+  const [composing, setComposing] = useState(false)
+  const queryClient = useQueryClient()
+  const availability = useUsernameAvailability(
+    data.account.id,
+    draft.username,
+    data.account.username,
+    mode === "account" && !composing
+  )
+  const usernameInvalid =
+    mode === "account" &&
+    ((touched && Boolean(availability.error)) ||
+      availability.result?.available === false)
   const mutation = useMutation({
     mutationFn: () =>
       authenticatedApiRequest("/api/v1/me/account", {
@@ -52,9 +70,31 @@ export function ProfileEditForm({
       )
       onClose()
     },
+    onError: (error) => {
+      if (
+        mode === "account" &&
+        error instanceof ApiError &&
+        error.code === "USERNAME_TAKEN"
+      ) {
+        queryClient.setQueryData(
+          usernameAvailabilityKey(data.account.id, availability.username),
+          { username: availability.username, available: false }
+        )
+      }
+    },
   })
   function submit(event: FormEvent) {
     event.preventDefault()
+    setTouched(true)
+    if (
+      mode === "account" &&
+      (availability.error ||
+        availability.unchanged ||
+        availability.checking ||
+        availability.result?.available === false ||
+        composing)
+    )
+      return
     if (!mutation.isPending) mutation.mutate()
   }
   return (
@@ -69,7 +109,11 @@ export function ProfileEditForm({
       onClose={onClose}
       pending={mutation.isPending}
     >
-      <form onSubmit={submit} className="space-y-5">
+      <form
+        onSubmit={submit}
+        noValidate={mode === "account"}
+        className="space-y-5"
+      >
         {mode === "identity" ? (
           <div className="grid gap-5 sm:grid-cols-3">
             {(
@@ -111,19 +155,72 @@ export function ProfileEditForm({
               <Input
                 id={`${id}-username`}
                 value={draft.username}
-                onChange={(e) =>
+                onChange={(e) => {
                   setDraft({ ...draft, username: e.target.value })
-                }
+                  setTouched(true)
+                  mutation.reset()
+                }}
+                onCompositionStart={() => setComposing(true)}
+                onCompositionEnd={() => setComposing(false)}
+                onBlur={() => setTouched(true)}
                 minLength={3}
                 maxLength={100}
                 pattern="[A-Za-z0-9_.-]+"
                 required
                 autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={usernameInvalid}
+                aria-describedby={`${id}-username-help ${id}-username-status`}
                 disabled={mutation.isPending}
               />
-              <p className="text-sm text-muted-foreground">
-                Use letters, numbers, dots, underscores or hyphens.
+              <p
+                id={`${id}-username-help`}
+                className="text-sm text-muted-foreground"
+              >
+                Use 3–100 letters, numbers, dots, underscores or hyphens.
+                Usernames are not case-sensitive.
               </p>
+              <div
+                id={`${id}-username-status`}
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className={`min-h-5 text-sm ${usernameInvalid ? "text-destructive" : "text-muted-foreground"}`}
+              >
+                {touched && availability.error ? (
+                  availability.error
+                ) : availability.unchanged ? (
+                  "This is your current username."
+                ) : availability.checking ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <LoaderCircle
+                      className="size-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                    Checking availability…
+                  </span>
+                ) : availability.result ? (
+                  availability.result.available ? (
+                    "This username is available."
+                  ) : (
+                    "This username is already in use. Try another."
+                  )
+                ) : availability.failed ? (
+                  <span>
+                    We couldn’t check availability.{" "}
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      onClick={() => void availability.retry()}
+                    >
+                      Try again
+                    </Button>{" "}
+                    You can also save to check.
+                  </span>
+                ) : null}
+              </div>
             </div>
             <p className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
               Sign-in email: {data.account.email}. Contact an administrator to
@@ -131,11 +228,12 @@ export function ProfileEditForm({
             </p>
           </>
         )}
-        {mutation.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {managementError(mutation.error)}
-          </p>
-        )}
+        {mutation.isError &&
+          !(mode === "account" && availability.result?.available === false) && (
+            <p role="alert" className="text-sm text-destructive">
+              {managementError(mutation.error)}
+            </p>
+          )}
         <div className="flex flex-wrap justify-end gap-3">
           <Button
             type="button"
@@ -145,7 +243,18 @@ export function ProfileEditForm({
           >
             Cancel
           </Button>
-          <Button type="submit" disabled={mutation.isPending}>
+          <Button
+            type="submit"
+            disabled={
+              mutation.isPending ||
+              (mode === "account" &&
+                (Boolean(availability.error) ||
+                  availability.unchanged ||
+                  availability.checking ||
+                  availability.result?.available === false ||
+                  composing))
+            }
+          >
             {mutation.isPending ? "Saving..." : "Save changes"}
           </Button>
         </div>

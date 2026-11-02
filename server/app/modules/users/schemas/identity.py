@@ -1,8 +1,23 @@
 from typing import ClassVar
 
-from pydantic import Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.shared.workflow_schemas import PatchInput
+
+
+class UsernameAvailabilityInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
+
+    @field_validator("username")
+    @classmethod
+    def normalize(cls, value: str) -> str:
+        return value.lower()
+
+
+class UsernameAvailabilityRead(BaseModel):
+    username: str
+    available: bool
 
 
 class AccountIdentityUpdate(PatchInput):

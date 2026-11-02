@@ -2620,6 +2620,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/me/account/username-availability",
+    "authenticated": true,
+    "all": [
+      "profile.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.account.username_availability",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/me/avatar",
     "authenticated": true,
