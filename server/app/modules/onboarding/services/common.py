@@ -27,9 +27,9 @@ class WorkflowActor(FileActor):
     roles: frozenset[str]
     email_verified: bool
 
-    def require_role(self, code: str) -> None:
-        if code not in self.roles:
-            raise HTTPException(403, "Required role is missing")
+    def require(self, permission: str) -> None:
+        if permission not in self.permissions:
+            raise HTTPException(403, f"Insufficient permissions: requires {permission}")
 
 
 async def active_roles(db: AsyncSession, user_id: uuid.UUID) -> set[str]:

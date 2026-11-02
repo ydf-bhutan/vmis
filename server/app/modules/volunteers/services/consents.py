@@ -102,7 +102,7 @@ async def history(
 async def submit(
     db: AsyncSession, actor: WorkflowActor, data: ConsentCreate, files: FileService
 ) -> Consent:
-    actor.require_role("VOLUNTEER")
+    actor.require("volunteers.consents.manage_own")
     async with mutation(db):
         await lock_users(db, actor.user_id)
         current = await repo.current_consent(db, actor.user_id)
@@ -145,7 +145,7 @@ async def submit(
 async def edit(
     db: AsyncSession, actor: WorkflowActor, data: ConsentUpdate, files: FileService
 ) -> Consent:
-    actor.require_role("VOLUNTEER")
+    actor.require("volunteers.consents.manage_own")
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await owned_current(db, actor, lock=True)
@@ -164,7 +164,7 @@ async def edit(
 
 
 async def resubmit(db: AsyncSession, actor: WorkflowActor) -> Consent:
-    actor.require_role("VOLUNTEER")
+    actor.require("volunteers.consents.manage_own")
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await owned_current(db, actor, lock=True)

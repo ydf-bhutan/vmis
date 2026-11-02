@@ -44,6 +44,7 @@ class Settings(BaseSettings):
         default="http://localhost:3000",
         validation_alias=AliasChoices("FRONTEND_URL", "ACCOUNT_SETUP_URL"),
     )
+    libreoffice_path: str | None = None
     account_action_token_hours: int = Field(default=24, ge=1, le=168)
 
     onboarding_consent_policy: Literal["ALL", "UNDER_AGE", "NONE"] = "ALL"

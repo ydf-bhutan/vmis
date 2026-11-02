@@ -25,7 +25,6 @@ from app.modules.onboarding.services.common import (
     now,
 )
 from app.modules.permissions.repositories.permissions import get_user_permission_codes
-from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserStatus
 from app.modules.users.repositories.users import get_managed_user
 from app.modules.users.schemas.deletion import UserDelete
@@ -61,15 +60,11 @@ async def delete_user(
             raise HTTPException(422, "Confirmation email does not match this user")
         if user.deleted_at is not None:
             return  # A retry after an uncertain response must not create another audit.
-        administrator = await db.scalar(
-            select(UserRole.user_id)
-            .join(Role, Role.id == UserRole.role_id)
-            .where(UserRole.user_id == identifier, Role.code == "ADMIN")
-        )
-        if administrator:
+        target_permissions = await get_user_permission_codes(db, identifier)
+        if "users.manage_all" in target_permissions:
             raise HTTPException(
                 409,
-                "Administrator accounts cannot be deleted. Remove the administrator role first.",
+                "Users with system-wide account access cannot be deleted. Remove that permission first.",
             )
         for model in (OCA, ACA):
             if await db.scalar(

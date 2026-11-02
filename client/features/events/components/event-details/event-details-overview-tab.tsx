@@ -47,6 +47,7 @@ export function EventDetailsOverviewTab({
 }) {
   const {
     event,
+    bannerImageUrl,
     formatDate,
     label,
     approvalStatusClass,
@@ -58,15 +59,38 @@ export function EventDetailsOverviewTab({
     onApprove,
     onReject,
   } = context
+  const hasReviewRecord = event.approval_status !== "NOT_SUBMITTED"
   return (
     <TabsContent value="details" className="space-y-5">
+      <section
+        aria-label="Event banner"
+        className="relative isolate flex min-h-44 items-end overflow-hidden rounded-xl border bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200 bg-cover bg-center p-5 sm:p-7"
+        style={
+          bannerImageUrl
+            ? {
+                backgroundImage: `linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.35)), url("${bannerImageUrl}")`,
+              }
+            : undefined
+        }
+      >
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 z-0 h-2/3 bg-gradient-to-r from-orange-600/70 via-orange-400/25 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]"
+        />
+      </section>
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
             <CardTitle className="flex items-center gap-2">
               <CalendarDays className="size-4" />
               Schedule
             </CardTitle>
+            <Badge
+              variant="outline"
+              className={context.eventStatusClass(context.status)}
+            >
+              {context.eventStatusLabel(context.status)}
+            </Badge>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -86,6 +110,10 @@ export function EventDetailsOverviewTab({
             <div>
               <p className="text-xs text-muted-foreground">Format</p>
               <p className="mt-1">{label(event.participation_format)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Time zone</p>
+              <p className="mt-1">{event.timezone_name}</p>
             </div>
           </CardContent>
         </Card>
@@ -187,90 +215,90 @@ export function EventDetailsOverviewTab({
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Description</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {event.description ? (
-            <div
-              className="break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-              dangerouslySetInnerHTML={{ __html: event.description }}
-            />
-          ) : (
-            <p>No description provided.</p>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Clock3 className="size-4" />
-            Audience and approval
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="text-xs text-muted-foreground">Visibility</p>
-            <p className="mt-1">
-              {event.visibility_scope === "ALL_VOLUNTEERS"
-                ? "All volunteers"
-                : "Restricted"}
-            </p>
-          </div>
-          {event.visibility_scope === "RESTRICTED" && (
-            <>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Selected organizations
-                </p>
-                <p className="mt-1">
-                  {event.audience_organizations
-                    .map((item) => item.name)
-                    .join(", ") || "None"}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Selected Dzongkhags
-                </p>
-                <p className="mt-1">
-                  {event.audience_dzongkhags
-                    .map((item) => item.name)
-                    .join(", ") || "None"}
-                </p>
-              </div>
-            </>
-          )}
-          <div>
-            <p className="text-xs text-muted-foreground">Approval</p>
-            <Badge
-              variant="outline"
-              className={`mt-1 ${approvalStatusClass(event.approval_status)}`}
-            >
-              {event.approval_status === "NOT_SUBMITTED"
-                ? ["OPEN", "FULL"].includes(event.status)
-                  ? "Not required"
-                  : "Not submitted"
-                : label(event.approval_status)}
-            </Badge>
-          </div>
-          {event.approval_comment && (
-            <div className="sm:col-span-2">
-              <p className="text-xs text-muted-foreground">Review comment</p>
-              <p className="mt-1">{event.approval_comment}</p>
-            </div>
-          )}
-          {event.cancellation_reason && (
-            <div className="sm:col-span-2">
-              <p className="text-xs text-muted-foreground">
-                Cancellation reason
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Description</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {event.description ? (
+              <div
+                className="break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                dangerouslySetInnerHTML={{ __html: event.description }}
+              />
+            ) : (
+              <p>No description provided.</p>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Clock3 className="size-4" />
+              {hasReviewRecord ? "Audience and approval" : "Audience"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className={!hasReviewRecord ? "sm:col-span-2" : undefined}>
+              <p className="text-xs text-muted-foreground">Visibility</p>
+              <p className="mt-1">
+                {event.visibility_scope === "ALL_VOLUNTEERS"
+                  ? "All volunteers"
+                  : "Restricted"}
               </p>
-              <p className="mt-1">{event.cancellation_reason}</p>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            {event.visibility_scope === "RESTRICTED" && (
+              <>
+                <div>
+                  <p className="text-xs text-muted-foreground">
+                    Selected organizations
+                  </p>
+                  <p className="mt-1">
+                    {event.audience_organizations
+                      .map((item) => item.name)
+                      .join(", ") || "None"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">
+                    Selected Dzongkhags
+                  </p>
+                  <p className="mt-1">
+                    {event.audience_dzongkhags
+                      .map((item) => item.name)
+                      .join(", ") || "None"}
+                  </p>
+                </div>
+              </>
+            )}
+            {hasReviewRecord && (
+              <div>
+                <p className="text-xs text-muted-foreground">Approval</p>
+                <Badge
+                  variant="outline"
+                  className={`mt-1 ${approvalStatusClass(event.approval_status)}`}
+                >
+                  {label(event.approval_status)}
+                </Badge>
+              </div>
+            )}
+            {event.approval_comment && (
+              <div className="sm:col-span-2">
+                <p className="text-xs text-muted-foreground">Review comment</p>
+                <p className="mt-1">{event.approval_comment}</p>
+              </div>
+            )}
+            {event.cancellation_reason && (
+              <div className="sm:col-span-2">
+                <p className="text-xs text-muted-foreground">
+                  Cancellation reason
+                </p>
+                <p className="mt-1">{event.cancellation_reason}</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
       {event.status === "PENDING_APPROVAL" && access.can("events.approve") && (
         <Card>
           <CardHeader>
@@ -339,20 +367,38 @@ export function EventDetailsOverviewTab({
                       unoptimized
                       className="size-56 max-w-full"
                     />
-                    <Button
-                      variant="outline"
-                      nativeButton={false}
-                      render={
-                        <a
-                          href={code.image_data_url}
-                          download={`event-${event.id}-${name.toLowerCase()}.png`}
-                        />
-                      }
-                      className="gap-2"
-                    >
-                      <Download className="size-4" />
-                      Download {name} QR
-                    </Button>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        nativeButton={false}
+                        render={
+                          <a
+                            href={code.image_data_url}
+                            download={`event-${event.id}-${name.toLowerCase().replaceAll(" ", "-")}.png`}
+                          />
+                        }
+                        className="gap-2"
+                      >
+                        <Download className="size-4" />
+                        Download PNG
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        nativeButton={false}
+                        render={
+                          <a
+                            href={code.pdf_data_url}
+                            download={`event-${event.id}-${name.toLowerCase().replaceAll(" ", "-")}.pdf`}
+                          />
+                        }
+                        className="gap-2"
+                      >
+                        <Download className="size-4" />
+                        Download PDF
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>

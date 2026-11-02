@@ -1,14 +1,14 @@
 # Permission model and implementation review
 
-Source review: 28 October 2026. This is a code and automated-test review, not a penetration test or a production security certification.
+Source review: 30 October 2026. This is a code and automated-test review, not a penetration test or a production security certification.
 
 ## Choosing access for a role
 
-The role editor presents **97 task choices**, replacing the previous flat list of **165 actions**. Underneath, **155 implemented atomic permissions** remain enforceable. Existing permission IDs and implemented grants are preserved; a partial selection appears as **Custom access**. Opening an editor or switching between simple and individual modes never expands a role's grants. Explicitly selecting a task grants every action described by that task. Clearing a task removes those actions, including overlapping view rights; the other checkboxes update accordingly.
+The role editor presents **102 task choices**. Underneath, **161 implemented atomic permissions** remain enforceable. Existing permission IDs and implemented grants are preserved; a partial selection appears as **Custom access**. Opening an editor or switching between simple and individual modes never expands a role's grants. Explicitly selecting a task grants every action described by that task. Clearing a task removes those actions, including overlapping view rights; the other checkboxes update accordingly.
 
 Descriptions appear beneath every choice. Search covers names, feature names, descriptions and machine codes. Section and search-result selection affects only the displayed actions. Individual-action mode supports unusual read-only or narrowly delegated roles. Approval, deletion, global visibility, scope overrides and access administration remain separate where combining them would cross a security boundary.
 
-The canonical registry is [catalog.json](../server/app/modules/permissions/catalog.json). The permission API supplies friendly names, descriptions, categories, module labels, risk labels and task bundles. These are metadata, not authorization rules. Services continue checking atomic codes from the database, together with current role expiry, ownership, live coordinator assignments and workflow state.
+The canonical registry is [catalog.json](../server/app/modules/permissions/catalog.json). The permission API supplies friendly names, descriptions, categories, module labels, risk labels and task bundles. These are metadata, not authorization rules. Endpoint authorization checks effective atomic permissions from active, unexpired role grants. Role names are not a second endpoint-access gate. Ownership, live coordinator assignments, volunteer eligibility and workflow state remain separate domain checks.
 
 Ten unavailable choices are retired: `activities.create`, `activities.update`, `activities.delete`, `checkins.read`, `hours.read`, `hours.verify`, `reports.read`, `settings.read`, `settings.update`, and `locations.areas.bulk_manage`. No executable API consumes them. Event attendance and event reports keep their implemented event permissions. Account security and personal notifications remain authenticated owner workflows. Retirement disables unsupported rights without deleting their historical role joins.
 
@@ -18,15 +18,15 @@ The reviewed [route policy](../server/tests/contracts/permissions/route-policy.j
 
 | Policy | Operations | Meaning |
 | --- | ---: | --- |
-| Declared permission plus domain scope | 236 | Route dependencies declare required rights; services still enforce exact record access, ownership and state. |
-| Authenticated owner or role workflow | 41 | The current account owns the action; volunteer-only actions additionally check a live role. No arbitrary target account or role can be submitted. |
+| Declared permission plus domain scope | 242 | Route dependencies declare required rights; services still enforce exact record access, ownership and state. |
+| Authenticated owner or role workflow | 35 | The current account owns the action. No arbitrary target account or role can be submitted. |
 | Authenticated domain authorization | 17 | File ownership, exact attachment membership, or published content audience determines access. |
 | Bearer notification stream | 1 | Streaming handler validates its bearer independently and streams only the current account's notifications. |
 | Public reference/auth/health routes | 26 | Active public choices, aggregate geography, login/refresh/account creation, password-link redemption, and health. Authentication endpoints retain their origin/token/rate rules. |
 
 Resource and announcement readers can access published records addressed to them without management rights. Their administrative read permissions reveal management history. Private attachment links authorize the exact domain record; they do not give blanket access to someone else's files. Missing/out-of-scope objects may return 404 to avoid disclosing their existence.
 
-The review made coarse permissions explicit on 92 actor-based endpoint functions while retaining the existing service checks. Role creation now requires both `roles.create` and `permissions.update`, matching its ability to assign permissions. Inactive/retired permission IDs are rejected by role writes and excluded from effective grants/catalog choices. API metadata is consistent before and after database backfill.
+The review made coarse permissions explicit on 92 actor-based endpoint functions while retaining the existing service checks. Volunteer profile, consent revision and own-affiliation operations now use explicit permission codes; event and user global scope use `events.manage_all` and `users.manage_all`. Role creation requires both `roles.create` and `permissions.update`, matching its ability to assign permissions. Inactive/retired permission IDs are rejected by role writes and excluded from effective grants/catalog choices. API metadata is consistent before and after database backfill.
 
 `GET /api/v1/lookups/roles` requires `roles.assign`, returns only active role IDs/names, and restricts administrative-area coordinators to Volunteer/Applicant roles using their live assignment. User forms use public qualification, volunteer-term and organization references instead of unrelated catalog administration APIs. `GET /api/v1/events/options` accepts any of `events.read`, `events.create`, `events.update` and returns only active reference IDs/names. Event editing therefore does not require catalog-management rights. Each reference family is bounded to 1,000; larger catalogs return a clear conflict rather than silent truncation.
 
@@ -42,7 +42,7 @@ Permission revalidation errors fail closed even when old grants are cached. Role
 
 [Revision 20261028_0049](../server/alembic/versions/20261028_0049_review_permission_catalog.py) follows 0048. It backfills friendly metadata and disables the ten retired choices. It preserves permission IDs, role joins and any manual deactivation of implemented permissions. Unknown local codes are untouched. It imports no evolving application registry. Its downgrade deliberately retains backward-compatible metadata and disabled unsupported rights, so a rollback never reactivates retired access.
 
-**The migration has not been applied to the development/application database.** Docker's PostgreSQL test service was unavailable during this review. Apply the normal reviewed Alembic upgrade against the intended database after backup and the precautions in [DATABASE.md](DATABASE.md). The application filters retired choices immediately; no broad RBAC seeder is needed for this change.
+**The migration has not been applied to the development/application database.** Docker's PostgreSQL test service was unavailable during this review. Apply the normal reviewed Alembic upgrade against the intended database after backup and the precautions in [DATABASE.md](DATABASE.md). The new permission codes and default grants also require the reviewed RBAC seeder to run against the intended database; seeding can restore missing default role grants, as described above.
 
 ## Maintaining the contract
 
@@ -138,10 +138,12 @@ Migration data-update behavior is tested against an isolated in-memory SQLite sc
 | Event management | Approve or reject events | Review submitted events and approve or reject them with the required reason. | `events.approve` |
 | Event management | Delete event drafts | Delete eligible unsubmitted drafts within your authorized event scope. Published event history is retained. | `events.delete` |
 | Event management | Manage event drafts | View events, create and edit drafts, and complete published events within your event scope. | `events.read`, `events.create`, `events.update` |
+| Event management | Manage all events | View or manage events across owner and coordinator scopes. | `events.manage_all` |
 | Event management | Publish and close events | Submit or publish events, cancel published events, and archive completed or cancelled events. Approval remains separate. | `events.publish`, `events.cancel`, `events.archive` |
 | Event participation | Participate in events | Register for eligible events, withdraw when allowed, and submit feedback after participation. | `registrations.create`, `registrations.cancel` |
 | Event participation | View event participants | View event registrations and participant information within the event scope you manage. | `registrations.read` |
 | Consent review | Request changes or reject consent submissions | Request corrections or reject consent submissions within your authorized scope. Approval or verification remains separate. | `volunteers.consents.reject`, `volunteers.consents.request_revision` |
+| Consent review | Manage my consent submission | Submit or revise your own guardian consent record. | `volunteers.consents.manage_own` |
 | Consent review | Review consent outside assigned scope | Allow authorized administrators to review consent outside their coordinator assignment. Review-action permissions are still required. | `volunteers.consents.admin_override` |
 | Consent review | Verify consent submissions | Verify submitted consent within your authorized review scope. | `volunteers.consents.verify` |
 | Consent review | View all consent submissions | Read private consent submissions nationally. This does not itself grant review actions. | `volunteers.consents.read_all` |
@@ -152,6 +154,7 @@ Migration data-update behavior is tested against an isolated in-memory SQLite sc
 | Coordinator appointments | Manage coordinator appointments | Manage coordinator assignment lifecycle; manual grants require explicit policy. | `coordinators.assignments.manage` |
 | Coordinator appointments | View coordinator appointments | Read current and historical coordinator assignments. | `coordinators.assignments.read` |
 | Membership requests | Manage membership requests | Administer affiliation review across organizations. | `organizations.memberships.manage` |
+| Membership requests | Submit my organization affiliation | Submit an organization affiliation for the signed-in user. | `organizations.memberships.create_own` |
 | Membership requests | Review membership requests | Review affiliations within authorized organization scope. | `organizations.memberships.review` |
 | Membership requests | View assigned membership requests | Read affiliations within authorized organization scope. | `organizations.memberships.read_scoped` |
 | Organization requests | Approve organization requests | Approve organization proposals within authorized scope. | `organizations.requests.approve` |
@@ -167,6 +170,7 @@ Migration data-update behavior is tested against an isolated in-memory SQLite sc
 | Organizations | View organizations | Read canonical organizations including inactive lifecycle states. | `organizations.read` |
 | Volunteer profiles | View all volunteer profiles | Read safe Volunteer summaries across scopes. | `volunteers.read_all` |
 | Volunteer profiles | View assigned volunteer profiles | Read safe Volunteer summaries within coordinator scope. | `volunteers.read_scoped` |
+| Volunteer profiles | Manage my volunteer profile | View and update the signed-in user's own volunteer profile. | `volunteers.profile.read_own`, `volunteers.profile.update_own` |
 | Audit history | View audit history | Read retained audit history and deletion reasons. | `audit_logs.read` |
 | Roles & permissions | Delete custom roles | Delete unused custom roles. Built-in roles and roles assigned to users are protected. | `roles.delete` |
 | Roles & permissions | Manage roles and access | Create and edit roles and change the permissions their members receive. This can grant administrative access. | `roles.read`, `roles.create`, `roles.update`, `permissions.read`, `permissions.update` |
@@ -174,6 +178,7 @@ Migration data-update behavior is tested against an isolated in-memory SQLite sc
 | User accounts | Change account availability | Activate and deactivate user accounts. This does not change their assigned role. | `users.activate`, `users.deactivate` |
 | User accounts | Delete user accounts | Delete user accounts while preserving history. | `users.delete` |
 | User accounts | Manage user accounts | View, invite and edit accounts, including assigning available roles. Area and protected-account restrictions still apply. | `users.read`, `users.create`, `users.update`, `roles.assign` |
+| User accounts | Manage users across all areas | Manage user accounts across administrative-area scopes. | `users.manage_all` |
 | User accounts | Send account access links | Resend invitations and send password-recovery links. No password or token is displayed. | `users.resend_invitation`, `users.send_recovery_link` |
 | My profile | View and edit my profile | View and edit your own personal profile. Other accounts are not included. | `profile.read`, `profile.update` |
 | Email delivery | Manage email delivery | Retry failed jobs and cancel queued jobs; does not permit arbitrary recipient sending. | `emails.manage` |

@@ -3,13 +3,26 @@
 from fastapi import HTTPException
 from sqlalchemy import select, text
 
-from app.modules.onboarding.services.common import active_roles
+from app.modules.permissions.models import Permission
+from app.modules.permissions.repositories import get_user_permission_codes
+from app.modules.roles.models import RolePermission
 from app.modules.users.models import UserProfile
+
+PRIVILEGED_USER_PERMISSIONS = {
+    "users.manage_all",
+    "users.create",
+    "roles.assign",
+    "permissions.update",
+    "coordinators.applications.approve",
+    "organizations.requests.approve",
+    "organizations.memberships.review",
+    "events.create",
+    "events.approve",
+}
 
 
 async def area_ids(db, actor):
-    roles = await active_roles(db, actor.id)
-    if "ADMIN" in roles or "DZONGKHAG_COORDINATOR" not in roles:
+    if "users.manage_all" in await get_user_permission_codes(db, actor.id):
         return None
     rows = await db.scalars(
         text("""WITH RECURSIVE scope AS (
@@ -43,7 +56,9 @@ async def require_target(db, actor, user_id):
     ids = await allowed_user_ids(db, actor)
     if ids is not None and user_id not in ids:
         raise HTTPException(404, "User not found")
-    if ids is not None and "ADMIN" in await active_roles(db, user_id):
+    if ids is not None and "users.manage_all" in await get_user_permission_codes(
+        db, user_id
+    ):
         raise HTTPException(403, "Coordinators cannot manage administrator accounts")
 
 
@@ -55,8 +70,19 @@ async def require_write(db, actor, role, location_id, target=None):
         await require_target(db, actor, target)
     if location_id not in ids:
         raise HTTPException(403, "Selected location is outside your assigned area")
-    codes = {role.code} if role is not None else await active_roles(db, target)
-    if not codes <= {"VOLUNTEER", "APPLICANT"}:
+    if role is not None:
+        permissions = set(
+            await db.scalars(
+                select(Permission.code)
+                .join(RolePermission, RolePermission.permission_id == Permission.id)
+                .where(RolePermission.role_id == role.id)
+            )
+        )
+    elif target is not None:
+        permissions = await get_user_permission_codes(db, target)
+    else:
+        permissions = set()
+    if permissions & PRIVILEGED_USER_PERMISSIONS:
         raise HTTPException(
             403,
             "Coordinator appointments and privileged role assignments require an administrator",

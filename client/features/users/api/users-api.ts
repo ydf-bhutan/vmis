@@ -50,6 +50,7 @@ export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
           : "INACTIVE",
     apiStatus: user.status,
     roleCodes: user.roles.map((role) => role.code),
+    permissions: user.permissions ?? [],
     activationSent: "Not provided by API",
     lastLogin: formatTimestamp(user.last_login_at),
   }

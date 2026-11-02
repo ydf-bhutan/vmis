@@ -27,7 +27,7 @@ PostgreSQL/asyncpg is required. Setup documentation recommends PostgreSQL 17; id
 | resources, resource_roles, resource_attachments                                        | Draft/active/archived learning resources, role targeting, categories and private file references                                          | [resources/models](../server/app/modules/resources/models)                                                                                                                                                                                                                                                                                            |
 | event_types, skills, occupations, qualifications, resource_categories, volunteer_terms | Reference catalogs; qualification/term profiles use IDs, declared skill strings are not verified Skill FKs                                | [event types](../server/app/modules/event_types/models), [skills](../server/app/modules/skills/models), [occupations](../server/app/modules/occupations/models), [qualifications](../server/app/modules/qualifications/models), [categories](../server/app/modules/resource_categories/models), [terms](../server/app/modules/volunteer_terms/models) |
 | gnh_pillars, sdgs, focus_areas                                                         | Framework reference catalogs, not implemented event join tables                                                                           | [GNH](../server/app/modules/gnh_pillars/models), [SDGs](../server/app/modules/sdgs/models), [focus](../server/app/modules/focus_areas/models)                                                                                                                                                                                                         |
-| events, event_required_skills, event_focus_areas, event_sdgs, event_gnh_pillars, event_files, event_approval_requests, event_approval_actions, event_registrations, event_reports, event_report_files, event_feedback, event_saved_events | Event lifecycle, audience targeting, registrations, attendance, post-completion reports and feedback, and volunteer saved-event bookmarks | [event models](../server/app/modules/events/models), [Events API](../server/docs/events-api.md) |
+| events, event_required_skills, event_focus_areas, event_sdgs, event_gnh_pillars, event_files, event_approval_requests, event_approval_actions, event_registrations, event_reports, event_report_files, event_feedback, event_saved_events | Event lifecycle, certificate release setting, IANA schedule time zone, audience targeting, private banner and attachment files, registrations, attendance, post-completion reports and feedback, and volunteer saved-event bookmarks | [event models](../server/app/modules/events/models), [Events API](../server/docs/events-api.md) |
 | recognition_levels, recognition_rules                                                  | Level/rule configuration, compatible recipients/thresholds/dates and artwork                                                              | [badge_rules/models](../server/app/modules/badge_rules/models)                                                                                                                                                                                                                                                                                        |
 
 Historical `legacy_*` tables may remain in migrated databases; Alembic excludes them from automatic schema-diff removal. Event management, registration, and attendance tables are implemented; verified-hour ledger, portfolio, issued award/certificate and GYA tables are not.
@@ -92,6 +92,7 @@ erDiagram
     notification_messages ||--o{ notification_receipts : delivered
     users ||--o{ notification_receipts : receives
     users ||--o{ events : creates
+    files ||--o{ events : banner
     event_types ||--o{ events : classifies
     events ||--o{ event_required_skills : requires
     skills ||--o{ event_required_skills : identifies
@@ -199,6 +200,14 @@ Use `upgrade head` with this unified graph rather than bypassing the conflict wi
 ## Schema-change procedure
 
 Categories & Frameworks text limits are standardized by revision `20261028_0047`: human-readable names use `VARCHAR(255)` and descriptions use `TEXT` with a 10,000-character CHECK constraint. This includes geographic names/local names while preserving ISO codes and other identifiers. Upgrade widens name columns and refuses any previously unconstrained descriptions over the maximum rather than truncating them. Downgrade preflights all narrower limits and refuses incompatible content before DDL. This revision is source-controlled; its presence does not establish that an application database has been migrated.
+
+Event rich text limits are word-based from revision `20261030_0056`: event descriptions and reports allow 10,000 visible words, and venue text allows 255. Sanitized markup is capped at 500,000 characters per field; matching database checks protect event and report storage. The revision is source-controlled and must be applied through the normal approved migration procedure.
+
+Revision `20261102_0059` records whether a coordinator has finalized a check-in-only attendance review. This prevents completed-event reads from reopening a review after the coordinator marks the participant Present or Absent. Apply it through the normal migration procedure before running the updated event service.
+
+Revision `20261102_0060` adds optional historical rating fields and makes event feedback comments optional. New submissions require overall, organization, relevance and safety ratings from 1 to 5; existing text-only feedback is preserved without backfilled or invented ratings.
+
+Certificate template revisions `20261103_0062` and `20261104_0063` create immutable template versions and add layout, SVG theme, organization branding, and signature settings. `0063` must be applied before using the expanded certificate template API; it stores bounded PNG/JPEG data URLs and SVG markup on the template version rows.
 
 From `server/`, inspect revision files/graph and the approved target before mutation:
 

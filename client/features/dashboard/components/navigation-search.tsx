@@ -36,6 +36,7 @@ export function NavigationSearchProvider({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
+        typeof event.key === "string" &&
         event.key.toLowerCase() === "k" &&
         (event.ctrlKey || event.metaKey) &&
         !event.altKey &&

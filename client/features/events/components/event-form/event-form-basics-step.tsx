@@ -1,6 +1,7 @@
 "use client"
 
-import { FileText, Upload, X } from "lucide-react"
+import { useRef } from "react"
+import { FileText, ImagePlus, Upload, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -13,7 +14,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { DescriptionEditor } from "@/components/description-editor"
-import { richTextToPlainText } from "@/lib/description"
+import { countWords, richTextToPlainText } from "@/lib/description"
+import { EVENT_DESCRIPTION_WORD_LIMIT } from "@/features/events/lib/event-rich-text-limits"
 import type { EventFormStepContext } from "./event-form-step-context"
 
 export function EventFormBasicsStep({
@@ -31,11 +33,145 @@ export function EventFormBasicsStep({
     setAttachments,
     attachmentSize,
     canUpload,
+    bannerImage,
+    selectBannerImage,
+    clearBannerImage,
+    bannerImageUrl,
   } = context
+  const bannerInputRef = useRef<HTMLInputElement>(null)
+  const descriptionWordCount = countWords(
+    richTextToPlainText(values.description)
+  )
+
   return (
     <div className="space-y-5">
+      <div className="space-y-3">
+        <div>
+          <Label htmlFor="event-banner">Event banner (optional)</Label>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Choose the VMIS theme or add an image. This preview matches the
+            banner on the event detail page.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Button
+            type="button"
+            variant="outline"
+            aria-pressed={!bannerImage}
+            onClick={clearBannerImage}
+            className={`h-auto min-w-0 flex-col items-stretch gap-2 p-2 text-left whitespace-normal hover:border-border hover:ring-0 ${!bannerImage ? "border-primary ring-2 ring-primary/20" : ""}`}
+          >
+            <div
+              className="relative flex h-28 w-full items-end overflow-hidden rounded-md border bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200 p-3"
+              role="img"
+              aria-label="Preview of the default VMIS banner theme"
+            >
+              <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-r from-orange-600/60 via-orange-400/15 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]" />
+            </div>
+            <span className="flex w-full items-center justify-between gap-2 px-1">
+              <span>
+                <span className="block text-sm font-medium">
+                  VMIS default theme
+                </span>
+              </span>
+            </span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            aria-pressed={Boolean(bannerImage)}
+            disabled={!canUpload}
+            onClick={() => bannerInputRef.current?.click()}
+            className={`h-auto min-w-0 flex-col items-stretch gap-2 p-2 text-left whitespace-normal hover:border-border hover:ring-0 ${bannerImage ? "border-primary ring-2 ring-primary/20" : ""}`}
+          >
+            <div
+              className={`relative flex h-28 w-full items-end overflow-hidden rounded-md border p-3 ${bannerImageUrl ? "bg-cover bg-center" : "bg-muted/40"}`}
+              style={
+                bannerImageUrl
+                  ? {
+                      backgroundImage: `linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.35)), url("${bannerImageUrl}")`,
+                    }
+                  : undefined
+              }
+              role="img"
+              aria-label={
+                bannerImageUrl
+                  ? "Preview of the uploaded event banner"
+                  : "Upload an image to preview a custom banner"
+              }
+            >
+              <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-r from-orange-600/50 via-orange-400/10 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]" />
+              {!bannerImageUrl && (
+                <ImagePlus className="absolute top-2 right-2 size-5 text-muted-foreground" />
+              )}
+            </div>
+            <span className="flex w-full items-center justify-between gap-2 px-1">
+              <span>
+                <span className="block text-sm font-medium">
+                  Use your image
+                </span>
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {bannerImage
+                    ? "Choose another image"
+                    : "PNG or JPEG, up to 5 MB"}
+                </span>
+              </span>
+              <Upload className="size-4 shrink-0 text-muted-foreground" />
+            </span>
+          </Button>
+        </div>
+        <Input
+          id="event-banner"
+          ref={bannerInputRef}
+          type="file"
+          accept="image/png,image/jpeg"
+          disabled={!canUpload}
+          className="sr-only"
+          aria-label="Upload an event banner image"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) selectBannerImage(file)
+            event.currentTarget.value = ""
+          }}
+        />
+        {bannerImage && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-sm">
+            <ImagePlus className="size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate font-medium">
+              {bannerImage.name}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {(bannerImage.size / 1024 / 1024).toFixed(2)} MB
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!canUpload}
+              onClick={() => bannerInputRef.current?.click()}
+            >
+              Replace
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={clearBannerImage}
+            >
+              <X className="size-4" />
+              Use default
+            </Button>
+          </div>
+        )}
+      </div>
       <div className="space-y-2">
-        <Label htmlFor="event-title">Event name *</Label>
+        <Label htmlFor="event-title">
+          Event name{" "}
+          <span className="text-destructive" aria-hidden="true">
+            *
+          </span>
+        </Label>
         <Input
           id="event-title"
           aria-invalid={Boolean(fieldErrors.title)}
@@ -51,7 +187,12 @@ export function EventFormBasicsStep({
         )}
       </div>
       <div className="space-y-2">
-        <Label htmlFor="event-type">Event type *</Label>
+        <Label htmlFor="event-type">
+          Event type{" "}
+          <span className="text-destructive" aria-hidden="true">
+            *
+          </span>
+        </Label>
         <Select
           value={values.eventTypeId || null}
           onValueChange={(value) => update("eventTypeId", value ?? "")}
@@ -125,12 +266,13 @@ export function EventFormBasicsStep({
           </FieldError>
         )}
         <p className="text-right text-xs text-muted-foreground">
-          {richTextToPlainText(values.description).length}/10,000 characters
+          {descriptionWordCount.toLocaleString()}/
+          {EVENT_DESCRIPTION_WORD_LIMIT.toLocaleString()} words
         </p>
       </div>
       <div className="space-y-2">
         <Label>Attachments (optional)</Label>
-        <div className="rounded-xl border border-dashed bg-muted/10 p-5 text-center sm:p-7">
+        <div className="rounded-xl border bg-card p-5 text-center sm:p-7">
           <Upload className="mx-auto mb-3 size-6 text-muted-foreground" />
           <p className="text-sm">
             <span className="font-medium text-primary">Upload PDF files</span>{" "}

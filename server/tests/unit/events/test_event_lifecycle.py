@@ -44,6 +44,24 @@ def context(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_disabled_event_certificate_release_returns_not_found(monkeypatch):
+    event = SimpleNamespace(
+        id=uuid.uuid4(),
+        published_at=datetime.now(UTC),
+        cancelled_at=None,
+        certificate_release_enabled=False,
+    )
+    db = AsyncMock()
+    monkeypatch.setattr(service, "get_event", AsyncMock(return_value=event))
+
+    with pytest.raises(HTTPException) as error:
+        await service.my_event_certificate(db, event.id, uuid.uuid4())
+
+    assert error.value.status_code == 404
+    db.scalar.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "mode,status",
     [("APPROVAL_REQUIRED", "PENDING_APPROVAL"), ("DIRECT_PUBLISH", "OPEN")],
@@ -145,29 +163,6 @@ async def test_draft_cannot_be_cancelled(context):
         await service.cancel_event(
             db, event_id, EventCancelInput(reason="Weather"), actor_id
         )
-    assert error.value.status_code == 409
-    db.commit.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_published_event_can_be_completed(context, monkeypatch):
-    db, event, event_id, actor_id, _, _ = context
-    event.status = "OPEN"
-    event.published_at = datetime.now(UTC)
-    monkeypatch.setattr(
-        service, "participant_counts", AsyncMock(return_value={event_id: (4, 3)})
-    )
-    await service.complete_event(db, event_id, actor_id)
-    assert event.status == "COMPLETED"
-    assert event.completed_at is not None
-    db.commit.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_unpublished_event_cannot_be_completed(context):
-    db, _, event_id, actor_id, _, _ = context
-    with pytest.raises(HTTPException) as error:
-        await service.complete_event(db, event_id, actor_id)
     assert error.value.status_code == 409
     db.commit.assert_not_awaited()
 

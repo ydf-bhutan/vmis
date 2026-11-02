@@ -51,7 +51,6 @@ def organization_scope(user_id: uuid.UUID):
             OCA.user_id == user_id,
             live_assignment(OCA),
             Organization.status == "ACTIVE",
-            role_exists(user_id, "CLUSTER_COORDINATOR"),
         )
     )
 
@@ -60,7 +59,6 @@ def area_scope(user_id: uuid.UUID):
     return select(ACA.administrative_area_id).where(
         ACA.user_id == user_id,
         live_assignment(ACA),
-        role_exists(user_id, "DZONGKHAG_COORDINATOR"),
     )
 
 

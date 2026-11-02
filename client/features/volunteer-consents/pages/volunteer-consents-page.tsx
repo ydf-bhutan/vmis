@@ -352,7 +352,9 @@ function ConsentDetails({
               />
             ) : (
               <p className="text-sm text-muted-foreground">
-                Your consent access is read-only.
+                {currentUser.data?.id === row.volunteer_user_id
+                  ? "You cannot review your own consent submission. Another authorized reviewer must review it."
+                  : "Your consent access is read-only."}
               </p>
             )}
           </div>

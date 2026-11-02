@@ -17,6 +17,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -44,6 +45,22 @@ class Event(IdentityTimestamps, Base):
     )
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    banner_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("files.id", ondelete="RESTRICT"), nullable=True
+    )
+    certificate_release_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
+    certificate_template_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("event_certificate_template_versions.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    timezone_name: Mapped[str] = mapped_column(
+        String(64), default="Asia/Thimphu", server_default="Asia/Thimphu"
+    )
+    feedback_questions: Mapped[list[dict]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
     )
     start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -82,6 +99,12 @@ class Event(IdentityTimestamps, Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     event_type: Mapped["EventType"] = relationship()
+    certificate_template_version: Mapped["EventCertificateTemplateVersion | None"] = (
+        relationship(foreign_keys=[certificate_template_version_id])
+    )
+    banner_image_file: Mapped["File | None"] = relationship(
+        foreign_keys=[banner_file_id]
+    )
     skill_links: Mapped[list["EventRequiredSkill"]] = relationship(
         back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -124,7 +147,7 @@ class Event(IdentityTimestamps, Base):
             "length(btrim(title)) BETWEEN 1 AND 255", name="ck_events_title"
         ),
         CheckConstraint(
-            "description IS NULL OR length(description) <= 10000",
+            "description IS NULL OR length(description) <= 500000",
             name="ck_events_description",
         ),
         CheckConstraint(
@@ -334,6 +357,38 @@ class EventReport(IdentityTimestamps, Base):
     )
     event_summary: Mapped[str] = mapped_column(Text)
     results_challenges: Mapped[str] = mapped_column(Text)
+    activity_partners: Mapped[str] = mapped_column(Text, default="", server_default="")
+    activity_key_outcomes: Mapped[str] = mapped_column(
+        Text, default="", server_default=""
+    )
+    initiative_name: Mapped[str] = mapped_column(Text, default="", server_default="")
+    initiative_objective: Mapped[str] = mapped_column(
+        Text, default="", server_default=""
+    )
+    initiative_outcome: Mapped[str] = mapped_column(Text, default="", server_default="")
+    initiative_value_addition: Mapped[str] = mapped_column(
+        Text, default="", server_default=""
+    )
+    initiative_status: Mapped[str] = mapped_column(
+        String(20), default="", server_default=""
+    )
+    initiative_ydf_alignment: Mapped[str] = mapped_column(
+        Text, default="", server_default=""
+    )
+    challenges_risks: Mapped[str] = mapped_column(Text, default="", server_default="")
+    opportunities: Mapped[str] = mapped_column(Text, default="", server_default="")
+    upcoming_plans: Mapped[str] = mapped_column(Text, default="", server_default="")
+    testimonials: Mapped[str] = mapped_column(Text, default="", server_default="")
+    media_links: Mapped[str] = mapped_column(Text, default="", server_default="")
+    funds_raised: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), default=Decimal("0.00"), server_default="0", nullable=False
+    )
+    funds_received: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), default=Decimal("0.00"), server_default="0", nullable=False
+    )
+    expenditure: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), default=Decimal("0.00"), server_default="0", nullable=False
+    )
     submitted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -346,12 +401,16 @@ class EventReport(IdentityTimestamps, Base):
     __table_args__ = (
         UniqueConstraint("event_id"),
         CheckConstraint(
-            "length(btrim(event_summary)) BETWEEN 1 AND 100000",
+            "length(btrim(event_summary)) BETWEEN 1 AND 500000",
             name="ck_event_reports_summary",
         ),
         CheckConstraint(
-            "length(btrim(results_challenges)) BETWEEN 1 AND 100000",
+            "length(btrim(results_challenges)) BETWEEN 1 AND 500000",
             name="ck_event_reports_results",
+        ),
+        CheckConstraint(
+            "funds_raised >= 0 AND funds_received >= 0 AND expenditure >= 0",
+            name="ck_event_reports_budget_nonnegative",
         ),
     )
 
@@ -391,6 +450,12 @@ class EventRegistration(IdentityTimestamps, Base):
     )
     attendance_status: Mapped[str] = mapped_column(
         String(20), default="NOT_MARKED", server_default="NOT_MARKED"
+    )
+    attendance_review_required: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    attendance_review_resolved: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
     )
     registered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -444,7 +509,14 @@ class EventFeedback(IdentityTimestamps, Base):
     volunteer_user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
-    content: Mapped[str] = mapped_column(String(2000))
+    content: Mapped[str | None] = mapped_column(String(2000))
+    overall_rating: Mapped[int | None] = mapped_column(Integer)
+    organization_rating: Mapped[int | None] = mapped_column(Integer)
+    relevance_rating: Mapped[int | None] = mapped_column(Integer)
+    safety_rating: Mapped[int | None] = mapped_column(Integer)
+    custom_answers: Mapped[dict] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
     submitted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -454,8 +526,24 @@ class EventFeedback(IdentityTimestamps, Base):
 
     __table_args__ = (
         CheckConstraint(
-            "length(btrim(content)) BETWEEN 1 AND 2000",
+            "content IS NULL OR length(btrim(content)) BETWEEN 1 AND 2000",
             name="ck_event_feedback_content",
+        ),
+        CheckConstraint(
+            "overall_rating IS NULL OR overall_rating BETWEEN 1 AND 5",
+            name="ck_event_feedback_overall_rating",
+        ),
+        CheckConstraint(
+            "organization_rating IS NULL OR organization_rating BETWEEN 1 AND 5",
+            name="ck_event_feedback_organization_rating",
+        ),
+        CheckConstraint(
+            "relevance_rating IS NULL OR relevance_rating BETWEEN 1 AND 5",
+            name="ck_event_feedback_relevance_rating",
+        ),
+        CheckConstraint(
+            "safety_rating IS NULL OR safety_rating BETWEEN 1 AND 5",
+            name="ck_event_feedback_safety_rating",
         ),
         UniqueConstraint(
             "event_id", "volunteer_user_id", name="uq_event_feedback_event_volunteer"
@@ -481,4 +569,59 @@ class EventSaved(IdentityTimestamps, Base):
             "event_id", "volunteer_user_id", name="uq_event_saved_event_volunteer"
         ),
         Index("ix_event_saved_volunteer_created", "volunteer_user_id", "created_at"),
+    )
+
+
+class EventCertificateTemplateVersion(IdentityTimestamps, Base):
+    __tablename__ = "event_certificate_template_versions"
+
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    template_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    brand_label: Mapped[str] = mapped_column(String(120), nullable=False)
+    certificate_title: Mapped[str] = mapped_column(String(160), nullable=False)
+    intro_text: Mapped[str] = mapped_column(String(240), nullable=False)
+    participation_text: Mapped[str] = mapped_column(String(160), nullable=False)
+    accent_color: Mapped[str] = mapped_column(String(7), nullable=False)
+    orientation: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="LANDSCAPE", server_default="LANDSCAPE"
+    )
+    organization_name: Mapped[str | None] = mapped_column(String(160))
+    organization_logo_data: Mapped[str | None] = mapped_column(Text)
+    background_svg: Mapped[str | None] = mapped_column(Text)
+    text_color: Mapped[str] = mapped_column(
+        String(7), nullable=False, default="#29231F", server_default="#29231F"
+    )
+    font_family: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="SERIF", server_default="SERIF"
+    )
+    signature_blocks: Mapped[list[dict]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
+    layout_json: Mapped[dict | None] = mapped_column(JSONB)
+    show_event_type: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
+    show_event_date: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
+    show_certificate_number: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint("version", name="uq_event_certificate_template_version"),
+        CheckConstraint("version > 0", name="ck_event_certificate_template_version"),
+        Index(
+            "uq_event_certificate_template_active",
+            "is_active",
+            unique=True,
+            postgresql_where=text("is_active = true"),
+            sqlite_where=text("is_active = 1"),
+        ),
     )

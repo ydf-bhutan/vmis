@@ -161,3 +161,17 @@ export async function uploadEventReportImage(file: File) {
   if (error) throw new Error(error)
   return uploadFile(file, "GENERAL_PRIVATE_IMAGE")
 }
+
+export const validateEventBannerImage = validateEventReportImage
+
+export async function uploadEventBannerImage(file: File) {
+  const error = validateEventBannerImage(file)
+  if (error) throw new Error(error)
+  return uploadFile(file, "GENERAL_PRIVATE_IMAGE")
+}
+
+export async function uploadCertificateImage(file: File) {
+  const error = validateEventReportImage(file)
+  if (error) throw new Error(error)
+  return uploadFile(file, "GENERAL_PRIVATE_IMAGE")
+}

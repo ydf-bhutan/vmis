@@ -133,7 +133,7 @@ async def update_personal(
 async def update_volunteer(
     db: AsyncSession, actor: WorkflowActor, data: VolunteerProfileUpdate
 ) -> VolunteerProfile:
-    actor.require_role("VOLUNTEER")
+    actor.require("volunteers.profile.update_own")
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await db.scalar(

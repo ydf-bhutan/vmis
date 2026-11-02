@@ -7,7 +7,9 @@ import {
   getEvent,
   getEventCalendar,
   getEventReport,
+  getEventReports,
   getEventFeedback,
+  getEventFeedbackSummary,
   getMyEventFeedback,
   getMyEventParticipation,
   getEventAttendanceQrs,
@@ -16,9 +18,11 @@ import {
   getEventSummary,
   getEvents,
   getEventParticipants,
+  getEventParticipant,
   getVolunteerEventDetail,
   getVolunteerOpportunities,
   type EventFilters,
+  type EventFeedbackFilters,
   type EventCalendarRange,
   type EventParticipationPeriod,
   type VolunteerEventView,
@@ -101,15 +105,40 @@ export function useEventReport(
     enabled: Boolean(id && userId && enabled),
   })
 }
+export function useEventReports(page: number, search: string, status: string) {
+  const currentUser = useCurrentUser()
+  return useQuery({
+    queryKey: eventKeys.reports(
+      currentUser.data?.id ?? "signed-out",
+      page,
+      search,
+      status
+    ),
+    queryFn: ({ signal }) => getEventReports(page, search, status, signal),
+    enabled: Boolean(currentUser.data?.id),
+  })
+}
 export function useEventFeedback(
   id: string,
   userId: string | undefined,
   page: number,
+  filters: EventFeedbackFilters,
   enabled: boolean
 ) {
   return useQuery({
-    queryKey: eventKeys.feedback(id, userId ?? "signed-out", page),
-    queryFn: ({ signal }) => getEventFeedback(id, page, signal),
+    queryKey: eventKeys.feedback(id, userId ?? "signed-out", page, filters),
+    queryFn: ({ signal }) => getEventFeedback(id, page, filters, signal),
+    enabled: Boolean(id && userId && enabled),
+  })
+}
+export function useEventFeedbackSummary(
+  id: string,
+  userId: string | undefined,
+  enabled: boolean
+) {
+  return useQuery({
+    queryKey: eventKeys.feedbackSummary(id, userId ?? "signed-out"),
+    queryFn: ({ signal }) => getEventFeedbackSummary(id, signal),
     enabled: Boolean(id && userId && enabled),
   })
 }
@@ -178,6 +207,23 @@ export function useEventParticipants(
         signal
       ),
     enabled: Boolean(id && currentUser.data?.id),
+    // Attendance can be scanned from a volunteer's separate device. Refresh
+    // the active roster so check-out times and review status stay current.
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
+  })
+}
+export function useEventParticipant(eventId: string, registrationId: string) {
+  const currentUser = useCurrentUser()
+  return useQuery({
+    queryKey: eventKeys.participant(
+      eventId,
+      currentUser.data?.id ?? "signed-out",
+      registrationId
+    ),
+    queryFn: ({ signal }) =>
+      getEventParticipant(eventId, registrationId, signal),
+    enabled: Boolean(eventId && registrationId && currentUser.data?.id),
   })
 }
 export function useEventAttendanceQrs(

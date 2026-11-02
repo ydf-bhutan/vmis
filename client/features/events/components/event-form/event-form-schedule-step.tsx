@@ -1,6 +1,7 @@
 "use client"
 
 import { Calendar } from "@/components/ui/calendar"
+import { EVENT_TIME_ZONES } from "@/features/events/lib/event-time"
 import { FieldError } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import {
@@ -11,7 +12,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { DescriptionEditor } from "@/components/description-editor"
-import { richTextToPlainText } from "@/lib/description"
+import { countWords, richTextToPlainText } from "@/lib/description"
+import { EVENT_VENUE_WORD_LIMIT } from "@/features/events/lib/event-rich-text-limits"
 import type { FormValues } from "./event-form-types"
 import type { EventFormStepContext } from "./event-form-step-context"
 
@@ -30,9 +32,40 @@ export function EventFormScheduleStep({
   } = context
   return (
     <div className="grid gap-5 sm:grid-cols-2">
+      <div className="space-y-2 sm:col-span-2">
+        <Label htmlFor="event-time-zone">Event time zone</Label>
+        <Select
+          value={values.timezoneName}
+          onValueChange={(value) =>
+            update("timezoneName", value ?? "Asia/Thimphu")
+          }
+          items={EVENT_TIME_ZONES.map((timeZone) => ({
+            value: timeZone,
+            label: timeZone,
+          }))}
+        >
+          <SelectTrigger id="event-time-zone" className="w-full bg-card">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent searchable>
+            {EVENT_TIME_ZONES.map((timeZone) => (
+              <SelectItem key={timeZone} value={timeZone}>
+                {timeZone}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          Start, end, and registration deadline times use this time zone. The
+          times you enter are interpreted as local clock times in this zone.
+        </p>
+      </div>
       <div className="space-y-2">
         <Label htmlFor="event-start">
-          Start date & time <span aria-hidden="true">*</span>
+          Start date & time{" "}
+          <span className="text-destructive" aria-hidden="true">
+            *
+          </span>
         </Label>
         <Calendar
           id="event-start"
@@ -51,7 +84,7 @@ export function EventFormScheduleStep({
               values.startAt ? `${localDatePart(values.startAt)}T${time}` : ""
             )
           }
-          disabled={(date) => date < firstAllowedEventDate()}
+          disabled={(date) => date < firstAllowedEventDate(values.timezoneName)}
           aria-invalid={Boolean(fieldErrors.startAt)}
           aria-describedby={
             fieldErrors.startAt ? "event-start-error" : undefined
@@ -63,7 +96,10 @@ export function EventFormScheduleStep({
       </div>
       <div className="space-y-2">
         <Label htmlFor="event-end">
-          End date & time <span aria-hidden="true">*</span>
+          End date & time{" "}
+          <span className="text-destructive" aria-hidden="true">
+            *
+          </span>
         </Label>
         <Calendar
           id="event-end"
@@ -85,8 +121,10 @@ export function EventFormScheduleStep({
           disabled={(date) => {
             const startDate = values.startAt
               ? new Date(`${localDatePart(values.startAt)}T00:00:00`)
-              : firstAllowedEventDate()
-            const minimumDate = new Date(firstAllowedEventDate())
+              : firstAllowedEventDate(values.timezoneName)
+            const minimumDate = new Date(
+              firstAllowedEventDate(values.timezoneName)
+            )
             if (startDate > minimumDate)
               minimumDate.setTime(startDate.getTime())
             return date < minimumDate
@@ -128,7 +166,10 @@ export function EventFormScheduleStep({
         <>
           <div className="space-y-2 sm:col-span-2">
             <Label id="venue-label" htmlFor="venue">
-              Venue name or meeting point *
+              Venue name or meeting point{" "}
+              <span className="text-destructive" aria-hidden="true">
+                *
+              </span>
             </Label>
             <DescriptionEditor
               id="venue"
@@ -140,7 +181,8 @@ export function EventFormScheduleStep({
               placeholder="Enter a venue name or meeting point"
             />
             <p className="text-right text-xs text-muted-foreground">
-              {richTextToPlainText(values.venueName).length}/255 characters
+              {countWords(richTextToPlainText(values.venueName))}/
+              {EVENT_VENUE_WORD_LIMIT} words
             </p>
           </div>
           {fieldErrors.location && (

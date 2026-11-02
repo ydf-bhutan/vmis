@@ -1,8 +1,17 @@
 "use client"
 
+import { Search, X } from "lucide-react"
+import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
-import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -31,13 +40,21 @@ export function EventFormRequirementsStep({
     localDatePart,
     localTimePart,
     localDateString,
-    toggleId,
   } = context
+  const skillOptions = options.data?.skills ?? []
+  const selectedSkills = skillOptions.filter((item) =>
+    values.skillIds.includes(item.id)
+  )
   return (
     <div className="space-y-5">
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="event-capacity">Number of volunteers needed *</Label>
+          <Label htmlFor="event-capacity">
+            Number of volunteers needed{" "}
+            <span className="text-destructive" aria-hidden="true">
+              *
+            </span>
+          </Label>
           <Input
             id="event-capacity"
             aria-invalid={Boolean(fieldErrors.capacity)}
@@ -60,7 +77,10 @@ export function EventFormRequirementsStep({
         </div>
         <div className="space-y-2">
           <Label htmlFor="registration-deadline">
-            Registration deadline <span aria-hidden="true">*</span>
+            Registration deadline{" "}
+            <span className="text-destructive" aria-hidden="true">
+              *
+            </span>
           </Label>
           <Calendar
             id="registration-deadline"
@@ -108,61 +128,85 @@ export function EventFormRequirementsStep({
           )}
         </div>
       </div>
-      <div className="flex items-center justify-between rounded-lg border px-4 py-3">
-        <div>
-          <Label htmlFor="age-eligibility">Age eligibility</Label>
-          <p className="text-xs text-muted-foreground">
-            Set optional age limits for participants.
-          </p>
+      <div className="space-y-4 rounded-lg border px-4 py-3">
+        <div className="flex items-center justify-between">
+          <div className="space-y-0.5">
+            <Label htmlFor="age-eligibility">Age eligibility</Label>
+            <p className="text-xs text-muted-foreground">
+              Set optional age limits for participants.
+            </p>
+          </div>
+          <Switch
+            id="age-eligibility"
+            checked={values.ageEnabled}
+            onCheckedChange={(checked) => update("ageEnabled", checked)}
+          />
         </div>
-        <Switch
-          id="age-eligibility"
-          checked={values.ageEnabled}
-          onCheckedChange={(checked) => update("ageEnabled", checked)}
-        />
+        {values.ageEnabled && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="min-age">
+                Minimum age{" "}
+                <span className="text-destructive" aria-hidden="true">
+                  *
+                </span>
+              </Label>
+              <Input
+                id="min-age"
+                aria-invalid={Boolean(
+                  fieldErrors.minAge || fieldErrors.ageEligibility
+                )}
+                aria-describedby={
+                  fieldErrors.minAge
+                    ? "min-age-error"
+                    : fieldErrors.ageEligibility
+                      ? "age-eligibility-error"
+                      : undefined
+                }
+                type="number"
+                min={0}
+                max={120}
+                value={values.minAge}
+                onChange={(event) => update("minAge", event.target.value)}
+                className="bg-card"
+              />
+              {fieldErrors.minAge && (
+                <FieldError id="min-age-error">{fieldErrors.minAge}</FieldError>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="max-age">Maximum age</Label>
+              <Input
+                id="max-age"
+                aria-invalid={Boolean(
+                  fieldErrors.maxAge || fieldErrors.ageEligibility
+                )}
+                aria-describedby={
+                  fieldErrors.maxAge
+                    ? "max-age-error"
+                    : fieldErrors.ageEligibility
+                      ? "age-eligibility-error"
+                      : undefined
+                }
+                type="number"
+                min={0}
+                max={120}
+                value={values.maxAge}
+                onChange={(event) => update("maxAge", event.target.value)}
+                className="bg-card"
+              />
+              {fieldErrors.maxAge && (
+                <FieldError id="max-age-error">{fieldErrors.maxAge}</FieldError>
+              )}
+            </div>
+            {fieldErrors.ageEligibility && (
+              <FieldError id="age-eligibility-error" className="sm:col-span-2">
+                {fieldErrors.ageEligibility}
+              </FieldError>
+            )}
+          </div>
+        )}
       </div>
-      {values.ageEnabled && (
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="min-age">Minimum age</Label>
-            <Input
-              id="min-age"
-              aria-invalid={Boolean(fieldErrors.minAge)}
-              aria-describedby={
-                fieldErrors.minAge ? "min-age-error" : undefined
-              }
-              type="number"
-              min={0}
-              max={120}
-              value={values.minAge}
-              onChange={(event) => update("minAge", event.target.value)}
-              className="bg-card"
-            />
-            {fieldErrors.minAge && (
-              <FieldError id="min-age-error">{fieldErrors.minAge}</FieldError>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="max-age">Maximum age</Label>
-            <Input
-              id="max-age"
-              aria-invalid={Boolean(fieldErrors.maxAge)}
-              aria-describedby={
-                fieldErrors.maxAge ? "max-age-error" : undefined
-              }
-              type="number"
-              min={0}
-              max={120}
-              value={values.maxAge}
-              onChange={(event) => update("maxAge", event.target.value)}
-              className="bg-card"
-            />
-            {fieldErrors.maxAge && (
-              <FieldError id="max-age-error">{fieldErrors.maxAge}</FieldError>
-            )}
-          </div>
-        </div>
-      )}
       <div className="space-y-2">
         <Label htmlFor="gender-eligibility">Gender eligibility</Label>
         <Select
@@ -190,7 +234,7 @@ export function EventFormRequirementsStep({
       </div>
       <div className="space-y-4 rounded-lg border px-4 py-3">
         <div className="flex items-center justify-between">
-          <div>
+          <div className="space-y-0.5">
             <Label htmlFor="allowance">Volunteer allowance</Label>
             <p className="text-xs text-muted-foreground">
               Enable if volunteers will receive an allowance.
@@ -212,7 +256,10 @@ export function EventFormRequirementsStep({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="allowance-amount">
-                Allowance amount (Nu.) <span aria-hidden="true">*</span>
+                Allowance amount (Nu.){" "}
+                <span className="text-destructive" aria-hidden="true">
+                  *
+                </span>
               </Label>
               <Input
                 id="allowance-amount"
@@ -241,7 +288,10 @@ export function EventFormRequirementsStep({
             </div>
             <div className="space-y-2">
               <Label htmlFor="allowance-payment-basis">
-                Payment basis <span aria-hidden="true">*</span>
+                Payment basis{" "}
+                <span className="text-destructive" aria-hidden="true">
+                  *
+                </span>
               </Label>
               <Select
                 value={values.allowancePaymentBasis}
@@ -304,28 +354,99 @@ export function EventFormRequirementsStep({
             </Button>
           </p>
         ) : options.data?.skills.length ? (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {options.data.skills.map((item) => (
-              <label
-                key={item.id}
-                className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
-              >
-                <Checkbox
-                  checked={values.skillIds.includes(item.id)}
-                  onCheckedChange={(checked) =>
-                    toggleId("skillIds", item.id, checked === true)
-                  }
-                />
-                {item.name}
-              </label>
-            ))}
-          </div>
-        ) : (
-          <p className="rounded-lg border p-3 text-sm text-muted-foreground">
-            {options.isPending
-              ? "Loading skills…"
-              : "No active skills are available."}
+          <Combobox
+            multiple
+            items={skillOptions}
+            value={selectedSkills}
+            onValueChange={(selected) =>
+              update(
+                "skillIds",
+                selected.map((item) => item.id)
+              )
+            }
+            itemToStringLabel={(item) => item.name}
+            itemToStringValue={(item) => item.id}
+            isItemEqualToValue={(item, value) => item.id === value.id}
+            autoHighlight
+            filter={(item, query) =>
+              item.name
+                .toLocaleLowerCase()
+                .includes(query.trim().toLocaleLowerCase())
+            }
+          >
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-2.5 z-10 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <ComboboxInput
+                showTrigger={false}
+                id="required-skills-search"
+                placeholder="Search skills"
+                aria-label="Search required skills"
+                className="w-full bg-card [&_[data-slot=input-group-control]]:pl-9"
+              />
+            </div>
+            <ComboboxContent className="max-w-[calc(100vw-2rem)]">
+              <ComboboxEmpty>No skills match your search.</ComboboxEmpty>
+              <ComboboxList>
+                {(item) => (
+                  <ComboboxItem key={item.id} value={item}>
+                    {item.name}
+                  </ComboboxItem>
+                )}
+              </ComboboxList>
+            </ComboboxContent>
+            {selectedSkills.length > 0 && (
+              <div className="mt-3 space-y-2 rounded-lg border bg-muted/20 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {selectedSkills.length} selected
+                  </p>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    onClick={() => update("skillIds", [])}
+                    className="h-auto p-0 text-xs"
+                  >
+                    Clear all
+                  </Button>
+                </div>
+                <div className="flex max-h-28 [scrollbar-width:thin] flex-wrap gap-2 overflow-y-auto overscroll-contain">
+                  {selectedSkills.map((item) => (
+                    <Button
+                      key={item.id}
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      aria-label={`Remove ${item.name}`}
+                      onClick={() =>
+                        update(
+                          "skillIds",
+                          values.skillIds.filter((id) => id !== item.id)
+                        )
+                      }
+                      className="h-7 max-w-full gap-1 px-2"
+                    >
+                      <span className="truncate">{item.name}</span>
+                      <X aria-hidden="true" className="size-3.5 shrink-0" />
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </Combobox>
+        ) : options.isPending ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading skills…
           </p>
+        ) : (
+          <EmptyState
+            title="No active skills available"
+            description="There are currently no active skills to select for this event."
+    className="flex-none gap-2 p-4 py-5 sm:py-5 [&_[data-slot=empty-header]]:gap-1 [&_[data-slot=empty-icon]]:mb-0"
+          />
         )}
       </div>
     </div>

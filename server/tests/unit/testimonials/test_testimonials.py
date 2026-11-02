@@ -26,19 +26,17 @@ def actor(*, permissions=(), roles=()):
     "permissions,roles",
     [
         ((), ("VOLUNTEER",)),
-        (("testimonials.create_own",), ("ADMIN",)),
+        ((), ("ADMIN",)),
     ],
 )
-def test_submission_requires_permission_and_eligible_role(permissions, roles):
+def test_submission_requires_permission_regardless_of_role(permissions, roles):
     with pytest.raises(HTTPException) as error:
         service.ensure_submitter(actor(permissions=permissions, roles=roles))
     assert error.value.status_code == 403
 
 
 def test_volunteer_can_submit_and_input_is_trimmed():
-    service.ensure_submitter(
-        actor(permissions={"testimonials.create_own"}, roles={"VOLUNTEER"})
-    )
+    service.ensure_submitter(actor(permissions={"testimonials.create_own"}))
     data = CreateTestimonial(
         title="  Community work  ",
         related_activity="  ",

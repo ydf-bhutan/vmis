@@ -91,7 +91,9 @@ function ProfileOverview({
   const router = useRouter()
   const name = userDisplayName(data.account)
   const profile = data.profile
-  const volunteer = data.roles.some((role) => role.code === "VOLUNTEER")
+  const volunteer = data.account.permissions.includes(
+    "volunteers.profile.read_own"
+  )
   const organization = data.membership?.organization_name
   const locationFields: [string, ReactNode][] = [
     ["Country", data.country?.name],
@@ -313,7 +315,12 @@ export function AccountSettingsPage() {
         : query.data.account.permissions.includes("profile.read") &&
           (editing
             ? query.data.account.permissions.includes("profile.update")
-            : query.data.roles.some((role) => role.code === "VOLUNTEER") &&
+            : query.data.account.permissions.includes(
+                "volunteers.profile.read_own"
+              ) &&
+              query.data.account.permissions.includes(
+                "volunteers.profile.update_own"
+              ) &&
               Boolean(query.data.profile)))
     return (
       <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">

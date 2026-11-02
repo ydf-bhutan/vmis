@@ -40,7 +40,7 @@ async def make_primary(db: AsyncSession, row: Membership) -> None:
 async def submit(
     db: AsyncSession, actor: WorkflowActor, settings: Settings, data: MembershipCreate
 ) -> Membership:
-    actor.require_role("VOLUNTEER")
+    actor.require("organizations.memberships.create_own")
     async with mutation(db):
         await lock_users(db, actor.user_id)
         await active_organization(db, data.organization_id, lock=True)
@@ -92,7 +92,9 @@ async def review(
         await lock_users(db, uid, actor.user_id)
         row = found(await repo.get(db, Membership, identifier, lock=True), "Membership")
         if row.user_id == actor.user_id:
-            raise HTTPException(403, "Another reviewer must review your organization affiliation")
+            raise HTTPException(
+                403, "Another reviewer must review your organization affiliation"
+            )
         await require_organization_scope(
             db, actor, row.organization_id, "organizations.memberships.review"
         )
