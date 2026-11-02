@@ -1,8 +1,13 @@
+import asyncio
 import base64
 import json
+import re
+import textwrap
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from typing import Literal
+from zoneinfo import ZoneInfo
 
 import qrcode
 from fastapi import HTTPException
@@ -20,6 +25,7 @@ from app.modules.events.models import (
     Event,
     EventApprovalAction,
     EventApprovalRequest,
+    EventCertificateTemplateVersion,
     EventDzongkhag,
     EventFeedback,
     EventFile,
@@ -35,6 +41,7 @@ from app.modules.events.models import (
 )
 from app.modules.events.repositories import (
     event_participants,
+    event_report_participant_counts,
     get_event,
     participant_counts,
     registered_event_ids,
@@ -49,9 +56,15 @@ from app.modules.events.schemas import (
     EventAttendanceUpdateInput,
     EventCancelInput,
     EventCertificateRead,
+    EventCertificateTemplateInput,
+    EventCertificateTemplateRead,
     EventDraftInput,
     EventFeedbackInput,
+    EventFeedbackQuestion,
+    EventFeedbackQuestionsInput,
     EventFeedbackRead,
+    EventFeedbackSummary,
+    EventFileRead,
     EventMyFeedbackRead,
     EventMyParticipationRead,
     EventOpportunityRead,
@@ -59,10 +72,16 @@ from app.modules.events.schemas import (
     EventRegistrationRead,
     EventRegistrationResult,
     EventReportInput,
+    EventReportListRead,
     EventReportRead,
     EventReviewInput,
     EventSubmissionPolicy,
     EventVolunteerDetailRead,
+)
+from app.modules.events.services.report_export import (
+    PdfExportUnavailableError,
+    build_event_report_docx,
+    convert_event_report_docx_to_pdf,
 )
 from app.modules.files.constants import GENERAL_PRIVATE_IMAGE, FileStatus
 from app.modules.files.models.file import File
@@ -71,6 +90,9 @@ from app.modules.gnh_pillars.models.gnh_pillar import GnhPillar
 from app.modules.locations.models.country import Country
 from app.modules.locations.models.location import Location
 from app.modules.locations.models.location_type import LocationType
+from app.modules.notifications.models import NotificationMessage
+from app.modules.notifications.schemas import NotificationSend
+from app.modules.notifications.services.notifications import NotificationService
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.organizations.models.organization import Organization
 from app.modules.organizations.models.organization_type import OrganizationType
@@ -121,8 +143,10 @@ def _participant_read(registration: EventRegistration) -> EventRegistrationRead:
         email=volunteer.email,
         phone=profile.phone if profile else None,
         gender=profile.gender.value if profile and profile.gender else None,
+        avatar_file_id=profile.profile_image_file_id if profile else None,
         status=registration.status,
         attendance_status=registration.attendance_status,
+        attendance_review_required=registration.attendance_review_required,
         registered_at=registration.registered_at,
         cancelled_at=registration.cancelled_at,
         cancellation_reason=registration.cancellation_reason,
@@ -242,6 +266,7 @@ async def list_volunteer_opportunities(
                 event_type_name=event.event_type.name,
                 start_at=event.start_at,
                 end_at=event.end_at,
+                timezone_name=event.timezone_name,
                 registration_closes_at=event.registration_closes_at,
                 participation_format=event.participation_format,
                 venue_name=_rich_text(event.venue_name),
@@ -252,6 +277,7 @@ async def list_volunteer_opportunities(
                 audience_matches=audience_matches,
                 status=status,
                 audience_scope=event.visibility_scope,
+                banner_image=_event_banner_read(event),
             )
         )
     return result, meta
@@ -303,6 +329,8 @@ async def volunteer_event_detail(
     event = await get_event(db, event_id)
     require_volunteer_event_visible(event)
     assert event is not None
+    if event_read(event).status in {"COMPLETED", "ARCHIVED"}:
+        await _flag_missing_checkouts_for_review(db, event.id)
     registration = await user_event_registration(db, event_id, user_id)
     audience_matches = await _volunteer_audience_matches(db, event, user_id)
     counts = await participant_counts(db, [event_id])
@@ -327,6 +355,9 @@ async def volunteer_event_detail(
         current_user_audience_matches=audience_matches,
         current_user_attendance_status=(
             registration.attendance_status if registration else None
+        ),
+        current_user_attendance_review_required=(
+            registration.attendance_review_required if registration else False
         ),
         current_user_withdrawn_at=(
             registration.cancelled_at
@@ -400,6 +431,8 @@ async def register_for_event(
     if registration:
         registration.status = "REGISTERED"
         registration.attendance_status = "NOT_MARKED"
+        registration.attendance_review_required = False
+        registration.attendance_review_resolved = False
         registration.registered_at = now
         registration.cancelled_at = None
         registration.cancellation_reason = None
@@ -445,6 +478,9 @@ async def list_event_participants(
     attendance_status: str | None,
     registration_status: str | None,
 ):
+    effective_status = event_read(event).status
+    if effective_status in {"COMPLETED", "ARCHIVED"}:
+        await _flag_missing_checkouts_for_review(db, event.id)
     registrations, meta = await event_participants(
         db,
         event.id,
@@ -456,6 +492,55 @@ async def list_event_participants(
     return [_participant_read(row) for row in registrations], meta
 
 
+async def read_event_participant(
+    db: AsyncSession, event: Event, registration_id: uuid.UUID
+) -> EventRegistrationRead:
+    if event_read(event).status in {"COMPLETED", "ARCHIVED"}:
+        await _flag_missing_checkouts_for_review(db, event.id)
+    registration = await repo.event_participant(db, event.id, registration_id)
+    if registration is None:
+        raise HTTPException(404, "Event participant not found")
+    return _participant_read(registration)
+
+
+async def _flag_missing_checkouts_for_review(
+    db: AsyncSession, event_id: uuid.UUID
+) -> None:
+    registrations = await db.scalars(
+        select(EventRegistration)
+        .where(
+            EventRegistration.event_id == event_id,
+            EventRegistration.status == "REGISTERED",
+            or_(
+                (
+                    (EventRegistration.attendance_status == "PRESENT")
+                    & EventRegistration.check_in_at.is_not(None)
+                    & EventRegistration.check_out_at.is_(None)
+                    & EventRegistration.attendance_review_required.is_(False)
+                    & EventRegistration.attendance_review_resolved.is_(False)
+                ),
+                (
+                    EventRegistration.attendance_review_required.is_(True)
+                    & EventRegistration.check_out_at.is_not(None)
+                ),
+            ),
+        )
+        .with_for_update()
+    )
+    changed = False
+    for registration in registrations:
+        if registration.check_out_at is not None:
+            # A recorded check-out resolves the only condition this review flag represents.
+            registration.attendance_status = "PRESENT"
+            registration.attendance_review_required = False
+        else:
+            registration.attendance_status = "NOT_MARKED"
+            registration.attendance_review_required = True
+        changed = True
+    if changed:
+        await db.commit()
+
+
 async def update_participant_attendance(
     db: AsyncSession,
     event: Event,
@@ -463,7 +548,7 @@ async def update_participant_attendance(
     data: EventAttendanceUpdateInput,
     actor_id: uuid.UUID,
 ) -> EventRegistrationRead:
-    if event.status != "OPEN" or event.published_at is None:
+    if event.published_at is None:
         raise HTTPException(
             409, "Attendance can only be recorded for a published event"
         )
@@ -478,20 +563,40 @@ async def update_participant_attendance(
     )
     if registration is None:
         raise HTTPException(404, "Registered participant not found")
+    effective_status = event_read(event).status
+    review_resolution = (
+        effective_status == "COMPLETED" and registration.attendance_review_required
+    )
+    if effective_status not in {"OPEN", "FULL"} and not review_resolution:
+        raise HTTPException(
+            409,
+            "Attendance can only be updated while the event is open or full, or when resolving a review-required record",
+        )
+    if review_resolution and data.action not in {"PRESENT", "ABSENT"}:
+        raise HTTPException(409, "Resolve this attendance review as present or absent")
     now = datetime.now(UTC)
-    if data.action == "CHECK_IN":
+    if review_resolution:
+        registration.attendance_status = data.action
+        registration.attendance_review_required = False
+        registration.attendance_review_resolved = True
+    elif data.action == "CHECK_IN":
         registration.attendance_status = "PRESENT"
         registration.check_in_at = registration.check_in_at or now
+        registration.attendance_review_resolved = False
     elif data.action == "CHECK_OUT":
         if registration.check_in_at is None:
             raise HTTPException(409, "Check in the participant before check out")
         registration.attendance_status = "PRESENT"
         registration.check_out_at = now
+        registration.attendance_review_required = False
+        registration.attendance_review_resolved = False
     else:
         registration.attendance_status = data.action
-        if data.action != "PRESENT":
+        if data.action != "PRESENT" and not registration.attendance_review_required:
             registration.check_in_at = None
             registration.check_out_at = None
+    if data.action in {"PRESENT", "ABSENT"}:
+        registration.attendance_review_required = False
     registration.attendance_updated_by_user_id = actor_id
     await db.commit()
     refreshed = await db.scalar(
@@ -503,23 +608,278 @@ async def update_participant_attendance(
     return _participant_read(refreshed)
 
 
-def _attendance_qr_code(event_id: uuid.UUID, action: str) -> EventAttendanceQrCode:
+async def send_upcoming_attendance_scan_reminders(
+    db: AsyncSession, *, current_time: datetime | None = None
+) -> int:
+    """Queue one 24-hour QR attendance reminder for each eligible upcoming event."""
+    now = current_time or datetime.now(UTC)
+    reminder_cutoff = now + timedelta(hours=24)
+    reminder_key = func.concat("event-attendance-scan-reminder-24h:", Event.id)
+    due_events = list(
+        (
+            await db.execute(
+                select(Event.id, Event.title)
+                .where(
+                    Event.status == "OPEN",
+                    Event.published_at.is_not(None),
+                    Event.cancelled_at.is_(None),
+                    Event.start_at > now,
+                    Event.start_at <= reminder_cutoff,
+                    Event.registrations.any(EventRegistration.status == "REGISTERED"),
+                    ~select(NotificationMessage.id)
+                    .where(NotificationMessage.idempotency_key == reminder_key)
+                    .exists(),
+                )
+                .order_by(Event.start_at, Event.id)
+                .limit(100)
+            )
+        ).all()
+    )
+    queued = 0
+    for event_id, title in due_events:
+        recipient_ids = list(
+            await db.scalars(
+                select(EventRegistration.volunteer_user_id).where(
+                    EventRegistration.event_id == event_id,
+                    EventRegistration.status == "REGISTERED",
+                )
+            )
+        )
+        if not recipient_ids:
+            continue
+
+        async def recipients(values=recipient_ids):
+            for recipient_id in values:
+                yield recipient_id
+
+        data = NotificationSend(
+            type="EVENT_ATTENDANCE_SCAN_REMINDER",
+            category="EVENT",
+            title="Event coming up: remember your QR scans",
+            body=(
+                f"{title} is coming up within 24 hours. Remember to scan the event "
+                "QR code when you arrive to check in, then scan again when you leave "
+                "to check out so your participation is recorded."
+            ),
+            recipient_ids=[recipient_ids[0]],
+            channels=["IN_APP", "EMAIL"],
+            action_path=f"/dashboard/volunteer-events/{event_id}",
+            email_subject=f"Reminder: {title} is coming up",
+            idempotency_key=f"event-attendance-scan-reminder-24h:{event_id}",
+        )
+        async for _ in NotificationService(db).send_many(data, recipients()):
+            pass
+        await db.commit()
+        queued += 1
+    return queued
+
+
+async def bulk_update_participant_attendance(
+    db: AsyncSession,
+    event: Event,
+    registration_ids: list[uuid.UUID],
+    action: Literal["PRESENT", "ABSENT"],
+    actor_id: uuid.UUID,
+) -> list[EventRegistrationRead]:
+    if event.published_at is None:
+        raise HTTPException(
+            409, "Attendance can only be recorded for a published event"
+        )
+    if len(set(registration_ids)) != len(registration_ids):
+        raise HTTPException(422, "Each participant can only be selected once")
+    registrations = list(
+        (
+            await db.scalars(
+                select(EventRegistration)
+                .where(
+                    EventRegistration.event_id == event.id,
+                    EventRegistration.id.in_(registration_ids),
+                    EventRegistration.status == "REGISTERED",
+                )
+                .order_by(EventRegistration.id)
+                .with_for_update()
+            )
+        ).all()
+    )
+    if len(registrations) != len(registration_ids):
+        raise HTTPException(
+            409,
+            "Some selected participants are no longer registered. Refresh the roster and try again.",
+        )
+    effective_status = event_read(event).status
+    if effective_status not in {"OPEN", "FULL"} and any(
+        not registration.attendance_review_required for registration in registrations
+    ):
+        raise HTTPException(
+            409,
+            "After the event ends, bulk attendance is limited to records requiring review.",
+        )
+    if effective_status not in {"OPEN", "FULL", "COMPLETED"}:
+        raise HTTPException(409, "Attendance is closed for this event")
+
+    for registration in registrations:
+        was_review_required = registration.attendance_review_required
+        registration.attendance_status = action
+        registration.attendance_review_required = False
+        registration.attendance_review_resolved = was_review_required
+        registration.attendance_updated_by_user_id = actor_id
+        if action == "ABSENT" and not was_review_required:
+            registration.check_in_at = None
+            registration.check_out_at = None
+    await db.commit()
+    refreshed = await db.scalars(
+        select(EventRegistration)
+        .where(EventRegistration.id.in_(registration_ids))
+        .options(selectinload(EventRegistration.volunteer).selectinload(User.profile))
+    )
+    return [_participant_read(row) for row in refreshed]
+
+
+def _pdf_literal(value: str) -> str:
+    safe_value = value.encode("cp1252", "replace").decode("cp1252")
+    return (
+        "("
+        + safe_value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        + ")"
+    )
+
+
+def _attendance_qr_pdf(matrix: list[list[bool]], label: str, event: Event) -> str:
+    page_width, page_height = 612, 792
+    code_size = 370
+    left = (page_width - code_size) / 2
+    bottom = 170
+    module_size = code_size / len(matrix)
+    commands = ["1 1 1 rg", f"0 0 {page_width} {page_height} re f", "0 0 0 rg"]
+
+    title_font_size = (
+        24 if len(event.title) <= 40 else 20 if len(event.title) <= 75 else 16
+    )
+    title_width = 42 if title_font_size == 24 else 54 if title_font_size == 20 else 68
+    title_lines = textwrap.wrap(
+        event.title, width=title_width, break_long_words=True, break_on_hyphens=False
+    ) or [event.title]
+    y = 754
+    for line in title_lines[:4]:
+        x = max(36, (page_width - len(line) * title_font_size * 0.52) / 2)
+        commands.append(
+            f"BT /F2 {title_font_size} Tf {x:.2f} {y:.2f} Td {_pdf_literal(line)} Tj ET"
+        )
+        y -= title_font_size + 5
+
+    timezone = ZoneInfo(event.timezone_name)
+
+    def format_event_time(value: datetime | None) -> str:
+        if value is None:
+            return "Not set"
+        return (
+            value.astimezone(timezone)
+            .strftime("%d %b %Y, %I:%M %p %Z")
+            .replace(" 0", " ")
+        )
+
+    if event.start_at is not None and event.end_at is not None:
+        duration_minutes = max(
+            0, round((event.end_at - event.start_at).total_seconds() / 60)
+        )
+        duration_hours = duration_minutes / 60
+        unit = "hour" if duration_hours == 1 else "hours"
+        hours_label = f"{duration_hours:g} {unit}"
+    else:
+        hours_label = "Not set"
+
+    hours_line = f"Scheduled volunteer hours: {hours_label}"
+    x = max(36, (page_width - len(hours_line) * 14 * 0.52) / 2)
+    commands.append(
+        f"BT /F2 14 Tf {x:.2f} {y - 4:.2f} Td {_pdf_literal(hours_line)} Tj ET"
+    )
+    y -= 27
+    for line in (
+        f"Starts: {format_event_time(event.start_at)}",
+        f"Ends: {format_event_time(event.end_at)}",
+    ):
+        x = max(36, (page_width - len(line) * 12 * 0.5) / 2)
+        commands.append(f"BT /F1 12 Tf {x:.2f} {y:.2f} Td {_pdf_literal(line)} Tj ET")
+        y -= 19
+
+    action_label = f"{label} QR code"
+    action_y = max(558, min(590, y - 18))
+    x = max(36, (page_width - len(action_label) * 16 * 0.52) / 2)
+    commands.append(
+        f"BT /F2 16 Tf {x:.2f} {action_y:.2f} Td {_pdf_literal(action_label)} Tj ET"
+    )
+    footer = "Scan this code in the VMIS app."
+    footer_x = (page_width - len(footer) * 10 * 0.5) / 2
+    for row_index, row in enumerate(matrix):
+        y = bottom + (len(matrix) - row_index - 1) * module_size
+        for column, is_dark in enumerate(row):
+            if is_dark:
+                x = left + column * module_size
+                commands.append(
+                    f"{x:.3f} {y:.3f} {module_size:.3f} {module_size:.3f} re"
+                )
+    commands.extend(
+        ["f", f"BT /F1 10 Tf {footer_x:.2f} 105 Td {_pdf_literal(footer)} Tj ET"]
+    )
+    stream = "\n".join(commands).encode("cp1252", "replace")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 6 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        b"<< /Length "
+        + str(len(stream)).encode("ascii")
+        + b" >>\nstream\n"
+        + stream
+        + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+    ]
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for index, body in enumerate(objects, start=1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{index} 0 obj\n".encode("ascii"))
+        pdf.extend(body)
+        pdf.extend(b"\nendobj\n")
+    xref_offset = len(pdf)
+    pdf.extend(f"xref\n0 {len(offsets)}\n".encode("ascii"))
+    pdf.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        pdf.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    pdf.extend(
+        f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n".encode(
+            "ascii"
+        )
+    )
+    return "data:application/pdf;base64," + base64.b64encode(pdf).decode("ascii")
+
+
+def _attendance_qr_code(event: Event, action: str) -> EventAttendanceQrCode:
     payload = json.dumps(
         {
             "type": "VMIS_EVENT_ATTENDANCE",
             "version": 1,
-            "event_id": str(event_id),
+            "event_id": str(event.id),
             "action": action,
         },
         separators=(",", ":"),
     )
-    image = qrcode.make(payload)
+    qr = qrcode.QRCode()
+    qr.add_data(payload)
+    qr.make(fit=True)
+    image = qr.make_image()
     image_bytes = BytesIO()
     image.save(image_bytes, format="PNG")
     data_url = "data:image/png;base64," + base64.b64encode(
         image_bytes.getvalue()
     ).decode("ascii")
-    return EventAttendanceQrCode(payload=payload, image_data_url=data_url)
+    return EventAttendanceQrCode(
+        payload=payload,
+        image_data_url=data_url,
+        pdf_data_url=_attendance_qr_pdf(
+            qr.get_matrix(), action.replace("_", " ").title(), event
+        ),
+    )
 
 
 async def get_attendance_qrs(
@@ -535,8 +895,8 @@ async def get_attendance_qrs(
         )
     return EventAttendanceQrs(
         event_id=event.id,
-        check_in=_attendance_qr_code(event.id, "CHECK_IN"),
-        check_out=_attendance_qr_code(event.id, "CHECK_OUT"),
+        check_in=_attendance_qr_code(event, "CHECK_IN"),
+        check_out=_attendance_qr_code(event, "CHECK_OUT"),
     )
 
 
@@ -560,6 +920,8 @@ async def scan_event_attendance(
     event = await get_event(db, event_id, lock=True)
     if event is None or event.published_at is None or event.cancelled_at is not None:
         raise HTTPException(404, "Published event not found")
+    if event.status not in {"OPEN", "FULL"}:
+        raise HTTPException(409, "Attendance scanning is closed for this event")
     now = datetime.now(UTC)
     if (
         event.start_at is None
@@ -582,11 +944,14 @@ async def scan_event_attendance(
     if action == "CHECK_IN":
         registration.check_in_at = registration.check_in_at or now
         registration.attendance_status = "PRESENT"
+        registration.attendance_review_resolved = False
     else:
         if registration.check_in_at is None:
             raise HTTPException(409, "Scan the event check-in QR before check-out")
         registration.check_out_at = registration.check_out_at or now
         registration.attendance_status = "PRESENT"
+        registration.attendance_review_required = False
+        registration.attendance_review_resolved = False
     registration.attendance_updated_by_user_id = user_id
     await db.commit()
     return EventAttendanceScanRead(
@@ -602,9 +967,20 @@ async def scan_event_attendance(
 async def my_event_certificate(
     db: AsyncSession, event_id: uuid.UUID, user_id: uuid.UUID
 ) -> EventCertificateRead:
-    event = await get_event(db, event_id)
-    if event is None or event.published_at is None or event.cancelled_at is not None:
+    event = await get_event(db, event_id, lock=True)
+    if (
+        event is None
+        or event.published_at is None
+        or event.cancelled_at is not None
+        or not event.certificate_release_enabled
+    ):
         raise HTTPException(404, "Event certificate not found")
+    now = datetime.now(UTC)
+    completed = event.status in {"COMPLETED", "ARCHIVED"} or (
+        event.end_at is not None and event.end_at <= now
+    )
+    if completed:
+        await _flag_missing_checkouts_for_review(db, event.id)
     registration = await db.scalar(
         select(EventRegistration)
         .where(
@@ -614,10 +990,6 @@ async def my_event_certificate(
             EventRegistration.attendance_status == "PRESENT",
         )
         .options(selectinload(EventRegistration.volunteer).selectinload(User.profile))
-    )
-    now = datetime.now(UTC)
-    completed = event.status in {"COMPLETED", "ARCHIVED"} or (
-        event.end_at is not None and event.end_at <= now
     )
     if registration is None or not completed:
         raise HTTPException(404, "Certificate is available after verified attendance")
@@ -636,16 +1008,170 @@ async def my_event_certificate(
         or registration.volunteer.email
     )
     issued_at = event.completed_at or event.end_at or now
+    template = None
+    if event.certificate_template_version_id:
+        template = await db.get(
+            EventCertificateTemplateVersion, event.certificate_template_version_id
+        )
+    if template is None:
+        template = await db.scalar(
+            select(EventCertificateTemplateVersion)
+            .where(EventCertificateTemplateVersion.is_active.is_(True))
+            .with_for_update()
+        )
+        if template is None:
+            raise HTTPException(503, "Certificate template is not configured")
+        event.certificate_template_version_id = template.id
+        await db.commit()
     return EventCertificateRead(
         certificate_number=f"VMIS-{issued_at.year}-{registration.id.hex[:10].upper()}",
         volunteer_name=volunteer_name,
+        volunteer_cid=profile.cid if profile else None,
         event_id=event.id,
         event_title=event.title,
         event_type_name=event.event_type.name,
         event_start_at=event.start_at,
         event_end_at=event.end_at,
+        timezone_name=event.timezone_name,
         issued_at=issued_at,
+        template_name=template.template_name,
+        brand_label=template.brand_label,
+        certificate_title=template.certificate_title,
+        intro_text=template.intro_text,
+        participation_text=template.participation_text,
+        accent_color=template.accent_color,
+        orientation=template.orientation,
+        organization_name=template.organization_name,
+        organization_logo_data=template.organization_logo_data,
+        background_svg=template.background_svg,
+        text_color=template.text_color,
+        font_family=template.font_family,
+        signature_blocks=template.signature_blocks,
+        layout_json=template.layout_json,
+        show_event_type=template.show_event_type,
+        show_event_date=template.show_event_date,
+        show_certificate_number=template.show_certificate_number,
     )
+
+
+async def list_certificate_templates(
+    db: AsyncSession,
+) -> list[EventCertificateTemplateRead]:
+    rows = await db.scalars(
+        select(EventCertificateTemplateVersion).order_by(
+            EventCertificateTemplateVersion.version.desc()
+        )
+    )
+    templates = list(rows)
+    referenced_ids = set(
+        await db.scalars(
+            select(Event.certificate_template_version_id).where(
+                Event.certificate_template_version_id.is_not(None)
+            )
+        )
+    )
+    return [
+        EventCertificateTemplateRead.model_validate(template).model_copy(
+            update={"is_in_use": template.id in referenced_ids}
+        )
+        for template in templates
+    ]
+
+
+async def create_certificate_template_version(
+    db: AsyncSession, data: EventCertificateTemplateInput, actor_id: uuid.UUID
+) -> EventCertificateTemplateRead:
+    latest = await db.scalar(select(func.max(EventCertificateTemplateVersion.version)))
+    template = EventCertificateTemplateVersion(
+        version=(latest or 0) + 1,
+        template_name=data.template_name.strip(),
+        brand_label=data.brand_label.strip(),
+        certificate_title=data.certificate_title.strip(),
+        intro_text=data.intro_text.strip(),
+        participation_text=data.participation_text.strip(),
+        accent_color=data.accent_color.upper(),
+        orientation=data.orientation,
+        organization_name=(data.organization_name or "").strip() or None,
+        organization_logo_data=data.organization_logo_data,
+        background_svg=data.background_svg,
+        text_color=data.text_color.upper(),
+        font_family=data.font_family,
+        signature_blocks=data.signature_blocks,
+        layout_json=(data.layout_json.model_dump(mode="json") if data.layout_json else None),
+        show_event_type=data.show_event_type,
+        show_event_date=data.show_event_date,
+        show_certificate_number=data.show_certificate_number,
+        is_active=False,
+        created_by_user_id=actor_id,
+    )
+    db.add(template)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            409, "Another template version was saved. Refresh and try again."
+        ) from None
+    await db.refresh(template)
+    return EventCertificateTemplateRead.model_validate(template)
+
+
+async def activate_certificate_template_version(
+    db: AsyncSession, template_id: uuid.UUID
+) -> EventCertificateTemplateRead:
+    template = await db.get(
+        EventCertificateTemplateVersion, template_id, with_for_update=True
+    )
+    if template is None:
+        raise HTTPException(404, "Certificate template version not found")
+    active_templates = await db.scalars(
+        select(EventCertificateTemplateVersion)
+        .where(EventCertificateTemplateVersion.is_active.is_(True))
+        .with_for_update()
+    )
+    for active in active_templates:
+        active.is_active = False
+    await db.flush()
+    template.is_active = True
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            409, "Another template was activated. Refresh and try again."
+        ) from None
+    await db.refresh(template)
+    return EventCertificateTemplateRead.model_validate(template)
+
+
+async def delete_certificate_template_version(
+    db: AsyncSession, template_id: uuid.UUID
+) -> None:
+    template = await db.get(
+        EventCertificateTemplateVersion, template_id, with_for_update=True
+    )
+    if template is None:
+        raise HTTPException(404, "Certificate template version not found")
+    if template.is_active:
+        raise HTTPException(409, "The active certificate template cannot be deleted")
+    in_use = await db.scalar(
+        select(Event.id)
+        .where(Event.certificate_template_version_id == template_id)
+        .limit(1)
+    )
+    if in_use is not None:
+        raise HTTPException(
+            409,
+            "This version is used by an event certificate and cannot be deleted.",
+        )
+    await db.delete(template)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            409, "This version is already in use and cannot be deleted."
+        ) from None
 
 
 def event_report_read(report: EventReport) -> EventReportRead:
@@ -655,6 +1181,23 @@ def event_report_read(report: EventReport) -> EventReportRead:
         submitted_by_user_id=report.submitted_by_user_id,
         event_summary=sanitize_html(report.event_summary),
         results_challenges=sanitize_html(report.results_challenges),
+        activity_partners=sanitize_html(report.activity_partners),
+        activity_key_outcomes=sanitize_html(report.activity_key_outcomes),
+        initiative_name=sanitize_html(report.initiative_name),
+        initiative_objective=sanitize_html(report.initiative_objective),
+        initiative_outcome=sanitize_html(report.initiative_outcome),
+        initiative_value_addition=sanitize_html(report.initiative_value_addition),
+        initiative_status=report.initiative_status,
+        initiative_ydf_alignment=sanitize_html(report.initiative_ydf_alignment),
+        challenges_risks=sanitize_html(report.challenges_risks),
+        opportunities=sanitize_html(report.opportunities),
+        upcoming_plans=sanitize_html(report.upcoming_plans),
+        testimonials=sanitize_html(report.testimonials),
+        media_links=sanitize_html(report.media_links),
+        funds_raised=report.funds_raised,
+        funds_received=report.funds_received,
+        expenditure=report.expenditure,
+        balance=report.funds_raised + report.funds_received - report.expenditure,
         submitted_at=report.submitted_at,
         attachments=[
             {
@@ -690,6 +1233,11 @@ def event_feedback_read(feedback: EventFeedback) -> EventFeedbackRead:
         volunteer_user_id=feedback.volunteer_user_id,
         volunteer_name=volunteer_name,
         content=feedback.content,
+        overall_rating=feedback.overall_rating,
+        organization_rating=feedback.organization_rating,
+        relevance_rating=feedback.relevance_rating,
+        safety_rating=feedback.safety_rating,
+        custom_answers=feedback.custom_answers or {},
         submitted_at=feedback.submitted_at,
     )
 
@@ -697,6 +1245,24 @@ def event_feedback_read(feedback: EventFeedback) -> EventFeedbackRead:
 async def list_my_event_feedback(
     db: AsyncSession, user_id: uuid.UUID, pagination: PaginationParams
 ):
+    now = datetime.now(UTC)
+    review_event_ids = await db.scalars(
+        select(EventRegistration.event_id)
+        .join(Event, Event.id == EventRegistration.event_id)
+        .where(
+            EventRegistration.volunteer_user_id == user_id,
+            EventRegistration.status == "REGISTERED",
+            EventRegistration.attendance_status == "PRESENT",
+            EventRegistration.check_in_at.is_not(None),
+            EventRegistration.check_out_at.is_(None),
+            or_(
+                Event.status.in_(("COMPLETED", "ARCHIVED")),
+                Event.end_at <= now,
+            ),
+        )
+    )
+    for event_id in review_event_ids:
+        await _flag_missing_checkouts_for_review(db, event_id)
     registrations, meta = await repo.list_my_feedback_events(db, user_id, pagination)
     feedback_by_event = await repo.feedback_for_events(
         db, [registration.event_id for registration in registrations], user_id
@@ -710,6 +1276,7 @@ async def list_my_event_feedback(
                 event_title=registration.event.title,
                 event_start_at=registration.event.start_at,
                 event_end_at=registration.event.end_at,
+                timezone_name=registration.event.timezone_name,
                 feedback=event_feedback_read(feedback) if feedback else None,
             )
         )
@@ -743,6 +1310,8 @@ async def list_my_participation(
             and registered_count >= event.capacity
         ):
             status = "FULL"
+        if status in {"COMPLETED", "ARCHIVED"}:
+            await _flag_missing_checkouts_for_review(db, event.id)
         items.append(
             EventMyParticipationRead(
                 event_id=event.id,
@@ -751,11 +1320,14 @@ async def list_my_participation(
                 event_type_name=event.event_type.name,
                 event_start_at=event.start_at,
                 event_end_at=event.end_at,
+                timezone_name=event.timezone_name,
                 venue_name=_rich_text(event.venue_name or event.address),
                 capacity=event.capacity,
                 registered_count=registered_count,
                 event_status=status,
+                banner_image=_event_banner_read(event),
                 attendance_status=registration.attendance_status,
+                attendance_review_required=registration.attendance_review_required,
                 check_in_at=registration.check_in_at,
                 check_out_at=registration.check_out_at,
                 feedback=(
@@ -773,14 +1345,77 @@ async def list_event_feedback(
     event_id: uuid.UUID,
     actor_id: uuid.UUID,
     pagination: PaginationParams,
+    *,
+    search: str | None = None,
+    rating: int | None = None,
+    has_comment: bool = False,
+    sort_by: str = "newest",
 ):
     event = await get_event(db, event_id)
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await event_visibility_context(db, actor_id)
     require_event_visible(event, actor_id, is_admin=is_admin, can_review=can_review)
-    feedback_rows, meta = await repo.list_event_feedback(db, event_id, pagination)
+    feedback_rows, meta = await repo.list_event_feedback(
+        db,
+        event_id,
+        pagination,
+        search=search,
+        rating=rating,
+        has_comment=has_comment,
+        sort_by=sort_by,
+    )
     return [event_feedback_read(row) for row in feedback_rows], meta
+
+
+async def summarize_event_feedback(
+    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
+) -> EventFeedbackSummary:
+    event = await get_event(db, event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    is_admin, can_review = await event_visibility_context(db, actor_id)
+    require_event_visible(event, actor_id, is_admin=is_admin, can_review=can_review)
+    return EventFeedbackSummary.model_validate(
+        await repo.summarize_event_feedback(db, event_id)
+    )
+
+
+async def feedback_questions_locked(db: AsyncSession, event_id: uuid.UUID) -> bool:
+    return bool(
+        await db.scalar(
+            select(func.count(EventFeedback.id)).where(
+                EventFeedback.event_id == event_id
+            )
+        )
+    )
+
+
+async def update_feedback_questions(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    data: EventFeedbackQuestionsInput,
+    actor_id: uuid.UUID,
+) -> EventRead:
+    event = await get_event(db, event_id, lock=True)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await _require_owner_or_admin(db, event, actor_id)
+    if event.status in {"DRAFT", "REJECTED", "CANCELLED", "ARCHIVED"}:
+        raise HTTPException(
+            409, "Feedback questions cannot be changed in this event state"
+        )
+    if await feedback_questions_locked(db, event_id):
+        raise HTTPException(
+            409, "Feedback questions are locked because a volunteer has responded"
+        )
+    event.feedback_questions = [
+        question.model_dump(mode="json") for question in data.questions
+    ]
+    await db.commit()
+    saved = await get_event(db, event_id)
+    assert saved is not None
+    return event_read(saved)
 
 
 async def submit_event_feedback(
@@ -799,6 +1434,7 @@ async def submit_event_feedback(
     )
     if not completed or event.cancelled_at is not None:
         raise HTTPException(409, "Feedback is available after the event is completed")
+    await _flag_missing_checkouts_for_review(db, event.id)
     registration = await db.scalar(
         select(EventRegistration)
         .where(
@@ -814,10 +1450,51 @@ async def submit_event_feedback(
     feedback = await repo.get_event_feedback(db, event_id, user_id, lock=True)
     if feedback is not None:
         raise HTTPException(409, "Feedback has already been submitted and is read-only")
+    question_rows = [
+        EventFeedbackQuestion.model_validate(question)
+        for question in (event.feedback_questions or [])
+    ]
+    allowed_answers = {str(question.id): question for question in question_rows}
+    answers = data.custom_answers
+    if set(answers) - set(allowed_answers):
+        raise HTTPException(422, "Feedback contains an unknown custom question")
+    normalized_answers: dict[str, object] = {}
+    for question_id, question in allowed_answers.items():
+        value = answers.get(question_id)
+        if value is None or value == "" or value == []:
+            if question.required:
+                raise HTTPException(422, f"Answer “{question.prompt}” is required")
+            continue
+        if question.response_type == "RATING":
+            valid = type(value) is int and 1 <= value <= 5
+        elif question.response_type == "YES_NO":
+            valid = type(value) is bool
+        elif question.response_type == "SINGLE_CHOICE":
+            valid = isinstance(value, str) and value in question.options
+        elif question.response_type == "MULTIPLE_CHOICE":
+            valid = (
+                isinstance(value, list)
+                and all(isinstance(item, str) for item in value)
+                and len(value) == len(set(value))
+                and all(item in question.options for item in value)
+            )
+        else:
+            limit = 500 if question.response_type == "SHORT_TEXT" else 2000
+            valid = isinstance(value, str) and len(value.strip()) <= limit
+            if valid:
+                value = value.strip()
+        if not valid:
+            raise HTTPException(422, f"Answer for “{question.prompt}” is invalid")
+        normalized_answers[question_id] = value
     feedback = EventFeedback(
         event_id=event_id,
         volunteer_user_id=user_id,
         content=data.content,
+        overall_rating=data.overall_rating,
+        organization_rating=data.organization_rating,
+        relevance_rating=data.relevance_rating,
+        safety_rating=data.safety_rating,
+        custom_answers=normalized_answers,
         submitted_at=datetime.now(UTC),
     )
     db.add(feedback)
@@ -839,6 +1516,108 @@ async def read_event_report(
     return event_report_read(report) if report else None
 
 
+async def list_event_reports(
+    db: AsyncSession,
+    pagination: PaginationParams,
+    actor_id: uuid.UUID,
+    search: str | None = None,
+    event_status: str | None = None,
+) -> tuple[list[EventReportListRead], PaginationMeta]:
+    is_admin, _ = await event_visibility_context(db, actor_id)
+    reports, meta = await repo.list_event_reports(
+        db,
+        pagination,
+        actor_id=actor_id,
+        is_admin=is_admin,
+        search=search,
+        event_status=event_status,
+    )
+    submitter_ids = {report.submitted_by_user_id for report in reports}
+    submitter_rows = (
+        await db.execute(
+            select(User.id, User.email, UserProfile.full_name)
+            .outerjoin(UserProfile, UserProfile.user_id == User.id)
+            .where(User.id.in_(submitter_ids))
+        )
+        if submitter_ids
+        else []
+    )
+    submitters = {row.id: row.full_name or row.email for row in submitter_rows}
+    return (
+        [
+            EventReportListRead(
+                report_id=report.id,
+                event_id=report.event_id,
+                event_title=report.event.title,
+                event_type_name=report.event.event_type.name,
+                event_start_at=report.event.start_at,
+                event_end_at=report.event.end_at,
+                timezone_name=report.event.timezone_name,
+                event_status=report.event.status,
+                submitted_by_user_id=report.submitted_by_user_id,
+                submitted_by_name=submitters.get(
+                    report.submitted_by_user_id, "Unknown user"
+                ),
+                submitted_at=report.submitted_at,
+            )
+            for report in reports
+        ],
+        meta,
+    )
+
+
+async def export_event_report(
+    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
+) -> tuple[str, bytes]:
+    event = await get_event(db, event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    is_admin, can_review = await event_visibility_context(db, actor_id)
+    require_event_visible(event, actor_id, is_admin=is_admin, can_review=can_review)
+    report = await repo.get_event_report(db, event_id)
+    if report is None:
+        raise HTTPException(404, "Event report not found")
+
+    registered_total, *_ = await repo.participant_summary_counts(db, event_id)
+    confirmed_present, gender_counts = await event_report_participant_counts(
+        db, event_id
+    )
+    prepared_by = await db.scalar(
+        select(UserProfile.full_name).where(
+            UserProfile.user_id == report.submitted_by_user_id
+        )
+    )
+    if not prepared_by:
+        prepared_by = await db.scalar(
+            select(User.email).where(User.id == report.submitted_by_user_id)
+        )
+    filename = re.sub(r"[^A-Za-z0-9._-]+", "-", event.title).strip("-._")
+    filename = f"{filename or 'event'}-report.docx"
+    return filename, build_event_report_docx(
+        event,
+        report,
+        prepared_by=prepared_by or "Not recorded",
+        registered_total=registered_total,
+        participant_genders=gender_counts,
+        confirmed_present=confirmed_present,
+    )
+
+
+async def export_event_report_pdf(
+    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
+) -> tuple[str, bytes]:
+    filename, docx_content = await export_event_report(db, event_id, actor_id)
+    try:
+        pdf_content = await asyncio.to_thread(
+            convert_event_report_docx_to_pdf,
+            docx_content,
+            get_settings().libreoffice_path,
+        )
+    except PdfExportUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    return f"{filename.rsplit('.', 1)[0]}.pdf", pdf_content
+
+
 async def save_event_report(
     db: AsyncSession,
     event_id: uuid.UUID,
@@ -848,7 +1627,8 @@ async def save_event_report(
     event = await get_event(db, event_id, lock=True)
     if event is None:
         raise HTTPException(404, "Event not found")
-    await _require_owner_or_admin(db, event, actor_id)
+    if event.created_by_user_id != actor_id:
+        raise HTTPException(404, "Event not found")
     now = datetime.now(UTC)
     completed = (
         event.published_at is not None
@@ -911,6 +1691,22 @@ async def save_event_report(
             submitted_by_user_id=actor_id,
             event_summary=data.event_summary,
             results_challenges=data.results_challenges,
+            activity_partners=data.activity_partners,
+            activity_key_outcomes=data.activity_key_outcomes,
+            initiative_name=data.initiative_name,
+            initiative_objective=data.initiative_objective,
+            initiative_outcome=data.initiative_outcome,
+            initiative_value_addition=data.initiative_value_addition,
+            initiative_status=data.initiative_status,
+            initiative_ydf_alignment=data.initiative_ydf_alignment,
+            challenges_risks=data.challenges_risks,
+            opportunities=data.opportunities,
+            upcoming_plans=data.upcoming_plans,
+            testimonials=data.testimonials,
+            media_links=data.media_links,
+            funds_raised=data.funds_raised,
+            funds_received=data.funds_received,
+            expenditure=data.expenditure,
             submitted_at=now,
             attachments=[],
         )
@@ -920,6 +1716,22 @@ async def save_event_report(
         report.submitted_by_user_id = actor_id
         report.event_summary = data.event_summary
         report.results_challenges = data.results_challenges
+        report.activity_partners = data.activity_partners
+        report.activity_key_outcomes = data.activity_key_outcomes
+        report.initiative_name = data.initiative_name
+        report.initiative_objective = data.initiative_objective
+        report.initiative_outcome = data.initiative_outcome
+        report.initiative_value_addition = data.initiative_value_addition
+        report.initiative_status = data.initiative_status
+        report.initiative_ydf_alignment = data.initiative_ydf_alignment
+        report.challenges_risks = data.challenges_risks
+        report.opportunities = data.opportunities
+        report.upcoming_plans = data.upcoming_plans
+        report.testimonials = data.testimonials
+        report.media_links = data.media_links
+        report.funds_raised = data.funds_raised
+        report.funds_received = data.funds_received
+        report.expenditure = data.expenditure
         report.submitted_at = now
         requested_file_ids = set(data.attachment_file_ids)
         report.attachments[:] = [
@@ -974,8 +1786,19 @@ async def get_submission_policy(
 
 
 def event_read(
-    event: Event, *, registered_count: int = 0, participated_count: int = 0
+    event: Event,
+    *,
+    registered_count: int = 0,
+    withdrawn_count: int = 0,
+    participated_count: int = 0,
+    absent_count: int = 0,
+    attendance_review_count: int = 0,
+    gender_counts: dict[str, int] | None = None,
+    present_gender_counts: dict[str, int] | None = None,
+    feedback_questions_locked: bool = False,
 ) -> EventRead:
+    gender_counts = gender_counts or {}
+    present_gender_counts = present_gender_counts or {}
     status = event.status
     now = datetime.now(UTC)
     if status == "OPEN" and event.end_at and event.end_at <= now:
@@ -1006,7 +1829,18 @@ def event_read(
         venue_name=_rich_text(event.venue_name or event.address),
         capacity=event.capacity,
         registered_count=registered_count,
+        withdrawn_count=withdrawn_count,
         participated_count=participated_count,
+        absent_count=absent_count,
+        attendance_review_count=attendance_review_count,
+        female_count=gender_counts.get("FEMALE", 0),
+        male_count=gender_counts.get("MALE", 0),
+        other_count=gender_counts.get("OTHER", 0),
+        unspecified_gender_count=gender_counts.get("UNSPECIFIED", 0),
+        present_female_count=present_gender_counts.get("FEMALE", 0),
+        present_male_count=present_gender_counts.get("MALE", 0),
+        present_other_count=present_gender_counts.get("OTHER", 0),
+        present_unspecified_gender_count=present_gender_counts.get("UNSPECIFIED", 0),
         min_age=event.min_age,
         max_age=event.max_age,
         allowed_gender=event.allowed_gender,
@@ -1054,6 +1888,26 @@ def event_read(
             for link in event.file_links
             if link.file.deleted_at is None
         ],
+        banner_image=_event_banner_read(event),
+        certificate_release_enabled=event.certificate_release_enabled,
+        timezone_name=event.timezone_name,
+        feedback_questions=[
+            EventFeedbackQuestion.model_validate(question)
+            for question in (event.feedback_questions or [])
+        ],
+        feedback_questions_locked=feedback_questions_locked,
+    )
+
+
+def _event_banner_read(event: Event) -> EventFileRead | None:
+    file = getattr(event, "banner_image_file", None)
+    if file is None or file.deleted_at is not None:
+        return None
+    return EventFileRead(
+        id=file.id,
+        original_filename=file.original_filename,
+        mime_type=file.detected_mime_type or file.mime_type,
+        size_bytes=file.size_bytes,
     )
 
 
@@ -1061,10 +1915,9 @@ async def event_visibility_context(
     db: AsyncSession, actor_id: uuid.UUID
 ) -> tuple[bool, bool]:
     from app.modules.permissions.repositories import get_user_permission_codes
-    from app.modules.permissions.repositories.permissions import user_has_active_role
 
     permissions = await get_user_permission_codes(db, actor_id)
-    is_admin = await user_has_active_role(db, actor_id, "ADMIN")
+    is_admin = "events.manage_all" in permissions
     return is_admin, "events.approve" in permissions
 
 
@@ -1088,9 +1941,9 @@ async def _require_owner_or_admin(
 ) -> None:
     if event.created_by_user_id == actor_id:
         return
-    from app.modules.permissions.repositories.permissions import user_has_active_role
+    from app.modules.permissions.repositories import get_user_permission_codes
 
-    if not await user_has_active_role(db, actor_id, "ADMIN"):
+    if "events.manage_all" not in await get_user_permission_codes(db, actor_id):
         raise HTTPException(404, "Event not found")
 
 
@@ -1178,12 +2031,46 @@ async def _apply_input(
             "sdg_ids",
             "gnh_pillar_ids",
             "attachment_file_ids",
+            "banner_file_id",
             "organization_ids",
             "dzongkhag_ids",
+            "feedback_questions",
         }
     )
     for name, value in values.items():
         setattr(event, name, value)
+    event.feedback_questions = [
+        question.model_dump(mode="json") for question in data.feedback_questions
+    ]
+
+    if data.banner_file_id != event.banner_file_id:
+        old_banner = event.banner_image_file
+        new_banner = None
+        if data.banner_file_id is not None:
+            new_banner = await db.scalar(
+                select(File).where(File.id == data.banner_file_id).with_for_update()
+            )
+            if (
+                new_banner is None
+                or new_banner.uploaded_by_user_id != actor_id
+                or new_banner.purpose != GENERAL_PRIVATE_IMAGE
+                or new_banner.status != FileStatus.READY
+                or new_banner.deleted_at is not None
+                or new_banner.detected_mime_type not in {"image/jpeg", "image/png"}
+                or not new_banner.size_bytes
+                or new_banner.size_bytes > MAX_EVENT_REPORT_IMAGE_SIZE
+            ):
+                raise HTTPException(
+                    422,
+                    "The event banner must be your verified PNG or JPEG image of 5 MB or less",
+                )
+            new_banner.is_temporary = False
+            new_banner.expires_at = None
+        if old_banner is not None:
+            old_banner.status = FileStatus.DELETED
+            old_banner.deleted_at = datetime.now(UTC)
+        event.banner_image_file = new_banner
+        event.banner_file_id = data.banner_file_id
 
     event.skill_links = [EventRequiredSkill(skill_id=item) for item in data.skill_ids]
     event.focus_area_links = [
@@ -1291,6 +2178,19 @@ async def update_draft(
     await _require_owner_or_admin(db, event, actor_id)
     if event.status not in {"DRAFT", "REJECTED"}:
         raise HTTPException(409, "Only draft or rejected events can be edited")
+    feedback_questions_locked = bool(
+        await db.scalar(
+            select(func.count(EventFeedback.id)).where(
+                EventFeedback.event_id == event.id
+            )
+        )
+    )
+    if feedback_questions_locked and [
+        question.model_dump(mode="json") for question in data.feedback_questions
+    ] != (event.feedback_questions or []):
+        raise HTTPException(
+            409, "Feedback questions are locked because a volunteer has responded"
+        )
     try:
         await _apply_input(db, event, data, actor_id)
         await db.commit()
@@ -1304,7 +2204,7 @@ async def update_draft(
         raise
     saved = await get_event(db, event_id)
     assert saved is not None
-    return event_read(saved)
+    return event_read(saved, feedback_questions_locked=feedback_questions_locked)
 
 
 def _validate_publish_ready(event: Event) -> None:
@@ -1420,29 +2320,6 @@ async def cancel_event(
     return event_read(saved)
 
 
-async def complete_event(
-    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
-) -> EventRead:
-    event = await get_event(db, event_id, lock=True)
-    if event is None:
-        raise HTTPException(404, "Event not found")
-    await _require_owner_or_admin(db, event, actor_id)
-    if event.status not in {"OPEN", "FULL"} or event.published_at is None:
-        raise HTTPException(409, "Only published events can be marked completed")
-    event.status = "COMPLETED"
-    event.completed_at = datetime.now(UTC)
-    await db.commit()
-    saved = await get_event(db, event_id)
-    assert saved is not None
-    counts = await participant_counts(db, [event_id])
-    registered_count, participated_count = counts.get(event_id, (0, 0))
-    return event_read(
-        saved,
-        registered_count=registered_count,
-        participated_count=participated_count,
-    )
-
-
 async def archive_event(
     db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
 ) -> EventRead:
@@ -1453,6 +2330,19 @@ async def archive_event(
     effective_status = event_read(event).status
     if effective_status not in {"COMPLETED", "CANCELLED"}:
         raise HTTPException(409, "Only completed or cancelled events can be archived")
+    if effective_status == "COMPLETED":
+        await _flag_missing_checkouts_for_review(db, event.id)
+    unresolved_reviews = await db.scalar(
+        select(func.count(EventRegistration.id)).where(
+            EventRegistration.event_id == event.id,
+            EventRegistration.attendance_review_required.is_(True),
+        )
+    )
+    if unresolved_reviews:
+        raise HTTPException(
+            409,
+            "Resolve attendance records requiring coordinator review before archiving",
+        )
     event.status = "ARCHIVED"
     event.archived_at = datetime.now(UTC)
     await db.commit()
@@ -1470,5 +2360,11 @@ async def delete_draft(
     await _require_owner_or_admin(db, event, actor_id)
     if event.status != "DRAFT":
         raise HTTPException(409, "Only event drafts can be deleted")
+    banner_file = getattr(event, "banner_image_file", None)
+    if banner_file is not None:
+        banner_file.status = FileStatus.DELETED
+        banner_file.deleted_at = datetime.now(UTC)
+        event.banner_image_file = None
+        event.banner_file_id = None
     await db.delete(event)
     await db.commit()

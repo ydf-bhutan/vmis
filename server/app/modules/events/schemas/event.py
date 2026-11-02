@@ -1,7 +1,12 @@
+import base64
+import binascii
+import re
 import uuid
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     BaseModel,
@@ -14,18 +19,91 @@ from pydantic import (
 
 from app.modules.announcements.services.sanitizer import sanitize_html, visible_text
 
+EVENT_DESCRIPTION_WORD_LIMIT = 10_000
+EVENT_VENUE_WORD_LIMIT = 255
+EVENT_REPORT_WORD_LIMIT = 10_000
+EVENT_CANCELLATION_REASON_WORD_LIMIT = 400
+EVENT_RICH_TEXT_MARKUP_LIMIT = 500_000
+EVENT_FEEDBACK_OPTION_CHARACTER_LIMIT = 120
+
+
+class EventFeedbackQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    id: uuid.UUID
+    prompt: str = Field(min_length=1, max_length=180)
+    response_type: Literal[
+        "RATING",
+        "YES_NO",
+        "SINGLE_CHOICE",
+        "MULTIPLE_CHOICE",
+        "SHORT_TEXT",
+        "LONG_TEXT",
+    ] = "SHORT_TEXT"
+    required: bool = True
+    options: list[str] = Field(default_factory=list, max_length=8)
+
+    @field_validator("options")
+    @classmethod
+    def clean_options(cls, value: list[str]) -> list[str]:
+        options = [option.strip() for option in value if option.strip()]
+        if any(
+            len(option) > EVENT_FEEDBACK_OPTION_CHARACTER_LIMIT for option in options
+        ):
+            raise ValueError(
+                "Each feedback answer option must be 120 characters or fewer"
+            )
+        if len(options) != len({option.casefold() for option in options}):
+            raise ValueError("Answer options must be unique")
+        return options
+
+    @model_validator(mode="after")
+    def validate_options(self):
+        choice_type = self.response_type in {"SINGLE_CHOICE", "MULTIPLE_CHOICE"}
+        if choice_type and not 2 <= len(self.options) <= 8:
+            raise ValueError("Choice questions need between 2 and 8 options")
+        if not choice_type and self.options:
+            raise ValueError("Options are only supported for choice questions")
+        return self
+
+
+class EventFeedbackQuestionsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    questions: list[EventFeedbackQuestion] = Field(default_factory=list, max_length=5)
+
+    @model_validator(mode="after")
+    def unique_ids(self):
+        ids = [question.id for question in self.questions]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Feedback question IDs must be unique")
+        return self
+
+
+def _visible_word_count(value: str) -> int:
+    with_block_separators = re.sub(
+        r"</?(?:p|div|li|h[1-6]|ul|ol|blockquote|br)\b[^>]*>",
+        " ",
+        value,
+        flags=re.IGNORECASE,
+    )
+    return len(visible_text(with_block_separators).split())
+
 
 class EventDraftInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     title: str = Field(min_length=1, max_length=255)
     event_type_id: uuid.UUID
-    description: str | None = Field(default=None, max_length=20000)
+    description: str | None = Field(
+        default=None, max_length=EVENT_RICH_TEXT_MARKUP_LIMIT
+    )
     start_at: datetime | None = None
     end_at: datetime | None = None
     registration_closes_at: datetime | None = None
     participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"] = "IN_PERSON"
-    venue_name: str | None = Field(default=None, max_length=4000)
+    venue_name: str | None = Field(
+        default=None, max_length=EVENT_RICH_TEXT_MARKUP_LIMIT
+    )
     capacity: int | None = Field(default=None, ge=1, le=50000)
     min_age: int | None = Field(default=None, ge=0, le=120)
     max_age: int | None = Field(default=None, ge=0, le=120)
@@ -45,6 +123,21 @@ class EventDraftInput(BaseModel):
     sdg_ids: list[uuid.UUID] = Field(default_factory=list, max_length=30)
     gnh_pillar_ids: list[uuid.UUID] = Field(default_factory=list, max_length=30)
     attachment_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
+    banner_file_id: uuid.UUID | None = None
+    certificate_release_enabled: bool = True
+    timezone_name: str = "Asia/Thimphu"
+    feedback_questions: list[EventFeedbackQuestion] = Field(
+        default_factory=list, max_length=5
+    )
+
+    @field_validator("timezone_name")
+    @classmethod
+    def validate_timezone_name(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ValueError, ZoneInfoNotFoundError):
+            raise ValueError("Choose a valid IANA time zone") from None
+        return value
 
     @field_validator("description", "venue_name")
     @classmethod
@@ -53,15 +146,29 @@ class EventDraftInput(BaseModel):
             return None
         cleaned = sanitize_html(value)
         text = visible_text(cleaned)
-        limit = 255 if info.field_name == "venue_name" else 10000
-        if len(text) > limit:
-            raise ValueError(f"Visible text must be {limit} characters or fewer")
+        word_limit = (
+            EVENT_VENUE_WORD_LIMIT
+            if info.field_name == "venue_name"
+            else EVENT_DESCRIPTION_WORD_LIMIT
+        )
+        if _visible_word_count(cleaned) > word_limit:
+            raise ValueError(f"Visible text must be {word_limit} words or fewer")
         if info.field_name == "venue_name" and not text:
             return None
         return cleaned if text else None
 
     @model_validator(mode="after")
     def validate_dates_and_ranges(self):
+        timezone = ZoneInfo(self.timezone_name)
+        for value in (self.start_at, self.end_at, self.registration_closes_at):
+            if value is None:
+                continue
+            if value.utcoffset() is None:
+                raise ValueError("Event dates must include a timezone")
+            if value.utcoffset() != value.astimezone(timezone).utcoffset():
+                raise ValueError(
+                    "Event schedule times must use the selected event time zone"
+                )
         if self.start_at and self.end_at and self.end_at <= self.start_at:
             raise ValueError("Event end must be after its start")
         if (
@@ -87,9 +194,6 @@ class EventDraftInput(BaseModel):
             self.organization_ids or self.dzongkhag_ids
         ):
             raise ValueError("Audience selections require restricted visibility")
-        for value in (self.start_at, self.end_at, self.registration_closes_at):
-            if value is not None and value.utcoffset() is None:
-                raise ValueError("Event dates must include a timezone")
         for name in (
             "skill_ids",
             "focus_area_ids",
@@ -102,6 +206,9 @@ class EventDraftInput(BaseModel):
             values = getattr(self, name)
             if len(values) != len(set(values)):
                 raise ValueError(f"{name} must not contain duplicate IDs")
+        question_ids = [question.id for question in self.feedback_questions]
+        if len(question_ids) != len(set(question_ids)):
+            raise ValueError("Feedback question IDs must be unique")
         return self
 
 
@@ -113,7 +220,16 @@ class EventReviewInput(BaseModel):
 
 class EventCancelInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    reason: str = Field(min_length=3, max_length=2000)
+    reason: str = Field(min_length=3, max_length=25_000)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason_word_limit(cls, value: str) -> str:
+        if len(value.split()) > EVENT_CANCELLATION_REASON_WORD_LIMIT:
+            raise ValueError(
+                f"Cancellation reason must be {EVENT_CANCELLATION_REASON_WORD_LIMIT} words or fewer"
+            )
+        return value
 
 
 class EventWithdrawalInput(BaseModel):
@@ -155,7 +271,18 @@ class EventRead(BaseModel):
     venue_name: str | None
     capacity: int | None
     registered_count: int = 0
+    withdrawn_count: int = 0
     participated_count: int = 0
+    absent_count: int = 0
+    attendance_review_count: int = 0
+    female_count: int = 0
+    male_count: int = 0
+    other_count: int = 0
+    unspecified_gender_count: int = 0
+    present_female_count: int = 0
+    present_male_count: int = 0
+    present_other_count: int = 0
+    present_unspecified_gender_count: int = 0
     min_age: int | None
     max_age: int | None
     allowed_gender: str
@@ -180,6 +307,11 @@ class EventRead(BaseModel):
     sdgs: list[EventCatalogItem]
     gnh_pillars: list[EventCatalogItem]
     attachments: list[EventFileRead]
+    banner_image: EventFileRead | None
+    certificate_release_enabled: bool
+    timezone_name: str
+    feedback_questions: list[EventFeedbackQuestion] = Field(default_factory=list)
+    feedback_questions_locked: bool = False
 
 
 class EventSummary(BaseModel):
@@ -198,6 +330,7 @@ class EventSubmissionPolicy(BaseModel):
 class EventAttendanceQrCode(BaseModel):
     payload: str
     image_data_url: str
+    pdf_data_url: str
 
 
 class EventAttendanceQrs(BaseModel):
@@ -208,21 +341,69 @@ class EventAttendanceQrs(BaseModel):
 
 class EventReportInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    event_summary: str = Field(min_length=1, max_length=100000)
-    results_challenges: str = Field(min_length=1, max_length=100000)
+    event_summary: str = Field(min_length=1, max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    results_challenges: str = Field(
+        min_length=1, max_length=EVENT_RICH_TEXT_MARKUP_LIMIT
+    )
+    activity_partners: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    activity_key_outcomes: str = Field(
+        default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT
+    )
+    initiative_name: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    initiative_objective: str = Field(
+        default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT
+    )
+    initiative_outcome: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    initiative_value_addition: str = Field(
+        default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT
+    )
+    initiative_status: Literal["", "PLANNED", "ONGOING", "COMPLETED"] = ""
+    initiative_ydf_alignment: str = Field(
+        default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT
+    )
+    challenges_risks: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    opportunities: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    upcoming_plans: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    testimonials: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    media_links: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    funds_raised: Decimal = Field(
+        default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2
+    )
+    funds_received: Decimal = Field(
+        default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2
+    )
+    expenditure: Decimal = Field(
+        default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2
+    )
     attachment_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
 
-    @field_validator("event_summary", "results_challenges")
+    @field_validator(
+        "event_summary",
+        "results_challenges",
+        "activity_partners",
+        "activity_key_outcomes",
+        "initiative_name",
+        "initiative_objective",
+        "initiative_outcome",
+        "initiative_value_addition",
+        "initiative_ydf_alignment",
+        "challenges_risks",
+        "opportunities",
+        "upcoming_plans",
+        "testimonials",
+        "media_links",
+    )
     @classmethod
     def sanitize_report_text(cls, value: str) -> str:
         cleaned = sanitize_html(value)
-        if len(cleaned) > 100000:
-            raise ValueError("Report markup must be 100,000 characters or fewer")
-        text = visible_text(cleaned)
-        if not text:
-            raise ValueError("Report text must contain visible text")
-        if len(text) > 10000:
-            raise ValueError("Report text must be 10,000 characters or fewer")
+        if len(cleaned) > EVENT_RICH_TEXT_MARKUP_LIMIT:
+            raise ValueError("Report formatting is too long")
+        if not visible_text(cleaned):
+            return ""
+        if _visible_word_count(cleaned) > EVENT_REPORT_WORD_LIMIT:
+            raise ValueError(
+                f"Report text must be {EVENT_REPORT_WORD_LIMIT:,} words or fewer"
+            )
         return cleaned
 
     @model_validator(mode="after")
@@ -245,13 +426,54 @@ class EventReportRead(BaseModel):
     submitted_by_user_id: uuid.UUID
     event_summary: str
     results_challenges: str
+    activity_partners: str
+    activity_key_outcomes: str
+    initiative_name: str
+    initiative_objective: str
+    initiative_outcome: str
+    initiative_value_addition: str
+    initiative_status: str
+    initiative_ydf_alignment: str
+    challenges_risks: str
+    opportunities: str
+    upcoming_plans: str
+    testimonials: str
+    media_links: str
+    funds_raised: Decimal
+    funds_received: Decimal
+    expenditure: Decimal
+    balance: Decimal
     submitted_at: datetime
     attachments: list[EventReportAttachmentRead]
 
 
+class EventReportListRead(BaseModel):
+    report_id: uuid.UUID
+    event_id: uuid.UUID
+    event_title: str
+    event_type_name: str
+    event_start_at: datetime | None
+    event_end_at: datetime | None
+    timezone_name: str
+    event_status: str
+    submitted_by_user_id: uuid.UUID
+    submitted_by_name: str
+    submitted_at: datetime
+
+
 class EventFeedbackInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    content: str = Field(min_length=1, max_length=2000)
+    overall_rating: int = Field(ge=1, le=5)
+    organization_rating: int = Field(ge=1, le=5)
+    relevance_rating: int = Field(ge=1, le=5)
+    safety_rating: int = Field(ge=1, le=5)
+    content: str | None = Field(default=None, max_length=2000)
+    custom_answers: dict[str, Any] = Field(default_factory=dict, max_length=5)
+
+    @field_validator("content")
+    @classmethod
+    def blank_content_is_optional(cls, value: str | None) -> str | None:
+        return value or None
 
 
 class EventFeedbackRead(BaseModel):
@@ -259,8 +481,26 @@ class EventFeedbackRead(BaseModel):
     event_id: uuid.UUID
     volunteer_user_id: uuid.UUID
     volunteer_name: str
-    content: str
+    content: str | None
+    overall_rating: int | None
+    organization_rating: int | None
+    relevance_rating: int | None
+    safety_rating: int | None
+    custom_answers: dict[str, Any] = Field(default_factory=dict)
     submitted_at: datetime
+
+
+class EventFeedbackRatingSummary(BaseModel):
+    average: float | None
+    distribution: list[int] = Field(min_length=5, max_length=5)
+
+
+class EventFeedbackSummary(BaseModel):
+    total_responses: int
+    overall_rating: EventFeedbackRatingSummary
+    organization_rating: EventFeedbackRatingSummary
+    relevance_rating: EventFeedbackRatingSummary
+    safety_rating: EventFeedbackRatingSummary
 
 
 class EventMyFeedbackRead(BaseModel):
@@ -268,6 +508,7 @@ class EventMyFeedbackRead(BaseModel):
     event_title: str
     event_start_at: datetime | None
     event_end_at: datetime | None
+    timezone_name: str
     feedback: EventFeedbackRead | None
 
 
@@ -278,11 +519,14 @@ class EventMyParticipationRead(BaseModel):
     event_type_name: str
     event_start_at: datetime | None
     event_end_at: datetime | None
+    timezone_name: str
     venue_name: str | None
     capacity: int | None
     registered_count: int
     event_status: Literal["OPEN", "FULL", "COMPLETED", "ARCHIVED"]
+    banner_image: EventFileRead | None = None
     attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"]
+    attendance_review_required: bool
     check_in_at: datetime | None
     check_out_at: datetime | None
     feedback: EventFeedbackRead | None
@@ -292,6 +536,7 @@ class EventVolunteerDetailRead(EventRead):
     current_user_registration_status: Literal["REGISTERED", "CANCELLED"] | None
     current_user_audience_matches: bool
     current_user_attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"] | None
+    current_user_attendance_review_required: bool
     current_user_withdrawn_at: datetime | None
     current_user_withdrawal_reason: str | None
     current_user_feedback: EventFeedbackRead | None
@@ -314,6 +559,8 @@ class EventOpportunityRead(BaseModel):
     audience_matches: bool
     status: Literal["OPEN", "FULL", "COMPLETED", "ARCHIVED"]
     audience_scope: Literal["ALL_VOLUNTEERS", "RESTRICTED"]
+    banner_image: EventFileRead | None = None
+    timezone_name: str
 
 
 class EventRegistrationRead(BaseModel):
@@ -324,8 +571,11 @@ class EventRegistrationRead(BaseModel):
     email: str
     phone: str | None
     gender: str | None
+    avatar_file_id: uuid.UUID | None = None
+    avatar_url: str | None = None
     status: str
     attendance_status: str
+    attendance_review_required: bool
     registered_at: datetime
     cancelled_at: datetime | None
     cancellation_reason: str | None
@@ -345,6 +595,18 @@ class EventAttendanceUpdateInput(BaseModel):
     action: Literal["CHECK_IN", "CHECK_OUT", "PRESENT", "ABSENT", "NOT_MARKED"]
 
 
+class EventBulkAttendanceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    registration_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    action: Literal["PRESENT", "ABSENT"]
+
+
+class EventBulkAttendanceRead(BaseModel):
+    action: Literal["PRESENT", "ABSENT"]
+    updated_count: int
+    updated_ids: list[uuid.UUID]
+
+
 class EventAttendanceScanInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     qr_payload: str = Field(min_length=1, max_length=500)
@@ -359,12 +621,269 @@ class EventAttendanceScanRead(BaseModel):
     check_out_at: datetime | None
 
 
+class CertificateLayoutElement(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    type: Literal["dynamic_text", "static_text", "image"]
+    field: Literal[
+        "participant_name",
+        "volunteer_cid",
+        "event_name",
+        "event_date",
+        "event_type",
+        "certificate_number",
+        "organization_name",
+        "signer_name",
+        "signer_title",
+        "issue_date",
+    ] | None = None
+    text: str | None = Field(default=None, max_length=500)
+    file_id: uuid.UUID | None = None
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    width: float = Field(gt=0, le=1)
+    height: float = Field(gt=0, le=1)
+    font_family: Literal["SERIF", "SANS", "CLASSIC"] = "SERIF"
+    font_size: int = Field(default=28, ge=8, le=120)
+    font_weight: Literal["normal", "bold"] = "normal"
+    color: str = Field(default="#29231F", pattern=r"^#[0-9A-Fa-f]{6}$")
+    alignment: Literal["left", "center", "right"] = "center"
+    rotation: int = Field(default=0, ge=-180, le=180)
+    z_index: int = Field(default=0, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def validate_content(self):
+        if self.type == "dynamic_text" and self.field is None:
+            raise ValueError("Dynamic text must use an allowed certificate field")
+        if self.type == "static_text" and not (self.text or "").strip():
+            raise ValueError("Static text elements cannot be empty")
+        if self.type == "image" and self.file_id is None:
+            raise ValueError("Image elements must reference a private uploaded file")
+        if self.type != "image" and self.file_id is not None:
+            raise ValueError("Only image elements can reference uploaded files")
+        return self
+
+
+class CertificateVisualLayout(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    orientation: Literal["LANDSCAPE", "PORTRAIT"]
+    canvas_width: Literal[842] = 842
+    canvas_height: Literal[595, 1191] = 595
+    elements: list[CertificateLayoutElement] = Field(min_length=1, max_length=40)
+
+    @model_validator(mode="after")
+    def validate_page_orientation(self):
+        expected = 595 if self.orientation == "LANDSCAPE" else 1191
+        if self.canvas_height != expected:
+            raise ValueError("Canvas dimensions must match the selected A4 orientation")
+        if len({element.id for element in self.elements}) != len(self.elements):
+            raise ValueError("Layout element IDs must be unique")
+        if any(element.x + element.width > 1.001 or element.y + element.height > 1.001 for element in self.elements):
+            raise ValueError("Layout elements must fit within the certificate page")
+        return self
+
+
 class EventCertificateRead(BaseModel):
     certificate_number: str
     volunteer_name: str
+    volunteer_cid: str | None = None
     event_id: uuid.UUID
     event_title: str
     event_type_name: str
     event_start_at: datetime | None
     event_end_at: datetime | None
+    timezone_name: str
     issued_at: datetime
+    template_name: str = "VMIS participation"
+    brand_label: str = "VMIS · VOLUNTEER PARTICIPATION"
+    certificate_title: str = "Certificate of Participation"
+    intro_text: str = "This certifies that"
+    participation_text: str = "participated in"
+    accent_color: str = "#F58220"
+    orientation: Literal["LANDSCAPE", "PORTRAIT"] = "LANDSCAPE"
+    organization_name: str | None = None
+    organization_logo_data: str | None = None
+    background_svg: str | None = None
+    text_color: str = "#29231F"
+    font_family: Literal["SERIF", "SANS", "CLASSIC"] = "SERIF"
+    signature_blocks: list[dict[str, str]] = Field(default_factory=list)
+    show_event_type: bool = True
+    show_event_date: bool = True
+    show_certificate_number: bool = True
+    layout_json: CertificateVisualLayout | None = None
+    preview_html: str = ""
+
+
+class EventCertificateTemplateRead(BaseModel):
+    id: uuid.UUID
+    version: int
+    template_name: str
+    brand_label: str
+    certificate_title: str
+    intro_text: str
+    participation_text: str
+    accent_color: str
+    orientation: Literal["LANDSCAPE", "PORTRAIT"] = "LANDSCAPE"
+    organization_name: str | None = None
+    organization_logo_data: str | None = None
+    background_svg: str | None = None
+    text_color: str = "#29231F"
+    font_family: Literal["SERIF", "SANS", "CLASSIC"] = "SERIF"
+    signature_blocks: list[dict[str, str]] = Field(default_factory=list)
+    layout_json: CertificateVisualLayout | None = None
+    show_event_type: bool = True
+    show_event_date: bool = True
+    show_certificate_number: bool = True
+    is_active: bool
+    is_in_use: bool = False
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class EventCertificateTemplateInput(BaseModel):
+    template_name: str = Field(min_length=2, max_length=120)
+    brand_label: str = Field(min_length=1, max_length=120)
+    certificate_title: str = Field(min_length=1, max_length=160)
+    intro_text: str = Field(min_length=1, max_length=240)
+    participation_text: str = Field(min_length=1, max_length=160)
+    accent_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+    orientation: Literal["LANDSCAPE", "PORTRAIT"]
+    organization_name: str | None = Field(default=None, max_length=160)
+    organization_logo_data: str | None = None
+    background_svg: str | None = Field(default=None, max_length=2_800_000)
+    text_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+    font_family: Literal["SERIF", "SANS", "CLASSIC"]
+    signature_blocks: list[dict[str, str]] = Field(min_length=1, max_length=3)
+    layout_json: CertificateVisualLayout | None = None
+    show_event_type: bool = True
+    show_event_date: bool = True
+    show_certificate_number: bool = True
+
+    @field_validator("organization_logo_data")
+    @classmethod
+    def validate_logo_data(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        match = re.fullmatch(r"data:image/(png|jpeg);base64,([A-Za-z0-9+/=]+)", value)
+        if not match:
+            raise ValueError("Logo and signature images must be PNG or JPEG")
+        try:
+            decoded = base64.b64decode(match.group(2), validate=True)
+        except (binascii.Error, ValueError) as error:
+            raise ValueError("Invalid image data") from error
+        if not decoded or len(decoded) > 180 * 1024:
+            raise ValueError("Each uploaded image must be at most 180 KB")
+        if match.group(1) == "png" and not decoded.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("Image content does not match PNG format")
+        if match.group(1) == "jpeg" and not decoded.startswith(b"\xff\xd8\xff"):
+            raise ValueError("Image content does not match JPEG format")
+        return value
+
+    @field_validator("background_svg")
+    @classmethod
+    def validate_background_svg(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if value.startswith("data:image/"):
+            match = re.fullmatch(
+                r"data:image/(png|jpeg);base64,([A-Za-z0-9+/=]+)", value
+            )
+            if not match:
+                raise ValueError("Background images must be PNG or JPEG")
+            try:
+                decoded = base64.b64decode(match.group(2), validate=True)
+            except (binascii.Error, ValueError) as error:
+                raise ValueError("Invalid background image data") from error
+            if not decoded or len(decoded) > 2 * 1024 * 1024:
+                raise ValueError("Background images must be at most 2 MB")
+            if match.group(1) == "png" and not decoded.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("Image content does not match PNG format")
+            if match.group(1) == "jpeg" and not decoded.startswith(b"\xff\xd8\xff"):
+                raise ValueError("Image content does not match JPEG format")
+            return value
+        if len(value.encode("utf-8")) > 30_000:
+            raise ValueError("SVG backgrounds must be at most 30 KB")
+        if "<!DOCTYPE" in value.upper() or "<!ENTITY" in value.upper():
+            raise ValueError("SVG declarations and entities are not allowed")
+        allowed_tags = {
+            "svg",
+            "g",
+            "rect",
+            "circle",
+            "ellipse",
+            "path",
+            "polygon",
+            "polyline",
+            "line",
+            "defs",
+            "linearGradient",
+            "radialGradient",
+            "stop",
+        }
+        allowed_attributes = {
+            "xmlns",
+            "viewBox",
+            "width",
+            "height",
+            "x",
+            "y",
+            "cx",
+            "cy",
+            "r",
+            "rx",
+            "ry",
+            "d",
+            "points",
+            "x1",
+            "x2",
+            "y1",
+            "y2",
+            "fill",
+            "stroke",
+            "stroke-width",
+            "stroke-linecap",
+            "stroke-linejoin",
+            "opacity",
+            "fill-opacity",
+            "stroke-opacity",
+            "transform",
+            "id",
+            "offset",
+            "stop-color",
+            "stop-opacity",
+            "gradientUnits",
+        }
+        try:
+            root = ET.fromstring(value)
+        except ET.ParseError as error:
+            raise ValueError("Upload a valid SVG theme") from error
+        if root.tag.split("}")[-1] != "svg":
+            raise ValueError("Theme must have an SVG root element")
+        for element in root.iter():
+            if element.tag.split("}")[-1] not in allowed_tags:
+                raise ValueError("SVG theme contains an unsupported element")
+            for key, attr_value in element.attrib.items():
+                if key.split("}")[-1] not in allowed_attributes or re.search(
+                    r"javascript:|https?://|url\((?!#)", attr_value, re.IGNORECASE
+                ):
+                    raise ValueError("SVG theme contains an unsafe attribute")
+        return ET.tostring(root, encoding="unicode")
+
+    @field_validator("signature_blocks")
+    @classmethod
+    def validate_signature_blocks(
+        cls, blocks: list[dict[str, str]]
+    ) -> list[dict[str, str]]:
+        if not 1 <= len(blocks) <= 3:
+            raise ValueError("Add between one and three e-signatures")
+        for block in blocks:
+            if set(block) - {"image_data", "name", "title"}:
+                raise ValueError("Signature contains unsupported fields")
+            image_data = block.get("image_data", "")
+            EventCertificateTemplateInput.validate_logo_data(image_data)
+            if not block.get("name", "").strip() or not block.get("title", "").strip():
+                raise ValueError("Each signature needs a signer name and title")
+        return blocks

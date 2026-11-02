@@ -1586,6 +1586,33 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/events/certificate-templates",
+    "authenticated": true,
+    "all": ["certificate_templates.read"],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.list_certificate_templates",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificate-templates",
+    "authenticated": true,
+    "all": ["certificate_templates.create"],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.create_certificate_template_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificate-templates/{template_id}/activate",
+    "authenticated": true,
+    "all": ["certificate_templates.activate"],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.activate_certificate_template_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/events/my-feedback",
     "authenticated": true,
     "all": [
@@ -1663,6 +1690,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.event_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/reports",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.list_submitted_event_reports",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1752,17 +1790,6 @@
     "policy": "permission-and-domain-scope"
   },
   {
-    "method": "POST",
-    "path": "/api/v1/events/{event_id}/complete",
-    "authenticated": true,
-    "all": [
-      "events.update"
-    ],
-    "any": [],
-    "endpoint": "app.modules.events.routers.events.complete_event",
-    "policy": "permission-and-domain-scope"
-  },
-  {
     "method": "GET",
     "path": "/api/v1/events/{event_id}/feedback",
     "authenticated": true,
@@ -1793,6 +1820,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.event_participants",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/participants/{registration_id}",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event_participant",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2473,10 +2511,12 @@
     "method": "POST",
     "path": "/api/v1/me/organization-memberships",
     "authenticated": true,
-    "all": [],
+    "all": [
+      "organizations.memberships.create_own"
+    ],
     "any": [],
     "endpoint": "app.modules.organizations.routers.memberships.submit",
-    "policy": "authenticated-owner-or-role-workflow"
+    "policy": "permission-and-domain-scope"
   },
   {
     "method": "POST",
@@ -2576,19 +2616,23 @@
     "method": "PATCH",
     "path": "/api/v1/me/volunteer-consent",
     "authenticated": true,
-    "all": [],
+    "all": [
+      "volunteers.consents.manage_own"
+    ],
     "any": [],
     "endpoint": "app.modules.volunteers.routers.own.edit",
-    "policy": "authenticated-owner-or-role-workflow"
+    "policy": "permission-and-domain-scope"
   },
   {
     "method": "POST",
     "path": "/api/v1/me/volunteer-consent",
     "authenticated": true,
-    "all": [],
+    "all": [
+      "volunteers.consents.manage_own"
+    ],
     "any": [],
     "endpoint": "app.modules.volunteers.routers.own.submit",
-    "policy": "authenticated-owner-or-role-workflow"
+    "policy": "permission-and-domain-scope"
   },
   {
     "method": "GET",
@@ -2603,10 +2647,12 @@
     "method": "POST",
     "path": "/api/v1/me/volunteer-consent/resubmit",
     "authenticated": true,
-    "all": [],
+    "all": [
+      "volunteers.consents.manage_own"
+    ],
     "any": [],
     "endpoint": "app.modules.volunteers.routers.own.resubmit",
-    "policy": "authenticated-owner-or-role-workflow"
+    "policy": "permission-and-domain-scope"
   },
   {
     "method": "GET",
@@ -2621,19 +2667,23 @@
     "method": "GET",
     "path": "/api/v1/me/volunteer-profile",
     "authenticated": true,
-    "all": [],
+    "all": [
+      "volunteers.profile.read_own"
+    ],
     "any": [],
     "endpoint": "app.modules.volunteers.routers.own.volunteer",
-    "policy": "authenticated-owner-or-role-workflow"
+    "policy": "permission-and-domain-scope"
   },
   {
     "method": "PATCH",
     "path": "/api/v1/me/volunteer-profile",
     "authenticated": true,
-    "all": [],
+    "all": [
+      "volunteers.profile.update_own"
+    ],
     "any": [],
     "endpoint": "app.modules.volunteers.routers.own.update_volunteer",
-    "policy": "authenticated-owner-or-role-workflow"
+    "policy": "permission-and-domain-scope"
   },
   {
     "method": "POST",

@@ -275,6 +275,10 @@ export function Calendar({
                 </Button>
                 <Select
                   value={String(month.getMonth())}
+                  items={monthNames.map((name, index) => ({
+                    value: String(index),
+                    label: name,
+                  }))}
                   onValueChange={(nextMonth) => {
                     if (typeof nextMonth === "string") {
                       setMonth(
@@ -301,6 +305,10 @@ export function Calendar({
                 </Select>
                 <Select
                   value={String(month.getFullYear())}
+                  items={years.map((year) => ({
+                    value: String(year),
+                    label: String(year),
+                  }))}
                   onValueChange={(year) => {
                     if (typeof year === "string") {
                       setMonth(

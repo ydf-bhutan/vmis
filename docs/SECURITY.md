@@ -25,7 +25,8 @@ Refresh cookies are HttpOnly, SameSite Lax and auth-path scoped, with Secure con
 
 See the [permission model and route review](PERMISSIONS.md) for friendly task choices, API policy coverage, frontend gates and rollout/testing boundaries.
 
-- Database-derived permissions, active roles/expiry and live target assignments matter. Custom roles can have grants; a role label or UI gate alone is insufficient.
+- Endpoint access is authorized from current effective permissions granted through active, unexpired role assignments. A role name is not a second endpoint-access gate; custom roles work when granted the required permission.
+- Ownership, event/area assignment scope, and volunteer eligibility remain separate domain checks where the workflow requires them. A permission does not let an actor read another user's private record or cross a live assignment boundary unless the permission explicitly grants that scope.
 - Domain reads and actions must preserve object scope. Coordinator directory visibility and managed-user area scope differ; see [business rules](BUSINESS_RULES.md).
 - Guardian consent data and file downloads require dedicated owner/reviewer checks. Authorized volunteer detail still contains personal DOB/phone/address; it is not public/non-sensitive data.
 - Domain document URLs authorize the exact attached file; broad file visibility does not permit attaching someone else's evidence.

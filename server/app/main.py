@@ -39,18 +39,17 @@ from app.modules.organizations.routers import router as organizations_router
 from app.modules.permissions.routers import router as permissions_router
 from app.modules.qualifications.routers import router as qualifications_router
 from app.modules.resource_categories.routers import router as resource_categories_router
+from app.modules.resources.routers.resources import router as resources_router
 from app.modules.roles.routers import router as roles_router
 from app.modules.sdgs.routers import router as sdgs_router
 from app.modules.skills.routers import router as skills_router
+from app.modules.testimonials.routers import router as testimonials_router
 from app.modules.users.routers.account import router as account_router
 from app.modules.users.routers.lookups import router as lookups_router
 from app.modules.users.routers.management import router as users_router
 from app.modules.users.routers.volunteers import router as volunteers_router
 from app.modules.volunteer_terms.routers import router as volunteer_terms_router
 from app.modules.volunteers.routers import router as volunteer_onboarding_router
-from app.modules.testimonials.routers import router as testimonials_router
-from app.modules.resources.routers.resources import router as resources_router
-
 from app.shared import ApiResponse
 
 settings = get_settings()

@@ -17,6 +17,18 @@ The repository provides Next build/start commands, a FastAPI/Uvicorn entry point
 | Redis/Celery    | JSON ID-only queues, workers/Beat and reconciliation       | Private/authenticated broker, process supervision, one Beat per namespace, availability and monitoring |
 | SMTP            | TLS/STARTTLS adapter and durable SQL jobs/quotas           | Approved mailbox/provider, sender limits, secret rotation and delivery monitoring                      |
 
+Event report PDF export uses LibreOffice to convert the already-filled Y-VIA DOCX template. Install LibreOffice on the API host and set `LIBREOFFICE_PATH` if the `soffice` executable is not on `PATH`.
+
+Event certificate preview and PDF download use Playwright with Chromium on the API host. After installing the locked Python dependencies, install Chromium once on each API host:
+
+```sh
+cd server
+uv sync --locked
+uv run playwright install chromium
+```
+
+On Linux hosts, install the browser's system libraries with `uv run playwright install --with-deps chromium` (or install the dependencies through the host image/package manager). Volunteers' devices do not need Playwright or Chromium installed. Certificate PDF generation does not use LibreOffice; the event report DOCX-to-PDF conversion still does.
+
 Values in `.env.example` and Settings are defaults/examples, not proof of deployed configuration. Do not expose real credentials in a release checklist or terminal transcript.
 
 ## Production-sensitive settings

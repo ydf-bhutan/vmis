@@ -1,10 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { useState, type FormEvent } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useDeferredValue, useState, type FormEvent } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { ArrowLeft, CalendarDays, Check, Pencil } from "lucide-react"
+import { ArrowLeft, CalendarDays, Pencil, Share2 } from "lucide-react"
 import { PageTitle } from "@/components/page-title"
 import {
   AlertDialog,
@@ -14,7 +14,6 @@ import {
   AlertDialogPortal,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Label } from "@/components/ui/label"
@@ -24,16 +23,17 @@ import { PermissionGate } from "@/features/permissions/components/permission-gat
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   useEvent,
-  useEventCalendar,
   useEventAttendanceQrs,
   useEventFeedback,
+  useEventFeedbackSummary,
   useEventReport,
 } from "@/features/events/hooks/use-events"
 import {
   eventKeys,
-  completeEvent,
+  type EventFeedbackFilters,
   getEventAttachmentDownloadUrl,
   getEventReportAttachmentDownloadUrl,
+  downloadEventReportDocument,
   reviewEvent,
   saveEventReport,
 } from "@/features/events/api/events-api"
@@ -42,88 +42,24 @@ import {
   validateEventReportImage,
 } from "@/features/events/api/event-upload"
 import { validateDownloadUrl } from "@/features/management/lib/workflow"
-import { cleanDescription, richTextToPlainText } from "@/lib/description"
+import {
+  cleanDescription,
+  countWords,
+  richTextToPlainText,
+} from "@/lib/description"
+import {
+  EVENT_REPORT_WORD_LIMIT,
+  EVENT_RICH_TEXT_MARKUP_LIMIT,
+} from "@/features/events/lib/event-rich-text-limits"
+import { formatEventDate } from "@/features/events/lib/event-time"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import type { EventRecord, EventStatus } from "@/features/events/api/events-api"
 import { EventParticipantsPage } from "@/features/events/pages/event-participants-page"
 import { EventDetailsOverviewTab } from "@/features/events/components/event-details/event-details-overview-tab"
 import { EventReportTab } from "@/features/events/components/event-details/event-report-tab"
 import { EventFeedbackTab } from "@/features/events/components/event-details/event-feedback-tab"
-import { EventCalendarTab } from "@/features/events/components/event-details/event-calendar-tab"
-type EventDetailsTab =
-  "details" | "participants" | "report" | "feedback" | "calendar"
-type CalendarView = "day" | "week" | "month" | "year"
+type EventDetailsTab = "details" | "participants" | "report" | "feedback"
 
-function dateKey(date: Date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
-}
-
-function monthGridRange(month: Date) {
-  const start = new Date(month.getFullYear(), month.getMonth(), 1)
-  start.setDate(start.getDate() - start.getDay())
-  const end = new Date(month.getFullYear(), month.getMonth() + 1, 1)
-  end.setDate(end.getDate() + (6 - end.getDay()) + 1)
-  return { start, end }
-}
-
-function calendarRangeForView(date: Date, view: CalendarView) {
-  if (view === "year") {
-    return {
-      start: new Date(date.getFullYear(), 0, 1),
-      end: new Date(date.getFullYear() + 1, 0, 1),
-    }
-  }
-  if (view === "day") {
-    const start = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-    const end = new Date(start)
-    end.setDate(end.getDate() + 1)
-    return { start, end }
-  }
-  if (view === "week") {
-    const start = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-    start.setDate(start.getDate() - start.getDay())
-    const end = new Date(start)
-    end.setDate(end.getDate() + 7)
-    return { start, end }
-  }
-  return monthGridRange(date)
-}
-
-function weekDays(date: Date) {
-  const { start } = calendarRangeForView(date, "week")
-  return Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(start)
-    day.setDate(day.getDate() + index)
-    return day
-  })
-}
-
-function monthGridDays(month: Date) {
-  const { start, end } = monthGridRange(month)
-  const days: Date[] = []
-  for (
-    const cursor = new Date(start);
-    cursor < end;
-    cursor.setDate(cursor.getDate() + 1)
-  ) {
-    days.push(new Date(cursor))
-  }
-  return days
-}
-
-function formatDate(value: string | null) {
-  if (!value) return "Not scheduled"
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? "Not scheduled"
-    : date.toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })
-}
 function label(value: string) {
   return value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ")
 }
@@ -151,27 +87,31 @@ function approvalStatusClass(status: EventRecord["approval_status"]) {
     return "border-red-200 bg-red-100 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
   return "border-border bg-muted/50 text-muted-foreground"
 }
-export function EventDetailsPage({ eventId }: { eventId: string }) {
+export function EventDetailsPage({
+  eventId,
+  initialTab = "details",
+}: {
+  eventId: string
+  initialTab?: EventDetailsTab
+}) {
   return (
     <PermissionGate permissions="events.read">
-      <EventDetailsContent eventId={eventId} />
+      <EventDetailsContent eventId={eventId} initialTab={initialTab} />
     </PermissionGate>
   )
 }
 
-function EventDetailsContent({ eventId }: { eventId: string }) {
+function EventDetailsContent({
+  eventId,
+  initialTab,
+}: {
+  eventId: string
+  initialTab: EventDetailsTab
+}) {
   const access = usePermissions()
   const queryClient = useQueryClient()
-  const [activeTab, setActiveTab] = useState<EventDetailsTab>("details")
-  const [calendarMonth, setCalendarMonth] = useState(
-    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1)
-  )
-  const [calendarDate, setCalendarDate] = useState(() => dateKey(new Date()))
-  const [calendarView, setCalendarView] = useState<CalendarView>("month")
-  const [calendarSearch, setCalendarSearch] = useState("")
-  const [calendarStatus, setCalendarStatus] = useState("ALL")
+  const [activeTab, setActiveTab] = useState<EventDetailsTab>(initialTab)
   const [rejectOpen, setRejectOpen] = useState(false)
-  const [completeOpen, setCompleteOpen] = useState(false)
   const [reviewComment, setReviewComment] = useState("")
   const [reviewError, setReviewError] = useState("")
   const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<
@@ -180,6 +120,17 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
   const query = useEvent(eventId)
   const event = query.data
   const currentUser = useCurrentUser()
+  const bannerQuery = useQuery({
+    queryKey: [
+      ...eventKeys.detail(eventId),
+      "banner",
+      currentUser.data?.id ?? "signed-out",
+      event?.banner_image?.id,
+    ],
+    queryFn: () =>
+      getEventAttachmentDownloadUrl(eventId, event!.banner_image!.id),
+    enabled: Boolean(event?.banner_image?.id && currentUser.data?.id),
+  })
   const reportAvailable =
     event?.status === "COMPLETED" ||
     (event?.status === "ARCHIVED" && event.cancelled_at === null)
@@ -190,6 +141,18 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
   )
   const [reportSummary, setReportSummary] = useState<string | null>(null)
   const [reportResults, setReportResults] = useState<string | null>(null)
+  const [reportAdditionalFields, setReportAdditionalFields] = useState<
+    Record<string, string>
+  >({})
+  const [reportInitiativeStatus, setReportInitiativeStatus] = useState<
+    "" | "PLANNED" | "ONGOING" | "COMPLETED"
+  >("")
+  const [reportBudget, setReportBudget] = useState({
+    funds_raised: "",
+    funds_received: "",
+    expenditure: "",
+  })
+  const [reportExportPending, setReportExportPending] = useState(false)
   const [reportSummaryError, setReportSummaryError] = useState("")
   const [reportResultsError, setReportResultsError] = useState("")
   const [reportError, setReportError] = useState("")
@@ -201,10 +164,23 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     (event?.status === "COMPLETED" || event?.status === "ARCHIVED") &&
     event.cancelled_at === null
   const [feedbackPage, setFeedbackPage] = useState(1)
+  const [feedbackFilters, setFeedbackFilters] = useState<EventFeedbackFilters>({
+    search: "",
+    rating: "ALL",
+    hasComment: false,
+    sortBy: "newest" as const,
+  })
+  const deferredFeedbackSearch = useDeferredValue(feedbackFilters.search)
   const feedbackQuery = useEventFeedback(
     eventId,
     currentUser.data?.id,
     feedbackPage,
+    { ...feedbackFilters, search: deferredFeedbackSearch },
+    Boolean(feedbackAvailable)
+  )
+  const feedbackSummaryQuery = useEventFeedbackSummary(
+    eventId,
+    currentUser.data?.id,
     Boolean(feedbackAvailable)
   )
   const attendanceQrs = useEventAttendanceQrs(
@@ -214,69 +190,25 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
       event?.status === "FULL" ||
       event?.status === "COMPLETED"
   )
-  const calendarRange = calendarRangeForView(
-    new Date(`${calendarDate}T00:00:00`),
-    calendarView
-  )
-  const calendarQuery = useEventCalendar(
-    {
-      range_start: calendarRange.start.toISOString(),
-      range_end: calendarRange.end.toISOString(),
-    },
-    activeTab === "calendar"
-  )
-  const calendarEvents = calendarQuery.data ?? []
-  const filteredCalendarEvents = calendarEvents.filter((item) => {
-    const search = calendarSearch.trim().toLocaleLowerCase()
-    const matchesSearch =
-      !search ||
-      [
-        item.title,
-        richTextToPlainText(item.venue_name ?? ""),
-        item.event_type_name,
-      ]
-        .join(" ")
-        .toLocaleLowerCase()
-        .includes(search)
-    return (
-      matchesSearch &&
-      (calendarStatus === "ALL" || item.status === calendarStatus)
-    )
-  })
-  function eventsOnCalendarDate(date: Date) {
-    const key = dateKey(date)
-    return filteredCalendarEvents.filter((item) => {
-      if (!item.start_at) return false
-      const start = dateKey(new Date(item.start_at))
-      const end = dateKey(new Date(item.end_at ?? item.start_at))
-      return start <= key && end >= key
-    })
-  }
-  const selectedCalendarEvents = filteredCalendarEvents.filter((item) => {
-    if (!item.start_at) return false
-    const startsOn = dateKey(new Date(item.start_at))
-    const endsOn = dateKey(new Date(item.end_at ?? item.start_at))
-    return startsOn <= calendarDate && endsOn >= calendarDate
-  })
-  const calendarDays = monthGridDays(calendarMonth)
-  const selectedDate = new Date(`${calendarDate}T00:00:00`)
-  const calendarWeekDays = weekDays(selectedDate)
   const reportSummaryValue =
     reportSummary ?? reportQuery.data?.event_summary ?? ""
   const reportResultsValue =
     reportResults ?? reportQuery.data?.results_challenges ?? ""
+  const reportAdditionalFieldValue = (field: string) =>
+    reportAdditionalFields[field] ??
+    (reportQuery.data?.[field as keyof typeof reportQuery.data] as string) ??
+    ""
+  const reportBudgetValue = (field: keyof typeof reportBudget) =>
+    reportBudget[field] || String(reportQuery.data?.[field] ?? "0")
+  const reportInitiativeStatusValue: "" | "PLANNED" | "ONGOING" | "COMPLETED" =
+    reportInitiativeStatus ||
+    (reportQuery.data?.initiative_status as
+      "" | "PLANNED" | "ONGOING" | "COMPLETED" | undefined) ||
+    ""
   const canSubmitReport = Boolean(
     event &&
     access.can("events.update") &&
-    (currentUser.data?.id === event.created_by_user_id ||
-      access.can("events.archive"))
-  )
-  const canMarkComplete = Boolean(
-    event &&
-    ["OPEN", "FULL"].includes(event.status) &&
-    access.can("events.update") &&
-    (currentUser.data?.id === event.created_by_user_id ||
-      access.can("events.archive"))
+    currentUser.data?.id === event.created_by_user_id
   )
   const canEdit =
     event &&
@@ -317,6 +249,45 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
       return saveEventReport(eventId, {
         event_summary: cleanDescription(reportSummaryValue).html,
         results_challenges: cleanDescription(reportResultsValue).html,
+        activity_partners: cleanDescription(
+          reportAdditionalFieldValue("activity_partners")
+        ).html,
+        activity_key_outcomes: cleanDescription(
+          reportAdditionalFieldValue("activity_key_outcomes")
+        ).html,
+        initiative_name: cleanDescription(
+          reportAdditionalFieldValue("initiative_name")
+        ).html,
+        initiative_objective: cleanDescription(
+          reportAdditionalFieldValue("initiative_objective")
+        ).html,
+        initiative_outcome: cleanDescription(
+          reportAdditionalFieldValue("initiative_outcome")
+        ).html,
+        initiative_value_addition: cleanDescription(
+          reportAdditionalFieldValue("initiative_value_addition")
+        ).html,
+        initiative_status: reportInitiativeStatusValue,
+        initiative_ydf_alignment: cleanDescription(
+          reportAdditionalFieldValue("initiative_ydf_alignment")
+        ).html,
+        challenges_risks: cleanDescription(
+          reportAdditionalFieldValue("challenges_risks")
+        ).html,
+        opportunities: cleanDescription(
+          reportAdditionalFieldValue("opportunities")
+        ).html,
+        upcoming_plans: cleanDescription(
+          reportAdditionalFieldValue("upcoming_plans")
+        ).html,
+        testimonials: cleanDescription(
+          reportAdditionalFieldValue("testimonials")
+        ).html,
+        media_links: cleanDescription(reportAdditionalFieldValue("media_links"))
+          .html,
+        funds_raised: Number(reportBudgetValue("funds_raised")) || 0,
+        funds_received: Number(reportBudgetValue("funds_received")) || 0,
+        expenditure: Number(reportBudgetValue("expenditure")) || 0,
         attachment_file_ids: [
           ...(reportQuery.data?.attachments.map((file) => file.id) ?? []),
           ...uploadedIds,
@@ -326,6 +297,26 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     onSuccess: async (saved) => {
       setReportSummary(saved.event_summary)
       setReportResults(saved.results_challenges)
+      setReportAdditionalFields({
+        activity_partners: saved.activity_partners,
+        activity_key_outcomes: saved.activity_key_outcomes,
+        initiative_name: saved.initiative_name,
+        initiative_objective: saved.initiative_objective,
+        initiative_outcome: saved.initiative_outcome,
+        initiative_value_addition: saved.initiative_value_addition,
+        initiative_ydf_alignment: saved.initiative_ydf_alignment,
+        challenges_risks: saved.challenges_risks,
+        opportunities: saved.opportunities,
+        upcoming_plans: saved.upcoming_plans,
+        testimonials: saved.testimonials,
+        media_links: saved.media_links,
+      })
+      setReportInitiativeStatus(saved.initiative_status)
+      setReportBudget({
+        funds_raised: String(saved.funds_raised),
+        funds_received: String(saved.funds_received),
+        expenditure: String(saved.expenditure),
+      })
       setEvidenceFiles([])
       setReportError("")
       toast.success("Event report submitted.")
@@ -341,26 +332,6 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
         error instanceof Error ? error.message : "Could not submit the report."
       )
     },
-  })
-  const completeMutation = useMutation({
-    mutationFn: () => completeEvent(eventId),
-    onSuccess: async () => {
-      setCompleteOpen(false)
-      toast.success("Event marked as completed.")
-      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
-      await queryClient.invalidateQueries({
-        queryKey: eventKeys.report(
-          eventId,
-          currentUser.data?.id ?? "signed-out"
-        ),
-      })
-    },
-    onError: (error) =>
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Could not mark the event as completed."
-      ),
   })
 
   async function downloadAttachment(fileId: string) {
@@ -409,32 +380,85 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     }
   }
 
+  async function downloadReportDocument(format: "docx" | "pdf") {
+    setReportExportPending(true)
+    try {
+      const blob = await downloadEventReportDocument(eventId, format)
+      const objectUrl = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = objectUrl
+      link.download = `${event?.title || "event"}-report.${format}`
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : `Could not export the event report as ${format.toUpperCase()}.`
+      )
+    } finally {
+      setReportExportPending(false)
+    }
+  }
+
   function submitReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const summaryText = cleanDescription(reportSummaryValue).text
     const resultsText = cleanDescription(reportResultsValue).text
-    const summaryError = summaryText
-      ? ""
-      : "Describe what happened during the event."
+    const summaryError = summaryText ? "" : "Describe the event overview."
     const resultsError = resultsText
       ? ""
-      : "Describe the event results and challenges."
+      : "Describe at least one key achievement from the event."
     const summaryLengthError =
-      summaryText.length > 10000
-        ? "Event Summary must be 10,000 characters or fewer."
-        : ""
+      countWords(richTextToPlainText(reportSummaryValue)) >
+      EVENT_REPORT_WORD_LIMIT
+        ? `Overview must be ${EVENT_REPORT_WORD_LIMIT.toLocaleString()} words or fewer.`
+        : reportSummaryValue.length > EVENT_RICH_TEXT_MARKUP_LIMIT
+          ? "Overview formatting is too long."
+          : ""
     const resultsLengthError =
-      resultsText.length > 10000
-        ? "Results & Challenges must be 10,000 characters or fewer."
-        : ""
+      countWords(richTextToPlainText(reportResultsValue)) >
+      EVENT_REPORT_WORD_LIMIT
+        ? `Key achievements must be ${EVENT_REPORT_WORD_LIMIT.toLocaleString()} words or fewer.`
+        : reportResultsValue.length > EVENT_RICH_TEXT_MARKUP_LIMIT
+          ? "Key achievements formatting is too long."
+          : ""
+    const extraNarrativeFields = [
+      "activity_partners",
+      "activity_key_outcomes",
+      "initiative_name",
+      "initiative_objective",
+      "initiative_outcome",
+      "initiative_value_addition",
+      "initiative_ydf_alignment",
+      "challenges_risks",
+      "opportunities",
+      "upcoming_plans",
+      "testimonials",
+      "media_links",
+    ]
+    const oversizedField = extraNarrativeFields.find((field) => {
+      const value = reportAdditionalFieldValue(field)
+      return (
+        countWords(richTextToPlainText(value)) > EVENT_REPORT_WORD_LIMIT ||
+        value.length > EVENT_RICH_TEXT_MARKUP_LIMIT
+      )
+    })
     setReportSummaryError(summaryError || summaryLengthError)
     setReportResultsError(resultsError || resultsLengthError)
-    setReportError("")
+    setReportError(
+      oversizedField
+        ? `${oversizedField.replaceAll("_", " ")} must be within the ${EVENT_REPORT_WORD_LIMIT.toLocaleString()} word limit.`
+        : ""
+    )
     if (
       summaryError ||
       resultsError ||
       summaryLengthError ||
-      resultsLengthError
+      resultsLengthError ||
+      oversizedField
     )
       return
     reportMutation.mutate()
@@ -449,19 +473,27 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     reviewMutation.mutate("REJECT")
   }
 
-  function navigateCalendar(amount: number) {
-    const next = new Date(selectedDate)
-    if (calendarView === "year") next.setFullYear(next.getFullYear() + amount)
-    else if (calendarView === "month") next.setMonth(next.getMonth() + amount)
-    else if (calendarView === "week") next.setDate(next.getDate() + amount * 7)
-    else next.setDate(next.getDate() + amount)
-    setCalendarDate(dateKey(next))
-    setCalendarMonth(new Date(next.getFullYear(), next.getMonth(), 1))
-  }
-
-  function selectCalendarDate(date: Date) {
-    setCalendarDate(dateKey(date))
-    setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1))
+  async function shareEvent() {
+    if (!event) return
+    const url = new URL(
+      `/dashboard/volunteer-events/${event.id}`,
+      window.location.origin
+    ).toString()
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: event.title,
+          text: `View ${event.title} on VMIS`,
+          url,
+        })
+      } else {
+        await navigator.clipboard.writeText(url)
+        toast.success("Event link copied.")
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return
+      toast.error("Could not share the event link.")
+    }
   }
 
   if (query.isPending)
@@ -495,8 +527,10 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
 
   const tabsContext = {
     event: event!,
+    bannerImageUrl: bannerQuery.data?.download_url,
     status,
-    formatDate,
+    formatDate: (value: string | null) =>
+      formatEventDate(value, event!.timezone_name),
     label,
     eventStatusLabel,
     eventStatusClass,
@@ -517,6 +551,16 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     canSubmitReport,
     reportSummaryValue,
     reportResultsValue,
+    reportAdditionalFields,
+    setReportAdditionalFields,
+    reportInitiativeStatus: reportInitiativeStatusValue,
+    setReportInitiativeStatus,
+    reportBudget: {
+      funds_raised: reportBudgetValue("funds_raised"),
+      funds_received: reportBudgetValue("funds_received"),
+      expenditure: reportBudgetValue("expenditure"),
+    },
+    setReportBudget,
     reportSummaryError,
     reportResultsError,
     reportError,
@@ -532,30 +576,15 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     submitReport,
     downloadReportAttachment,
     downloadingReportFileId,
+    downloadReportDocument,
+    reportExportPending,
     feedbackAvailable: Boolean(feedbackAvailable),
     feedbackQuery,
+    feedbackSummaryQuery,
     feedbackPage,
     setFeedbackPage,
-    calendarView,
-    setCalendarView,
-    calendarDate,
-    setCalendarDate,
-    calendarMonth,
-    setCalendarMonth,
-    calendarSearch,
-    setCalendarSearch,
-    calendarStatus,
-    setCalendarStatus,
-    calendarQuery,
-    dateKey,
-    monthGridDays,
-    calendarDays,
-    selectedDate,
-    calendarWeekDays,
-    selectedCalendarEvents,
-    eventsOnCalendarDate,
-    navigateCalendar,
-    selectCalendarDate,
+    feedbackFilters,
+    setFeedbackFilters,
   }
 
   return (
@@ -576,29 +605,16 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
             {event.event_type_name}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Badge variant="outline" className={eventStatusClass(status)}>
-            {eventStatusLabel(status)}
-          </Badge>
-          <Badge
-            variant="outline"
-            className={approvalStatusClass(event.approval_status)}
-          >
-            {event.approval_status === "NOT_SUBMITTED"
-              ? ["OPEN", "FULL"].includes(event.status)
-                ? "Not required"
-                : "Not submitted"
-              : label(event.approval_status)}
-          </Badge>
-          {canMarkComplete && (
+        <div className="flex flex-wrap items-center gap-3">
+          {event.published_at && (
             <Button
+              type="button"
               variant="outline"
-              disabled={completeMutation.isPending}
-              onClick={() => setCompleteOpen(true)}
+              onClick={() => void shareEvent()}
               className="gap-2"
             >
-              <Check className="size-4" />
-              Mark as completed
+              <Share2 className="size-4" />
+              Share event
             </Button>
           )}
           {canEdit && (
@@ -626,7 +642,6 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
           )}
           <TabsTrigger value="report">Report</TabsTrigger>
           <TabsTrigger value="feedback">Feedback</TabsTrigger>
-          <TabsTrigger value="calendar">Calendar</TabsTrigger>
         </TabsList>
         <EventDetailsOverviewTab context={tabsContext} />
         {access.can("registrations.read") && (
@@ -636,7 +651,6 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
         )}
         <EventReportTab context={tabsContext} />
         <EventFeedbackTab context={tabsContext} />
-        <EventCalendarTab context={tabsContext} />
       </Tabs>
       <AlertDialog
         open={rejectOpen}
@@ -684,39 +698,6 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
                 onClick={submitRejection}
               >
                 {reviewMutation.isPending ? "Saving…" : "Reject event"}
-              </Button>
-            </div>
-          </AlertDialogPopup>
-        </AlertDialogPortal>
-      </AlertDialog>
-      <AlertDialog
-        open={completeOpen}
-        onOpenChange={(open) => {
-          if (!open && !completeMutation.isPending) setCompleteOpen(false)
-        }}
-      >
-        <AlertDialogPortal>
-          <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>Mark this event as completed?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will mark the event completed immediately, even if its
-              scheduled end time has not passed. New registrations and
-              attendance updates will stop, and you can submit the event report.
-            </AlertDialogDescription>
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                disabled={completeMutation.isPending}
-                onClick={() => setCompleteOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                disabled={completeMutation.isPending}
-                onClick={() => completeMutation.mutate()}
-              >
-                {completeMutation.isPending ? "Saving…" : "Mark completed"}
               </Button>
             </div>
           </AlertDialogPopup>

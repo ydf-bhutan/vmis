@@ -12,11 +12,13 @@ from fastapi.testclient import TestClient
 
 from app.db.session import get_db
 from app.main import app
+from app.modules.events.services import events as event_service
 from app.modules.files.policies.access import FileActor
 from app.modules.files.routers.dependencies import get_file_actor
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.permissions.catalog import DEFINITIONS
 from app.modules.permissions.services import authorization
+from app.shared import PaginationMeta
 from tests.support.permission_inventory import inventory
 
 POLICY = json.loads(Path(__file__).with_name("route-policy.json").read_text())
@@ -89,6 +91,43 @@ def test_every_declared_permission_route_denies_an_empty_grant_set(
     monkeypatch.setattr(authorization, "has_permission", AsyncMock(return_value=False))
     response = client.request(row["method"], concrete_path(row), json={})
     assert response.status_code == 403, response.text
+
+
+def test_event_opportunities_accepts_permission_without_volunteer_role(
+    client, monkeypatch
+):
+    user_id = uuid.uuid4()
+    app.dependency_overrides[authorization.get_current_user] = lambda: SimpleNamespace(
+        id=user_id
+    )
+    app.dependency_overrides[get_actor] = lambda: WorkflowActor(
+        user_id, frozenset({"activities.read"}), frozenset(), True
+    )
+    monkeypatch.setattr(authorization, "has_permission", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        event_service,
+        "list_volunteer_opportunities",
+        AsyncMock(
+            return_value=(
+                [],
+                PaginationMeta(
+                    page=1,
+                    page_size=12,
+                    total_items=0,
+                    total_pages=0,
+                    has_next=False,
+                    has_previous=False,
+                ),
+            )
+        ),
+    )
+
+    response = client.get(
+        "/api/v1/events/opportunities?page=1&page_size=12&audience=ALL"
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == []
 
 
 @pytest.mark.parametrize("missing", ["roles.create", "permissions.update"])

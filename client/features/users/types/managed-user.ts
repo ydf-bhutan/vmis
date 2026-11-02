@@ -22,6 +22,7 @@ export type ApiManagedUser = {
   chiwog: string | null
   motivation?: string | null
   roles: { id: string; code: string; name: string }[]
+  permissions?: string[]
   email_verified_at: string | null
   last_login_at: string | null
   created_at: string
@@ -77,6 +78,7 @@ export type ManagedUser = {
   status: ManagedUserStatus
   apiStatus?: ApiManagedUserStatus
   roleCodes?: string[]
+  permissions?: string[]
   activationSent: string
   lastLogin: string
 }

@@ -49,7 +49,7 @@ async def settings_view(
         await db.scalar(
             select(VolunteerProfile).where(VolunteerProfile.user_id == user.id)
         )
-        if profile and "VOLUNTEER" in actor.roles
+        if profile and "volunteers.profile.read_own" in actor.permissions
         else None
     )
     country = (

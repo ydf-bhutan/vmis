@@ -28,7 +28,7 @@ export function EmptyState({
     <Empty
       role="status"
       className={cn(
-        "rounded-lg border border-dashed border-border bg-card py-12 sm:py-14",
+        "rounded-lg border border-solid border-border bg-card py-12 sm:py-14",
         className
       )}
     >

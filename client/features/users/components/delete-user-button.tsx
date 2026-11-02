@@ -47,7 +47,8 @@ export function DeleteUserButton({
       deleteManagedUser(user.id, input),
   })
   const protectedAccount =
-    current.data?.id === user.id || Boolean(user.roleCodes?.includes("ADMIN"))
+    current.data?.id === user.id ||
+    Boolean(user.permissions?.includes("users.manage_all"))
   const valid =
     email.trim().toLowerCase() === user.email.toLowerCase() &&
     reason.trim().length >= 3 &&

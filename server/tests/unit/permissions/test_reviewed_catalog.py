@@ -27,7 +27,7 @@ from app.seeders.seed_rbac import PERMISSIONS, ROLE_PERMISSIONS
 def test_every_active_permission_has_a_description_and_task_choice():
     active = {code for code, definition in DEFINITIONS.items() if definition["active"]}
     assert set(PERMISSIONS) == set(DEFINITIONS)
-    assert len(active) == 155 and len(CAPABILITIES) == 97
+    assert len(active) == 161 and len(CAPABILITIES) == 102
     assert len({item["id"] for item in CAPABILITIES}) == len(CAPABILITIES)
     assert {code for item in CAPABILITIES for code in item["codes"]} == active
     for item in CAPABILITIES:
@@ -37,6 +37,13 @@ def test_every_active_permission_has_a_description_and_task_choice():
         assert DEFINITIONS[code]["description"] and DEFINITIONS[code]["module_name"]
     for grants in ROLE_PERMISSIONS.values():
         assert not set(grants) & RETIRED_CODES
+    assert {
+        "volunteers.profile.read_own",
+        "volunteers.profile.update_own",
+        "volunteers.consents.manage_own",
+        "organizations.memberships.create_own",
+    } <= ROLE_PERMISSIONS["VOLUNTEER"]
+    assert {"events.manage_all", "users.manage_all"} <= ROLE_PERMISSIONS["ADMIN"]
 
 
 def test_api_metadata_is_consistent_before_database_backfill():

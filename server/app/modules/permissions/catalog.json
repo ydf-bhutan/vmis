@@ -372,6 +372,46 @@
       "risk": "standard"
     },
     {
+      "code": "volunteers.profile.read_own",
+      "name": "View my volunteer profile",
+      "description": "Read the signed-in user's own volunteer profile.",
+      "module": "volunteers",
+      "module_name": "Volunteer profiles",
+      "category": "Personal workspace",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "volunteers.profile.update_own",
+      "name": "Edit my volunteer profile",
+      "description": "Update the signed-in user's own volunteer profile.",
+      "module": "volunteers",
+      "module_name": "Volunteer profiles",
+      "category": "Personal workspace",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "volunteers.consents.manage_own",
+      "name": "Manage my consent submission",
+      "description": "Submit or revise the signed-in user's own guardian consent record.",
+      "module": "volunteers.consents",
+      "module_name": "Consent review",
+      "category": "Personal workspace",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "organizations.memberships.create_own",
+      "name": "Submit my organization affiliation",
+      "description": "Submit an organization affiliation for the signed-in user.",
+      "module": "organizations.memberships",
+      "module_name": "Membership requests",
+      "category": "Personal workspace",
+      "active": true,
+      "risk": "standard"
+    },
+    {
       "code": "volunteer_terms.read",
       "name": "View volunteer terms",
       "description": "View volunteer terms.",
@@ -643,7 +683,7 @@
     },
     {
       "code": "events.update",
-      "name": "Edit and complete events",
+      "name": "Edit events and submit reports",
       "description": "Edit draft or rejected events and mark published events completed, subject to organizer and event-scope checks.",
       "module": "events",
       "module_name": "Event management",
@@ -690,6 +730,26 @@
       "category": "Events",
       "active": true,
       "risk": "standard"
+    },
+    {
+      "code": "events.manage_all",
+      "name": "Manage all events",
+      "description": "View or manage events across owner and coordinator scopes.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "users.manage_all",
+      "name": "Manage users across all areas",
+      "description": "Manage user accounts across administrative-area scopes.",
+      "module": "users",
+      "module_name": "User accounts",
+      "category": "People & access",
+      "active": true,
+      "risk": "sensitive"
     },
     {
       "code": "events.delete",
@@ -1642,6 +1702,46 @@
       "risk": "standard"
     },
     {
+      "code": "certificate_templates.read",
+      "name": "View certificate templates",
+      "description": "View saved certificate template versions.",
+      "module": "certificate_templates",
+      "module_name": "Certificate templates",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "certificate_templates.create",
+      "name": "Create certificate template versions",
+      "description": "Save a new certificate template version.",
+      "module": "certificate_templates",
+      "module_name": "Certificate templates",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "certificate_templates.activate",
+      "name": "Activate certificate templates",
+      "description": "Select a template version for future event certificates.",
+      "module": "certificate_templates",
+      "module_name": "Certificate templates",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "certificate_templates.delete",
+      "name": "Delete inactive certificate templates",
+      "description": "Delete inactive certificate template versions not used by any event.",
+      "module": "certificate_templates",
+      "module_name": "Certificate templates",
+      "category": "System administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
       "code": "emails.manage",
       "name": "Manage email delivery",
       "description": "Retry failed jobs and cancel queued jobs; does not permit arbitrary recipient sending.",
@@ -1653,6 +1753,13 @@
     }
   ],
   "capabilities": [
+    {
+      "id": "certificate_templates.manage",
+      "name": "Manage certificate templates",
+      "codes": ["certificate_templates.read", "certificate_templates.create", "certificate_templates.activate", "certificate_templates.delete"],
+      "description": "View template history, save versions, choose the active design and remove unused inactive versions.",
+      "risk": "standard"
+    },
     {
       "id": "skills.view",
       "name": "View skills",
@@ -2595,6 +2702,52 @@
       ],
       "description": "Retry failed jobs and cancel queued jobs; does not permit arbitrary recipient sending.",
       "risk": "standard"
+    },
+    {
+      "id": "volunteers.profile.own",
+      "name": "Manage my volunteer profile",
+      "codes": [
+        "volunteers.profile.read_own",
+        "volunteers.profile.update_own"
+      ],
+      "description": "View and update the signed-in user's own volunteer profile.",
+      "risk": "standard"
+    },
+    {
+      "id": "volunteers.consents.manage_own",
+      "name": "Manage my consent submission",
+      "codes": [
+        "volunteers.consents.manage_own"
+      ],
+      "description": "Submit or revise the signed-in user's own guardian consent record.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "organizations.memberships.create_own",
+      "name": "Submit my organization affiliation",
+      "codes": [
+        "organizations.memberships.create_own"
+      ],
+      "description": "Submit an organization affiliation for the signed-in user.",
+      "risk": "standard"
+    },
+    {
+      "id": "events.manage_all",
+      "name": "Manage all events",
+      "codes": [
+        "events.manage_all"
+      ],
+      "description": "View or manage events across owner and coordinator scopes.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "users.manage_all",
+      "name": "Manage users across all areas",
+      "codes": [
+        "users.manage_all"
+      ],
+      "description": "Manage user accounts across administrative-area scopes.",
+      "risk": "sensitive"
     }
   ]
 }

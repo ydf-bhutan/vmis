@@ -13,7 +13,9 @@ from app.modules.volunteers.schemas import PersonalProfileUpdate, VolunteerProfi
 from app.modules.volunteers.services import profiles
 
 
-def actor(*roles, permissions=()):
+def actor(*roles, permissions=None):
+    if permissions is None:
+        permissions = ("volunteers.profile.update_own",) if "VOLUNTEER" in roles else ()
     return WorkflowActor(uuid.uuid4(), frozenset(permissions), frozenset(roles), True)
 
 
@@ -280,10 +282,12 @@ async def test_personal_profile_cannot_select_inactive_country(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_volunteer_profile_requires_volunteer_role():
+async def test_volunteer_profile_requires_permission_even_for_volunteer_role():
     with pytest.raises(HTTPException) as error:
         await profiles.update_volunteer(
-            db_stub(), actor(), VolunteerProfileUpdate(skills=["Teaching"])
+            db_stub(),
+            actor("VOLUNTEER", permissions=()),
+            VolunteerProfileUpdate(skills=["Teaching"]),
         )
     assert error.value.status_code == 403
 
@@ -297,7 +301,7 @@ async def test_volunteer_profile_creation_updates_fields_and_audits(monkeypatch)
 
     result = await profiles.update_volunteer(
         db,
-        actor("VOLUNTEER"),
+        actor(permissions=("volunteers.profile.update_own",)),
         VolunteerProfileUpdate(skills=["Teaching"], interests=["Outdoors"]),
     )
 

@@ -16,28 +16,27 @@ type FieldErrors = Partial<Record<EventField, string>>
 type AudienceSearch = { organization: string; dzongkhag: string }
 export type EventFormStepContext = {
   values: FormValues
+  feedbackQuestionsLocked: boolean
   fieldErrors: FieldErrors
   update: <K extends keyof FormValues>(key: K, value: FormValues[K]) => void
   options: ReturnType<typeof useEventOptions>
   addFiles: (files: FileList | null) => void
   attachments: AttachmentDraft[]
+  bannerImage: AttachmentDraft | null
+  selectBannerImage: (file: File) => void
+  clearBannerImage: () => void
+  bannerImageUrl?: string
   setAttachments: Dispatch<SetStateAction<AttachmentDraft[]>>
   attachmentSize: number
   canUpload: boolean
   localDatePart: (value: string) => string
   localTimePart: (value: string, fallback: string) => string
   localDateString: (date: Date) => string
-  firstAllowedEventDate: () => Date
-  toggleId: (
-    key: "skillIds" | "focusAreaIds" | "sdgIds" | "gnhPillarIds",
-    id: string,
-    checked: boolean
-  ) => void
+  firstAllowedEventDate: (timeZone: string) => Date
   search: { focus: string; sdg: string; gnh: string }
   setSearch: Dispatch<
     SetStateAction<{ focus: string; sdg: string; gnh: string }>
   >
-  selectedOption: (field: "focus" | "sdg" | "gnh", name: string) => boolean
   audienceSearch: AudienceSearch
   setAudienceSearch: Dispatch<SetStateAction<AudienceSearch>>
   organizationPage: number

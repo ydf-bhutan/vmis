@@ -13,7 +13,11 @@ from app.modules.volunteers.schemas import ConsentCreate, ConsentUpdate
 from app.modules.volunteers.services import consents
 
 
-def actor(*roles: str, permissions: tuple[str, ...] = ()) -> WorkflowActor:
+def actor(*roles: str, permissions: tuple[str, ...] | None = None) -> WorkflowActor:
+    if permissions is None:
+        permissions = (
+            ("volunteers.consents.manage_own",) if "VOLUNTEER" in roles else ()
+        )
     return WorkflowActor(uuid.uuid4(), frozenset(permissions), frozenset(roles), True)
 
 
@@ -48,10 +52,16 @@ def db_stub():
 
 
 @pytest.mark.asyncio
-async def test_submit_creates_consent_for_volunteer_without_membership(monkeypatch):
+async def test_submit_permission_allows_user_without_volunteer_role_or_membership(
+    monkeypatch,
+):
     user = uuid.uuid4()
-    volunteer = actor("VOLUNTEER")
-    volunteer = WorkflowActor(user, volunteer.permissions, volunteer.roles, True)
+    volunteer = WorkflowActor(
+        user,
+        frozenset({"volunteers.consents.manage_own"}),
+        frozenset(),
+        True,
+    )
     db = db_stub()
     files = SimpleNamespace(promote_file=AsyncMock())
     monkeypatch.setattr(consents.repo, "current_consent", AsyncMock(return_value=None))

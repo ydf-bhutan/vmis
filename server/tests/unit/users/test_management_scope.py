@@ -1,4 +1,4 @@
-"""Tests for coordinator area scope on managed-user operations."""
+"""Tests for permission-based global access and coordinator area scope."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -14,9 +14,12 @@ def user_actor(identifier="actor"):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("roles", [{"ADMIN"}, {"VOLUNTEER"}, set()])
-async def test_area_scope_is_unrestricted_without_area_coordinator(monkeypatch, roles):
-    monkeypatch.setattr(scope, "active_roles", AsyncMock(return_value=roles))
+async def test_global_user_permission_bypasses_area_assignment(monkeypatch):
+    monkeypatch.setattr(
+        scope,
+        "get_user_permission_codes",
+        AsyncMock(return_value={"users.manage_all"}),
+    )
     db = AsyncMock()
 
     assert await scope.area_ids(db, user_actor()) is None
@@ -24,9 +27,9 @@ async def test_area_scope_is_unrestricted_without_area_coordinator(monkeypatch, 
 
 
 @pytest.mark.asyncio
-async def test_area_coordinator_requires_live_assignment(monkeypatch):
+async def test_permissioned_scoped_user_requires_live_area_assignment(monkeypatch):
     monkeypatch.setattr(
-        scope, "active_roles", AsyncMock(return_value={"DZONGKHAG_COORDINATOR"})
+        scope, "get_user_permission_codes", AsyncMock(return_value={"users.read"})
     )
     db = AsyncMock()
     db.scalars.return_value = iter(())
@@ -38,9 +41,9 @@ async def test_area_coordinator_requires_live_assignment(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_area_coordinator_receives_assignment_and_descendant_ids(monkeypatch):
+async def test_assigned_user_receives_area_and_descendant_ids(monkeypatch):
     monkeypatch.setattr(
-        scope, "active_roles", AsyncMock(return_value={"DZONGKHAG_COORDINATOR"})
+        scope, "get_user_permission_codes", AsyncMock(return_value=set())
     )
     db = AsyncMock()
     db.scalars.return_value = iter(["area", "district"])
@@ -78,31 +81,35 @@ async def test_require_target_hides_user_outside_coordinator_scope(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_require_target_forbids_admin_accounts_for_coordinator(monkeypatch):
-    monkeypatch.setattr(scope, "allowed_user_ids", AsyncMock(return_value=["admin"]))
-    monkeypatch.setattr(scope, "active_roles", AsyncMock(return_value={"ADMIN"}))
+async def test_require_target_forbids_system_wide_accounts(monkeypatch):
+    monkeypatch.setattr(scope, "allowed_user_ids", AsyncMock(return_value=["target"]))
+    monkeypatch.setattr(
+        scope,
+        "get_user_permission_codes",
+        AsyncMock(return_value={"users.manage_all"}),
+    )
 
     with pytest.raises(HTTPException) as error:
-        await scope.require_target(AsyncMock(), user_actor(), "admin")
+        await scope.require_target(AsyncMock(), user_actor(), "target")
 
     assert error.value.status_code == 403
 
 
 @pytest.mark.asyncio
-async def test_require_target_allows_non_admin_inside_coordinator_scope(monkeypatch):
+async def test_require_target_allows_user_without_global_permission(monkeypatch):
     monkeypatch.setattr(scope, "allowed_user_ids", AsyncMock(return_value=["target"]))
-    monkeypatch.setattr(scope, "active_roles", AsyncMock(return_value={"VOLUNTEER"}))
+    monkeypatch.setattr(
+        scope, "get_user_permission_codes", AsyncMock(return_value={"profile.read"})
+    )
 
     await scope.require_target(AsyncMock(), user_actor(), "target")
 
 
 @pytest.mark.asyncio
-async def test_require_write_allows_administrator_to_manage_any_role_and_area(
-    monkeypatch,
-):
+async def test_require_write_allows_global_user_manager(monkeypatch):
     monkeypatch.setattr(scope, "area_ids", AsyncMock(return_value=None))
     await scope.require_write(
-        AsyncMock(), user_actor(), SimpleNamespace(code="ADMIN"), "any-area"
+        AsyncMock(), user_actor(), SimpleNamespace(id="admin-role"), "any-area"
     )
 
 
@@ -111,31 +118,33 @@ async def test_require_write_rejects_location_outside_scope(monkeypatch):
     monkeypatch.setattr(scope, "area_ids", AsyncMock(return_value=["area"]))
 
     with pytest.raises(HTTPException) as error:
-        await scope.require_write(
-            AsyncMock(), user_actor(), SimpleNamespace(code="VOLUNTEER"), "outside"
-        )
+        await scope.require_write(AsyncMock(), user_actor(), None, "outside")
 
     assert error.value.status_code == 403
 
 
 @pytest.mark.asyncio
-async def test_require_write_rejects_privileged_roles(monkeypatch):
+async def test_require_write_rejects_role_with_privileged_permissions(monkeypatch):
     monkeypatch.setattr(scope, "area_ids", AsyncMock(return_value=["area"]))
+    db = AsyncMock()
+    db.scalars.return_value = iter(["roles.assign"])
 
     with pytest.raises(HTTPException) as error:
         await scope.require_write(
-            AsyncMock(), user_actor(), SimpleNamespace(code="ADMIN"), "area"
+            db, user_actor(), SimpleNamespace(id="privileged-role"), "area"
         )
 
     assert error.value.status_code == 403
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("role", ["VOLUNTEER", "APPLICANT"])
-async def test_require_write_allows_permitted_role_in_scope(monkeypatch, role):
+async def test_require_write_allows_role_without_privileged_permissions(monkeypatch):
     monkeypatch.setattr(scope, "area_ids", AsyncMock(return_value=["area"]))
+    db = AsyncMock()
+    db.scalars.return_value = iter(["profile.read"])
+
     await scope.require_write(
-        AsyncMock(), user_actor(), SimpleNamespace(code=role), "area"
+        db, user_actor(), SimpleNamespace(id="volunteer-role"), "area"
     )
 
 
@@ -149,7 +158,7 @@ async def test_require_write_validates_target_before_accepting_location(monkeypa
         await scope.require_write(
             AsyncMock(),
             user_actor(),
-            SimpleNamespace(code="VOLUNTEER"),
+            None,
             "area",
             target="unknown",
         )

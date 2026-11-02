@@ -83,9 +83,11 @@ async def update_personal(
     description=operation_description("/api/v1/me/volunteer-profile", "GET"),
 )
 async def volunteer(
-    actor: WorkflowActor = Depends(get_actor), db: AsyncSession = Depends(get_db)
+    actor: WorkflowActor = Depends(
+        require_actor_permission("volunteers.profile.read_own")
+    ),
+    db: AsyncSession = Depends(get_db),
 ):
-    actor.require_role("VOLUNTEER")
     return {
         "data": found(
             await db.scalar(
@@ -106,7 +108,9 @@ async def volunteer(
 )
 async def update_volunteer(
     data: VolunteerProfileUpdate,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("volunteers.profile.update_own")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await profiles.update_volunteer(db, actor, data)}
@@ -133,7 +137,9 @@ async def consent(
 )
 async def submit(
     data: ConsentCreate,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("volunteers.consents.manage_own")
+    ),
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
 ):
@@ -150,7 +156,9 @@ async def submit(
 )
 async def edit(
     data: ConsentUpdate,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("volunteers.consents.manage_own")
+    ),
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
 ):
@@ -166,7 +174,10 @@ async def edit(
     description=operation_description("/api/v1/me/volunteer-consent/resubmit", "POST"),
 )
 async def resubmit(
-    actor: WorkflowActor = Depends(get_actor), db: AsyncSession = Depends(get_db)
+    actor: WorkflowActor = Depends(
+        require_actor_permission("volunteers.consents.manage_own")
+    ),
+    db: AsyncSession = Depends(get_db),
 ):
     return {"data": await consents.detail(db, await consents.resubmit(db, actor))}
 

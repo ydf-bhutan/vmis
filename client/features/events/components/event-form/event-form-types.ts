@@ -1,6 +1,7 @@
 import type {
   EventAudienceTarget,
   EventInput,
+  EventFeedbackQuestion,
 } from "@/features/events/api/events-api"
 
 export type FormValues = {
@@ -25,6 +26,9 @@ export type FormValues = {
   sdgIds: string[]
   gnhPillarIds: string[]
   visibleToAll: boolean
+  certificateReleaseEnabled: boolean
+  timezoneName: string
+  feedbackQuestions: EventFeedbackQuestion[]
   organizationIds: string[]
   dzongkhagIds: string[]
 }
@@ -45,11 +49,13 @@ export type EventField =
   | "location"
   | "capacity"
   | "registrationClosesAt"
+  | "ageEligibility"
   | "minAge"
   | "maxAge"
   | "allowanceAmount"
   | "allowancePaymentBasis"
   | "audience"
+  | "feedbackQuestions"
 
 export type EventFormUpdate = <K extends keyof FormValues>(
   key: K,

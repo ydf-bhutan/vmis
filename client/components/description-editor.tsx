@@ -75,6 +75,7 @@ export function DescriptionEditor({
   const selection = useRef<Range | null>(null)
   const lastLocalHtml = useRef<string | null>(null)
   const [empty, setEmpty] = useState(true)
+  const [focused, setFocused] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkValue, setLinkValue] = useState("")
   useEffect(() => {
@@ -118,12 +119,12 @@ export function DescriptionEditor({
   }
   return (
     <div
-      className={`overflow-hidden rounded-lg border bg-card ${invalid ? "border-destructive" : "border-border"}`}
+      className={`rounded-lg border bg-card transition-[border-color,box-shadow] focus-within:ring-3 ${invalid ? "border-destructive focus-within:border-destructive focus-within:ring-destructive/20" : "border-border focus-within:border-ring focus-within:ring-ring/50"}`}
     >
       <div
         role="toolbar"
         aria-label="Rich text formatting"
-        className="flex flex-wrap items-center gap-0.5 border-b border-border bg-muted px-2 py-1.5"
+        className="flex flex-wrap items-center gap-0.5 rounded-t-lg border-b border-border bg-muted px-2 py-1.5"
       >
         <Select
           defaultValue="p"
@@ -234,7 +235,7 @@ export function DescriptionEditor({
         ) : null}
       </div>
       <div className="relative">
-        {empty ? (
+        {empty && !focused ? (
           <p
             aria-hidden
             className="pointer-events-none absolute top-3 right-3 left-3 text-sm text-muted-foreground"
@@ -254,9 +255,13 @@ export function DescriptionEditor({
           contentEditable
           suppressContentEditableWarning
           onInput={publish}
+          onFocus={() => setFocused(true)}
           onKeyUp={rememberSelection}
           onMouseUp={rememberSelection}
-          onBlur={rememberSelection}
+          onBlur={() => {
+            setFocused(false)
+            rememberSelection()
+          }}
           onPaste={(event) => {
             event.preventDefault()
             document.execCommand(
@@ -266,7 +271,7 @@ export function DescriptionEditor({
             )
             publish()
           }}
-          className="min-h-28 p-3 text-sm leading-relaxed whitespace-pre-wrap outline-none focus:ring-2 focus:ring-ring/50 focus:ring-inset [&_blockquote]:ml-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+          className="min-h-28 rounded-b-lg p-3 text-sm leading-relaxed whitespace-pre-wrap outline-none [&_blockquote]:ml-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
         />
       </div>
     </div>

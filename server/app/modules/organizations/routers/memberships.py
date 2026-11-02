@@ -59,7 +59,9 @@ async def own(
 )
 async def submit(
     data: MembershipCreate,
-    actor: WorkflowActor = Depends(get_actor),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.memberships.create_own")
+    ),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):

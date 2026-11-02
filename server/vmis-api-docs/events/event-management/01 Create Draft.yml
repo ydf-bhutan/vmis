@@ -81,12 +81,12 @@ docs: |
   | --- | --- | --- |
   | `title` | Yes | 1?255 characters |
   | `event_type_id` | Yes | UUID of an active event type |
-  | `description` | No / defaulted | Optional; max 10,000 characters |
+  | `description` | No / defaulted | Optional; max 10,000 words and 500,000 markup characters |
   | `start_at` | No / defaulted | Optional timezone-aware datetime |
   | `end_at` | No / defaulted | Optional timezone-aware datetime; after start_at |
   | `registration_closes_at` | No / defaulted | Optional timezone-aware datetime; on or before start_at |
   | `participation_format` | No / defaulted | IN_PERSON, VIRTUAL, or HYBRID |
-  | `venue_name` | No / defaulted | Optional string; max 255 characters |
+  | `venue_name` | No / defaulted | Optional string; max 255 words and 500,000 markup characters |
   | `capacity` | No / defaulted | Optional integer, 1?50,000 |
   | `min_age` | No / defaulted | Optional integer, 0?120 |
   | `max_age` | No / defaulted | Optional integer, 0?120; must be at least min_age |

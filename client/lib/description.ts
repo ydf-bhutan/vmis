@@ -128,3 +128,8 @@ export function richTextToPlainText(value: string): string {
     .replace(/\s+/g, " ")
     .trim()
 }
+
+export function countWords(value: string): number {
+  const text = value.trim()
+  return text ? text.split(/\s+/u).length : 0
+}
