@@ -525,7 +525,7 @@ function EventFormEditor({
       !values.organizationIds.length &&
       !values.dzongkhagIds.length
     )
-      errors.audience = "Select at least one organization or Dzongkhag."
+      errors.audience = "Select at least one Organization / Institution or Dzongkhag."
     return errors
   }
 

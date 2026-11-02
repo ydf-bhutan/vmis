@@ -391,8 +391,10 @@ def audience_label(row: Announcement, refs) -> str:
     return " · ".join(group for group in groups if group) or "Targeted Users"
 
 
-async def read(db: AsyncSession, row: Announcement) -> AnnouncementRead:
-    refs = await references(db, row)
+async def read(
+    db: AsyncSession, row: Announcement, *, include_management: bool = True
+) -> AnnouncementRead:
+    refs = await references(db, row) if include_management else ([], [], [])
     return AnnouncementRead(
         id=row.id,
         title=row.title,
@@ -401,8 +403,8 @@ async def read(db: AsyncSession, row: Announcement) -> AnnouncementRead:
         publish_method=PublishMethod(row.publish_method)
         if row.publish_method
         else None,
-        target_all=row.target_all,
-        audience_label=audience_label(row, refs),
+        target_all=row.target_all if include_management else None,
+        audience_label=(audience_label(row, refs) if include_management else None),
         roles=refs[0],
         locations=refs[1],
         organizations=refs[2],
@@ -418,14 +420,23 @@ async def read(db: AsyncSession, row: Announcement) -> AnnouncementRead:
     )
 
 
-async def summary(db: AsyncSession, row: Announcement) -> AnnouncementSummary:
-    refs = await references(db, row)
+async def summary(
+    db: AsyncSession, row: Announcement, *, include_management: bool
+) -> AnnouncementSummary:
+    audience = await references(db, row) if include_management else None
+    excerpt = " ".join(visible_text(row.content).split())
+    if len(excerpt) > 240:
+        excerpt = excerpt[:237].rstrip() + "..."
     return AnnouncementSummary(
         id=row.id,
         title=row.title,
         status=AnnouncementStatus(row.status),
-        audience_label=audience_label(row, refs),
+        audience_label=(
+            audience_label(row, audience) if audience is not None else None
+        ),
         publish_at=row.published_at or row.scheduled_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        excerpt=excerpt,
+        attachment_count=len(row.attachments),
     )

@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Progress } from "@/components/ui/progress"
 import {
   AlertDialog,
   AlertDialogPortal,
@@ -27,6 +28,7 @@ import { ApiError } from "@/lib/api/http"
 import {
   avatarFileError,
   uploadMyAvatar,
+  type AvatarUploadProgress,
   setMyAvatar,
   removeMyAvatar,
 } from "../api/account-api"
@@ -37,7 +39,7 @@ export function AvatarEditor({
   data,
   onClose,
 }: {
-  data: AccountSettings
+  data: Pick<AccountSettings, "account">
   onClose: () => void
 }) {
   const id = useId(),
@@ -49,6 +51,9 @@ export function AvatarEditor({
   } | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<
+    AvatarUploadProgress | { stage: "saving"; percent: null } | null
+  >(null)
   const [confirm, setConfirm] = useState<"discard" | "remove" | null>(null)
   const refresh = useRefreshAccount()
   const name = userDisplayName(data.account)
@@ -71,8 +76,9 @@ export function AvatarEditor({
       const fileId =
         uploaded.current?.file === selection.file
           ? uploaded.current.id
-          : await uploadMyAvatar(selection.file)
+          : await uploadMyAvatar(selection.file, setUploadProgress)
       uploaded.current = { file: selection.file, id: fileId }
+      setUploadProgress({ stage: "saving", percent: null })
       try {
         return await setMyAvatar(fileId)
       } catch (cause) {
@@ -86,6 +92,9 @@ export function AvatarEditor({
     if (lock.current || mutation.isPending) return
     lock.current = true
     setBusy(true)
+    setUploadProgress(
+      action === "save" ? { stage: "preparing", percent: null } : null
+    )
     setError("")
     try {
       await mutation.mutateAsync(action)
@@ -102,6 +111,7 @@ export function AvatarEditor({
     } finally {
       lock.current = false
       setBusy(false)
+      setUploadProgress(null)
     }
   }
   function close() {
@@ -178,6 +188,35 @@ export function AvatarEditor({
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
+          )}
+          {busy && uploadProgress && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span role="status" aria-live="polite">
+                  {uploadProgress.stage === "preparing"
+                    ? "Preparing photo…"
+                    : uploadProgress.stage === "uploading"
+                      ? "Uploading photo"
+                      : uploadProgress.stage === "verifying"
+                        ? "Checking photo…"
+                        : "Saving photo to your profile…"}
+                </span>
+                {uploadProgress.stage === "uploading" &&
+                  uploadProgress.percent !== null && (
+                    <span>{uploadProgress.percent}%</span>
+                  )}
+              </div>
+              <Progress
+                aria-label="Profile photo upload progress"
+                aria-valuetext={
+                  uploadProgress.stage === "uploading" &&
+                  uploadProgress.percent !== null
+                    ? `${uploadProgress.percent}% uploaded`
+                    : undefined
+                }
+                value={uploadProgress.percent}
+              />
+            </div>
           )}
           <div className="flex flex-wrap justify-between gap-3 border-t pt-5">
             {data.account.avatar_file_id ? (

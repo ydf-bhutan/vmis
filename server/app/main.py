@@ -35,22 +35,24 @@ from app.modules.notifications.services.runtime import app_notification_workers
 from app.modules.occupations.routers import router as occupations_router
 from app.modules.onboarding.routers import router as onboarding_router
 from app.modules.onboarding.routers.audit import router as audit_router
+from app.modules.onboarding.routers.review_policy import router as review_policy_router
 from app.modules.organizations.routers import router as organizations_router
 from app.modules.permissions.routers import router as permissions_router
+from app.modules.portfolio_records.routers import router as portfolio_records_router
+from app.modules.portfolios.routers import router as portfolios_router
 from app.modules.qualifications.routers import router as qualifications_router
 from app.modules.resource_categories.routers import router as resource_categories_router
+from app.modules.resources.routers.resources import router as resources_router
 from app.modules.roles.routers import router as roles_router
 from app.modules.sdgs.routers import router as sdgs_router
 from app.modules.skills.routers import router as skills_router
+from app.modules.testimonials.routers import router as testimonials_router
 from app.modules.users.routers.account import router as account_router
 from app.modules.users.routers.lookups import router as lookups_router
 from app.modules.users.routers.management import router as users_router
 from app.modules.users.routers.volunteers import router as volunteers_router
 from app.modules.volunteer_terms.routers import router as volunteer_terms_router
 from app.modules.volunteers.routers import router as volunteer_onboarding_router
-from app.modules.testimonials.routers import router as testimonials_router
-from app.modules.resources.routers.resources import router as resources_router
-
 from app.shared import ApiResponse
 
 settings = get_settings()
@@ -100,11 +102,13 @@ app.add_middleware(
 app.include_router(users_router)
 app.include_router(announcements_router)
 app.include_router(account_router)
+app.include_router(portfolios_router)
 app.include_router(lookups_router)
 app.include_router(event_types_router)
 app.include_router(events_router)
 app.include_router(badge_rules_router)
 app.include_router(skills_router)
+app.include_router(portfolio_records_router)
 app.include_router(occupations_router)
 app.include_router(gnh_pillars_router)
 app.include_router(sdgs_router)
@@ -123,6 +127,7 @@ app.include_router(coordinators_router)
 app.include_router(emails_router)
 app.include_router(notifications_router)
 app.include_router(onboarding_router)
+app.include_router(review_policy_router)
 app.include_router(audit_router)
 app.include_router(health_router)
 app.include_router(volunteers_router)

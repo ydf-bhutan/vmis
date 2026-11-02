@@ -39,10 +39,9 @@ class PersonalProfileUpdate(PatchInput):
             "phone",
             "location_id",
             "country_id",
-            "qualification_id",
             "marital_status",
-            "qualification",
             "address_text",
+            "bio",
         }
     )
     first_name: (
@@ -53,9 +52,10 @@ class PersonalProfileUpdate(PatchInput):
     date_of_birth: date | None = None
     gender: GenderCode | None = None
     phone: RegistrationPhone | None = None
-    location_id: uuid.UUID | None = None
-    country_id: uuid.UUID | None = None
-    qualification_id: uuid.UUID | None = None
+    location_id: uuid.UUID | None = Field(
+        None, description="Deepest selected current-address location"
+    )
+    country_id: uuid.UUID | None = Field(None, description="Current-address country")
     marital_status: (
         Literal[
             "Single",
@@ -68,12 +68,19 @@ class PersonalProfileUpdate(PatchInput):
         ]
         | None
     ) = None
-    qualification: str | None = Field(None, max_length=255)
-    address_text: str | None = Field(None, max_length=2000)
+    address_text: str | None = Field(
+        None, max_length=2000, description="Supplementary current-address details"
+    )
+    bio: str | None = Field(None, max_length=2000)
 
     @field_validator("middle_name", "last_name", mode="before")
     @classmethod
     def normalize_optional_name(cls, value: object) -> object:
+        return (value.strip() or None) if isinstance(value, str) else value
+
+    @field_validator("bio", mode="before")
+    @classmethod
+    def normalize_bio(cls, value: object) -> object:
         return (value.strip() or None) if isinstance(value, str) else value
 
     @field_validator("date_of_birth")
@@ -95,10 +102,9 @@ class PersonalProfileResponse(Input):
     phone: str | None
     location_id: uuid.UUID | None
     country_id: uuid.UUID | None
-    qualification_id: uuid.UUID | None
     marital_status: str | None
-    qualification: str | None
     address_text: str | None
+    bio: str | None
 
 
 Skill = Annotated[
@@ -108,9 +114,15 @@ Skill = Annotated[
 
 class VolunteerProfileUpdate(PatchInput):
     nullable_fields: ClassVar[frozenset[str]] = frozenset(
-        {"education_details", "motivation", "volunteer_term", "volunteer_term_id"}
+        {
+            "education_details",
+            "motivation",
+            "volunteer_term",
+            "volunteer_term_id",
+            "qualification_id",
+        }
     )
-    skills: list[Skill] | None = Field(None, max_length=50)
+    qualification_id: uuid.UUID | None = None
     interests: list[Skill] | None = Field(None, max_length=50)
     education_details: str | None = Field(None, max_length=2000)
     motivation: str | None = Field(None, max_length=2000)
@@ -119,6 +131,8 @@ class VolunteerProfileUpdate(PatchInput):
 
 
 class VolunteerProfileResponse(Read):
+    qualification_id: uuid.UUID | None
+    qualification: str | None
     user_id: uuid.UUID
     skills: list[str]
     interests: list[str]
@@ -153,6 +167,10 @@ class ConsentUpdate(PatchInput):
 
 
 class ConsentSummary(Read):
+    avatar_file_id: uuid.UUID | None = None
+    volunteer_name: str | None = None
+    volunteer_email: str | None = None
+    organization_name: str | None = None
     volunteer_user_id: uuid.UUID | None
     organization_id: uuid.UUID | None
     status: str
@@ -160,7 +178,15 @@ class ConsentSummary(Read):
     reviewed_at: datetime | None
 
 
+class ConsentActionRead(ActionRead):
+    comment_html: str | None = None
+
+
 class ConsentResponse(ConsentSummary):
+    applicant: "ReviewApplicant | None" = None
+    related_membership_id: uuid.UUID | None = None
+    can_review: bool = False
+    review_comment_html: str | None = None
     guardian_name: str
     guardian_relationship: str
     guardian_phone: str
@@ -168,7 +194,7 @@ class ConsentResponse(ConsentSummary):
     document_file_id: uuid.UUID
     reviewed_by_user_id: uuid.UUID | None
     review_comment: str | None
-    actions: list[ActionRead] = Field(default_factory=list)
+    actions: list[ConsentActionRead] = Field(default_factory=list)
 
 
 class VolunteerDirectoryEntry(Input):
@@ -197,3 +223,16 @@ class VolunteerEligibility(Input):
     consent_status: str | None
     eligible_for_participation: bool
     blocking_reasons: list[str]
+
+
+VolunteerDirectoryDetail.model_rebuild()
+
+
+class ReviewApplicant(VolunteerDirectoryDetail):
+    avatar_file_id: uuid.UUID | None = None
+    email: str
+    country_name: str | None = None
+    address_path: list[str] = Field(default_factory=list)
+
+
+ConsentResponse.model_rebuild()

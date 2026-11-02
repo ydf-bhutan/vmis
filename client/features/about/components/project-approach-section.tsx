@@ -1,5 +1,5 @@
 const information = [
-  "Youth organizations and their core programmes",
+  "Youth organizations / institutions and their core programmes",
   "Volunteer profiles, interests, skills and aspirations",
   "Programmes, activities and training available to young people",
   "Partners, supporters and collaboration across the network",

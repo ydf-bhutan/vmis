@@ -1,5 +1,7 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
+import { Badge } from "@/components/ui/badge"
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -16,7 +18,6 @@ import {
   AlertDialogPortal,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -298,7 +299,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
             options.
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Badge>{eventStatusLabel}</Badge>
+            <StatusBadge>{eventStatusLabel}</StatusBadge>
             <Badge variant="outline">{event.event_type_name}</Badge>
             {event.visibility_scope === "ALL_VOLUNTEERS" && (
               <Badge variant="outline">National event</Badge>
@@ -566,7 +567,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                   </div>
                   {event.current_user_registration_status === "CANCELLED" && (
                     <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
-                      <Badge variant="inactive">Withdrawn</Badge>
+                      <StatusBadge>Withdrawn</StatusBadge>
                       <p className="text-sm text-muted-foreground">
                         You withdrew from this event
                         {event.current_user_withdrawn_at

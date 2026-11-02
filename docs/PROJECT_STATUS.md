@@ -1,5 +1,9 @@
 # Project status snapshot
 
+**1 November 2026 implementation update:** Organization membership decisions now retain rejection/revision reasons and history, expose request-scoped applicant/guardian review, and support versioned resubmission. Admin runtime settings control coordinator/admin routing and membership/consent requirements. See [workflow, migration and validation boundaries](MEMBERSHIP_REVIEW.md). Source migration `20261101_0061` was validated on a disposable database; this is not evidence of application migration or live delivery.
+
+**30 October 2026 implementation update:** Private shared volunteer/coordinator portfolios, a combined owner profile/portfolio with separate sign-in/security settings, narrow account administration contracts, portfolio-based onboarding and migration `0054` are implemented. See [current scope and validation](PORTFOLIOS.md). This does not implement a public CV, achievements, service-hour ledger or award issuance; the dated assessment below remains historical.
+
 **Assessment:** 10 October 2026, Asia/Thimphu. **Development base:** `b6f8316a57afe42aa52b0bdd420533bbd10217d7`. The Events commit `2aa57e8` is staged without a new commit on `integrate-events`; it is not yet part of `development`. Reassess after material code changes; this file is not a live status dashboard.
 
 ## Meaning of status
@@ -66,3 +70,11 @@ Known migration head is a source graph fact; applied DB revision is unknown. Con
 3. Resolve owner-approved scope, age/date, email-change and retention rules before broad refactors.
 4. Deliver event registration, attendance, ledger and portfolio foundations before representing Vimo as a real agent.
 5. Keep this snapshot, contracts and focused module docs aligned with material changes; avoid arbitrary deadlines.
+
+
+## Skills and achievements (2 November 2026)
+
+Evidence-backed catalog skills and categorized achievements now have owner submissions, coordinator/admin review, revisions/rejection/withdrawal, retained history and profile views with explicit verification labels. Coordinator owners require national review. Category limits are administrator-managed. Deployment requires migration `20261102_0064`; see [workflow and verification details](SKILLS_AND_ACHIEVEMENTS.md). Issued programme awards and automatic recognition remain separate from submitted certificates.
+
+
+Administrator-controlled skills and achievement verification settings are implemented in migration `20261102_0065`: independent requirements, scoped reviewer routing, policy snapshots, publication without review and optimistic concurrent saves. See [verification policies](SKILLS_AND_ACHIEVEMENTS.md#administrator-verification-settings).

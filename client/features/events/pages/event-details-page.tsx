@@ -1,5 +1,6 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -14,7 +15,6 @@ import {
   AlertDialogPortal,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Label } from "@/components/ui/label"
@@ -44,7 +44,7 @@ import {
 import { validateDownloadUrl } from "@/features/management/lib/workflow"
 import { cleanDescription, richTextToPlainText } from "@/lib/description"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
-import type { EventRecord, EventStatus } from "@/features/events/api/events-api"
+import type { EventStatus } from "@/features/events/api/events-api"
 import { EventParticipantsPage } from "@/features/events/pages/event-participants-page"
 import { EventDetailsOverviewTab } from "@/features/events/components/event-details/event-details-overview-tab"
 import { EventReportTab } from "@/features/events/components/event-details/event-report-tab"
@@ -129,27 +129,6 @@ function label(value: string) {
 }
 function eventStatusLabel(status: EventStatus) {
   return status === "PENDING_APPROVAL" ? "Awaiting approval" : label(status)
-}
-function eventStatusClass(status: EventStatus) {
-  if (status === "OPEN") return "border-border bg-background text-foreground"
-  if (status === "FULL")
-    return "border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
-  if (status === "COMPLETED" || status === "ARCHIVED")
-    return "border-transparent bg-muted text-muted-foreground"
-  if (status === "PENDING_APPROVAL")
-    return "border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
-  if (status === "REJECTED" || status === "CANCELLED")
-    return "border-red-200 bg-red-100 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-  return "border-border bg-muted/50 text-muted-foreground"
-}
-function approvalStatusClass(status: EventRecord["approval_status"]) {
-  if (status === "APPROVED")
-    return "border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300"
-  if (status === "PENDING")
-    return "border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
-  if (status === "REJECTED")
-    return "border-red-200 bg-red-100 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-  return "border-border bg-muted/50 text-muted-foreground"
 }
 export function EventDetailsPage({ eventId }: { eventId: string }) {
   return (
@@ -499,8 +478,6 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     formatDate,
     label,
     eventStatusLabel,
-    eventStatusClass,
-    approvalStatusClass,
     access,
     attendanceQrs,
     downloadingAttachmentId,
@@ -577,19 +554,14 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Badge variant="outline" className={eventStatusClass(status)}>
-            {eventStatusLabel(status)}
-          </Badge>
-          <Badge
-            variant="outline"
-            className={approvalStatusClass(event.approval_status)}
-          >
+          <StatusBadge>{eventStatusLabel(status)}</StatusBadge>
+          <StatusBadge>
             {event.approval_status === "NOT_SUBMITTED"
               ? ["OPEN", "FULL"].includes(event.status)
                 ? "Not required"
                 : "Not submitted"
               : label(event.approval_status)}
-          </Badge>
+          </StatusBadge>
           {canMarkComplete && (
             <Button
               variant="outline"

@@ -1,14 +1,18 @@
+import type { OrganizationDetails } from "@/features/organizations/types/details"
 export type DirectoryItem = { id: string; name: string }
 export type RegistrationCountry = DirectoryItem & {
   iso2: string
   structured_locations_enabled: boolean
 }
-export type Organization = DirectoryItem & {
-  country_id: string | null
-  location_id: string | null
-  organization_type_id: string
-  status: string
-}
+export type Organization = DirectoryItem &
+  OrganizationDetails & {
+    logo_file_id?: string | null
+    registration_number?: string | null
+    country_id: string | null
+    location_id: string | null
+    organization_type_id: string
+    status: string
+  }
 export type RegistrationOptions = {
   consent_policy: "ALL" | "UNDER_AGE" | "NONE"
   consent_age_threshold: number
@@ -18,8 +22,8 @@ export type RegistrationOptions = {
   coordinator_email_verification_required: boolean
 }
 export type PersonalProfile = {
+  address_text: string | null
   country_id: string | null
-  qualification_id: string | null
   first_name: string | null
   last_name: string | null
   middle_name: string | null
@@ -28,8 +32,7 @@ export type PersonalProfile = {
   phone: string | null
   location_id: string | null
   marital_status: string | null
-  qualification: string | null
-  address_text: string | null
+  bio?: string | null
 }
 export type OnboardingStatus = {
   account: { created: boolean; email_verified: boolean }
@@ -45,18 +48,19 @@ export type OnboardingStatus = {
   coordinator_applications?: Application[]
 }
 export type SavedRecord = { id: string; status: string }
-export type OrganizationRequest = SavedRecord & {
-  country_id: string | null
-  organization_name: string
-  organization_type_id: string
-  location_id: string | null
-  approved_organization_id: string | null
-  address_text: string | null
-  email: string | null
-  phone: string | null
-  registration_number: string | null
-  supporting_file_id: string | null
-}
+export type OrganizationRequest = SavedRecord &
+  OrganizationDetails & {
+    logo_file_id?: string | null
+    country_id: string | null
+    organization_name: string
+    organization_type_id: string
+    location_id: string | null
+    approved_organization_id: string | null
+    email: string | null
+    phone: string | null
+    registration_number: string | null
+    supporting_file_id: string | null
+  }
 export type Application = SavedRecord & {
   application_type: "ORGANIZATION" | "ADMINISTRATIVE_AREA"
   organization_id: string | null
@@ -75,6 +79,7 @@ export type Membership = SavedRecord & {
   is_primary: boolean
 }
 export type Consent = SavedRecord & {
+  review_comment_html?: string | null
   document_file_id: string
   guardian_name?: string
   guardian_relationship?: string

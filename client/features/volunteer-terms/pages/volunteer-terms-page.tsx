@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import {
@@ -14,7 +15,6 @@ import { toast } from "sonner"
 import Link from "next/link"
 import { CalendarClock, Plus, Search } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 
@@ -105,6 +105,9 @@ export function VolunteerTermsPage() {
     currentPage * pageSize
   )
 
+  const hasFilters = Boolean(search.trim() || status !== "ALL")
+  const showEmptyCreate =
+    termsQuery.isSuccess && filtered.length === 0 && !hasFilters
   return (
     <CatalogBulkProvider
       records={visible}
@@ -166,7 +169,7 @@ export function VolunteerTermsPage() {
           </div>
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             <CatalogBulkActions />{" "}
-            {access.can("volunteer_terms.create") && (
+            {!showEmptyCreate && access.can("volunteer_terms.create") && (
               <Button
                 nativeButton={false}
                 render={<Link href="/dashboard/volunteer-terms/new" />}
@@ -186,7 +189,7 @@ export function VolunteerTermsPage() {
             <span>Volunteer terms could not be loaded.</span>
             <Button
               type="button"
-              variant="link"
+              variant="ghost"
               size="sm"
               onClick={() => void termsQuery.refetch()}
               className="ml-2 h-auto p-0"
@@ -231,7 +234,7 @@ export function VolunteerTermsPage() {
             description={
               "Volunteer terms will appear here once they have been added."
             }
-            filtered={Boolean(search.trim() || status !== "ALL")}
+            filtered={hasFilters}
             onReset={() => {
               setSearch("")
               setStatus("ALL")
@@ -317,11 +320,9 @@ export function VolunteerTermsPage() {
                             disabled={statusMutation.isPending}
                             aria-label={`${term.is_active ? "Deactivate" : "Activate"} ${term.name}`}
                           />
-                          <Badge
-                            variant={term.is_active ? "active" : "inactive"}
-                          >
+                          <StatusBadge>
                             {term.is_active ? "Active" : "Inactive"}
-                          </Badge>
+                          </StatusBadge>
                         </div>
                       </TableCell>
                       <TableCell className="px-2 py-2">

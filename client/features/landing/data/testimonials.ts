@@ -25,7 +25,7 @@ export const featuredVoices: readonly Testimonial[] = [
   {
     quote:
       "The most rewarding part is seeing young people take ownership of an idea. My role is to encourage them, help them plan and give them space to lead.",
-    role: "Organization Coordinator",
+    role: "Organization / Institution Coordinator",
     name: "Wangchen Thinley",
     location: "YHSS, Thimphu",
     image: wangchenImage,

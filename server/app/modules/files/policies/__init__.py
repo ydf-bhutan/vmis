@@ -34,6 +34,18 @@ class UploadPolicyRegistry:
                 {"image/png": frozenset({"png"}), "image/svg+xml": frozenset({"svg"})},
                 download_disposition="inline",
             ),
+            "ORGANIZATION_LOGO": UploadPolicy(
+                "ORGANIZATION_LOGO",
+                min(
+                    2 * 1024**2,
+                    settings.file_image_max_size_bytes,
+                    settings.file_max_upload_size_bytes,
+                ),
+                images,
+                extensions,
+                allow_multipart=False,
+                download_disposition="inline",
+            ),
             "USER_AVATAR": UploadPolicy(
                 "USER_AVATAR",
                 min(
@@ -78,20 +90,41 @@ class UploadPolicyRegistry:
                 images | {"application/pdf"},
                 extensions,
             )
-        media_extensions = {
-            "application/pdf": extensions["application/pdf"],
-            "audio/mpeg": frozenset({"mp3"}),
-            "audio/mp4": frozenset({"m4a"}),
-            "audio/ogg": frozenset({"ogg"}),
-            "video/mp4": frozenset({"mp4"}),
-            "video/quicktime": frozenset({"mov"}),
-            "video/webm": frozenset({"webm"}),
-        }
+        self._policies["ORGANIZATION_REGISTRATION_CERTIFICATE"] = UploadPolicy(
+            "ORGANIZATION_REGISTRATION_CERTIFICATE",
+            min(10 * 1024**2, settings.file_max_upload_size_bytes),
+            frozenset({"application/pdf"}),
+            {"application/pdf": frozenset({"pdf"})},
+        )
+        self._policies["PORTFOLIO_EVIDENCE"] = UploadPolicy(
+            "PORTFOLIO_EVIDENCE",
+            min(10 * 1024**2, settings.file_max_upload_size_bytes),
+            frozenset({"application/pdf"}),
+            {"application/pdf": frozenset({"pdf"})},
+        )
         self._policies["RESOURCE_ATTACHMENT"] = UploadPolicy(
             "RESOURCE_ATTACHMENT",
             min(10 * 1024**2, settings.file_max_upload_size_bytes),
-            frozenset(media_extensions),
-            media_extensions,
+            frozenset(
+                {
+                    "application/pdf",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                }
+            ),
+            {
+                "application/pdf": frozenset({"pdf"}),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": frozenset(
+                    {"docx"}
+                ),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": frozenset(
+                    {"xlsx"}
+                ),
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation": frozenset(
+                    {"pptx"}
+                ),
+            },
         )
 
     def register(self, policy: UploadPolicy) -> None:

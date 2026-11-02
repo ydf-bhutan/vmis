@@ -128,7 +128,7 @@ hard-delete workflow APIs.
 Multiple affiliations are permitted; one ACTIVE primary affiliation per user is
 enforced in PostgreSQL. An authorized Cluster Coordinator or Admin can approve/reject
 pending membership. Owner actions make an ACTIVE membership primary or leave it.
-Rejected affiliation uses REMOVED; leaving uses LEFT, without deleting history.
+Rejection uses REJECTED; corrections use REVISION_REQUIRED with explicit owner resubmission. Leaving/withdrawal uses LEFT, without deleting history. Decisions/resubmission require the current membership version. Rich reasons and actions are retained; see [membership review](../../docs/MEMBERSHIP_REVIEW.md).
 
 Consent contains guardian contact data and a private READY file reference.
 It starts PENDING and moves to VERIFIED, REVISION_REQUIRED or REJECTED. Rejected
@@ -139,7 +139,7 @@ are rejected. Pending/revision consent blocks participation when consent is requ
 
 Review authorization requires permission plus an effective current assignment and
 active, unexpired coordinator role. Cluster review requires the Volunteer's current
-ACTIVE primary affiliation to the same ACTIVE organization as the consent.
+PENDING, REVISION_REQUIRED or ACTIVE primary affiliation to the same ACTIVE organization as the consent. Runtime admin settings can direct reviews to administrators only; after the first runtime save, coordinator/admin routing replaces the legacy area fallback described below.
 Unrelated coordinators receive 403 for direct details/review/download; scoped list
 queries exclude those records. Optional Dzongkhag fallback checks the organization's
 location or personal location against the active assigned area subtree and applies

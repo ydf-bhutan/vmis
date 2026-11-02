@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import {
@@ -26,7 +27,6 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import { Badge } from "@/components/ui/badge"
 
 import { useOrganizationTypesQuery } from "@/features/organization-types/hooks/use-organization-types"
 import {
@@ -97,6 +97,9 @@ export function OrganizationTypesPage() {
     currentPage * pageSize
   )
 
+  const hasFilters = Boolean(search.trim() || range !== "ALL")
+  const showEmptyCreate =
+    organizationTypesQuery.isSuccess && filtered.length === 0 && !hasFilters
   return (
     <CatalogBulkProvider
       records={visible.map((row) => ({ ...row, is_active: row.active }))}
@@ -125,11 +128,11 @@ export function OrganizationTypesPage() {
         <div className="mb-6 flex flex-wrap justify-between">
           <div>
             <PageTitle icon={Building2}>
-              Organization/Institution Type
+              Organization / Institution Type
             </PageTitle>
             <p className="mt-1 text-sm text-muted-foreground">
-              Manage the types used to classify organizations and institutions
-              in VMIS.
+              Manage the types used to classify Organizations / Institutions in
+              VMIS.
             </p>
           </div>
         </div>
@@ -145,7 +148,7 @@ export function OrganizationTypesPage() {
                   setPage(1)
                 }}
                 placeholder="Search types"
-                aria-label="Search organization/institution types"
+                aria-label="Search organization / institution types"
                 className="bg-card pl-9"
               />
             </div>
@@ -179,14 +182,16 @@ export function OrganizationTypesPage() {
             >
               Import browser records
             </Button>
-            <Button
-              nativeButton={false}
-              render={<Link href="/dashboard/organization-types/new" />}
-              className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-            >
-              <Plus className="size-4" />
-              Add Type
-            </Button>
+            {!showEmptyCreate && (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/organization-types/new" />}
+                className="gap-2 bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
+              >
+                <Plus className="size-4" />
+                Add Type
+              </Button>
+            )}
           </div>
         </div>
         {organizationTypesQuery.isError && !organizationTypes?.length ? (
@@ -194,7 +199,7 @@ export function OrganizationTypesPage() {
             role="alert"
             className="rounded-lg border border-border bg-card p-5"
           >
-            <p>Organization types could not be loaded.</p>
+            <p>Organization / Institution types could not be loaded.</p>
             <Button
               variant="outline"
               className="mt-3"
@@ -206,7 +211,7 @@ export function OrganizationTypesPage() {
         ) : organizationTypes === null ? (
           <div
             role="status"
-            aria-label="Loading organization/institution types"
+            aria-label="Loading organization / institution types"
             className="space-y-3 rounded-lg border border-border bg-card p-4"
           >
             {Array.from({ length: 7 }, (_, index) => (
@@ -216,11 +221,11 @@ export function OrganizationTypesPage() {
         ) : filtered.length === 0 ? (
           <ListEmptyState
             icon={Building2}
-            title={"No organization types yet"}
+            title={"No organization / institution types yet"}
             description={
-              "Organization types will appear here once they have been added."
+              "Organization / Institution types will appear here once they have been added."
             }
-            filtered={Boolean(search.trim() || range !== "ALL")}
+            filtered={hasFilters}
             onReset={() => {
               setSearch("")
               setRange("ALL")
@@ -328,19 +333,15 @@ export function OrganizationTypesPage() {
                               }
                             }}
                           />
-                          <Badge
-                            variant={
-                              organizationType.active ? "active" : "inactive"
-                            }
-                          >
+                          <StatusBadge>
                             {organizationType.active ? "Active" : "Inactive"}
-                          </Badge>
+                          </StatusBadge>
                         </div>
                       </TableCell>
                       <TableCell className="px-3 py-2">
                         <CatalogRowActions
                           name={organizationType.name}
-                          singular="Organization/institution type"
+                          singular="Organization / Institution type"
                           editHref={`/dashboard/organization-types/${organizationType.id}/edit`}
                           canEdit={access.can("organizations.types.manage")}
                           canDelete={access.can("organizations.types.delete")}
@@ -366,8 +367,8 @@ export function OrganizationTypesPage() {
           </div>
         )}
         <p className="mt-3 text-xs text-muted-foreground">
-          Active types are available when registering an organization or
-          institution.
+          Active types are available when registering an Organization /
+          Institution.
         </p>
       </main>
     </CatalogBulkProvider>

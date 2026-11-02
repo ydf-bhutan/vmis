@@ -1,17 +1,16 @@
 "use client"
+import Link from "next/link"
+import { ReviewAvatar } from "@/features/management/components/review-avatar"
+import { ReviewRecordLink } from "@/features/management/components/review-record-link"
 import { ShieldCheck } from "lucide-react"
+import { ConsentReviewPage } from "./consent-review-page"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
-import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
-import {
-  useConsents,
-  useConsent,
-  useReviewConsent,
-} from "../hooks/use-volunteer-consents"
+import { useConsents } from "../hooks/use-volunteer-consents"
 import {
   ManagementPage,
   FilterBar,
@@ -23,21 +22,10 @@ import {
   TableRow,
   TableCell,
   WorkflowStatus,
-  ActionMenu,
-  RecordPage,
-  DetailFields,
-  RelatedPerson,
-  RelatedVolunteer,
-  WorkflowHistory,
-  DocumentAction,
-  ReviewActions,
   SubmittedDates,
   submittedRange,
 } from "@/features/management/components/workflow-ui"
-import {
-  OrganizationChoice,
-  OrganizationName,
-} from "@/features/management/components/management-selectors"
+import { OrganizationChoice } from "@/features/management/components/management-selectors"
 import {
   formatDate,
   workflowLabel,
@@ -94,13 +82,12 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
   }
   if (selected)
     return (
-      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
-        <ConsentDetails
-          mode={mode}
-          id={selected}
-          onClose={() => setSelected("")}
-        />
-      </main>
+      <ConsentReviewPage
+        key={selected}
+        mode={mode}
+        id={selected}
+        onClose={() => setSelected("")}
+      />
     )
   const hasFilters = Boolean(
     [search.trim(), status, organization?.id, from, to].filter(Boolean)
@@ -111,8 +98,8 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
       title="Consent Verification"
       description={
         mode === "admin"
-          ? "Review signed parent or guardian consent and help volunteers get ready to participate."
-          : "Review signed consent for volunteers in your assigned organizations."
+          ? "Review parent or guardian consent and help volunteers get ready to participate."
+          : "Review consent for volunteers in your assigned organizations / institutions."
       }
     >
       <FilterBar
@@ -123,8 +110,6 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
         onClear={clear}
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
-        total={query.data?.meta.total_items}
-        noun="consent forms"
         advanced={
           <>
             {mode === "admin" && access.can("organizations.read") && (
@@ -202,7 +187,7 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
         <RecordsTable
           headers={[
             "Volunteer consent",
-            "Organization",
+            "Organization / Institution",
             "Submitted",
             "Status",
             "Actions",
@@ -219,19 +204,34 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
           {query.data?.data.map((row) => (
             <TableRow key={row.id}>
               <TableCell>
-                <Button variant="link" onClick={() => setSelected(row.id)}>
-                  Review volunteer consent
-                </Button>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Reference {row.id.slice(0, 8).toUpperCase()}
-                </p>
+                <div className="flex min-w-0 items-center gap-3">
+                  <ReviewAvatar
+                    name={row.volunteer_name || "Volunteer"}
+                    fileId={row.avatar_file_id}
+                    path={`/api/v1/${mode}/volunteer-consents/${encodeURIComponent(row.id)}/avatar-url`}
+                  />
+                  <div className="min-w-0">
+                    <Link
+                      href={`/dashboard/volunteer-consents/${encodeURIComponent(row.id)}`}
+                      className="font-medium hover:underline"
+                    >
+                      {row.volunteer_name || "Review volunteer consent"}
+                    </Link>
+                    {row.volunteer_email && (
+                      <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+                        {row.volunteer_email}
+                      </p>
+                    )}
+                  </div>
+                </div>
               </TableCell>
               <TableCell>
-                {row.organization_id
-                  ? organization?.id === row.organization_id
-                    ? organization.name
-                    : "View in details"
-                  : "Independent volunteer"}
+                {row.organization_name ||
+                  (row.organization_id
+                    ? organization?.id === row.organization_id
+                      ? organization.name
+                      : "View in details"
+                    : "Independent volunteer")}
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 {formatDate(row.submitted_at)}
@@ -240,11 +240,9 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
                 <WorkflowStatus status={row.status} />
               </TableCell>
               <TableCell>
-                <ActionMenu
-                  name="volunteer consent"
-                  actions={[
-                    { label: "Review", run: () => setSelected(row.id) },
-                  ]}
+                <ReviewRecordLink
+                  name={row.volunteer_name || "volunteer consent"}
+                  href={`/dashboard/volunteer-consents/${encodeURIComponent(row.id)}`}
                 />
               </TableCell>
             </TableRow>
@@ -252,112 +250,5 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
         </RecordsTable>
       </QueryState>
     </ManagementPage>
-  )
-}
-function ConsentDetails({
-  mode,
-  id,
-  onClose,
-}: {
-  mode: ConsentMode
-  id: string
-  onClose: () => void
-}) {
-  const currentUser = useCurrentUser()
-  const access = usePermissions(),
-    query = useConsent(mode, id),
-    mutation = useReviewConsent(),
-    row = query.data
-  const canUseReview = access.can(
-    ["volunteers.consents.admin_override", "volunteers.consents.read_scoped"],
-    "any"
-  )
-  return (
-    <RecordPage
-      title="Parent / Guardian Consent"
-      description="Review Volunteer information, the signed document, and previous reviews."
-      onClose={onClose}
-      pending={mutation.isPending}
-    >
-      <QueryState
-        loading={query.isPending}
-        error={query.error}
-        retry={() => void query.refetch()}
-      >
-        {row && (
-          <div className="space-y-6">
-            <DetailFields
-              fields={[
-                [
-                  "Volunteer",
-                  <RelatedVolunteer
-                    key="volunteer"
-                    mode={mode}
-                    id={row.volunteer_user_id}
-                  />,
-                ],
-                [
-                  "Organization",
-                  <OrganizationName
-                    key="organization"
-                    id={row.organization_id}
-                  />,
-                ],
-                ["Parent / guardian", row.guardian_name],
-                ["Relationship", row.guardian_relationship],
-                ["Phone", row.guardian_phone],
-                ["Email", row.guardian_email],
-                ["Submitted", formatDate(row.submitted_at)],
-                ["Status", <WorkflowStatus key="status" status={row.status} />],
-                ["Reviewed", formatDate(row.reviewed_at)],
-                [
-                  "Reviewed by",
-                  row.reviewed_by_user_id ? (
-                    <RelatedPerson
-                      key="reviewer"
-                      id={row.reviewed_by_user_id}
-                    />
-                  ) : (
-                    "—"
-                  ),
-                ],
-                ["Latest comment", row.review_comment],
-              ]}
-            />
-            <DocumentAction
-              fileId={row.document_file_id}
-              path={`/api/v1/${mode}/volunteer-consents/${encodeURIComponent(id)}/document-url`}
-              label="View Signed Consent Document"
-            />
-            <WorkflowHistory actions={row.actions} />
-            {canUseReview &&
-            currentUser.data &&
-            row.volunteer_user_id !== currentUser.data.id ? (
-              <ReviewActions
-                status={row.status}
-                prefix="volunteers.consents"
-                positive="verify"
-                pending={mutation.isPending}
-                description="Confirm that you have reviewed the submitted parent or guardian consent document."
-                mutate={(action, comment) => {
-                  if (action === "approve")
-                    throw new Error("Invalid consent action")
-                  return mutation.mutateAsync({
-                    mode,
-                    id,
-                    action,
-                    comment: comment || undefined,
-                  })
-                }}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Your consent access is read-only.
-              </p>
-            )}
-          </div>
-        )}
-      </QueryState>
-    </RecordPage>
   )
 }

@@ -6,6 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.modules.files.routers.dependencies import get_file_service
+from app.modules.files.services import FileService
 from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -186,8 +188,9 @@ async def create(
     data: OrganizationCreate,
     actor: WorkflowActor = Depends(require_actor_permission("organizations.create")),
     db: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
 ):
-    return {"data": await service.create(db, actor, data)}
+    return {"data": await service.create(db, actor, data, files)}
 
 
 @router.get(
@@ -222,8 +225,9 @@ async def update(
     data: OrganizationUpdate,
     actor: WorkflowActor = Depends(require_actor_permission("organizations.update")),
     db: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
 ):
-    return {"data": await service.update(db, actor, organization_id, data)}
+    return {"data": await service.update(db, actor, organization_id, data, files)}
 
 
 @router.post(

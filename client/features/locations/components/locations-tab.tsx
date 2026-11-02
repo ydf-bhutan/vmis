@@ -100,7 +100,6 @@ export function LocationsTab({
           description="Select a country to manage its geographic areas."
           onRefresh={() => void types.refetch()}
           refreshing={types.isFetching}
-          noun="locations"
         >
           <div className="w-full sm:max-w-sm">{countryControl}</div>
         </LocationToolbar>
@@ -151,6 +150,8 @@ export function LocationsTab({
       rootOnly && !tree,
     ].filter(Boolean).length || page > 1
   )
+  const showEmptyCreate =
+    query.isSuccess && types.isSuccess && !query.data.data.length && !hasFilters
   return (
     <CatalogBulkProvider
       records={query.data?.data ?? []}
@@ -183,7 +184,7 @@ export function LocationsTab({
           action={
             <>
               <CatalogBulkActions />
-              {access.can("locations.areas.create") ? (
+              {!showEmptyCreate && access.can("locations.areas.create") ? (
                 <Button onClick={() => setEdit(null)}>
                   <Plus />
                   Add Location
@@ -211,8 +212,6 @@ export function LocationsTab({
             void types.refetch()
           }}
           refreshing={query.isFetching || types.isFetching}
-          total={query.data?.meta.total_items}
-          noun={tree ? "root locations" : "locations"}
           filters={
             <>
               {countryControl}
@@ -378,7 +377,7 @@ export function LocationsTab({
                     {row.parent_id ? (
                       row.is_active ? (
                         <Button
-                          variant="link"
+                          variant="ghost"
                           size="sm"
                           onClick={() => setPath(row)}
                         >

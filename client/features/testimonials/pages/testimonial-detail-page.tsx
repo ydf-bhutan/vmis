@@ -1,5 +1,6 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -7,7 +8,6 @@ import { ArrowLeft, MessageSquareQuote } from "lucide-react"
 import { toast } from "sonner"
 
 import { PageTitle } from "@/components/page-title"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -25,17 +25,6 @@ function formatDateTime(value: string | null) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(value))
-}
-
-const statusStyles: Record<TestimonialStatus, string> = {
-  PENDING:
-    "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300",
-  PUBLISHED:
-    "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300",
-  REJECTED:
-    "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300",
-  UNPUBLISHED:
-    "border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300",
 }
 
 function statusLabel(status: TestimonialStatus) {
@@ -158,9 +147,7 @@ export function TestimonialDetailPage({
       <Card className="mt-5 gap-0 py-0">
         <header className="border-b px-5 py-5 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className={statusStyles[record.status]}>
-              {statusLabel(record.status)}
-            </Badge>
+            <StatusBadge>{statusLabel(record.status)}</StatusBadge>
             <span className="text-xs text-muted-foreground">
               {record.user_type}
             </span>
@@ -203,18 +190,29 @@ export function TestimonialDetailPage({
             <section>
               <h3 className="text-sm font-semibold">Status History</h3>
               {record.status_events.length ? (
-                <ol className="mt-3 space-y-3 border-l pl-4">
+                <ol className="mt-4 ml-1 space-y-5 border-l border-border pl-5">
                   {record.status_events.map((event) => (
-                    <li key={event.id}>
-                      <p className="text-sm font-medium">
+                    <li key={event.id} className="relative min-w-0 space-y-1">
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-1 left-[-1.55rem] size-2.5 rounded-full border-2 border-primary bg-background"
+                      />
+                      <p className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
                         {(event.from_status as TestimonialStatus | null) ||
                           "New"}{" "}
                         to {event.to_status}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <time
+                        dateTime={event.created_at}
+                        className="block text-xs leading-5 text-muted-foreground"
+                      >
                         {formatDateTime(event.created_at)}
-                        {event.actor_name ? ` by ${event.actor_name}` : ""}
-                      </p>
+                      </time>
+                      {event.actor_name ? (
+                        <p className="text-xs leading-5 text-muted-foreground">
+                          {event.actor_name}
+                        </p>
+                      ) : null}
                     </li>
                   ))}
                 </ol>

@@ -1,5 +1,6 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -26,7 +27,6 @@ import {
   AlertDialogPortal,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
@@ -104,28 +104,6 @@ function statusLabel(status: EventStatus) {
       ? "Open"
       : status.charAt(0) + status.slice(1).toLowerCase().replaceAll("_", " ")
 }
-function statusBadgeClass(status: EventStatus) {
-  if (status === "OPEN") return "border-border bg-background text-foreground"
-  if (status === "FULL")
-    return "border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
-  if (status === "COMPLETED")
-    return "border-transparent bg-muted text-muted-foreground"
-  if (status === "PENDING_APPROVAL")
-    return "border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
-  if (status === "REJECTED" || status === "CANCELLED")
-    return "border-red-200 bg-red-100 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-  return "border-border bg-muted/50 text-muted-foreground"
-}
-
-function approvalBadgeClass(status: EventRecord["approval_status"]) {
-  if (status === "APPROVED")
-    return "border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300"
-  if (status === "PENDING")
-    return "border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
-  if (status === "REJECTED")
-    return "border-red-200 bg-red-100 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-  return "border-border bg-muted/50 text-muted-foreground"
-}
 
 export function EventsPage() {
   return (
@@ -157,6 +135,11 @@ function EventsContent() {
     sort_order: "asc" as const,
   }
   const eventsQuery = useEvents(filters)
+  const hasFilters = Boolean(
+    search.trim() || status !== "ALL" || approval !== "ALL" || page > 1
+  )
+  const showEmptyCreate =
+    eventsQuery.isSuccess && !eventsQuery.data.data.length && !hasFilters
   const summaryQuery = useEventSummary()
   const mutation = useMutation({
     mutationFn: async ({ kind, event }: Exclude<DialogAction, null>) => {
@@ -281,6 +264,7 @@ function EventsContent() {
       <ListToolbar
         className="mb-4"
         actions={
+          !showEmptyCreate &&
           access.can("events.create") && (
             <Button
               nativeButton={false}
@@ -399,9 +383,7 @@ function EventsContent() {
           icon={CalendarDays}
           title={"No events yet"}
           description={"Events will appear here once they have been created."}
-          filtered={Boolean(
-            search.trim() || status !== "ALL" || approval !== "ALL" || page > 1
-          )}
+          filtered={hasFilters}
           onReset={() => {
             setSearch("")
             setStatus("ALL")
@@ -492,25 +474,17 @@ function EventsContent() {
                     <TableCell>{event.participated_count}</TableCell>
                     <TableCell>{durationLabel(event)}</TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={statusBadgeClass(event.status)}
-                      >
-                        {statusLabel(event.status)}
-                      </Badge>
+                      <StatusBadge>{statusLabel(event.status)}</StatusBadge>
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={approvalBadgeClass(event.approval_status)}
-                      >
+                      <StatusBadge>
                         {event.approval_status === "NOT_SUBMITTED"
                           ? ["OPEN", "FULL"].includes(event.status)
                             ? "Not required"
                             : "—"
                           : event.approval_status.charAt(0) +
                             event.approval_status.slice(1).toLowerCase()}
-                      </Badge>
+                      </StatusBadge>
                     </TableCell>
                     <TableCell className="text-right">
                       <DropdownMenu>

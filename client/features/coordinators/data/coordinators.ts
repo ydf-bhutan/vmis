@@ -7,7 +7,7 @@ import wangchenImage from "@/assets/home-page/voice-wangchen.webp"
 export type Coordinator = {
   id: string
   name: string
-  role: "Dzongkhag Coordinator" | "Organization Coordinator"
+  role: "Dzongkhag Coordinator" | "Organization / Institution Coordinator"
   dzongkhag: string
   organization: string | null
   location: string
@@ -31,7 +31,7 @@ export const coordinators: readonly Coordinator[] = [
   {
     id: "wangchen-thinley",
     name: "Wangchen Thinley",
-    role: "Organization Coordinator",
+    role: "Organization / Institution Coordinator",
     dzongkhag: "Thimphu",
     organization: "YHSS Thimphu",
     location: "YHSS Thimphu",

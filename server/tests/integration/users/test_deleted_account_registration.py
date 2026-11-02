@@ -11,8 +11,8 @@ from app.modules.auth.services.auth import (
     rotate_refresh,
     set_password_from_account_token,
 )
-from app.modules.organizations.models import OrganizationMembership
 from app.modules.onboarding.services.email_verification import token_for
+from app.modules.organizations.models import OrganizationMembership
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
 from tests.support import onboarding as flows
@@ -91,13 +91,37 @@ async def test_deleted_user_registers_again_without_inheriting_history_or_creden
         as_user="anonymous",
         expected=401,
     )
-    await flows.call(w, "POST", "/auth/login", {"email": email, "password": payload["password"]}, as_user="anonymous", expected=403)
-    verification = await flows.call(w, "POST", "/auth/email-verification/session", {"email": email, "password": payload["password"]}, as_user="anonymous")
-    verification_headers = {"Authorization": f"Bearer {verification['verification_token']}"}
-    challenge = await w["client"].post("/api/v1/auth/email-verification/request", headers=verification_headers)
+    await flows.call(
+        w,
+        "POST",
+        "/auth/login",
+        {"email": email, "password": payload["password"]},
+        as_user="anonymous",
+        expected=403,
+    )
+    verification = await flows.call(
+        w,
+        "POST",
+        "/auth/email-verification/session",
+        {"email": email, "password": payload["password"]},
+        as_user="anonymous",
+    )
+    verification_headers = {
+        "Authorization": f"Bearer {verification['verification_token']}"
+    }
+    challenge = await w["client"].post(
+        "/api/v1/auth/email-verification/request", headers=verification_headers
+    )
     assert challenge.status_code == 200
     challenge_id = challenge.json()["data"]["verification_id"]
-    verified = await w["client"].post("/api/v1/auth/email-verification/confirm", headers=verification_headers, json={"verification_id": challenge_id, "code": token_for(uuid.UUID(challenge_id), w["settings"])})
+    verified = await w["client"].post(
+        "/api/v1/auth/email-verification/confirm",
+        headers=verification_headers,
+        json={
+            "verification_id": challenge_id,
+            "code": token_for(uuid.UUID(challenge_id), w["settings"]),
+        },
+    )
     assert verified.status_code == 200
     login = await flows.call(
         w,

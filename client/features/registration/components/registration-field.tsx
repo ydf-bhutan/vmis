@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useFieldValidation } from "@/hooks/use-field-validation"
 import type { CountryCode } from "libphonenumber-js/max"
 import { registrationPhoneError } from "@/features/registration/lib/phone"
 import { Eye, EyeOff } from "lucide-react"
@@ -34,11 +35,13 @@ export type RegistrationFieldProps<Name extends string = string> = {
   onChange: (name: Name, value: string) => void
   error?: string
   required?: boolean
+  optional?: boolean
+  validate?: (value: string) => string | undefined
   options?: readonly (string | { label: string; value: string })[]
   disabled?: boolean
   searchable?: boolean
   placeholder?: string
-  type?: "text" | "email" | "tel" | "date" | "password" | "textarea"
+  type?: "text" | "email" | "tel" | "date" | "password" | "textarea" | "url"
   autoComplete?: string
   inputMode?: React.ComponentProps<"input">["inputMode"]
   description?: string
@@ -46,6 +49,7 @@ export type RegistrationFieldProps<Name extends string = string> = {
   max?: string
   phoneCountry?: CountryCode
   onPhoneCountryChange?: (country: CountryCode) => void
+  validatePhoneOnBlur?: boolean
 }
 
 export function RegistrationField<Name extends string>({
@@ -55,6 +59,8 @@ export function RegistrationField<Name extends string>({
   onChange,
   error,
   required,
+  optional,
+  validate,
   options,
   placeholder,
   type = "text",
@@ -67,13 +73,16 @@ export function RegistrationField<Name extends string>({
   searchable,
   phoneCountry,
   onPhoneCountryChange,
+  validatePhoneOnBlur = true,
 }: RegistrationFieldProps<Name>) {
   const [showPassword, setShowPassword] = useState(false)
   const [phoneTouched, setPhoneTouched] = useState(false)
+  const validation = useFieldValidation(value, error, validate)
+  const [selectOpen, setSelectOpen] = useState(false)
   const fieldError =
-    (type === "tel" && value && phoneTouched
+    (type === "tel" && value && phoneTouched && validatePhoneOnBlur
       ? registrationPhoneError(value, phoneCountry)
-      : undefined) || error
+      : undefined) || validation.error
   const describedBy =
     [description && `${name}-help`, fieldError && `${name}-error`]
       .filter(Boolean)
@@ -96,19 +105,27 @@ export function RegistrationField<Name extends string>({
     autoComplete,
     inputMode,
     disabled,
+    onBlur: validation.onBlur,
     onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
       onChange(name, event.target.value),
   }
   return (
-    <Field data-invalid={Boolean(fieldError)}>
+    <Field data-field-name={name} data-invalid={Boolean(fieldError)}>
       <FieldLabel htmlFor={name}>
         {label}
         {required && <span aria-hidden="true">*</span>}
+        {!required && optional && (
+          <span className="font-normal text-muted-foreground">(optional)</span>
+        )}
       </FieldLabel>
       {options ? (
         <Select
           disabled={disabled}
           value={value || null}
+          onOpenChange={(open) => {
+            setSelectOpen(open)
+            if (!open) validation.onBlur()
+          }}
           onValueChange={(selected) => onChange(name, selected ?? "")}
           items={options.map((option) =>
             typeof option === "string"
@@ -120,7 +137,10 @@ export function RegistrationField<Name extends string>({
             id={name}
             className="w-full"
             aria-required={required}
-            aria-invalid={Boolean(error)}
+            aria-invalid={Boolean(fieldError)}
+            onBlur={() => {
+              if (!selectOpen) validation.onBlur()
+            }}
             aria-describedby={describedBy}
           >
             <SelectValue
@@ -142,6 +162,8 @@ export function RegistrationField<Name extends string>({
         <Textarea
           disabled={disabled}
           {...props}
+          required={required}
+          onBlur={validation.onBlur}
           maxLength={maxLength ?? 2000}
           placeholder={placeholder}
           onChange={(event) => onChange(name, event.target.value)}
@@ -153,7 +175,10 @@ export function RegistrationField<Name extends string>({
           label={label}
           country={phoneCountry}
           onCountryChange={onPhoneCountryChange}
-          onBlur={() => setPhoneTouched(true)}
+          onBlur={() => {
+            setPhoneTouched(true)
+            validation.onBlur()
+          }}
           onChange={(phone) => onChange(name, phone)}
         />
       ) : type === "password" ? (

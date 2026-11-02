@@ -40,8 +40,10 @@ docs: |
   | --- | --- | --- | --- |
   | `page` | query | False | integer; minimum=1; default=1 |
   | `page_size` | query | False | integer; minimum=1; maximum=100; default=20 |
+  | `search` | query | False | string; maximum=255; matches Organization / Institution name or acronym |
+  | `status` | query | False | one of `PENDING`, `APPROVED`, `REJECTED`, `REVISION_REQUIRED`, `CANCELLED` |
 
-  Collection examples omit optional filters: add these query parameters in the client. Pagination defaults to page=1/page_size=20. Submission date filters require an explicit timezone, for example 2026-10-06T00:00:00Z.
+  Search and status filters apply only to the authenticated applicant's requests. Results are ordered newest first. Pagination defaults to page=1/page_size=20.
 
   ## Response
 

@@ -1,5 +1,7 @@
 """Own-account image attachment, retirement and private display access."""
 
+import uuid
+
 from fastapi import HTTPException
 from sqlalchemy import select
 
@@ -79,16 +81,21 @@ async def update_avatar(
 
 
 async def avatar_download(
-    service: FileService, actor: WorkflowActor
+    service: FileService, actor: WorkflowActor, *, user_id: uuid.UUID | None = None
 ) -> DownloadResponse | None:
-    profile = await service.db.get(UserProfile, actor.user_id)
+    """A supplied user_id must first be authorized through its owning domain record."""
+    owner_id = user_id if user_id is not None else actor.user_id
+    user = await service.db.get(User, owner_id)
+    if user is None or user.deleted_at is not None:
+        return None
+    profile = await service.db.get(UserProfile, owner_id)
     if not profile or not profile.profile_image_file_id:
         return None
 
     async def authorize(file: File) -> bool:
         return (
             file.id == profile.profile_image_file_id
-            and file.uploaded_by_user_id == actor.user_id
+            and file.uploaded_by_user_id == owner_id
             and file.purpose == "USER_AVATAR"
             and not file.is_temporary
         )

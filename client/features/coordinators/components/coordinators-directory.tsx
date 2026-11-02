@@ -36,7 +36,7 @@ const dzongkhagItems = [
   ...dzongkhags.map((name) => ({ value: name, label: name })),
 ]
 const organizationItems = [
-  { value: "all", label: "All organizations" },
+  { value: "all", label: "All organizations / institutions" },
   ...organizations.map((name) => ({ value: name, label: name })),
 ]
 
@@ -148,8 +148,8 @@ export function CoordinatorsDirectory() {
                   type="search"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search by name or organization"
-                  aria-label="Search by name or organization"
+                  placeholder="Search by name or organization / institution"
+                  aria-label="Search by name or organization / institution"
                   className="border bg-white pl-10"
                 />
               </div>
@@ -184,7 +184,7 @@ export function CoordinatorsDirectory() {
               >
                 <SelectTrigger
                   id="coordinator-organization"
-                  aria-label="Filter by organization"
+                  aria-label="Filter by organization / institution"
                   className="border bg-white px-3.5"
                 >
                   <SelectValue />

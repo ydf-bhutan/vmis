@@ -4,6 +4,7 @@ import { PageTitle } from "@/components/page-title"
 import { LoginForm } from "@/features/auth/components/login-form"
 import { GuestGate } from "@/features/auth/components/guest-gate"
 import { Header } from "@/components/header"
+import { VerificationResumeGate } from "@/features/registration/components/verification-resume-gate"
 import roundedHills from "@/assets/abstract-rounded-hills.webp"
 
 export default function LoginPage() {
@@ -40,7 +41,9 @@ export default function LoginPage() {
                 Welcome to VMIS
               </PageTitle>
             </div>
-            <LoginForm />
+            <VerificationResumeGate loginPage>
+              <LoginForm />
+            </VerificationResumeGate>
           </section>
         </main>
       </div>

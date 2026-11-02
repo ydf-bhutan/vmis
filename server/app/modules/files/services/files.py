@@ -418,7 +418,7 @@ class FileService:
         if file.is_temporary and (not file.expires_at or file.expires_at <= utcnow()):
             raise HTTPException(409, "Temporary file has expired")
 
-    async def _download(self, file: File) -> DownloadResponse:
+    async def _download(self, file: File, *, preview: bool = False) -> DownloadResponse:
         self.require_ready(file)
         try:
             info = await self.storage.head_object(file.bucket, file.object_key)
@@ -443,9 +443,36 @@ class FileService:
         if ttl < 1:
             raise HTTPException(409, "Temporary file has expired")
         inline = self.policies.get(file.purpose).download_disposition == "inline"
-        inline_types = {"image/png", "image/svg+xml"} if file.purpose == "BADGE_ARTWORK" else {"image/jpeg", "image/png"}
-        validation_key = "badge_artwork_validated" if file.purpose == "BADGE_ARTWORK" else "avatar_validated"
-        if inline and (file.detected_mime_type not in inline_types or not file.attributes or file.attributes.get(validation_key) is not True):
+        if preview:
+            if file.purpose not in {
+                "GUARDIAN_CONSENT",
+                "PORTFOLIO_EVIDENCE",
+            } or file.detected_mime_type not in {
+                "application/pdf",
+                "image/jpeg",
+                "image/png",
+            }:
+                raise HTTPException(422, "This file cannot be previewed")
+            inline = True
+        inline_types = (
+            {"image/png", "image/svg+xml"}
+            if file.purpose == "BADGE_ARTWORK"
+            else {"image/jpeg", "image/png"}
+        )
+        validation_key = (
+            "badge_artwork_validated"
+            if file.purpose == "BADGE_ARTWORK"
+            else "avatar_validated"
+        )
+        if (
+            inline
+            and not preview
+            and (
+                file.detected_mime_type not in inline_types
+                or not file.attributes
+                or file.attributes.get(validation_key) is not True
+            )
+        ):
             raise HTTPException(409, "Image has not been verified for inline display")
         url = await self.storage.generate_presigned_get_url(
             file.bucket,
@@ -481,12 +508,13 @@ class FileService:
         *,
         actor: FileActor,
         authorize: Callable[[File], Awaitable[bool]],
+        preview: bool = False,
     ) -> DownloadResponse:
         """Internal only: the future domain must authorize this exact file record."""
         file = await repo.get_file(self.db, file_id, lock=True)
         if file is None or not await authorize(file):
             raise HTTPException(404, "File not found")
-        result = await self._download(file)
+        result = await self._download(file, preview=preview)
         audit("domain_download_authorized", file_id, actor.user_id)
         return result
 

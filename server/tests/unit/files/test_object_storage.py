@@ -88,6 +88,53 @@ async def test_avatar_presign_uses_image_mime_and_rejects_active_content(sdk):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mime", ["application/pdf", "image/jpeg", "image/png"])
+async def test_document_preview_presign_keeps_mime_disposition_and_version(sdk, mime):
+    backend, _ = sdk
+    url = await backend.generate_presigned_get_url(
+        "vmis-private",
+        "verified-consent",
+        'inline; filename="consent"',
+        300,
+        version_id="verified-version",
+        response_content_type=mime,
+    )
+    parsed = urlsplit(url)
+    query = parse_qs(parsed.query)
+    assert parsed.scheme == "https" and parsed.netloc == "storage.test"
+    assert query["response-content-type"] == [mime]
+    assert query["response-content-disposition"] == ['inline; filename="consent"']
+    assert query["versionId"] == ["verified-version"]
+    assert query["X-Amz-Expires"] == ["300"]
+    assert query["X-Amz-Algorithm"] == ["AWS4-HMAC-SHA256"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "mime",
+    [
+        "text/html",
+        "image/svg+xml",
+        "application/javascript",
+        "application/pdf\r\nInjected: value",
+    ],
+)
+async def test_preview_presign_rejects_unsupported_types_before_signing(
+    sdk, monkeypatch, mime
+):
+    backend, _ = sdk
+
+    def unexpected_signing(**kwargs):
+        pytest.fail("An unsupported response type must not reach the SDK signer")
+
+    monkeypatch.setattr(backend.public, "generate_presigned_url", unexpected_signing)
+    with pytest.raises(ValueError, match="Unsupported download response type"):
+        await backend.generate_presigned_get_url(
+            "vmis-private", "file", "inline", 300, response_content_type=mime
+        )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("key", ["file-id", "File-Id", "FILE-ID", "fIlE-iD"])
 async def test_head_normalizes_metadata_header_names_without_changing_values(sdk, key):
     backend, stub = sdk

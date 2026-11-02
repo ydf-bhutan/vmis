@@ -25,12 +25,17 @@ class OrganizationMembership(IdentityTimestamps, Base):
     is_primary: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
     joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_comment: Mapped[str | None] = mapped_column(String(2000))
+    review_comment_html: Mapped[str | None] = mapped_column(String(12000))
+    application_message_html: Mapped[str | None] = mapped_column(String(12000))
+    version: Mapped[int] = mapped_column(default=1, server_default="1")
     approved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
     __table_args__ = (
         CheckConstraint(
-            "status IN ('PENDING','ACTIVE','INACTIVE','LEFT','REMOVED')",
+            "status IN ('PENDING','REVISION_REQUIRED','REJECTED','ACTIVE','INACTIVE','LEFT','REMOVED')",
             name="ck_org_memberships_status",
         ),
         Index(
@@ -38,8 +43,9 @@ class OrganizationMembership(IdentityTimestamps, Base):
             "user_id",
             "organization_id",
             unique=True,
-            postgresql_where=text("status IN ('PENDING','ACTIVE')"),
+            postgresql_where=text("status IN ('PENDING','REVISION_REQUIRED','ACTIVE')"),
         ),
+        CheckConstraint("version > 0", name="ck_org_membership_version"),
         Index(
             "uq_org_membership_primary",
             "user_id",

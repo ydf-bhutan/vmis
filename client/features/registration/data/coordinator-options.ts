@@ -1,3 +1,4 @@
+import { emptyOrganizationDetails } from "@/features/organizations/types/details"
 import type {
   ApplicationStep,
   CoordinatorDraft,
@@ -10,7 +11,7 @@ export const coordinatorPages = {
     title: "Guide young people.",
     accent: "Grow a community of service.",
     description:
-      "Apply to support volunteers in your school, institution or organization. Bring your experience, encouragement and commitment to Y-VIA.",
+      "Apply to support volunteers in your school or organization / institution. Bring your experience, encouragement and commitment to Y-VIA.",
     label: "Cluster Coordinator",
   },
   dzongkhag: {
@@ -40,20 +41,6 @@ export function applicationSteps(kind: CoordinatorKind): {
 }[] {
   return [
     {
-      id: "account",
-      label: "Your account",
-      title: "Start with one VMIS account.",
-      description:
-        "Create an account and verify your email to open your dashboard. Signed-in users can continue with their saved profile.",
-    },
-    {
-      id: "verification",
-      label: "Verify email",
-      title: "Confirm your email address.",
-      description:
-        "Confirm the email address for your account before submitting.",
-    },
-    {
       id: "details",
       label: "Your details",
       title: "Introduce yourself.",
@@ -62,14 +49,14 @@ export function applicationSteps(kind: CoordinatorKind): {
     },
     {
       id: "scope",
-      label: kind === "cluster" ? "Organization" : "Dzongkhag",
+      label: kind === "cluster" ? "Organization / Institution" : "Dzongkhag",
       title:
         kind === "cluster"
-          ? "Connect with your organization."
+          ? "Connect with your organization / institution."
           : "Where would you like to serve?",
       description:
         kind === "cluster"
-          ? "Find your organization or request to add it without leaving your application."
+          ? "Find your organization / institution or request to add it without leaving your application."
           : "Select the existing Dzongkhag you are applying to coordinate.",
     },
     {
@@ -105,11 +92,12 @@ export const initialCoordinatorDraft: CoordinatorDraft = {
   organizationId: "",
   organizationName: "",
   organizationType: "",
-  organizationAddress: "",
+  organizationLogoFileId: "",
   organizationEmail: "",
   organizationPhone: "",
   organizationPhoneCountry: "BT",
   referenceNumber: "",
+  ...emptyOrganizationDetails,
   reason: "",
   experience: "",
 }

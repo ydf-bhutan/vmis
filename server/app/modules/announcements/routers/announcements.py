@@ -259,7 +259,11 @@ async def list_announcements(
         sort_order=sort_order,
     )
     return PaginatedApiResponse(
-        data=[await service.summary(files.db, row) for row in rows], meta=meta
+        data=[
+            await service.summary(files.db, row, include_management=manage)
+            for row in rows
+        ],
+        meta=meta,
     )
 
 
@@ -274,7 +278,13 @@ async def get_announcement(
     row = await service.retrieve(files.db, announcement_id)
     if not await can_view(files, actor, row):
         raise HTTPException(404, "Announcement not found")
-    return ApiResponse(data=await service.read(files.db, row))
+    return ApiResponse(
+        data=await service.read(
+            files.db,
+            row,
+            include_management="announcements.read" in actor.permissions,
+        )
+    )
 
 
 @router.post("", status_code=201, response_model=ApiResponse[AnnouncementRead])

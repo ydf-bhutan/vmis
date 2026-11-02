@@ -1,4 +1,8 @@
 "use client"
+import { OrganizationProfileDetails } from "@/features/organizations/components/organization-profile-details"
+import { OrganizationAddress } from "@/features/organizations/components/organization-address"
+import { OrganizationLogo } from "@/features/organizations/components/organization-logo"
+
 import { Building2 } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
@@ -38,7 +42,6 @@ import {
   OrganizationTypeChoice,
   TypeName,
   LocationFilter,
-  LocationName,
 } from "@/features/management/components/management-selectors"
 import { formatDate } from "@/features/management/lib/workflow"
 export function OrganizationsPage() {
@@ -123,17 +126,20 @@ function OrganizationList() {
     [search.trim(), status, type, location?.id].filter(Boolean).length ||
     page > 1
   )
+  const showEmptyCreate =
+    query.isSuccess && !query.data.data.length && !hasFilters
   return (
     <ManagementPage
       title="Organization / Institution Management"
-      description="Manage schools, colleges, youth groups, and other participating organizations."
+      description="Manage schools, colleges, youth groups, and other participating organizations / institutions."
     >
       <FilterBar
         action={
+          !showEmptyCreate &&
           access.can("organizations.create") && (
             <Button onClick={() => setEditing("new")}>
               <Plus />
-              Add Organization
+              Add Organization / Institution
             </Button>
           )
         }
@@ -143,8 +149,6 @@ function OrganizationList() {
         onClear={clear}
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
-        total={query.data?.meta.total_items}
-        noun="organizations"
         advanced={
           <>
             <LocationFilter
@@ -158,7 +162,7 @@ function OrganizationList() {
         }
       >
         <SearchField
-          label="Search organizations"
+          label="Search organizations / institutions"
           value={search}
           onChange={(next) => {
             setSearch(next)
@@ -191,11 +195,15 @@ function OrganizationList() {
       </FilterBar>
       <QueryState
         emptyIcon={Building2}
-        emptyTitle={hasFilters ? "No matching records" : "No organizations yet"}
+        emptyTitle={
+          hasFilters
+            ? "No matching records"
+            : "No organizations / institutions yet"
+        }
         emptyMessage={
           hasFilters
-            ? "No organizations match the selected filters."
-            : "Organizations will appear here once they have been added."
+            ? "No organizations / institutions match the selected filters."
+            : "Organizations / Institutions will appear here once they have been added."
         }
         emptyAction={
           hasFilters ? (
@@ -206,7 +214,7 @@ function OrganizationList() {
             access.can("organizations.create") && (
               <Button onClick={() => setEditing("new")}>
                 <Plus />
-                Add Organization
+                Add Organization / Institution
               </Button>
             )
           )
@@ -218,7 +226,7 @@ function OrganizationList() {
       >
         <RecordsTable
           headers={[
-            "Organization",
+            "Organization / Institution",
             "Type",
             "Registration No.",
             "Status",
@@ -238,7 +246,7 @@ function OrganizationList() {
             <TableRow key={row.id}>
               <TableCell>
                 <Button
-                  variant="link"
+                  variant="ghost"
                   className="h-auto p-0 text-left whitespace-normal"
                   onClick={() => setSelected(row.id)}
                 >
@@ -291,8 +299,8 @@ function RecordEditorLoader({
   if (!query.data)
     return (
       <RecordPage
-        title="Edit Organization"
-        description="Loading organization information."
+        title="Edit Organization / Institution"
+        description="Loading organization / institution information."
         onClose={onClose}
       >
         <QueryState
@@ -328,8 +336,8 @@ function OrganizationDetails({
   const row = query.data
   return (
     <RecordPage
-      title={row?.name ?? "Organization Details"}
-      description="Organization information and coordinator assignments."
+      title={row?.name ?? "Organization / Institution Details"}
+      description="Organization / Institution information and coordinator assignments."
       onClose={onClose}
       pending={mutation.isPending}
     >
@@ -340,6 +348,16 @@ function OrganizationDetails({
       >
         {row && (
           <div className="space-y-6">
+            {row.logo_file_id && (
+              <OrganizationLogo
+                fileId={row.logo_file_id}
+                path={`/api/v1/organizations/${id}/logo-url`}
+              />
+            )}
+            <OrganizationProfileDetails
+              details={row}
+              certificatePath={`/api/v1/organizations/${id}/registration-certificate-url`}
+            />
             <DetailFields
               fields={[
                 ["Name", row.name],
@@ -347,10 +365,13 @@ function OrganizationDetails({
                 ["Registration number", row.registration_number],
                 ["Email", row.email],
                 ["Phone", row.phone],
-                ["Address", row.address_text],
                 [
-                  "Location",
-                  <LocationName key="location" id={row.location_id} />,
+                  "Address",
+                  <OrganizationAddress
+                    key="address"
+                    countryId={row.country_id}
+                    locationId={row.location_id}
+                  />,
                 ],
                 ["Status", <WorkflowStatus key="status" status={row.status} />],
                 ["Approved", formatDate(row.approved_at)],
@@ -400,7 +421,7 @@ function OrganizationDetails({
             {action && (
               <ReviewConfirmation
                 withComment={false}
-                title={`${action.charAt(0).toUpperCase() + action.slice(1)} Organization`}
+                title={`${action.charAt(0).toUpperCase() + action.slice(1)} Organization / Institution`}
                 description={
                   action === "archive"
                     ? `Archive ${row.name}? This preserves historical records and cannot be reversed through this action.`

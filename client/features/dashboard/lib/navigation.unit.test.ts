@@ -8,12 +8,33 @@ import {
   navigationItemVisible,
   personalizeItem,
   routeMatches,
+  primaryItems,
+  myOrganizationsItem,
 } from "./navigation"
 
 describe("workspace navigation", () => {
-  it("exposes all twelve catalogs directly in one top-level group with an optional hub", () => {
-    expect(catalogItems).toHaveLength(12)
-    expect(new Set(catalogItems.map((item) => item.href)).size).toBe(12)
+  it("exposes owner organizations directly and only to profile readers", () => {
+    expect(primaryItems).toContain(myOrganizationsItem)
+    expect(
+      navigationItemVisible(
+        myOrganizationsItem,
+        new Set(["profile.read"]),
+        false
+      )
+    ).toBe(true)
+    expect(navigationItemVisible(myOrganizationsItem, new Set(), false)).toBe(
+      false
+    )
+    expect(
+      navigationItemActive(
+        "/dashboard/my-organizations/requests/owned-request",
+        myOrganizationsItem
+      )
+    ).toBe(true)
+  })
+  it("exposes all thirteen catalogs directly in one top-level group with an optional hub", () => {
+    expect(catalogItems).toHaveLength(13)
+    expect(new Set(catalogItems.map((item) => item.href)).size).toBe(13)
     const sidebar = navigationGroups.flatMap((group) => group.items)
     expect(
       sidebar.filter((item) => item.href === catalogHub.href)
@@ -78,13 +99,13 @@ describe("workspace navigation", () => {
     ).toBe(false)
   })
 
-  it("requires both review permission and enabled policy for membership requests", () => {
+  it("keeps membership history available when automatic activation is enabled", () => {
     const item = navigationGroups
       .flatMap((group) => group.items)
-      .find((item) => item.membershipReview)!
+      .find((item) => item.href === "/dashboard/organization-memberships")!
     expect(navigationItemVisible(item, new Set(), true)).toBe(false)
     expect(navigationItemVisible(item, new Set(item.permissions), false)).toBe(
-      false
+      true
     )
     expect(navigationItemVisible(item, new Set(item.permissions), true)).toBe(
       true

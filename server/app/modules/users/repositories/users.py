@@ -8,7 +8,6 @@ from app.modules.locations.models import Location, LocationType
 from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
-from app.modules.volunteers.models import VolunteerProfile
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
 
 
@@ -60,14 +59,6 @@ async def get_user_by_id(session: AsyncSession, user_id: uuid.UUID) -> User | No
     return await session.get(User, user_id)
 
 
-async def get_volunteer_motivation(
-    session: AsyncSession, user_id: uuid.UUID
-) -> str | None:
-    return await session.scalar(
-        select(VolunteerProfile.motivation).where(VolunteerProfile.user_id == user_id)
-    )
-
-
 def managed_user_loads():
     return (
         selectinload(User.profile),
@@ -116,10 +107,18 @@ async def list_managed_users(
     if search or dzongkhag is not None or organization is not None:
         statement = statement.join(UserProfile, UserProfile.user_id == User.id)
     if search:
-        pattern = f"%{search.strip().lower()}%"
+        pattern = (
+            "%"
+            + search.strip()
+            .lower()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+            + "%"
+        )
         statement = statement.where(
             or_(
-                func.lower(User.email).like(pattern),
+                func.lower(User.email).like(pattern, escape="\\"),
                 func.lower(
                     func.coalesce(
                         UserProfile.full_name,
@@ -130,9 +129,8 @@ async def list_managed_users(
                             UserProfile.last_name,
                         ),
                     )
-                ).like(pattern),
-                func.lower(UserProfile.cid).like(pattern),
-                func.lower(UserProfile.phone).like(pattern),
+                ).like(pattern, escape="\\"),
+                func.lower(User.username).like(pattern, escape="\\"),
             )
         )
     if user_status is not None:
@@ -154,13 +152,7 @@ async def list_managed_users(
         roots = roots.union_all(
             select(Location.id).join(roots, Location.parent_id == roots.c.id)
         )
-        statement = statement.where(
-            or_(
-                UserProfile.location_id.in_(select(roots.c.id)),
-                (UserProfile.location_id.is_(None))
-                & (func.lower(UserProfile.dzongkhag) == dzongkhag.strip().lower()),
-            )
-        )
+        statement = statement.where(UserProfile.location_id.in_(select(roots.c.id)))
     if organization is not None:
         current_membership = exists(
             select(OrganizationMembership.id)
@@ -174,20 +166,7 @@ async def list_managed_users(
                 func.lower(Organization.name) == organization.strip().lower(),
             )
         )
-        history = exists(
-            select(OrganizationMembership.id).where(
-                OrganizationMembership.user_id == User.id
-            )
-        )
-        statement = statement.where(
-            or_(
-                current_membership,
-                (~history)
-                & (
-                    func.lower(UserProfile.organization) == organization.strip().lower()
-                ),
-            )
-        )
+        statement = statement.where(current_membership)
     sort_columns = {
         "created_at": User.created_at,
         "email": User.email,

@@ -1,8 +1,9 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.modules.locations.repositories.location_repository import hierarchy_cte
@@ -72,6 +73,7 @@ async def organization_list(
         OrganizationType, OrganizationType.id == Organization.organization_type_id
     )
     if public:
+        stmt = stmt.options(defer(Organization.vision), defer(Organization.mission))
         stmt = stmt.where(
             Organization.status == "ACTIVE", OrganizationType.is_active.is_(True)
         )
@@ -94,12 +96,23 @@ async def organization_list(
         stmt = stmt.where(or_(condition, unknown) if include_unlocated else condition)
     if type_code:
         stmt = stmt.where(OrganizationType.code == type_code.upper())
-    if search:
+    term = search.strip().lower() if search else ""
+    name = func.lower(func.btrim(Organization.name))
+    ordering = []
+    if term:
         stmt = stmt.where(
-            func.lower(Organization.name).contains(search.lower(), autoescape=True)
+            or_(
+                name.contains(term, autoescape=True),
+                func.lower(Organization.acronym).contains(term, autoescape=True),
+            )
+        )
+        ordering.append(
+            case(
+                (name == term, 0), (name.startswith(term, autoescape=True), 1), else_=2
+            )
         )
     return await paginate_statement(
-        db, stmt.order_by(Organization.name, Organization.id), pagination
+        db, stmt.order_by(*ordering, name, Organization.id), pagination
     )
 
 
@@ -110,7 +123,7 @@ async def primary_membership(
         OrganizationMembership.user_id == user_id,
         OrganizationMembership.is_primary.is_(True),
         OrganizationMembership.status.in_(
-            ["ACTIVE"] if active_only else ["ACTIVE", "PENDING"]
+            ["ACTIVE"] if active_only else ["ACTIVE", "PENDING", "REVISION_REQUIRED"]
         ),
     )
     return await db.scalar(
@@ -137,8 +150,13 @@ async def requests_list(db: AsyncSession, pagination: PaginationParams, **filter
         )
     if filters.get("search"):
         stmt = stmt.where(
-            func.lower(OrganizationRegistrationRequest.organization_name).contains(
-                filters["search"].lower(), autoescape=True
+            or_(
+                func.lower(OrganizationRegistrationRequest.organization_name).contains(
+                    filters["search"].lower(), autoescape=True
+                ),
+                func.lower(OrganizationRegistrationRequest.acronym).contains(
+                    filters["search"].lower(), autoescape=True
+                ),
             )
         )
     if "allowed_locations" in filters:

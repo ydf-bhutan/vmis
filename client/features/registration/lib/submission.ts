@@ -34,11 +34,18 @@ export async function submitOrganization(
           row.location_id === payload.location_id &&
           row.country_id === (payload.country_id ?? null) &&
           [
-            "address_text",
+            "logo_file_id",
             "email",
             "phone",
             "registration_number",
-            "supporting_file_id",
+            "registration_certificate_file_id",
+            "registration_status",
+            "registration_exemption_reason",
+            "year_of_establishment",
+            "acronym",
+            "website_url",
+            "vision",
+            "mission",
           ].every(
             (key) =>
               row[key as keyof OrganizationRequest] === (payload[key] ?? null)
@@ -66,7 +73,7 @@ export async function submitMembership(
       )
     if (!current.is_primary)
       throw new Error(
-        "This organization membership is still pending. Complete its review before making it your primary affiliation."
+        "This organization / institution membership is still pending. Complete its review before making it your primary affiliation."
       )
     return current
   }
@@ -105,7 +112,9 @@ export async function submitApplication(
   } catch (error) {
     if (
       error instanceof ApiError &&
-      (error.status === 0 || error.status === 409)
+      (error.status === 0 ||
+        error.status === 409 ||
+        (error.status === 404 && Boolean(payload.draft_id)))
     ) {
       const match = (
         await ownRecords<Application>("/me/coordinator-applications")
@@ -117,7 +126,14 @@ export async function submitApplication(
             "reason",
             "designation",
             "experience",
-            "supporting_file_id",
+            "registration_certificate_file_id",
+            "registration_status",
+            "registration_exemption_reason",
+            "year_of_establishment",
+            "acronym",
+            "website_url",
+            "vision",
+            "mission",
             "psea_certificate_file_id",
           ].every(
             (key) => row[key as keyof Application] === (payload[key] ?? null)

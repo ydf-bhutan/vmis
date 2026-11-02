@@ -4,6 +4,8 @@ This guide records implemented safeguards and source-visible limitations. It is 
 
 ## Identity and browser/API boundary
 
+Account administration rejects programme fields. Private portfolio reads require owner profile permission or the relevant staff directory permission and current scope; `users.read` alone is insufficient. Owner writes cannot select another user, grant roles or set review status. See [portfolio authorization](PORTFOLIOS.md#administration-and-authorization).
+
 Unverified accounts cannot log in, refresh a session or use ordinary bearer APIs.
 Password-proven verification credentials carry a separate JWT type and no private
 permissions. Email OTPs use six digits, a maximum ten-minute lifetime, five failed
@@ -11,7 +13,16 @@ attempts, a 60-second resend cooldown and five requests per hour. A keyed verifi
 bound to a random challenge prevents cheap offline guessing from a database-only
 leak; workers derive the code without placing plaintext in outbox/job context.
 Verification consumes the challenge and rotates the account credential version,
-so a former unverified access/refresh session cannot become usable afterward.
+so former unverified access/refresh sessions and verification credentials cannot
+become usable afterward. Password proof also sets a 15-minute HttpOnly, SameSite
+Lax cookie scoped to the email-verification endpoints, with Secure following the
+refresh-cookie configuration. Resume validates current password/email/version,
+active/deleted state and token expiry; it restores challenge metadata without
+resending or extending expiry. Cookie operations validate Origin and disable
+caching. Confirmation creates a new verified refresh session in the same locked
+transaction and clears the pending cookie. Logout, normal login and explicit
+verification cancellation also clear pending verification. No password, entered
+OTP or verification credential is persisted in browser storage.
 These controls follow [OWASP OTP handling guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#one-time-password-otp-handling-and-storage);
 email verification is ownership confirmation, not a claim of MFA.
 
@@ -43,6 +54,8 @@ The scanner defaults to **NOT_CONFIGURED**. READY does not mean antivirus scanni
 Storage clients omit application cookies/bearer tokens, validate destinations and use only supplied signed headers. Keep URLs out of audit and logs. [Storage guide](../server/docs/storage.md), [object adapter](../server/app/integrations/object_storage).
 
 ## Logging and transactional reliability
+
+Membership and consent reviewer details authorize the exact record using current routing, permissions and live assignments before loading a safe applicant profile. This includes pending applicants without expanding general directory access. Consent evidence retains its separate scope/private-download checks. Self-review is denied; locked versioned decisions reject stale membership snapshots, and the new consent UI submits an expected update timestamp. Rich reasons are bounded and sanitized server-side and again when rendered. See [membership review](MEMBERSHIP_REVIEW.md).
 
 Onboarding mutations record actor/entity/state/action metadata, not full guardian records, passwords, tokens, signed URLs or evidence content. Credential-related request validation strips rejected input only on explicitly selected paths in [main.py](../server/app/main.py). Do not infer blanket redaction on every endpoint.
 

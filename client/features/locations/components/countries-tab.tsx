@@ -69,6 +69,8 @@ export function CountriesTab() {
     [search.trim(), status !== "active", structured !== "all"].filter(Boolean)
       .length || page > 1
   )
+  const showEmptyCreate =
+    query.isSuccess && !query.data.data.length && !hasFilters
   return (
     <CatalogBulkProvider
       records={query.data?.data ?? []}
@@ -104,7 +106,7 @@ export function CountriesTab() {
           action={
             <>
               <CatalogBulkActions />
-              {access.can("locations.countries.create") ? (
+              {!showEmptyCreate && access.can("locations.countries.create") ? (
                 <Button onClick={() => setForm(null)}>
                   <Plus />
                   Add Country
@@ -125,8 +127,6 @@ export function CountriesTab() {
           }}
           onRefresh={() => void query.refetch()}
           refreshing={query.isFetching}
-          total={query.data?.meta.total_items}
-          noun="countries"
         >
           <SearchField
             label="Search countries"

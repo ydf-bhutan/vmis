@@ -66,6 +66,15 @@ describe("dashboard route policy", () => {
   })
 
   it("keeps authenticated audience content available without management rights", () => {
+    for (const kind of ["cluster", "dzongkhag"])
+      expect(
+        dashboardRouteAccess(`/dashboard/my-coordinator-applications/${kind}`)
+      ).toEqual({ self: true })
+    expect(
+      dashboardRouteAccess(
+        "/dashboard/my-coordinator-applications/arbitrary-record"
+      )
+    ).toBeNull()
     expect(dashboardRouteAccess("/dashboard/resources")).toEqual({ self: true })
     expect(dashboardRouteAccess("/dashboard/announcements/id")).toEqual({
       self: true,

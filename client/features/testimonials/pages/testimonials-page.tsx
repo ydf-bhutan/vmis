@@ -1,5 +1,6 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -8,7 +9,6 @@ import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Input } from "@/components/ui/input"
@@ -41,17 +41,6 @@ function formatDate(value: string | null) {
     month: "short",
     year: "numeric",
   }).format(new Date(value))
-}
-
-const statusStyles: Record<TestimonialStatus, string> = {
-  PENDING:
-    "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300",
-  PUBLISHED:
-    "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300",
-  REJECTED:
-    "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300",
-  UNPUBLISHED:
-    "border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300",
 }
 
 function statusLabel(status: TestimonialStatus) {
@@ -373,12 +362,7 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                       </TableCell>
                     )}
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={statusStyles[record.status]}
-                      >
-                        {statusLabel(record.status)}
-                      </Badge>
+                      <StatusBadge>{statusLabel(record.status)}</StatusBadge>
                     </TableCell>
                     {mode === "own" && (
                       <TableCell className="max-w-xs truncate">

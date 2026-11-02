@@ -1,5 +1,9 @@
 # Business rules and workflows
 
+## Account and portfolio boundary (30 October 2026)
+
+User Accounts manages registration identity and access. Personal/contact and programme information is completed in a private shared portfolio for volunteers and coordinators. Portfolio edits do not grant roles, approve affiliations, verify consent or appoint coordinators. Coordinator submissions use saved portfolio details and require personal/contact completion. See [the implemented flow](PORTFOLIOS.md).
+
 Public registration creates a new account, verifies email, signs in and opens
 the dashboard. Participation details are completed from the dashboard, with
 completed personal and affiliation steps saved for later visits. Pending reviews
@@ -64,6 +68,8 @@ Unselected secondary affiliations remain unchanged.
 
 The registration UI enforces ages 8–24, while the public account DTO checks only that an optional DOB is in the past. Initial DTO date checks use UTC; eligibility uses Asia/Thimphu birthday semantics. Record this difference; do not invent a uniform enforced age policy. [Public schema](../server/app/modules/users/schemas/volunteer.py), [registration](../client/features/registration), [business date](../server/app/shared/dates.py).
 
+Profile completion offers personal details, organization and review tabs that can be visited freely. Incomplete entries can be saved privately and resumed; save does not change submitted profile/affiliation data or notify reviewers. Only Finish validates required data and applies profile changes and the affiliation/proposal in one transaction. Owner-scoped draft versions prevent silent overwrites across sessions. Skills/interests and programme-record existence do not block completion. A profile owner with `profile.read`/`profile.update` may declare a primary organization affiliation, including an applicant without Volunteer access. This reuses the membership review policy and grants no role, appointment or participation eligibility. The older volunteer membership-submit endpoint still requires the Volunteer role. A pending primary affiliation or owned pending organization proposal counts as information submitted while review continues; organization omission follows the configured independent-volunteer policy.
+
 ## Proposal and application review state machine
 
 Organization proposals and coordinator applications share this lifecycle, with domain-specific approval effects:
@@ -87,7 +93,24 @@ Authenticated owner submits a proposal against active catalogs/country/location,
 
 Canonical lifecycle is ACTIVE ↔ SUSPENDED and ACTIVE/SUSPENDED → ARCHIVED; archive is terminal for that action. Public discovery exposes ACTIVE organizations with active type. Identity combines normalized name/type/country/location; registration numbers have independent normalized uniqueness. [Registration service](../server/app/modules/organizations/services/registration.py), [organization model](../server/app/modules/organizations/models/organization.py).
 
+New Organization / Institution records and proposals declare whether they are
+registered, not registered, or registration is not required. Registered declarations
+require a private registration certificate. Government/public-institution or other
+exemption declarations require an explanation and no certificate; staff still review
+the proposal. Editable organization-type names do not grant exemptions automatically.
+Historical supporting documents are preserved without treating them as certificates.
+See [registration evidence](../server/docs/organization-profiles.md).
+
 ### Coordinator application and appointment
+
+Account creation and email verification precede coordinator application editing
+inside the dashboard. Each verified owner may retain one private draft per
+coordinator type, including incomplete answers and private uploaded documents.
+Drafts are separate from the review lifecycle above: saving grants no role,
+assignment or reviewer notification. Owners can resume, version-check saves, or
+explicitly discard a draft. Submission consumes the matching current owned draft
+atomically and creates the normal PENDING application. Profile prefill and draft
+recovery do not require completing unrelated volunteer participation/consent.
 
 Application targets exactly one canonical organization or an owned organization proposal, or one administrative area. Area applications require an active Bhutan DZONGKHAG. Document policy is checked on submission/edit; approval rechecks account/email, target and appointment availability but does not rerun attachment validation. Linked organization approval must precede appointment.
 
@@ -97,11 +120,13 @@ Authorized approval atomically creates an organization/area assignment, grants/r
 
 | Workflow                   | Actors / preconditions                                                                                                                                                                           | Transitions and outcome                                                                                                                                   |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Affiliation                | Active volunteer role; active organization; current pair/primary uniqueness                                                                                                                      | Submit PENDING or ACTIVE by policy; scoped reviewer PENDING→ACTIVE or REMOVED with rejection reason; owner ACTIVE/PENDING→LEFT; ACTIVE may become primary |
-| Primary affiliation change | Owned active membership                                                                                                                                                                          | Previous primary cleared; history not erased; dashboard declaration may create PENDING, never silently verify it                                          |
-| Consent                    | Active volunteer and owned READY GUARDIAN_CONSENT file; an organization may be absent, but a supplied/inferred one must match owned primary PENDING/ACTIVE affiliation to an active organization | Submit PENDING; reviewer→VERIFIED/REVISION_REQUIRED/REJECTED; owner edits only revision and resubmits→PENDING                                             |
+| Affiliation | Active organization; owner submission permissions; current-pair/primary uniqueness | PENDING or ACTIVE by policy; review PENDING ? ACTIVE / REVISION_REQUIRED / REJECTED; owner PENDING/REVISION_REQUIRED/ACTIVE ? LEFT; revision ? explicit owner resubmit ? PENDING |
+| Primary affiliation change | Owned active membership | Previous primary cleared; history retained; a pending/revision affiliation never grants participation eligibility |
+| Consent | Owned READY GUARDIAN_CONSENT evidence; supplied/inferred organization must match primary PENDING/REVISION_REQUIRED/ACTIVE affiliation to an active organization | PENDING ? VERIFIED / REVISION_REQUIRED / REJECTED; owner edits revision and explicitly resubmits to PENDING |
 
 Consent has one current PENDING/REVISION_REQUIRED/VERIFIED record. A new current submission cannot bypass existing verified/revision state; a rejected record permits new submission. No generic consent cancellation/withdrawal operation was observed. Guardian data/downloads have their own review/owner scope rather than appearing in the volunteer directory.
+
+Membership rejections remain visible in the owner current-request view; corrections retain rich reasons and action history. Exact request authorization permits a safe full applicant projection without widening directory scope. Runtime settings choose organization-coordinator/admin routing and membership/consent requirements; admin retains oversight and receives fallback notifications. Review/resubmission uses locked version checks; rejection/revision requires bounded sanitized rich text. Consent verification remains independent of affiliation approval. See [membership review](MEMBERSHIP_REVIEW.md).
 
 Sources: [memberships](../server/app/modules/organizations/services/memberships.py), [consents](../server/app/modules/volunteers/services/consents.py), [transaction helper](../server/app/modules/onboarding/services/common.py).
 

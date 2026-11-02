@@ -23,7 +23,7 @@ import {
   ChevronsUpDownIcon,
   ClipboardListIcon,
   UserRoundIcon,
-  ShieldCheckIcon,
+  Settings2Icon,
   LogOutIcon,
 } from "lucide-react"
 import { useLogout } from "@/features/auth/hooks/use-logout"
@@ -72,8 +72,14 @@ export function NavUser() {
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
+              {user?.permissions.includes("profile.read") && (
+                <DropdownMenuItem render={<Link href="/dashboard/profile" />}>
+                  <UserRoundIcon /> My profile
+                </DropdownMenuItem>
+              )}
+
               <DropdownMenuItem render={<Link href="/dashboard/settings" />}>
-                <UserRoundIcon />
+                <Settings2Icon />
                 Account settings
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -81,12 +87,6 @@ export function NavUser() {
               >
                 <ClipboardListIcon />
                 My coordinator applications
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                render={<Link href="/dashboard/settings/security" />}
-              >
-                <ShieldCheckIcon />
-                Security
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

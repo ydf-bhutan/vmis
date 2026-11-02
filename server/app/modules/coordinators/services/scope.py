@@ -111,6 +111,19 @@ def volunteer_scope(actor: WorkflowActor):
     return affiliation | area_affiliation | personal_area
 
 
+def authorized_volunteers(actor: WorkflowActor):
+    actor.require(
+        "volunteers.read_all"
+        if "volunteers.read_all" in actor.permissions
+        else "volunteers.read_scoped"
+    )
+    return select(User).where(
+        User.deleted_at.is_(None),
+        role_exists(User.id, "VOLUNTEER"),
+        volunteer_scope(actor),
+    )
+
+
 def cluster_eligible_for_organization(organization_id):
     return exists(
         select(OCA.id).where(
@@ -126,11 +139,13 @@ def consent_scope(actor: WorkflowActor, settings: Settings, *, review: bool = Fa
         not review and "volunteers.consents.read_all" in actor.permissions
     ):
         return literal(True)
+    if settings.onboarding_review_destination == "ADMIN":
+        return literal(False)
     primary = exists(
         select(Membership.id).where(
             Membership.user_id == VolunteerConsent.volunteer_user_id,
             Membership.organization_id == VolunteerConsent.organization_id,
-            Membership.status == "ACTIVE",
+            Membership.status.in_(["ACTIVE", "PENDING", "REVISION_REQUIRED"]),
             Membership.is_primary.is_(True),
         )
     )
@@ -158,6 +173,14 @@ def consent_scope(actor: WorkflowActor, settings: Settings, *, review: bool = Fa
             & area_allowed
         )
     return allowed
+
+
+def membership_scope(actor: WorkflowActor, settings: Settings):
+    if "organizations.memberships.manage" in actor.permissions:
+        return literal(True)
+    if settings.onboarding_review_destination == "ADMIN":
+        return literal(False)
+    return Membership.organization_id.in_(organization_scope(actor.user_id))
 
 
 async def require_consent_scope(
@@ -214,11 +237,19 @@ async def validate_area(db: AsyncSession, area_id: uuid.UUID) -> Location:
 
 
 async def require_organization_scope(
-    db: AsyncSession, actor: WorkflowActor, organization_id: uuid.UUID, permission: str
+    db: AsyncSession,
+    actor: WorkflowActor,
+    organization_id: uuid.UUID,
+    permission: str,
+    settings: Settings | None = None,
 ) -> None:
     actor.require(permission)
     if "organizations.memberships.manage" in actor.permissions:
         return
+    if settings is not None and settings.onboarding_review_destination == "ADMIN":
+        raise HTTPException(
+            403, "Membership requests are currently reviewed by administrators"
+        )
     if (
         await db.scalar(
             select(Organization.id).where(

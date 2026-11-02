@@ -21,6 +21,9 @@ type DocumentUploadProps = {
   error?: string
   onChange: (file: File | null) => void
   disabled?: boolean
+  savedFileName?: string
+  onRemoveSaved?: () => void
+  helpText?: string
 }
 
 export function DocumentUpload({
@@ -31,6 +34,9 @@ export function DocumentUpload({
   error,
   onChange,
   disabled = false,
+  savedFileName,
+  onRemoveSaved,
+  helpText = "Your document will be uploaded privately when you submit the form.",
 }: DocumentUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const selectionId = useRef(0)
@@ -81,7 +87,15 @@ export function DocumentUpload({
   }
 
   return (
-    <Field data-invalid={Boolean(message)}>
+    <Field
+      data-field-name={
+        id.includes("registration-certificate") ||
+        id === "organizationSupporting"
+          ? "registrationCertificate"
+          : id
+      }
+      data-invalid={Boolean(message)}
+    >
       <FieldLabel htmlFor={id}>
         {label} {required && <span aria-hidden="true">*</span>}
       </FieldLabel>
@@ -148,18 +162,20 @@ export function DocumentUpload({
           </Button>
         </CardContent>
       </Card>
-      {file && (
+      {(file || savedFileName) && (
         <div className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2">
           <FileText
             aria-hidden="true"
             className="size-5 shrink-0 text-primary-text"
           />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm" title={file.name}>
-              {file.name}
+            <p className="truncate text-sm" title={file?.name ?? savedFileName}>
+              {file?.name ?? savedFileName}
             </p>
             <p className="text-xs text-muted-foreground">
-              {(file.size / 1024 / 1024).toFixed(2)} MB · Ready to submit
+              {file
+                ? `${(file.size / 1024 / 1024).toFixed(2)} MB · Ready to save`
+                : "Saved privately with your draft"}
             </p>
           </div>
           <Button
@@ -173,15 +189,14 @@ export function DocumentUpload({
               setChecking(false)
               setFileError(undefined)
               onChange(null)
+              onRemoveSaved?.()
             }}
           >
             <X aria-hidden="true" />
           </Button>
         </div>
       )}
-      <FieldDescription id={`${id}-help`}>
-        Your document will be uploaded privately when you submit the form.
-      </FieldDescription>
+      <FieldDescription id={`${id}-help`}>{helpText}</FieldDescription>
       {message && <FieldError id={`${id}-error`}>{message}</FieldError>}
     </Field>
   )

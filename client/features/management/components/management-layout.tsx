@@ -40,9 +40,6 @@ export function FilterBar({
   onClear,
   onRefresh,
   refreshing,
-  total,
-  noun = "records",
-  showCount = true,
   action,
   filterLabel = "Filters",
 }: {
@@ -52,9 +49,6 @@ export function FilterBar({
   onClear: () => void
   onRefresh: () => void
   refreshing?: boolean
-  total?: number
-  noun?: string
-  showCount?: boolean
   action?: ReactNode
   filterLabel?: string
 }) {
@@ -118,22 +112,6 @@ export function FilterBar({
             {advanced}
           </div>
         </CollapsibleContent>
-      )}
-      {showCount && (
-        <p aria-live="polite" className="text-xs text-muted-foreground">
-          {total === undefined ? (
-            "Loading records…"
-          ) : (
-            <>
-              <span className="tabular-nums">{total.toLocaleString()}</span>{" "}
-              {total === 1
-                ? noun.endsWith("ies")
-                  ? `${noun.slice(0, -3)}y`
-                  : noun.replace(/s$/, "")
-                : noun}
-            </>
-          )}
-        </p>
       )}
     </Collapsible>
   )

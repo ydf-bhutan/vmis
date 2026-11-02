@@ -4,13 +4,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.db.session import get_db
-from app.modules.coordinators.services.scope import role_exists, volunteer_scope
+from app.modules.coordinators.services.scope import authorized_volunteers as authorized
 from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_any_actor_permission,
+)
+from app.modules.onboarding.services.review_policy import (
+    get_programme_settings as get_settings,
 )
 from app.modules.users.models import User, UserProfile
 from app.modules.volunteers.models import VolunteerProfile
@@ -30,19 +33,6 @@ from app.shared import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["Scoped Volunteer directory"])
-
-
-def authorized(actor: WorkflowActor):
-    actor.require(
-        "volunteers.read_all"
-        if "volunteers.read_all" in actor.permissions
-        else "volunteers.read_scoped"
-    )
-    return select(User).where(
-        User.deleted_at.is_(None),
-        role_exists(User.id, "VOLUNTEER"),
-        volunteer_scope(actor),
-    )
 
 
 @router.get(

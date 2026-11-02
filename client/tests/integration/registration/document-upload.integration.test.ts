@@ -6,6 +6,7 @@ import {
   uploadDocument,
 } from "@/features/registration/api/registration-api"
 import { server } from "@/tests/mocks/server"
+import { uploadRegistrationCertificate } from "@/features/organizations/api/registration-certificates-api"
 
 const origin = "https://api.vmis.test"
 const storage = "https://storage.vmis.test/signed-upload"
@@ -16,6 +17,51 @@ beforeEach(() => {
 })
 
 describe("registration document upload across API and storage", () => {
+  it("uploads staff registration certificates with private API auth and no dependency on registration-owner state", async () => {
+    setRegistrationOwner("unrelated-registration-owner")
+    server.use(
+      http.post(`${origin}/api/v1/files/uploads`, async ({ request }) => {
+        expect(request.headers.get("authorization")).toBe(
+          "Bearer synthetic-access"
+        )
+        expect(await request.json()).toMatchObject({
+          purpose: "ORGANIZATION_REGISTRATION_CERTIFICATE",
+        })
+        return HttpResponse.json({
+          data: {
+            upload_session_id: "certificate-session",
+            upload_type: "SINGLE",
+            upload_url: storage,
+            required_headers: {},
+          },
+        })
+      }),
+      http.put(storage, ({ request }) => {
+        expect(request.headers.get("authorization")).toBeNull()
+        return new HttpResponse(null, { status: 200 })
+      }),
+      http.post(
+        `${origin}/api/v1/files/uploads/certificate-session/complete`,
+        ({ request }) => {
+          expect(request.headers.get("authorization")).toBe(
+            "Bearer synthetic-access"
+          )
+          return HttpResponse.json({
+            data: { id: "certificate-file", status: "READY" },
+          })
+        }
+      )
+    )
+    await expect(
+      uploadRegistrationCertificate(
+        new File(["%PDF-synthetic"], "certificate.pdf", {
+          type: "application/pdf",
+        }),
+        "staff-owner"
+      )
+    ).resolves.toBe("certificate-file")
+  })
+
   it("uses the signed storage headers without sending the API bearer token", async () => {
     let uploadBody: unknown
     let storedBytes = ""

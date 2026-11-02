@@ -142,6 +142,7 @@ async def list_resources(
     search: str | None = Query(None, max_length=200),
     status: ResourceStatus | None = None,
     category_id: uuid.UUID | None = None,
+    material_type: Literal["DOCUMENTS", "VIDEOS", "ANY"] | None = None,
     sort_by: Literal["name", "resource_date", "created_at"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
     actor: FileActor = Depends(get_file_actor),
@@ -159,9 +160,34 @@ async def list_resources(
         category_id=category_id,
         sort_by=sort_by,
         sort_order=sort_order,
+        material_type=material_type,
     )
     return PaginatedApiResponse(
         data=[await service.summary(files.db, row) for row in rows], meta=meta
+    )
+
+
+@router.get("/categories", response_model=PaginatedApiResponse[ReferenceRead])
+async def list_filter_categories(
+    response: Response,
+    pagination: PaginationParams = Depends(pagination_params),
+    search: str | None = Query(None, max_length=200),
+    actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+):
+    private(response)
+    categories, meta = await repo.list_visible_categories(
+        files.db,
+        pagination,
+        manage="resources.read" in actor.permissions,
+        role_ids=await actor_role_ids(files, actor),
+        search=search,
+    )
+    return PaginatedApiResponse(
+        data=[
+            ReferenceRead(id=category.id, name=category.name) for category in categories
+        ],
+        meta=meta,
     )
 
 

@@ -1,5 +1,7 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
+import { Badge } from "@/components/ui/badge"
 import { useDeferredValue, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -25,7 +27,6 @@ import {
   AlertDialogPortal,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -515,9 +516,9 @@ function MyParticipationContent() {
                         {date.day}
                       </span>
                     </div>
-                    <Badge className="absolute top-3 right-3">
+                    <StatusBadge className="absolute top-3 right-3">
                       {completed ? "Completed" : "Registered"}
-                    </Badge>
+                    </StatusBadge>
                   </div>
                   <div className="flex flex-1 flex-col p-4">
                     <Badge variant="secondary" className="w-fit">

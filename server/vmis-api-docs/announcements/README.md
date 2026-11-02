@@ -18,6 +18,10 @@ Base path: `/api/v1/announcements`. All endpoints require an active bearer-authe
 
 There is no announcement deletion endpoint or UI.
 
+## Management and recipient views
+
+List summaries include a plain-text excerpt truncated to 240 characters and the number of attachments. `announcements.read` receives status and audience labels/criteria for management; ordinary authenticated readers receive no audience labels or criteria and see only eligible published items. The client renders those records as a feed and hides workflow status on the reader detail page. Announcements currently have no per-user read receipts or separate email/push delivery.
+
 ## Audience and validation
 
 `target_all: true` clears specific criteria. Otherwise at least one valid active role, Dzongkhag, or organization is required. Categories combine with AND: when roles and Dzongkhags are supplied, a user must match both. IDs within one category combine with OR. Effective, unexpired role assignments are used. Location eligibility includes the user's profile ancestry and live area assignment; institution eligibility includes active memberships and live coordinator assignments. Hidden details and attachments return 404.

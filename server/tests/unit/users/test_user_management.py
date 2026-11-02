@@ -26,36 +26,14 @@ from app.modules.users.services.management import (
 
 
 @pytest.fixture(autouse=True)
-def catalog_isolation(monkeypatch):
+def scope_isolation(monkeypatch):
     monkeypatch.setattr(
-        "app.modules.users.services.management.synchronize_profile", AsyncMock()
-    )
-
-    async def project(db, users, serialize):
-        return [serialize(user) for user in users]
-
-    monkeypatch.setattr(
-        "app.modules.users.services.management.project_profiles", project
+        "app.modules.users.services.management_scope.require_write", AsyncMock()
     )
 
 
 def managed_user_create_fields() -> dict[str, object]:
-    return {
-        "email": "new@example.com",
-        "full_name": "New User",
-        "cid": "10701001234",
-        "phone": "+975 17123456",
-        "date_of_birth": "2000-01-01",
-        "gender": "MALE",
-        "marital_status": "SINGLE",
-        "qualification": "College Degree/Diploma",
-        "country": "Bhutan",
-        "volunteer_term": "1 Year",
-        "organization": None,
-        "dzongkhag": "Sarpang",
-        "gewog": "Samtenling",
-        "chiwog": "Samthenthang",
-    }
+    return {"email": "new@example.com", "first_name": "New", "last_name": "User"}
 
 
 def managed_user(status: UserStatus = UserStatus.ACTIVE) -> User:
@@ -88,47 +66,27 @@ def test_managed_user_uses_full_name_instead_of_split_names() -> None:
     result = managed_user_read(user)
 
     assert result.full_name == "Test Person"
-    assert "username" not in result.model_dump()
-    assert "first_name" not in result.model_dump()
+    assert result.username == user.username
+    assert result.first_name == user.profile.first_name
     assert "reason_for_joining" not in result.model_dump()
 
 
 @pytest.mark.asyncio
-async def test_get_user_includes_saved_volunteer_motivation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_get_user_does_not_expose_programme_fields(monkeypatch):
     user = managed_user()
     monkeypatch.setattr(
         "app.modules.users.services.management.get_managed_user",
         AsyncMock(return_value=user),
     )
-    motivation = AsyncMock(return_value="I want to support my community")
-    monkeypatch.setattr(
-        "app.modules.users.services.management.get_volunteer_motivation",
-        motivation,
-    )
-
     result = await get_user(AsyncMock(), user.id)
-
-    assert result.motivation == "I want to support my community"
-    motivation.assert_awaited_once()
+    assert not {"motivation", "qualification", "organization"}.intersection(
+        result.model_dump()
+    )
 
 
 @pytest.mark.parametrize(
     "field",
-    [
-        "full_name",
-        "email",
-        "phone",
-        "date_of_birth",
-        "gender",
-        "marital_status",
-        "country",
-        "volunteer_term",
-        "dzongkhag",
-        "gewog",
-        "role_id",
-    ],
+    ["first_name", "email", "role_id"],
 )
 def test_invitation_requires_every_starred_field(field: str) -> None:
     values = {**managed_user_create_fields(), "role_id": uuid.uuid4()}
@@ -138,7 +96,10 @@ def test_invitation_requires_every_starred_field(field: str) -> None:
         ManagedUserCreate(**values)
 
 
-@pytest.mark.parametrize("removed_field", ["username", "reason_for_joining"])
+@pytest.mark.parametrize(
+    "removed_field",
+    ["qualification", "volunteer_term", "organization", "reason_for_joining"],
+)
 def test_invitation_rejects_removed_fields(removed_field: str) -> None:
     values = {
         **managed_user_create_fields(),
@@ -172,6 +133,7 @@ async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> 
     )
     current = managed_user()
     session = AsyncMock()
+    session.add = lambda row: None
     captured: list[User] = []
     session.add = captured.append
 
@@ -185,10 +147,6 @@ async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> 
     session.flush.side_effect = flush
     monkeypatch.setattr(
         "app.modules.users.services.management.find_duplicate",
-        AsyncMock(return_value=None),
-    )
-    monkeypatch.setattr(
-        "app.modules.users.services.management.find_user_by_cid",
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
@@ -266,7 +224,7 @@ async def test_create_user_rejects_duplicate(monkeypatch: pytest.MonkeyPatch) ->
             ),
         )
     assert error.value.status_code == 409
-    assert error.value.detail == "Email already registered"
+    assert error.value.detail == "Email or username already registered"
 
 
 @pytest.mark.asyncio
@@ -275,10 +233,6 @@ async def test_create_user_rejects_invalid_role(
 ) -> None:
     monkeypatch.setattr(
         "app.modules.users.services.management.find_duplicate",
-        AsyncMock(return_value=None),
-    )
-    monkeypatch.setattr(
-        "app.modules.users.services.management.find_user_by_cid",
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
@@ -298,7 +252,7 @@ async def test_create_user_rejects_invalid_role(
             ),
         )
     assert error.value.status_code == 422
-    assert error.value.detail == "Role ID does not exist"
+    assert error.value.detail == "Selected role is unavailable"
 
 
 @pytest.mark.asyncio
@@ -317,10 +271,6 @@ async def test_create_user_rejects_inactive_role(
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
-        "app.modules.users.services.management.find_user_by_cid",
-        AsyncMock(return_value=None),
-    )
-    monkeypatch.setattr(
         "app.modules.users.services.management.get_role", AsyncMock(return_value=role)
     )
 
@@ -332,7 +282,7 @@ async def test_create_user_rejects_inactive_role(
                 **{
                     **managed_user_create_fields(),
                     "email": "inactive-role@example.com",
-                    "full_name": "Inactive Role",
+                    "first_name": "Inactive",
                 },
             ),
             managed_user(),
@@ -343,9 +293,7 @@ async def test_create_user_rejects_inactive_role(
         )
 
     assert error.value.status_code == 422
-    assert error.value.detail == (
-        "Selected role is inactive; activate it before assigning users"
-    )
+    assert error.value.detail == ("Selected role is unavailable")
 
 
 @pytest.mark.asyncio
@@ -362,16 +310,13 @@ async def test_update_user_updates_profile_and_role(
         is_active=True,
     )
     session = AsyncMock()
+    session.add = lambda row: None
     monkeypatch.setattr(
         "app.modules.users.services.management.get_managed_user",
         AsyncMock(return_value=target),
     )
     monkeypatch.setattr(
         "app.modules.users.services.management.find_duplicate",
-        AsyncMock(return_value=None),
-    )
-    monkeypatch.setattr(
-        "app.modules.users.services.management.find_user_by_cid",
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
@@ -387,7 +332,8 @@ async def test_update_user_updates_profile_and_role(
             **{
                 **managed_user_create_fields(),
                 "email": "updated@example.com",
-                "full_name": "Updated Person",
+                "first_name": "Updated",
+                "last_name": "Person",
             },
         ),
         current,
@@ -395,10 +341,9 @@ async def test_update_user_updates_profile_and_role(
 
     assert result.email == "updated@example.com"
     assert result.full_name == "Updated Person"
-    assert result.qualification == "College Degree/Diploma"
+    assert "qualification" not in result.model_dump()
     assert result.roles[0].id == replacement_role.id
     session.commit.assert_awaited_once()
-    session.refresh.assert_awaited_once_with(target, attribute_names=["updated_at"])
 
 
 @pytest.mark.asyncio
@@ -423,10 +368,6 @@ async def test_admin_cannot_replace_own_admin_role(
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
-        "app.modules.users.services.management.find_user_by_cid",
-        AsyncMock(return_value=None),
-    )
-    monkeypatch.setattr(
         "app.modules.users.services.management.get_role",
         AsyncMock(return_value=replacement_role),
     )
@@ -440,7 +381,7 @@ async def test_admin_cannot_replace_own_admin_role(
                 **{
                     **managed_user_create_fields(),
                     "email": admin.email,
-                    "full_name": "Admin User",
+                    "first_name": "Admin",
                 },
             ),
             admin,
@@ -469,6 +410,7 @@ async def test_activate_and_deactivate_user(
     target = managed_user(UserStatus.PENDING)
     current = managed_user()
     session = AsyncMock()
+    session.add = lambda row: None
     monkeypatch.setattr(
         "app.modules.users.services.management.get_managed_user",
         AsyncMock(return_value=target),
@@ -478,7 +420,6 @@ async def test_activate_and_deactivate_user(
 
     assert result.status == new_status
     session.commit.assert_awaited_once()
-    session.refresh.assert_awaited_once_with(target, attribute_names=["updated_at"])
     if new_status == UserStatus.DEACTIVATED:
         session.execute.assert_awaited_once()
 
@@ -489,6 +430,7 @@ async def test_resend_invitation_does_not_return_token(
 ) -> None:
     target = managed_user(UserStatus.PENDING)
     session = AsyncMock()
+    session.add = lambda row: None
     monkeypatch.setattr(
         "app.modules.users.services.management.get_managed_user",
         AsyncMock(return_value=target),
@@ -516,6 +458,7 @@ async def test_active_user_receives_recovery_link(
 ) -> None:
     target = managed_user(UserStatus.ACTIVE)
     session = AsyncMock()
+    session.add = lambda row: None
     monkeypatch.setattr(
         "app.modules.users.services.management.get_managed_user",
         AsyncMock(return_value=target),

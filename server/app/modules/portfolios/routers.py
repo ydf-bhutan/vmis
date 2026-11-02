@@ -1,0 +1,196 @@
+"""Private portfolios: own edits and purpose-specific staff read access."""
+
+import uuid
+
+from fastapi import APIRouter, Depends, Response
+from sqlalchemy import exists, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.db.session import get_db
+from app.modules.coordinators.models import (
+    AdministrativeAreaCoordinatorAssignment as ACA,
+)
+from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
+from app.modules.coordinators.services.scope import authorized_volunteers
+from app.modules.files.routers.dependencies import get_file_service
+from app.modules.files.services import FileService
+from app.modules.onboarding.services.common import WorkflowActor, found, get_actor
+from app.modules.onboarding.services.review_policy import (
+    get_programme_settings as get_settings,
+)
+from app.modules.organizations.services.memberships import declare_profile_affiliation
+from app.modules.portfolios import drafts
+from app.modules.portfolios.draft_schemas import (
+    ProfileDraftRead,
+    ProfileDraftSave,
+    ProfileDraftVersion,
+)
+from app.modules.portfolios.schemas import (
+    PortfolioCompleteInput,
+    PortfolioPersonalUpdate,
+    PortfolioRead,
+    ProfileOrganizationInput,
+)
+from app.modules.portfolios.services import complete_portfolio, portfolio_view
+from app.modules.users.models import User
+from app.modules.volunteers.schemas import (
+    PersonalProfileResponse,
+    PersonalProfileUpdate,
+    VolunteerProfileResponse,
+    VolunteerProfileUpdate,
+)
+from app.modules.volunteers.services.profiles import update_personal, update_volunteer
+from app.shared import ApiResponse
+
+router = APIRouter(prefix="/api/v1", tags=["Private portfolios"])
+
+
+@router.get("/me/portfolio/draft", response_model=ApiResponse[ProfileDraftRead | None])
+async def read_draft(
+    actor: WorkflowActor = Depends(get_actor), db: AsyncSession = Depends(get_db)
+):
+    row = await drafts.own(db, actor)
+    return {"data": await drafts.detail(db, row) if row else None}
+
+
+@router.put("/me/portfolio/draft", response_model=ApiResponse[ProfileDraftRead])
+async def save_draft(
+    data: ProfileDraftSave,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
+):
+    return {"data": await drafts.detail(db, await drafts.save(db, actor, data, files))}
+
+
+@router.post("/me/portfolio/draft/finish", response_model=ApiResponse[PortfolioRead])
+async def finish_draft(
+    data: ProfileDraftVersion,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    files: FileService = Depends(get_file_service),
+):
+    return {"data": await drafts.finish(db, actor, data.version, settings, files)}
+
+
+@router.delete("/me/portfolio/draft", status_code=204)
+async def discard_draft(
+    data: ProfileDraftVersion,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    await drafts.discard(db, actor, data.version)
+    return Response(status_code=204)
+
+
+@router.get("/me/portfolio", response_model=ApiResponse[PortfolioRead])
+async def own_portfolio(
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    actor.require("profile.read")
+    user = found(await db.get(User, actor.user_id), "User")
+    return {"data": await portfolio_view(db, user, actor, settings)}
+
+
+@router.patch(
+    "/me/portfolio/personal", response_model=ApiResponse[PersonalProfileResponse]
+)
+async def personal(
+    data: PortfolioPersonalUpdate,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {
+        "data": await update_personal(
+            db, actor, PersonalProfileUpdate(**data.model_dump(exclude_unset=True))
+        )
+    }
+
+
+@router.patch(
+    "/me/portfolio/participation", response_model=ApiResponse[VolunteerProfileResponse]
+)
+async def participation(
+    data: VolunteerProfileUpdate,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await update_volunteer(db, actor, data)}
+
+
+@router.put("/me/portfolio", response_model=ApiResponse[PortfolioRead])
+async def complete(
+    data: PortfolioCompleteInput,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    return {"data": await complete_portfolio(db, actor, data, settings)}
+
+
+@router.put("/me/portfolio/organization", response_model=ApiResponse[PortfolioRead])
+async def organization(
+    data: ProfileOrganizationInput,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    await declare_profile_affiliation(
+        db,
+        actor,
+        settings,
+        data.organization_id,
+        data.application_message_html,
+    )
+    user = found(await db.get(User, actor.user_id), "User")
+    return {"data": await portfolio_view(db, user, actor, settings)}
+
+
+@router.get(
+    "/admin/volunteers/{user_id}/portfolio", response_model=ApiResponse[PortfolioRead]
+)
+@router.get(
+    "/coordinator/volunteers/{user_id}/portfolio",
+    response_model=ApiResponse[PortfolioRead],
+)
+async def volunteer_portfolio(
+    user_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    user = found(
+        await db.scalar(authorized_volunteers(actor).where(User.id == user_id)),
+        "Volunteer",
+    )
+    return {"data": await portfolio_view(db, user, actor, settings)}
+
+
+@router.get(
+    "/admin/coordinators/{user_id}/portfolio", response_model=ApiResponse[PortfolioRead]
+)
+async def coordinator_portfolio(
+    user_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    actor.require("coordinators.assignments.read")
+    user = found(
+        await db.scalar(
+            select(User).where(
+                User.id == user_id,
+                User.deleted_at.is_(None),
+                or_(
+                    exists(select(OCA.id).where(OCA.user_id == User.id)),
+                    exists(select(ACA.id).where(ACA.user_id == User.id)),
+                ),
+            )
+        ),
+        "Coordinator",
+    )
+    return {"data": await portfolio_view(db, user, actor, settings)}

@@ -170,6 +170,8 @@ export function ParentRulesTab({
         onClose={() => setAdding(false)}
       />
     )
+  const showEmptyCreate =
+    rules.isSuccess && types.isSuccess && !rules.data.length
   return (
     <CatalogBulkProvider
       records={(rules.data ?? []).map((rule) => ({
@@ -190,7 +192,8 @@ export function ParentRulesTab({
           action={
             <>
               <CatalogBulkActions />
-              {access.can("locations.parent_rules.manage") ? (
+              {!showEmptyCreate &&
+              access.can("locations.parent_rules.manage") ? (
                 <Button
                   disabled={types.isPending || types.isError}
                   onClick={() => setAdding(true)}
@@ -206,8 +209,6 @@ export function ParentRulesTab({
             void rules.refetch()
           }}
           refreshing={types.isFetching || rules.isFetching}
-          total={rules.data?.length}
-          noun="relationships"
         >
           <div className="w-full sm:max-w-sm">{countryControl}</div>
         </LocationToolbar>

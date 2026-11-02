@@ -3,12 +3,13 @@ import hmac
 import uuid
 from datetime import timedelta
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.modules.auth.models import AuthSession
+from app.modules.auth.services.auth import create_login_session
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.schemas import (
     EmailVerificationConfirm,
@@ -131,7 +132,29 @@ async def confirm(
     data: EmailVerificationConfirm,
     settings: Settings,
 ) -> EmailVerificationResponse:
+    result, _ = await _confirm(db, actor, data, settings)
+    return result
+
+
+async def confirm_and_login(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    data: EmailVerificationConfirm,
+    settings: Settings,
+    request: Request,
+) -> tuple[EmailVerificationResponse, tuple[str, str] | None]:
+    return await _confirm(db, actor, data, settings, request)
+
+
+async def _confirm(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    data: EmailVerificationConfirm,
+    settings: Settings,
+    request: Request | None = None,
+) -> tuple[EmailVerificationResponse, tuple[str, str] | None]:
     failure = None
+    tokens = None
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await db.scalar(
@@ -176,8 +199,32 @@ async def confirm(
                 .values(revoked_at=now())
             )
             await emit(db, actor, "user", user.id, "EMAIL_VERIFIED", recipient=user.id)
+            if request is not None:
+                tokens = create_login_session(db, user, request, settings)
     # Failed-attempt counters must commit before returning an error; raising
     # inside mutation() would roll them back and permit unlimited guesses.
     if failure:
         raise failure
-    return EmailVerificationResponse(email_verified=True, delivery_status="VERIFIED")
+    return EmailVerificationResponse(
+        email_verified=True, delivery_status="VERIFIED"
+    ), tokens
+
+
+async def current_challenge(
+    db: AsyncSession, user: User
+) -> EmailVerificationResponse | None:
+    row = await db.scalar(
+        select(EmailVerification)
+        .where(
+            EmailVerification.user_id == user.id, EmailVerification.email == user.email
+        )
+        .order_by(EmailVerification.created_at.desc(), EmailVerification.id.desc())
+        .limit(1)
+    )
+    if row is None:
+        return None
+    return EmailVerificationResponse(
+        verification_id=row.id,
+        expires_at=min(row.expires_at, now()) if row.consumed_at else row.expires_at,
+        resend_available_at=row.created_at + timedelta(seconds=RESEND_SECONDS),
+    )

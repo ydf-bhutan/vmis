@@ -10,6 +10,7 @@ from app.modules.emails.models import EmailJob
 from app.modules.emails.schemas import EmailEnqueue
 from app.modules.emails.services.dispatch import ENTITIES, NOTIFY_ACTIONS, reviewer_page
 from app.modules.emails.services.queue import EmailService
+from app.modules.emails.templates.content import owner_workflow_path
 from app.modules.notifications.models import NotificationPreference
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
@@ -18,12 +19,14 @@ from app.modules.onboarding.services.common import now
 from app.modules.users.models import User, UserStatus
 
 LABELS = {
+    "portfolio_record": "skill or achievement submission",
     "organization_request": "organization request",
     "coordinator_application": "coordinator application",
     "volunteer_consent": "consent submission",
     "organization_membership": "organization affiliation",
 }
 PATHS = {
+    "portfolio_record": "/dashboard/skills-achievements-review",
     "organization_request": "/dashboard/organization-requests",
     "coordinator_application": "/dashboard/coordinator-applications",
     "volunteer_consent": "/dashboard/volunteer-consents",
@@ -76,8 +79,6 @@ async def dispatch_event(
     if domain not in ENTITIES or action not in NOTIFY_ACTIONS | {"REVIEW_REQUIRED"}:
         return 0, True
     if action == "REVIEW_REQUIRED":
-        if domain == "organization_membership":
-            return 0, True
         recipients, cursor, more = await reviewer_page(
             db,
             event,
@@ -107,9 +108,13 @@ async def dispatch_event(
                 category="WORKFLOW",
                 title=title,
                 body=body,
-                action_path=PATHS[domain]
+                action_path=(
+                    f"/dashboard/organization-memberships/{event.payload['entity_id']}"
+                    if domain == "organization_membership"
+                    else PATHS[domain]
+                )
                 if action == "REVIEW_REQUIRED"
-                else "/dashboard/notifications",
+                else owner_workflow_path(domain, str(event.payload["entity_id"])),
                 channels=["IN_APP"],
                 recipient_ids=[user.id for user in recipients],
                 idempotency_key=f"workflow-inbox:{event.id}",

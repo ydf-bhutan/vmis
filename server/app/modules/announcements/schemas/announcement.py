@@ -101,11 +101,11 @@ class AnnouncementRead(BaseModel):
     content: str
     status: AnnouncementStatus
     publish_method: PublishMethod | None
-    target_all: bool
-    audience_label: str
-    roles: list[AudienceReference]
-    locations: list[AudienceReference]
-    organizations: list[AudienceReference]
+    target_all: bool | None
+    audience_label: str | None
+    roles: list[AudienceReference] = Field(default_factory=list)
+    locations: list[AudienceReference] = Field(default_factory=list)
+    organizations: list[AudienceReference] = Field(default_factory=list)
     attachments: list[AttachmentRead]
     scheduled_at: datetime | None
     published_at: datetime | None
@@ -118,10 +118,12 @@ class AnnouncementSummary(BaseModel):
     id: uuid.UUID
     title: str
     status: AnnouncementStatus
-    audience_label: str
+    audience_label: str | None
     publish_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    excerpt: str
+    attachment_count: int
 
 
 class AudienceOptions(BaseModel):

@@ -1,5 +1,4 @@
-import { AccountSettingsPage } from "@/features/account/pages/account-settings-page"
-
+import { redirect } from "next/navigation"
 export default function Page() {
-  return <AccountSettingsPage />
+  redirect("/dashboard/profile/photo")
 }

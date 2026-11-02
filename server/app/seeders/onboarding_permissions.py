@@ -1,4 +1,6 @@
 PERMISSION_DESCRIPTIONS = {
+    "onboarding.settings.read": "Read membership and consent review policy.",
+    "onboarding.settings.update": "Configure membership routing and consent requirements.",
     "organizations.read": "Read canonical organizations including inactive lifecycle states.",
     "organizations.create": "Create accepted canonical organizations.",
     "organizations.update": "Update canonical organization attributes.",

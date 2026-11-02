@@ -17,9 +17,15 @@ export const useConsent = (mode: ConsentMode, id: string) =>
     queryKey: [...consentKeys.all, mode, "detail", id],
     queryFn: ({ signal }) => api.getConsent(mode, id, signal),
     enabled: Boolean(id),
+    refetchInterval: 30_000,
   })
 export const useReviewConsent = () =>
   useManagementMutation(api.reviewConsent, [
     consentKeys.all,
+    ["management", "memberships"],
+    ["users"],
+    ["owner-consent"],
+    ["my-organizations"],
     ["management", "volunteers"],
+    ["onboarding"],
   ])

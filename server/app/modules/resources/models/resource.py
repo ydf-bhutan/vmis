@@ -24,6 +24,7 @@ class Resource(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200))
+    youtube_video_id: Mapped[str | None] = mapped_column(String(11))
     resource_category_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("resource_categories.id", ondelete="RESTRICT"), index=True
     )
@@ -59,6 +60,10 @@ class Resource(Base):
         CheckConstraint(
             "status IN ('DRAFT','ACTIVE','ARCHIVED')",
             name="ck_resources_status",
+        ),
+        CheckConstraint(
+            "youtube_video_id IS NULL OR youtube_video_id ~ '^[A-Za-z0-9_-]{11}$'",
+            name="ck_resources_youtube_video_id",
         ),
         CheckConstraint(
             "archived_from_status IS NULL OR archived_from_status IN ('DRAFT','ACTIVE')",

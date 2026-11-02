@@ -27,7 +27,7 @@ export function useOrganizationTypesQuery() {
       toast.error(
         query.error instanceof Error
           ? query.error.message
-          : "Could not load organization/institution types."
+          : "Could not load organization / institution types."
       )
   }, [query.error])
   return query

@@ -9,6 +9,7 @@ from app.modules.onboarding.services.common import found
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import Organization, OrganizationType
 from app.modules.organizations.schemas import (
+    OrganizationPublicDetails,
     OrganizationSummary,
     OrganizationTypeResponse,
 )
@@ -74,7 +75,7 @@ async def organizations(
 
 @router.get(
     "/organizations/{organization_id}",
-    response_model=ApiResponse[OrganizationSummary],
+    response_model=ApiResponse[OrganizationPublicDetails],
     summary="Public organization details",
 )
 async def organization(organization_id: uuid.UUID, db: AsyncSession = Depends(get_db)):

@@ -1,3 +1,4 @@
+import { emptyOrganizationDetails } from "@/features/organizations/types/details"
 import type { RegistrationDraft } from "@/features/registration/types/registration"
 
 export const steps = [
@@ -8,10 +9,10 @@ export const steps = [
       "Add your personal and contact details to help us get to know you.",
   },
   {
-    label: "Your organization",
+    label: "Your organization / institution",
     title: "Connect with your local network.",
     description:
-      "Tell us where you are based and the school, institution or organization you belong to.",
+      "Tell us where you are based and the organization / institution you belong to.",
   },
   {
     label: "Participation",
@@ -54,11 +55,12 @@ export const initialDraft: RegistrationDraft = {
   organizationId: "",
   organizationName: "",
   organizationType: "",
-  organizationAddress: "",
+  organizationLogoFileId: "",
   organizationEmail: "",
   organizationPhone: "",
   organizationPhoneCountry: "BT",
   referenceNumber: "",
+  ...emptyOrganizationDetails,
   guardianName: "",
   guardianRelationship: "",
   guardianPhone: "",

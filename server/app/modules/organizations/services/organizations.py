@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.files.services import FileService
 from app.modules.locations.models import Country
 from app.modules.locations.repositories.location_repository import (
     get_by_id as get_location,
@@ -24,6 +25,11 @@ from app.modules.organizations.schemas import (
     OrganizationTypeUpdate,
     OrganizationUpdate,
 )
+from app.modules.organizations.services.details import (
+    attach_certificate,
+    validate_details,
+)
+from app.modules.organizations.services.logos import attach_logo
 
 
 async def validate_fields(
@@ -59,7 +65,7 @@ async def active_organization(
 
 
 async def create(
-    db: AsyncSession, actor: WorkflowActor, data: OrganizationCreate
+    db: AsyncSession, actor: WorkflowActor, data: OrganizationCreate, files: FileService
 ) -> Organization:
     actor.require("organizations.create")
     async with mutation(db):
@@ -77,6 +83,8 @@ async def create(
             raise HTTPException(
                 409, "Organization already exists; resolve the duplicate"
             )
+        await attach_certificate(files, actor, data.registration_certificate_file_id)
+        await attach_logo(files, actor, data.logo_file_id)
         row = Organization(
             **data.model_dump(mode="python"),
             created_by_user_id=actor.user_id,
@@ -99,6 +107,7 @@ async def update(
     actor: WorkflowActor,
     identifier: uuid.UUID,
     data: OrganizationUpdate,
+    files: FileService,
 ) -> Organization:
     actor.require("organizations.update")
     async with mutation(db):
@@ -106,7 +115,13 @@ async def update(
             await repo.get(db, Organization, identifier, lock=True), "Organization"
         )
         values = data.model_dump(exclude_unset=True)
+        if "logo_file_id" in values and values["logo_file_id"] != row.logo_file_id:
+            await attach_logo(files, actor, values["logo_file_id"])
+        previous_certificate = row.registration_certificate_file_id
         changes(row, values)
+        validate_details(row)
+        if row.registration_certificate_file_id != previous_certificate:
+            await attach_certificate(files, actor, row.registration_certificate_file_id)
         if "location_id" in values and "country_id" not in values and row.location_id:
             row.country_id = None
         with db.no_autoflush:

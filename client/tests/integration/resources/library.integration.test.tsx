@@ -1,15 +1,20 @@
-import { renderHook, waitFor } from "@testing-library/react"
+import { act, renderHook, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { http, HttpResponse } from "msw/http"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { setResourceActive } from "@/features/resources/api/resources-api"
-import { useManagedResources } from "@/features/resources/hooks/use-resources"
+import { ResourceCategoryFilter } from "@/features/resources/components/resource-category-filter"
+import {
+  useManagedResources,
+  useResourceFilterCategories,
+} from "@/features/resources/hooks/use-resources"
 import type {
   ManagedResource,
   ResourceFilters,
 } from "@/features/resources/types/resource"
-import { createTestQueryClient } from "@/tests/render"
+import { createTestQueryClient, renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
 
 const origin = "https://api.vmis.test"
@@ -18,6 +23,7 @@ const filters: ResourceFilters = {
   search: "safety",
   status: "ACTIVE",
   category_id: "category-1",
+  material_type: "ANY",
   sort_by: "resource_date",
   sort_order: "desc",
 }
@@ -29,6 +35,7 @@ const resource: ManagedResource = {
   status: "DRAFT",
   access_label: "Assigned roles",
   attachment_count: 0,
+  youtube_video_id: null,
   created_at: "2026-10-01T00:00:00Z",
   updated_at: "2026-10-01T00:00:00Z",
   description: "A synthetic guide",
@@ -48,6 +55,46 @@ beforeEach(() => {
 })
 
 describe("resource library query and lifecycle API", () => {
+  it("loads another category page inside the dropdown without a search field", async () => {
+    const pages: number[] = []
+    server.use(
+      http.get(`${origin}/api/v1/resources/categories`, ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"))
+        pages.push(page)
+        return HttpResponse.json({
+          data: [{ id: `category-${page}`, name: `Category ${page}` }],
+          meta: {
+            page,
+            page_size: 20,
+            total_items: 21,
+            total_pages: 2,
+            has_next: page === 1,
+            has_previous: page > 1,
+          },
+        })
+      })
+    )
+    const onChange = vi.fn()
+    const user = userEvent.setup()
+    const { unmount, queryClient } = renderWithProviders(
+      <ResourceCategoryFilter value="ALL" selectedName="" onChange={onChange} />
+    )
+    await user.click(
+      screen.getByRole("combobox", { name: "Filter resources by category" })
+    )
+    await screen.findByRole("option", { name: "Category 1" })
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    expect(pages).toEqual([1])
+    await user.click(
+      screen.getByRole("button", { name: "Load more categories" })
+    )
+    await user.click(await screen.findByRole("option", { name: "Category 2" }))
+    expect(pages).toEqual([1, 2])
+    expect(onChange).toHaveBeenCalledWith("category-2", "Category 2")
+    unmount()
+    queryClient.clear()
+  })
+
   it("loads the manager's filtered resource page through authenticated transport", async () => {
     let query: URLSearchParams | undefined
     let bearer: string | null = null
@@ -76,7 +123,80 @@ describe("resource library query and lifecycle API", () => {
     expect(query?.get("search")).toBe("safety")
     expect(query?.get("category_id")).toBe("category-1")
     expect(query?.get("status")).toBe("ACTIVE")
+    expect(query?.get("material_type")).toBe("ANY")
     expect(bearer).toBe("Bearer synthetic-access")
+    queryClient.clear()
+  })
+
+  it("loads categories one page at a time and starts a new search on page one", async () => {
+    const requests: Array<{
+      page: number
+      search: string
+      pageSize: string | null
+    }> = []
+    server.use(
+      http.get(`${origin}/api/v1/resources/categories`, ({ request }) => {
+        const params = new URL(request.url).searchParams
+        const page = Number(params.get("page"))
+        const search = params.get("search") ?? ""
+        requests.push({ page, search, pageSize: params.get("page_size") })
+        return HttpResponse.json({
+          success: true,
+          data:
+            search === "missing"
+              ? []
+              : [{ id: `category-${page}`, name: `Category ${page}` }],
+          meta: {
+            page,
+            page_size: 20,
+            total_items: search === "missing" ? 0 : 21,
+            total_pages: search === "missing" ? 0 : 2,
+            has_next: page === 1 && !search,
+            has_previous: page > 1,
+          },
+        })
+      })
+    )
+    const queryClient = createTestQueryClient()
+    const { result, rerender, unmount } = renderHook(
+      ({ search }) => useResourceFilterCategories(search),
+      {
+        initialProps: { search: "" },
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        ),
+      }
+    )
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true)
+      expect(result.current.isFetching).toBe(false)
+      expect(result.current.hasNextPage).toBe(true)
+    })
+    expect(requests).toEqual([{ page: 1, search: "", pageSize: "20" }])
+    await act(async () => {
+      await result.current.fetchNextPage()
+    })
+    expect(requests.at(-1)?.page).toBe(2)
+    await waitFor(() =>
+      expect(
+        result.current.data?.pages
+          .flatMap((page) => page.data)
+          .map((row) => row.id)
+      ).toEqual(["category-1", "category-2"])
+    )
+    expect(result.current.hasNextPage).toBe(false)
+    rerender({ search: "missing" })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(requests.at(-1)).toEqual({
+      page: 1,
+      search: "missing",
+      pageSize: "20",
+    })
+    expect(result.current.data?.pages).toHaveLength(1)
+    expect(result.current.data?.pages[0].data).toEqual([])
+    unmount()
     queryClient.clear()
   })
 

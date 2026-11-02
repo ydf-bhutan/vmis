@@ -4,6 +4,10 @@ This is the navigation layer for developers and coding agents. The application w
 
 ## Choose a reading path
 
+Accounts, private portfolios and the current onboarding boundary: [portfolio guide](PORTFOLIOS.md).
+
+Organization join decisions, guardian evidence and runtime admin routing: [membership review](MEMBERSHIP_REVIEW.md).
+
 | Task                                  | Read first                                   | Then inspect                                                                    |
 | ------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------- |
 | First session / product understanding | [Project context](PROJECT_CONTEXT.md)        | [Feature inventory](FEATURES.md), [status](PROJECT_STATUS.md)                   |
@@ -20,6 +24,8 @@ This is the navigation layer for developers and coding agents. The application w
 Do not read every document for a small change. [Root AGENTS.md](../AGENTS.md) contains shared working rules; scoped instructions add relevant constraints.
 
 ## Existing detailed references
+
+- [Verified skills and achievements](SKILLS_AND_ACHIEVEMENTS.md): evidence submissions, scope, category limits and profile visibility.
 
 - [Certificate, PDF, and QR tool report](TOOL_REPORT.md).
 - Backend: [onboarding](../server/docs/onboarding.md), [registration relationships](../server/docs/registration-catalogs.md), [private storage](../server/docs/storage.md), [notifications](../server/docs/notifications.md), [email](../server/docs/email.md), [locations](../server/docs/locations.md), [user deletion](../server/docs/user-deletion.md), [framework catalogs](../server/docs/gnh-sdg-api.md).

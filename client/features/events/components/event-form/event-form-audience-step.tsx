@@ -50,14 +50,14 @@ export function EventFormAudienceStep({
           <div className="rounded-xl border bg-muted/10 p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <p className="text-sm font-medium">Select Organization</p>
+      <p className="text-sm font-medium">Select Organization / Institution</p>
                 <p className="text-xs text-muted-foreground">
-                  Choose organizations whose volunteers can view this event.
+                  Choose organizations / institutions whose volunteers can view this event.
                 </p>
               </div>
               <Input
-                aria-label="Search organizations"
-                placeholder="Search organization"
+                aria-label="Search organizations / institutions"
+                placeholder="Search organization / institution"
                 value={audienceSearch.organization}
                 onChange={(event) => {
                   setAudienceSearch((current) => ({
@@ -71,15 +71,15 @@ export function EventFormAudienceStep({
             </div>
             {organizationsQuery.isPending ? (
               <p className="mt-3 text-sm text-muted-foreground">
-                Loading active organizations…
+                Loading active Organizations / Institutions…
               </p>
             ) : organizationsQuery.isError ? (
               <div role="alert" className="mt-3 text-sm text-destructive">
-                Could not load organizations.{" "}
+                Could not load Organizations / Institutions.{" "}
                 <Button
                   type="button"
                   size="sm"
-                  variant="link"
+                  variant="ghost"
                   onClick={() => void organizationsQuery.refetch()}
                   className="h-auto p-0"
                 >
@@ -111,7 +111,7 @@ export function EventFormAudienceStep({
                   ))}
                   {organizationsQuery.data.data.length === 0 && (
                     <p className="py-2 text-sm text-muted-foreground">
-                      No active organizations match your search.
+                      No active organizations / institutions match your search.
                     </p>
                   )}
                 </div>
@@ -198,7 +198,7 @@ export function EventFormAudienceStep({
                 <Button
                   type="button"
                   size="sm"
-                  variant="link"
+                  variant="ghost"
                   onClick={() => void countriesQuery.refetch()}
                   className="h-auto p-0"
                 >
@@ -219,7 +219,7 @@ export function EventFormAudienceStep({
                 <Button
                   type="button"
                   size="sm"
-                  variant="link"
+                  variant="ghost"
                   onClick={() => void dzongkhagsQuery.refetch()}
                   className="h-auto p-0"
                 >
@@ -282,7 +282,7 @@ export function EventFormAudienceStep({
           <div className="flex gap-2 rounded-lg border px-3 py-3 text-xs text-muted-foreground">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <p>
-              Volunteers belonging to any selected organization or located in
+                  Volunteers belonging to any selected Organization / Institution or located in
               any selected Dzongkhag can view this event. Age and gender
               requirements still determine who can register.
             </p>

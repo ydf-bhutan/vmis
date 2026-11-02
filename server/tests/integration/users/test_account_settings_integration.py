@@ -91,18 +91,21 @@ async def test_summary_resolves_location_membership_and_volunteer_term(workflow)
         as_user="volunteer",
         expected=201,
     )
-    result = await flows.call(w, "GET", "/me/account", as_user="volunteer")
+    result = await flows.call(w, "GET", "/me/portfolio", as_user="volunteer")
     assert result["country"]["iso2"] == "BT"
     assert result["location_path"][-1]["name"] == "Thimphu"
     assert result["location_path"][-1]["type_code"] == "DZONGKHAG"
-    assert result["volunteer_profile"]["volunteer_term"] == "Account test availability"
-    assert result["volunteer_profile"]["volunteer_term_id"] == str(term.id)
+    assert result["participation"]["volunteer_term"] == "Account test availability"
+    assert result["participation"]["volunteer_term_id"] == str(term.id)
     assert result["membership"]["organization_name"] == "Workflow Organization"
     assert result["membership"]["status"] == member["status"]
     await flows.call(
-        w, "POST", f"/coordinator/organization-memberships/{member['id']}/approve"
+        w,
+        "POST",
+        f"/coordinator/organization-memberships/{member['id']}/approve",
+        {"version": member["version"]},
     )
-    result = await flows.call(w, "GET", "/me/account", as_user="volunteer")
+    result = await flows.call(w, "GET", "/me/portfolio", as_user="volunteer")
     assert result["membership"]["status"] == "ACTIVE"
 
 
@@ -119,7 +122,7 @@ async def test_missing_profile_and_expired_roles_do_not_break_summary(workflow):
     )
     await w["db"].commit()
     result = await flows.call(w, "GET", "/me/account", as_user="applicant")
-    assert result["profile"] is None and result["volunteer_profile"] is None
+    assert "profile" not in result and "volunteer_profile" not in result
     assert result["account"]["full_name"] == user.username
     assert "EXPIRED_ACCOUNT_TEST" not in {r["code"] for r in result["roles"]}
 
@@ -129,6 +132,7 @@ async def test_account_summary_does_not_bypass_profile_permissions(workflow):
     user = User(
         email="restricted@account.example.com",
         username="restricted-account",
+        email_verified_at=now(),
         password_hash="unused",
         status=flows.UserStatus.ACTIVE,
     )
@@ -148,12 +152,7 @@ async def test_account_summary_does_not_bypass_profile_permissions(workflow):
     }
     result = await flows.call(w, "GET", "/me/account", as_user="restricted")
     assert result["account"]["full_name"] == "Restricted Account"
-    assert result["profile"] is None and result["volunteer_profile"] is None
-    assert (
-        result["country"] is None
-        and result["location_path"] == []
-        and result["membership"] is None
-    )
+    assert "profile" not in result and "volunteer_profile" not in result
     assert "secret-contact" not in str(result)
     await flows.call(
         w,

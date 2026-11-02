@@ -30,6 +30,10 @@ describe("unverified login", () => {
               { status: 403 }
             )
       }),
+      http.post(`${apiOrigin}/api/v1/auth/refresh`, () => {
+        expect(verified).toBe(true)
+        return HttpResponse.json(tokenResponse())
+      }),
       http.post(`${apiOrigin}/api/v1/auth/email-verification/session`, () =>
         HttpResponse.json({
           data: {
@@ -72,12 +76,14 @@ describe("unverified login", () => {
     await user.type(screen.getByLabelText("Email"), "pending@example.com")
     await user.type(screen.getByLabelText("Password"), "private-password-123")
     await user.click(screen.getByRole("button", { name: "Login" }))
-    await screen.findByText("Confirm your email address")
+    await screen.findByRole("heading", { name: "Verify your email" })
     expect(getAccessToken()).toBeNull()
     expect(navigation.replace).not.toHaveBeenCalled()
     expect(localStorage.length).toBe(0)
     expect(sessionStorage.length).toBe(0)
-    await user.type(await screen.findByLabelText("Verification code"), "001234")
+    const codeInput = await screen.findByLabelText("Verification code")
+    await waitFor(() => expect(codeInput).toBeEnabled())
+    await user.type(codeInput, "001234")
     await user.click(screen.getByRole("button", { name: "Verify email" }))
     await waitFor(() =>
       expect(navigation.replace).toHaveBeenCalledWith("/dashboard")

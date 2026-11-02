@@ -79,7 +79,7 @@ export function VolunteerTermEditor({
             Volunteer terms could not be loaded.{" "}
             <Button
               type="button"
-              variant="link"
+              variant="ghost"
               onClick={() => void terms.refetch()}
             >
               Retry

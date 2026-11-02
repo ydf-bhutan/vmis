@@ -17,7 +17,7 @@ const paths = [
       "Share ideas and take initiative",
     ],
     action: "Join as Volunteer",
-    href: "/register",
+    href: "/register/volunteer",
   },
   {
     audience: "For teachers, youth workers & professionals",
@@ -30,7 +30,7 @@ const paths = [
       "Support reporting and recognition",
     ],
     action: "Apply as Coordinator",
-    href: "/join",
+    href: "/register/cluster-coordinator",
   },
 ] as const
 

@@ -22,6 +22,7 @@ from app.modules.resources.schemas import (
     ResourceSummary,
     ResourceUpdate,
 )
+from app.modules.resources.youtube import extract_youtube_video_id
 from app.modules.roles.models import Role
 
 SUPPORTED_ROLE_CODES = {
@@ -108,15 +109,21 @@ async def replace_roles(db: AsyncSession, row: Resource, data) -> None:
 async def attach(
     service: FileService, actor: FileActor, row: Resource, file_id: uuid.UUID
 ):
+    if row.youtube_video_id:
+        raise HTTPException(422, "A YouTube resource cannot also contain documents")
     file = await service.promote_file(
         actor, file_id, allowed_purposes={"RESOURCE_ATTACHMENT"}
     )
+    policy = service.policies.get("RESOURCE_ATTACHMENT")
+    mime_type = file.detected_mime_type or file.mime_type
+    if mime_type not in policy.allowed_mime_types:
+        raise HTTPException(422, "Resource attachments must be supported documents")
     attachment = ResourceAttachment(
         resource_id=row.id,
         file_id=file.id,
         file_name=file.original_filename,
         file_size=file.size_bytes or 0,
-        mime_type=file.detected_mime_type or file.mime_type,
+        mime_type=mime_type,
     )
     service.db.add(attachment)
     await service.db.flush()
@@ -129,6 +136,7 @@ async def create(service: FileService, actor: FileActor, data: ResourceCreate):
         await validate_category(service.db, data.resource_category_id)
         row = Resource(
             name=data.name,
+            youtube_video_id=extract_youtube_video_id(data.youtube_url),
             resource_category_id=data.resource_category_id,
             resource_date=data.resource_date,
             description=sanitize_html(data.description),
@@ -153,11 +161,22 @@ async def update(
         row = await retrieve(service.db, identifier, lock=True)
         if row.status == "ARCHIVED":
             raise HTTPException(409, "Restore the resource before editing it")
+        video_id = (
+            extract_youtube_video_id(data.youtube_url)
+            if "youtube_url" in data.model_fields_set
+            else row.youtube_video_id
+        )
+        if video_id and (row.attachments or data.attachment_file_ids):
+            raise HTTPException(
+                422, "A document resource cannot also contain a YouTube video"
+            )
         await validate_category(service.db, data.resource_category_id)
         row.name = data.name
         row.resource_category_id = data.resource_category_id
         row.resource_date = data.resource_date
         row.description = sanitize_html(data.description)
+        if "youtube_url" in data.model_fields_set:
+            row.youtube_video_id = extract_youtube_video_id(data.youtube_url)
         if data.status is not None:
             row.status = data.status
         row.updated_by_user_id = actor.user_id
@@ -231,6 +250,7 @@ async def read(db: AsyncSession, row: Resource) -> ResourceRead:
         category=category,
         resource_date=row.resource_date,
         description=row.description,
+        youtube_video_id=row.youtube_video_id,
         status=ResourceStatus(row.status),
         access_all=row.access_all,
         access_label=access_label(row, roles),
@@ -255,6 +275,7 @@ async def summary(db: AsyncSession, row: Resource) -> ResourceSummary:
         status=ResourceStatus(row.status),
         access_label=access_label(row, roles),
         attachment_count=len(row.attachments),
+        youtube_video_id=row.youtube_video_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

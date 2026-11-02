@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
 from app.integrations.email.smtp import SMTPTransport
+from app.modules.emails.templates import render_html, render_text, verification_email
 from tests.support.email import config
 
 
@@ -102,12 +103,17 @@ async def test_actual_tls_smtp_auth_mime_and_connection_reuse(tmp_path, monkeypa
             "receiver@example.com",
             "Synthetic TLS test",
         )
-        message.set_content("Test only")
-        message.add_alternative("<p>Test only</p>", subtype="html")
+        template = verification_email(
+            "001234", datetime.now(UTC) + timedelta(minutes=10)
+        )
+        message.set_content(render_text(template))
+        message.add_alternative(render_html(template), subtype="html")
         await transport.send(message)
         await transport.send(message)
         assert len(messages) == 2 and len(connections) == 1
         assert b"multipart/alternative" in messages[0]
+        assert messages[0].count(b"001234") == 2
+        assert b"text/plain" in messages[0] and b"text/html" in messages[0]
         assert b"synthetic-password" not in messages[0]
     finally:
         await transport.close()

@@ -296,7 +296,7 @@ export function EventFormRequirementsStep({
             <Button
               type="button"
               size="sm"
-              variant="link"
+              variant="ghost"
               onClick={() => void options.refetch()}
               className="h-auto p-0"
             >

@@ -1,21 +1,21 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
 import Link from "next/link"
 import { useMyOnboarding } from "../hooks/use-my-onboarding"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 
 const reasons: Record<string, string> = {
   ACCOUNT_NOT_ACTIVE: "Your account must be active.",
   EMAIL_NOT_VERIFIED: "Verify your email address.",
   VOLUNTEER_ROLE_NOT_ASSIGNED:
-    "Complete participation setup using this account.",
-  PROFILE_INCOMPLETE: "Complete your personal profile.",
+    "Complete the participation requirements in your profile.",
+  PROFILE_INCOMPLETE: "Complete your personal details in your profile.",
   ORGANIZATION_MEMBERSHIP_NOT_ACTIVE:
-    "Your organization affiliation needs approval or an update.",
+    "Your organization / institution affiliation needs approval or an update.",
   PARENT_GUARDIAN_CONSENT_NOT_VERIFIED:
     "Your required consent needs submission, correction or verification.",
 }
@@ -55,7 +55,7 @@ export function ParticipationStatus() {
             ? !profileComplete
               ? "Your account is ready"
               : "My volunteering"
-            : "Volunteer participation"}
+            : "My profile"}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -71,33 +71,28 @@ export function ParticipationStatus() {
         ) : !query.data.volunteer.volunteer_role ? (
           <>
             <p className="text-sm text-muted-foreground">
-              Volunteering is optional. Complete participation setup if you
-              would like to join events using this account.
+              Complete your personal and programme details in your profile. You
+              can continue coordinator applications from My coordinator
+              applications.
             </p>
             <Button
               variant="outline"
               nativeButton={false}
               role="link"
-              render={<Link href="/dashboard/participation-setup" />}
+              render={<Link href="/dashboard/profile" />}
             >
-              Set up volunteering
+              View my profile
             </Button>
           </>
         ) : (
           <>
-            <Badge
-              variant={
-                query.data.volunteer.eligible_for_participation
-                  ? "active"
-                  : "outline"
-              }
-            >
+            <StatusBadge>
               {query.data.volunteer.eligible_for_participation
                 ? "Participation ready"
                 : actionNeeded
                   ? "Setup or review needed"
                   : "Awaiting review"}
-            </Badge>
+            </StatusBadge>
             <p className="text-sm text-muted-foreground">
               {profileComplete
                 ? "Your saved participation details are shown below. Each event checks its own requirements."
@@ -110,9 +105,9 @@ export function ParticipationStatus() {
                   profileComplete ? "Complete" : "Action needed",
                 ],
                 [
-                  "Location and organization",
+                  "Location and organization / institution",
                   volunteer?.organization_membership_status === "PENDING"
-                    ? "Awaiting organization approval"
+                    ? "Awaiting organization / institution approval"
                     : volunteer?.organization_membership_status === "ACTIVE"
                       ? "Complete"
                       : volunteer?.blocking_reasons.includes(
@@ -165,9 +160,9 @@ export function ParticipationStatus() {
                   <Button
                     nativeButton={false}
                     role="link"
-                    render={<Link href="/dashboard/participation-setup" />}
+                    render={<Link href="/dashboard/profile" />}
                   >
-                    Complete participation details
+                    Complete my profile
                   </Button>
                 )}
               {access.can("activities.read") && (

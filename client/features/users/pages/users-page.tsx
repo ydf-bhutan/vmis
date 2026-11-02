@@ -101,6 +101,10 @@ export function UsersPage() {
     currentPage * pageSize
   )
 
+  const hasFilters = Boolean(search.trim() || filter !== "ALL")
+  const showEmptyCreate =
+    apiUsers.isSuccess && filtered.length === 0 && !hasFilters
+
   function toggle(user: ManagedUser, checked: boolean) {
     statusMutation.mutate({ id: user.id, active: checked })
   }
@@ -123,7 +127,7 @@ export function UsersPage() {
           Could not load users from the API.
           <Button
             type="button"
-            variant="link"
+            variant="ghost"
             size="sm"
             onClick={() => void apiUsers.refetch()}
             className="ml-1 h-auto p-0"
@@ -135,6 +139,7 @@ export function UsersPage() {
       <ListToolbar
         className="mb-4"
         actions={
+          !showEmptyCreate &&
           access.can(["users.create", "roles.assign"]) && (
             <Button
               nativeButton={false}
@@ -225,7 +230,7 @@ export function UsersPage() {
           description={
             "User accounts will appear here once they have been created."
           }
-          filtered={Boolean(search.trim() || filter !== "ALL")}
+          filtered={hasFilters}
           onReset={() => {
             setSearch("")
             setFilter("ALL")

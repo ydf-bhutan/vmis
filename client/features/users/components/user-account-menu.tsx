@@ -7,7 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Settings,
-  ShieldCheck,
+  UserRound,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -55,6 +55,12 @@ export function UserAccountMenu({ user }: { user: User }) {
           <DropdownMenuItem render={<Link href="/dashboard" />}>
             <LayoutDashboard /> Dashboard
           </DropdownMenuItem>
+          {user.permissions.includes("profile.read") && (
+            <DropdownMenuItem render={<Link href="/dashboard/profile" />}>
+              <UserRound /> My profile
+            </DropdownMenuItem>
+          )}
+
           <DropdownMenuItem render={<Link href="/dashboard/settings" />}>
             <Settings /> Account settings
           </DropdownMenuItem>
@@ -62,11 +68,6 @@ export function UserAccountMenu({ user }: { user: User }) {
             render={<Link href="/dashboard/my-coordinator-applications" />}
           >
             <ClipboardList /> My coordinator applications
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            render={<Link href="/dashboard/settings/security" />}
-          >
-            <ShieldCheck /> Security
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

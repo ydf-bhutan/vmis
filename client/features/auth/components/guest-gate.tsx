@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { getCurrentUser } from "@/features/users/api/users-api"
 import { userQueryKeys } from "@/features/users/api/query-keys"
 import { ApiError } from "@/lib/api/http"
+import type { coordinatorApplicationPaths } from "@/features/registration/data/registration-paths"
 
 type Admission =
   | { status: "checking" | "guest" | "redirecting" }
@@ -19,9 +20,14 @@ type Admission =
 export function GuestGate({
   children,
   authenticatedDestination = "/dashboard",
+  pendingFallback,
 }: {
   children: ReactNode
-  authenticatedDestination?: "/dashboard" | "/dashboard/participation-setup"
+  authenticatedDestination?:
+    | "/dashboard"
+    | "/dashboard/profile"
+    | (typeof coordinatorApplicationPaths)[keyof typeof coordinatorApplicationPaths]
+  pendingFallback?: ReactNode
 }) {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -89,6 +95,8 @@ export function GuestGate({
       </main>
     )
   }
+
+  if (pendingFallback) return pendingFallback
 
   return (
     <main

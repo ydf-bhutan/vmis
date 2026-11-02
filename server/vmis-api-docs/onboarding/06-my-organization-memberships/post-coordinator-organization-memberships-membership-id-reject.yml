@@ -15,21 +15,23 @@ http:
     type: json
     data: |-
       {
-        "comment": "Example"
+        "version": {{membership_version}},
+        "comment": "<p>This affiliation cannot be confirmed.</p>"
       }
 runtime:
   scripts:
     - type: before-request
       code: |
         const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
-        for (const name of ["base_url", "cluster_coordinator_token", "membership_id"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
+        if (!Number.isInteger(Number(lookup("membership_version"))) || Number(lookup("membership_version")) < 1) throw new Error("Read the current request version before reviewing.");
+        for (const name of ["base_url", "cluster_coordinator_token", "membership_id", "membership_version"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
         function resolveBody(value) { if (typeof value === "string") return value.replace(/\{\{([^}]+)\}\}/g, (_, name) => String(lookup(name))); if (Array.isArray(value)) return value.map(resolveBody); if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, resolveBody(entry)])); return value; }
-        req.setBody(resolveBody({"comment": "Example"}));
+        req.setBody({version: Number(lookup("membership_version")), comment: "<p>This affiliation cannot be confirmed.</p>"});
     - type: tests
       code: |
         test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
         test("VMIS success and required fields", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
-        test("Workflow transition", function () { expect(res.getBody().data.status).to.equal("REMOVED"); });
+        test("Workflow transition", function () { expect(res.getBody().data.status).to.equal("REJECTED"); });
 settings:
   encodeUrl: true
   timeout: 60000
@@ -40,6 +42,8 @@ docs: |
   # POST /coordinator/organization-memberships/{membership_id}/reject
 
 
+
+  Read GET /coordinator/organization-memberships/{membership_id} first and set membership_version to its current version. Decisions reject stale versions with 409. Runtime settings may restrict reviews to administrators; use an authorized admin token when configured. Rich reasons have 2,000 normalized text / 12,000 HTML character and 32 nesting limits. See docs/MEMBERSHIP_REVIEW.md.
 
   ## Authorization and workflow
 
@@ -57,13 +61,15 @@ docs: |
 
   | Field | Required | Type and constraints |
   | --- | --- | --- |
-  | `comment` | True | string; minLength=1; maxLength=2000 |
+  | `comment` | True | Sanitized HTML; 2,000 normalized text characters; 12,000 HTML characters; depth 32 |
+  | `version` | True | Current membership version; integer >= 1 |
 
   Unknown fields are rejected. PATCH distinguishes omitted fields from explicit null; required fields cannot be cleared. Workflow status and reviewer fields are server-controlled.
 
   ```json
   {
-    "comment": "Example"
+    "version": 1,
+    "comment": "<p>This affiliation cannot be confirmed.</p>"
   }
   ```
 

@@ -19,13 +19,13 @@ const roles = [
     ],
     audience: "For young people aged 8–24",
     action: "Join as Volunteer",
-    href: "/register",
+    href: "/register/volunteer",
   },
   {
     eyebrow: "Guide & encourage",
     title: "Cluster coordinator",
     description:
-      "Help young people in your school, institution or community organization turn their ideas into meaningful action.",
+      "Help young people in your school or community organization / institution turn their ideas into meaningful action.",
     points: [
       "Guide youth-led initiatives",
       "Organize regular activities",
@@ -33,7 +33,7 @@ const roles = [
     ],
     audience: "For teachers, youth workers & professionals",
     action: "Apply as Cluster Coordinator",
-    href: "/apply/cluster-coordinator",
+    href: "/register/cluster-coordinator",
   },
   {
     eyebrow: "Connect & support",
@@ -47,7 +47,7 @@ const roles = [
     ],
     audience: "Coordination at Dzongkhag level",
     action: "Apply as Dzongkhag Coordinator",
-    href: "/apply/dzongkhag-coordinator",
+    href: "/register/dzongkhag-coordinator",
   },
 ] as const
 
@@ -77,8 +77,8 @@ export function GetInvolvedSection() {
             Find your place in <span className="whitespace-nowrap">Y-VIA.</span>
           </h2>
           <p className="mt-5 text-sm leading-7 text-[#625950] sm:text-base sm:leading-8">
-            Contribute as a volunteer, guide young people in your organization
-            or institution, or support the network across your Dzongkhag. Each
+            Contribute as a volunteer, guide young people in an organization /
+            institution, or support the network across your Dzongkhag. Each
             role helps turn a shared commitment to service into action.
           </p>
         </div>

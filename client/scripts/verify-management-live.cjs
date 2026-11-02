@@ -109,7 +109,8 @@ async function createConsent(user, organizationId) {
   await api(
     `/coordinator/organization-memberships/${member.id}/approve`,
     admin,
-    "POST"
+    "POST",
+    { version: member.version }
   )
   const document = await upload(user.token, "GUARDIAN_CONSENT")
   return api(

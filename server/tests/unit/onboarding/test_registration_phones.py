@@ -7,6 +7,7 @@ from app.modules.organizations.schemas import (
     OrganizationRequestCreate,
     OrganizationRequestUpdate,
 )
+from app.modules.portfolios.schemas import PortfolioPersonalUpdate
 from app.modules.users.schemas import VolunteerRegister
 from app.modules.volunteers.schemas import (
     ConsentCreate,
@@ -65,11 +66,13 @@ def test_invalid_country_patterns_lengths_and_extensions_are_rejected(value):
             },
         ),
         (PersonalProfileUpdate, "phone", {}),
+        (PortfolioPersonalUpdate, "phone", {}),
         (
             OrganizationRequestCreate,
             "phone",
             {
                 "organization_name": "Synthetic organization",
+                "registration_status": "NOT_REGISTERED",
                 "organization_type_id": uuid.uuid4(),
             },
         ),

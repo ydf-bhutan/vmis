@@ -232,6 +232,7 @@ class S3ObjectStorageBackend:
     ) -> str:
         if response_content_type not in {
             "application/octet-stream",
+            "application/pdf",
             "image/jpeg",
             "image/png",
         }:

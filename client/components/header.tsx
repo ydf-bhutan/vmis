@@ -176,7 +176,7 @@ export function Header({
               <Button
                 size="default"
                 nativeButton={false}
-                render={<Link href="/join" />}
+                render={<Link href="/register/volunteer" />}
                 className="bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
               >
                 <span className="sm:hidden">Join</span>
@@ -277,7 +277,10 @@ export function Header({
                     <Button
                       nativeButton={false}
                       render={
-                        <Link href="/join" onClick={() => setMenuOpen(false)} />
+                        <Link
+                          href="/register/volunteer"
+                          onClick={() => setMenuOpen(false)}
+                        />
                       }
                       className="w-full"
                     >

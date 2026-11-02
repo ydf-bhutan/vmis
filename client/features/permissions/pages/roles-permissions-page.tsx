@@ -1,5 +1,6 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -10,7 +11,6 @@ import { EllipsisVertical, Plus, Search, SlidersHorizontal } from "lucide-react"
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Input } from "@/components/ui/input"
@@ -93,6 +93,13 @@ export function RolesPermissionsPage() {
     currentPage * pageSize
   )
 
+  const hasFilters = Boolean(query.trim() || status !== "all")
+  const showEmptyCreate =
+    rolesQuery.isSuccess &&
+    (!canReadPermissions || permissionsQuery.isSuccess) &&
+    filteredRoles.length === 0 &&
+    !hasFilters
+
   function toggleStatus(roleId: string, isActive: boolean) {
     statusMutation.mutate({ roleId, isActive })
   }
@@ -122,7 +129,7 @@ export function RolesPermissionsPage() {
           Could not load roles or permissions from the API.
           <Button
             type="button"
-            variant="link"
+            variant="ghost"
             size="sm"
             onClick={() => {
               void rolesQuery.refetch()
@@ -138,6 +145,7 @@ export function RolesPermissionsPage() {
       <ListToolbar
         className="mb-4"
         actions={
+          !showEmptyCreate &&
           access.can([
             "roles.create",
             "permissions.update",
@@ -213,7 +221,7 @@ export function RolesPermissionsPage() {
           icon={SlidersHorizontal}
           title={"No roles yet"}
           description={"Roles will appear here once they have been created."}
-          filtered={Boolean(query.trim() || status !== "all")}
+          filtered={hasFilters}
           onReset={() => {
             setQuery("")
             setStatus("all")
@@ -303,9 +311,9 @@ export function RolesPermissionsPage() {
                               aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
                             />
                           )}
-                        <Badge variant={role.is_active ? "active" : "inactive"}>
+                        <StatusBadge>
                           {role.is_active ? "Active" : "Inactive"}
-                        </Badge>
+                        </StatusBadge>
                       </div>
                     </TableCell>
                     <TableCell className="px-3 py-2">

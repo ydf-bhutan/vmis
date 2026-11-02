@@ -1,10 +1,10 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
 import Link from "next/link"
 import type { EventDetailsTabsContext } from "./event-details-tabs-context"
 import type { CalendarView } from "./event-details-tabs-context"
 import { EmptyState } from "@/components/empty-state"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -27,7 +27,6 @@ export function EventCalendarTab({
   const {
     formatDate,
     eventStatusLabel,
-    eventStatusClass,
     calendarView,
     setCalendarView,
     calendarDate,
@@ -249,7 +248,7 @@ export function EventCalendarTab({
                           <Card key={monthIndex}>
                             <CardHeader className="p-3 pb-1">
                               <Button
-                                variant="link"
+                                variant="ghost"
                                 className="h-auto justify-start p-0 font-semibold"
                                 onClick={() => {
                                   selectCalendarDate(month)
@@ -314,12 +313,9 @@ export function EventCalendarTab({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-medium">{item.title}</span>
-                            <Badge
-                              variant="outline"
-                              className={eventStatusClass(item.status)}
-                            >
+                            <StatusBadge>
                               {eventStatusLabel(item.status)}
-                            </Badge>
+                            </StatusBadge>
                           </div>
                           <p className="mt-2 text-sm text-muted-foreground">
                             {formatDate(item.start_at)} –{" "}
@@ -463,12 +459,7 @@ export function EventCalendarTab({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">{item.title}</span>
-                    <Badge
-                      variant="outline"
-                      className={eventStatusClass(item.status)}
-                    >
-                      {eventStatusLabel(item.status)}
-                    </Badge>
+                    <StatusBadge>{eventStatusLabel(item.status)}</StatusBadge>
                   </div>
                   <p className="mt-2 text-sm text-muted-foreground">
                     {formatDate(item.start_at)} – {formatDate(item.end_at)}

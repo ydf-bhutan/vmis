@@ -1,5 +1,7 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
+import { Badge } from "@/components/ui/badge"
 import { useDeferredValue, useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
@@ -15,7 +17,6 @@ import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -132,7 +133,9 @@ function VolunteerEventsContent() {
       >
         <TabsList aria-label="Event views">
           <TabsTrigger value="ALL">All events</TabsTrigger>
-          <TabsTrigger value="DESIGNATED">My organizations</TabsTrigger>
+          <TabsTrigger value="DESIGNATED">
+            My Organizations / Institutions
+          </TabsTrigger>
           <TabsTrigger value="SAVED">Saved</TabsTrigger>
         </TabsList>
       </Tabs>
@@ -151,10 +154,10 @@ function VolunteerEventsContent() {
         </div>
         <p className="text-sm text-muted-foreground">
           {view === "DESIGNATED"
-            ? "Events designated for your active primary organization."
+            ? "Events designated for your active primary organization / institution."
             : view === "SAVED"
               ? "Events you have saved."
-              : "All upcoming events, including national, organization and Dzongkhag events."}
+              : "All upcoming events, including national, organization / institution and Dzongkhag events."}
         </p>
       </div>
       {query.isError && !query.data ? (
@@ -181,7 +184,7 @@ function VolunteerEventsContent() {
             view === "SAVED"
               ? "You have no saved events"
               : view === "DESIGNATED"
-                ? "No events for your organization"
+                ? "No events for your organization / institution"
                 : "No events open for registration"
           }
           description={
@@ -244,7 +247,7 @@ function VolunteerEventsContent() {
                 <div className="flex flex-1 flex-col p-4">
                   <div className="flex flex-wrap gap-2">
                     <Badge variant="secondary">{event.event_type_name}</Badge>
-                    <Badge>
+                    <StatusBadge>
                       {event.current_user_registered
                         ? "Registered"
                         : event.status === "COMPLETED" ||
@@ -253,13 +256,13 @@ function VolunteerEventsContent() {
                           : event.status === "FULL"
                             ? "Full"
                             : "Registration open"}
-                    </Badge>
+                    </StatusBadge>
                     {event.audience_scope === "ALL_VOLUNTEERS" && (
                       <Badge variant="outline">National</Badge>
                     )}
                     {!event.audience_matches &&
                       !event.current_user_registered && (
-                        <Badge variant="outline">Registration restricted</Badge>
+                        <StatusBadge>Registration restricted</StatusBadge>
                       )}
                   </div>
                   <h2 className="mt-3 text-lg font-semibold">{event.title}</h2>
@@ -331,7 +334,8 @@ function VolunteerEventsContent() {
                     >
                       View details
                     </Button>
-                    {access.can("registrations.create") && !event.current_user_registered &&
+                    {access.can("registrations.create") &&
+                      !event.current_user_registered &&
                       event.audience_matches &&
                       event.status === "OPEN" && (
                         <Button

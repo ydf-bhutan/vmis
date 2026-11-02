@@ -2,7 +2,14 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Megaphone, EllipsisVertical, Plus, Search } from "lucide-react"
+import {
+  Megaphone,
+  EllipsisVertical,
+  Plus,
+  Search,
+  Paperclip,
+  ChevronRight,
+} from "lucide-react"
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
@@ -47,6 +54,14 @@ export function AnnouncementsPage() {
       [key]: value,
       page: key === "page" ? (value as number) : 1,
     }))
+  const hasFilters = Boolean(
+    search.trim() ||
+    filters.status !== "ALL" ||
+    filters.audience !== "ANY" ||
+    filters.page > 1
+  )
+  const showEmptyCreate =
+    query.isSuccess && !query.data.data.length && !hasFilters
   return (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -62,6 +77,7 @@ export function AnnouncementsPage() {
       <ListToolbar
         className="mt-7 mb-4 [&_label]:sr-only"
         actions={
+          !showEmptyCreate &&
           access.can("announcements.create") && (
             <Button
               nativeButton={false}
@@ -81,7 +97,9 @@ export function AnnouncementsPage() {
               setSearch(event.target.value)
               setFilter("page", 1)
             }}
-            placeholder="Search announcements…"
+            placeholder={
+              manager ? "Search announcements…" : "Search your announcements…"
+            }
             aria-label="Search announcements"
             className="bg-card pl-9"
           />
@@ -150,14 +168,15 @@ export function AnnouncementsPage() {
       ) : query.data.data.length === 0 ? (
         <ListEmptyState
           icon={Megaphone}
-          title="No announcements yet"
-          description="Announcements will appear here once they are available."
-          filtered={Boolean(
-            search.trim() ||
-            filters.status !== "ALL" ||
-            filters.audience !== "ANY" ||
-            filters.page > 1
-          )}
+          title={
+            hasFilters ? "No matching announcements" : "No announcements yet"
+          }
+          description={
+            hasFilters
+              ? "Try a different search or clear your filters."
+              : "Announcements selected for you will appear here."
+          }
+          filtered={hasFilters}
           onReset={() => {
             setSearch("")
             setFilters({ ...filters, page: 1, status: "ALL", audience: "ANY" })
@@ -176,66 +195,110 @@ export function AnnouncementsPage() {
         />
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
-          <div className="overflow-x-auto">
-            <Table className="min-w-[760px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Announcement</TableHead>
-                  <TableHead>Target Audience</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Publish Date</TableHead>
-                  <TableHead className="w-16">
-                    <span className="sr-only">View</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {query.data.data.map((record) => (
-                  <TableRow key={record.id}>
-                    <TableCell className="font-medium">
-                      <Link
-                        href={`/dashboard/announcements/${record.id}`}
-                        className="hover:underline"
-                      >
-                        {record.title || "Untitled draft"}
-                      </Link>
-                    </TableCell>
-                    <TableCell
-                      className="max-w-xs truncate"
-                      title={record.audience_label}
-                    >
-                      {record.audience_label}
-                    </TableCell>
-                    <TableCell>
-                      <AnnouncementStatusBadge status={record.status} />
-                    </TableCell>
-                    <TableCell>
-                      {formatAnnouncementDate(
-                        record.publish_at,
-                        record.status === "SCHEDULED"
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        nativeButton={false}
-                        render={
-                          <Link
-                            href={`/dashboard/announcements/${record.id}`}
-                          />
-                        }
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`View ${record.title || "untitled draft"}`}
-                        title="View announcement"
-                      >
-                        <EllipsisVertical className="size-4" />
-                      </Button>
-                    </TableCell>
+          {manager ? (
+            <div className="overflow-x-auto">
+              <Table className="min-w-[760px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Announcement</TableHead>
+                    <TableHead>Target Audience</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Publish Date</TableHead>
+                    <TableHead className="w-16">
+                      <span className="sr-only">View</span>
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {query.data.data.map((record) => (
+                    <TableRow key={record.id}>
+                      <TableCell className="font-medium">
+                        <Link
+                          href={`/dashboard/announcements/${record.id}`}
+                          className="hover:underline"
+                        >
+                          {record.title || "Untitled draft"}
+                        </Link>
+                      </TableCell>
+                      <TableCell
+                        className="max-w-xs truncate"
+                        title={record.audience_label ?? undefined}
+                      >
+                        {record.audience_label ?? "—"}
+                      </TableCell>
+                      <TableCell>
+                        <AnnouncementStatusBadge status={record.status} />
+                      </TableCell>
+                      <TableCell>
+                        {formatAnnouncementDate(
+                          record.publish_at,
+                          record.status === "SCHEDULED"
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          nativeButton={false}
+                          render={
+                            <Link
+                              href={`/dashboard/announcements/${record.id}`}
+                            />
+                          }
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`View ${record.title || "untitled draft"}`}
+                          title="View announcement"
+                        >
+                          <EllipsisVertical className="size-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <div className="divide-y">
+              {query.data.data.map((record) => (
+                <article key={record.id}>
+                  <Link
+                    href={`/dashboard/announcements/${record.id}`}
+                    className="group flex min-w-0 items-center gap-4 p-5 transition-colors hover:bg-muted/30 focus-visible:bg-muted/30 sm:px-6"
+                  >
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <h2 className="text-base font-semibold tracking-tight [overflow-wrap:anywhere] group-hover:text-primary-text">
+                        {record.title}
+                      </h2>
+                      <p className="line-clamp-2 text-sm leading-6 text-muted-foreground">
+                        {record.excerpt ||
+                          "Open this announcement to read the details."}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <time dateTime={record.publish_at ?? undefined}>
+                          Published {formatAnnouncementDate(record.publish_at)}
+                        </time>
+                        {record.attachment_count > 0 && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Paperclip
+                              className="size-3.5"
+                              aria-hidden="true"
+                            />
+                            {record.attachment_count}{" "}
+                            {record.attachment_count === 1
+                              ? "attachment"
+                              : "attachments"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <ChevronRight
+                      className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </article>
+              ))}
+            </div>
+          )}
           <DataTablePagination
             page={filters.page}
             pageSize={query.data.meta.page_size}

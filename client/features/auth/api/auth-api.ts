@@ -9,6 +9,8 @@ import type {
   TokenResponse,
 } from "@/features/auth/types/auth"
 import type { ApiResponse } from "@/lib/api/types"
+import type { Verification } from "@/features/registration/types/api"
+import type { RegistrationOption } from "@/features/registration/data/registration-paths"
 
 let refreshRequest: { revision: number; promise: Promise<string> } | null = null
 let sessionChanges = 0
@@ -18,10 +20,35 @@ export type VerificationSession = {
   user_id: string
   email: string
   verification_token: string
+  challenge?: Verification | null
+  registration_intent?: RegistrationOption
+}
+
+let verificationResume: Promise<VerificationSession | null> | null = null
+export function resumeVerification(): Promise<VerificationSession | null> {
+  if (!verificationResume) {
+    verificationResume = apiRequest<
+      ApiResponse<Omit<VerificationSession, "verificationRequired"> | null>
+    >("/api/v1/auth/email-verification/resume", { method: "POST" })
+      .then(({ data }) =>
+        data ? { ...data, verificationRequired: true as const } : null
+      )
+      .finally(() => {
+        verificationResume = null
+      })
+  }
+  return verificationResume
+}
+
+export async function cancelVerification(): Promise<void> {
+  await apiRequest("/api/v1/auth/email-verification/session", {
+    method: "DELETE",
+  })
 }
 
 export async function login(
-  credentials: LoginCredentials
+  credentials: LoginCredentials,
+  registrationIntent: RegistrationOption = "volunteer"
 ): Promise<void | VerificationSession> {
   clearAccessToken()
   const revision = getSessionRevision()
@@ -43,7 +70,10 @@ export async function login(
         ApiResponse<Omit<VerificationSession, "verificationRequired">>
       >("/api/v1/auth/email-verification/session", {
         method: "POST",
-        body: JSON.stringify(credentials),
+        body: JSON.stringify({
+          ...credentials,
+          registration_intent: registrationIntent,
+        }),
       })
       if (getSessionRevision() !== revision)
         throw new ApiError("Your session changed. Sign in again.", 401)

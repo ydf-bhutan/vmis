@@ -3,7 +3,16 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
+
+from app.modules.resources.youtube import normalize_youtube_url
 
 
 class ResourceStatus(StrEnum):
@@ -24,8 +33,16 @@ class ResourceFields(BaseModel):
     resource_category_id: uuid.UUID
     resource_date: date
     description: str = Field(default="", max_length=100_000)
+    youtube_url: str | None = Field(default=None, max_length=2048)
     access_all: bool = True
     role_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
+
+    @field_validator("youtube_url")
+    @classmethod
+    def validate_youtube_url(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return normalize_youtube_url(value)
 
     @model_validator(mode="after")
     def valid_access(self):
@@ -46,6 +63,8 @@ class ResourceCreate(ResourceFields):
     def unique_attachments(self):
         if len(self.attachment_file_ids) != len(set(self.attachment_file_ids)):
             raise ValueError("Attachments must not contain duplicates")
+        if self.youtube_url and self.attachment_file_ids:
+            raise ValueError("Choose documents or a YouTube video for each resource")
         return self
 
 
@@ -57,6 +76,8 @@ class ResourceUpdate(ResourceFields):
     def unique_attachments(self):
         if len(self.attachment_file_ids) != len(set(self.attachment_file_ids)):
             raise ValueError("Attachments must not contain duplicates")
+        if self.youtube_url and self.attachment_file_ids:
+            raise ValueError("Choose documents or a YouTube video for each resource")
         return self
 
 
@@ -86,6 +107,7 @@ class ResourceRead(BaseModel):
     category: ReferenceRead
     resource_date: date
     description: str
+    youtube_video_id: str | None
     status: ResourceStatus
     access_all: bool
     access_label: str
@@ -104,6 +126,7 @@ class ResourceSummary(BaseModel):
     status: ResourceStatus
     access_label: str
     attachment_count: int
+    youtube_video_id: str | None
     created_at: datetime
     updated_at: datetime
 

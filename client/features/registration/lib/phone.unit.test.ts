@@ -54,7 +54,7 @@ describe("country-aware phone validation", () => {
     expect(registrationPhoneError("+14165550123", "CA")).toBeUndefined()
   })
 
-  it("preserves country validation through volunteer and coordinator step checks", () => {
+  it("validates portfolio phones while coordinator applications use saved portfolio details", () => {
     const draft = {
       ...initialDraft,
       phone: "+14165550123",
@@ -72,7 +72,7 @@ describe("country-aware phone validation", () => {
         "cluster",
         false
       ).phone
-    ).toBeDefined()
+    ).toBeUndefined()
   })
 
   it("validates optional organization and required guardian phones using independent selected countries", () => {

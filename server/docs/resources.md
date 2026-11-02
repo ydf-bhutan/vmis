@@ -1,6 +1,6 @@
 # Resource Library
 
-The managed Resource Library is an authenticated domain at `/api/v1/resources`. It stores metadata in PostgreSQL, reuses active `resource_categories`, and attaches verified private objects from the shared Files service. The public `/resources` page remains a separate static public-information surface.
+The managed Resource Library is an authenticated domain at `/api/v1/resources`. It stores metadata and an optional validated YouTube video ID in PostgreSQL, reuses active `resource_categories`, and attaches verified private documents from the shared Files service. The public `/resources` page remains a separate static public-information surface.
 
 ## API contract
 
@@ -9,6 +9,7 @@ All responses are private/no-store. Successful single-record responses use `{suc
 | Method | Route                                         | Authorization                                                                              | Purpose                                                              |
 | ------ | --------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
 | GET    | `/resources`                                  | Authenticated; `resources.read` sees every status, other users see matching Active records | Search, filter, sort and page resources                              |
+| GET    | `/resources/categories`                       | Authenticated                                                                              | Categories represented in resources visible to the caller            |
 | GET    | `/resources/options`                          | `resources.read`, `resources.create` or `resources.update`                                 | Active categories, supported access roles and upload policy          |
 | GET    | `/resources/{id}`                             | Management read or matching Active access                                                  | Retrieve resource details                                            |
 | POST   | `/resources`                                  | `resources.create`                                                                         | Create a Draft or Active resource and attach completed uploads       |
@@ -21,9 +22,15 @@ All responses are private/no-store. Successful single-record responses use `{suc
 
 There is deliberately no permanent-delete endpoint.
 
+List requests accept `category_id` and `material_type` (`DOCUMENTS`, `VIDEOS`, or `ANY`) alongside search, status, sort and pagination. Material filters are applied before pagination; `DOCUMENTS` means at least one supported document attachment, `VIDEOS` means a validated YouTube video is linked, and `ANY` matches either. Omitting the filter includes resources without materials. The categories filter endpoint returns only active categories attached to resources visible to the authenticated caller. It accepts escaped name `search` (up to 200 characters), `page`, and `page_size` (1–100, default 20), and returns the standard paginated envelope with `meta`. Categories use deterministic name/ID ordering; the selector requests 20 at a time and loads more only on demand.
+
 ## Create and update bodies
 
-Create requires `name` (trimmed, 1–200 characters), `resource_category_id`, ISO date `resource_date`, `access_all`, `role_ids`, `action` (`DRAFT` or `ACTIVE`), and `attachment_file_ids`; `description` is optional sanitized rich HTML. Update uses the same metadata and may include `status` (`DRAFT` or `ACTIVE`) plus new `attachment_file_ids`. Existing attachments are preserved. Extra fields and duplicate IDs are rejected.
+Create requires `name` (trimmed, 1–200 characters), `resource_category_id`, ISO date `resource_date`, `access_all`, `role_ids`, `action` (`DRAFT` or `ACTIVE`), and `attachment_file_ids`; `description` is optional sanitized rich HTML and `youtube_url` is an optional validated HTTPS YouTube link. Update uses the same metadata and may include `status` (`DRAFT` or `ACTIVE`) plus new `attachment_file_ids`. Existing attachments are preserved. Extra fields and duplicate IDs are rejected. Responses expose only the validated 11-character `youtube_video_id`; clients build the privacy-enhanced embed URL from that ID.
+
+List summaries include `attachment_count` and the validated nullable `youtube_video_id` so table and card views can show available materials and render video thumbnails without loading each resource detail.
+
+Each resource uses one material format: documents or a YouTube video. Create/update bodies that combine a video URL with new document IDs are rejected. Updates also check saved document references under the resource lock, and the attachment service rejects adding documents to a video resource before promoting a file. To change a video resource to documents, explicitly clear `youtube_url` when adding documents. Existing document references are preserved; the editor keeps that format once documents have been saved and directs video content to a separate resource. Resources may still be saved without materials.
 
 `access_all: true` requires an empty role list. Targeted access accepts only active `VOLUNTEER`, `CLUSTER_COORDINATOR` (displayed as School Coordinator), `DZONGKHAG_COORDINATOR`, and `ADMIN` roles. `ADMIN` is exclusive: combining Admin Only with another role is rejected. Effective, non-expired role assignments are checked on every list, detail and download request. Draft and Archived records return 404 to non-management users.
 
@@ -33,7 +40,7 @@ The referenced category must be active during creation and updates. Existing rec
 
 Lifecycle states are `DRAFT`, `ACTIVE`, and `ARCHIVED`. Archiving records both `archived_at` and the previous state. Restore returns to that exact previous state, so restoring a Draft never publishes it. Archived records cannot be edited or receive new attachments until restored.
 
-Uploads use `/api/v1/files/uploads` with purpose `RESOURCE_ATTACHMENT`. Supported formats are PDF, MP3, M4A, OGG, MP4, MOV and WebM, limited to 10 MiB per file or a lower global cap. The Files service checks the declared extension/MIME, stored size, object identity, detected content type, checksum when supplied, and configured malware scanner. Complete the signed upload before creating or attaching a resource. Promotion and the owning attachment reference commit in one database transaction; storage keys are never returned.
+Uploads use `/api/v1/files/uploads` with purpose `RESOURCE_ATTACHMENT`. PDF, DOCX, XLSX, and PPTX documents are accepted, limited to 10 MiB per file or a lower global cap. OOXML Office files are checked as ZIP packages and must contain their expected document part; they are never extracted during verification. Videos are linked from YouTube and embedded in the authenticated dashboard resource detail page; video files are not accepted. The Files service checks the declared extension/MIME, stored size, object identity, detected content type, checksum when supplied, and configured malware scanner. The resource service checks the detected MIME again when attaching so unsupported uploads cannot be attached. Complete the signed upload before creating or attaching a resource. Promotion and the owning attachment reference commit in one database transaction; storage keys are never returned.
 
 Downloads first authorize the resource state and current user's roles, then verify that the exact attachment belongs to the resource and has the correct file purpose. Signed URLs are short-lived and must not be logged or persisted.
 

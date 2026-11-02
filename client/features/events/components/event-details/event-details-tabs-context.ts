@@ -1,11 +1,7 @@
 "use client"
 
 import type { Dispatch, SetStateAction } from "react"
-import type {
-  EventApprovalStatus,
-  EventRecord,
-  EventStatus,
-} from "@/features/events/api/events-api"
+import type { EventRecord, EventStatus } from "@/features/events/api/events-api"
 import type { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import type {
   useEventAttendanceQrs,
@@ -25,8 +21,6 @@ export type EventDetailsTabsContext = {
   formatDate: (value: string | null) => string
   label: (value: string) => string
   eventStatusLabel: (status: EventStatus) => string
-  eventStatusClass: (status: EventStatus) => string
-  approvalStatusClass: (status: EventApprovalStatus) => string
   access: ReturnType<typeof usePermissions>
   attendanceQrs: ReturnType<typeof useEventAttendanceQrs>
   downloadingAttachmentId: string | null

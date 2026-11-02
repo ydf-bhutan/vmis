@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
@@ -13,6 +13,9 @@ from app.modules.onboarding.services.common import (
     found,
     get_actor,
     require_actor_permission,
+)
+from app.modules.onboarding.services.review_policy import (
+    get_programme_settings as get_settings,
 )
 from app.modules.users.models import UserProfile
 from app.modules.volunteers.models import VolunteerProfile
@@ -109,6 +112,7 @@ async def update_volunteer(
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
+    actor.require_role("VOLUNTEER")
     return {"data": await profiles.update_volunteer(db, actor, data)}
 
 
@@ -180,6 +184,7 @@ async def resubmit(
     ),
 )
 async def document(
+    preview: bool = Query(False),
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
@@ -191,7 +196,7 @@ async def document(
 
     return {
         "data": await files.create_domain_download_url(
-            row.document_file_id, actor=actor, authorize=allowed
+            row.document_file_id, actor=actor, authorize=allowed, preview=preview
         )
     }
 

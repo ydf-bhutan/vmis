@@ -16,6 +16,7 @@ export type VolunteerDetail = Volunteer & {
       })
     | null
   volunteering: {
+    qualification: string | null
     skills: string[]
     interests: string[]
     education_details: string | null
@@ -34,4 +35,11 @@ export type VolunteerDetail = Volunteer & {
     eligible_for_participation: boolean
     blocking_reasons: string[]
   }
+}
+
+export type ReviewApplicant = VolunteerDetail & {
+  avatar_file_id?: string | null
+  email: string
+  country_name: string | null
+  address_path: string[]
 }

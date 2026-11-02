@@ -5,6 +5,7 @@ from typing import cast
 from fastapi import HTTPException
 from sqlalchemy import false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.config import Settings
 from app.modules.coordinators.models import (
@@ -12,20 +13,31 @@ from app.modules.coordinators.models import (
 )
 from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
-from app.modules.coordinators.services.scope import consent_scope, live_assignment
+from app.modules.coordinators.services.scope import (
+    consent_scope,
+    live_assignment,
+    membership_scope,
+    role_exists,
+)
+from app.modules.locations.repositories.location_repository import ancestors
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, now
 from app.modules.organizations.models import (
+    Organization,
     OrganizationMembership,
     OrganizationRegistrationRequest,
 )
 from app.modules.organizations.services.registration import review_scope
 from app.modules.permissions.models import Permission
+from app.modules.portfolio_records.models import PortfolioRecord
+from app.modules.portfolio_records.repositories import access_scope as record_scope
+from app.modules.portfolio_records.repositories import coordinator_subject
 from app.modules.roles.models import Role, RolePermission, UserRole
-from app.modules.users.models import User, UserStatus
+from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.volunteers.models import VolunteerConsent
 
 ENTITIES = {
+    "portfolio_record": PortfolioRecord,
     "organization_request": OrganizationRegistrationRequest,
     "coordinator_application": CoordinatorApplication,
     "volunteer_consent": VolunteerConsent,
@@ -39,6 +51,7 @@ NOTIFY_ACTIONS = {
     "REVISION_REQUESTED",
     "REJECTED",
     "CANCELLED",
+    "PUBLISHED",
 }
 
 
@@ -67,32 +80,171 @@ async def reviewer_page(
     limit: int | None = None,
     recipient_id: uuid.UUID | None = None,
 ) -> tuple[list[User], uuid.UUID | None, bool]:
+    from app.modules.onboarding.services.review_policy import effective_settings
+
     entity_type = event.topic.split(".")[0]
+    if entity_type != "portfolio_record":
+        settings = await effective_settings(db, settings)
     identifier = uuid.UUID(event.payload["entity_id"])
     entity = cast(
         OrganizationRegistrationRequest
         | CoordinatorApplication
         | VolunteerConsent
         | OrganizationMembership
+        | PortfolioRecord
         | None,
         await db.get(ENTITIES[entity_type], identifier),
     )
     if entity is None or entity.status != "PENDING":
         return [], None, False
-    if entity_type == "volunteer_consent":
-        candidates = or_(
-            User.id.in_(permission_users("volunteers.consents.admin_override")),
-            User.id.in_(
-                select(OCA.user_id).where(
-                    OCA.organization_id
-                    == cast(VolunteerConsent, entity).organization_id,
-                    live_assignment(OCA),
+    candidates: ColumnElement[bool]
+    if entity_type == "portfolio_record":
+        record = cast(PortfolioRecord, entity)
+        candidates = User.id.in_(permission_users("portfolio_records.review_all"))
+        if record.review_destination != "ADMIN" and not await db.scalar(
+            select(coordinator_subject(record.user_id))
+        ):
+            primary = (
+                await db.execute(
+                    select(Organization.id, Organization.location_id)
+                    .join(
+                        OrganizationMembership,
+                        OrganizationMembership.organization_id == Organization.id,
+                    )
+                    .where(
+                        OrganizationMembership.user_id == record.user_id,
+                        OrganizationMembership.status == "ACTIVE",
+                        OrganizationMembership.is_primary.is_(True),
+                        Organization.status == "ACTIVE",
+                    )
                 )
-            ),
-            User.id.in_(select(ACA.user_id).where(live_assignment(ACA)))
-            if settings.onboarding_consent_fallback == "ADMIN_AND_AREA"
-            else false(),
+            ).first()
+            eligible = select(User.id).where(
+                User.status == UserStatus.ACTIVE,
+                User.deleted_at.is_(None),
+                User.id != record.user_id,
+                User.id.in_(permission_users("portfolio_records.review_scoped")),
+                User.id.in_(permission_users("portfolio_records.read_scoped"))
+                | User.id.in_(permission_users("portfolio_records.read_all")),
+            )
+            cluster = (
+                eligible.where(
+                    User.id.in_(
+                        select(OCA.user_id).where(
+                            OCA.organization_id == primary[0], live_assignment(OCA)
+                        )
+                    ),
+                    role_exists(User.id, "CLUSTER_COORDINATOR"),
+                )
+                if primary and record.review_destination != "AREA_COORDINATOR"
+                else eligible.where(false())
+            )
+            if await db.scalar(select(cluster.exists())):
+                candidates = User.id.in_(cluster)
+            else:
+                location = (
+                    primary[1]
+                    if primary and primary[1] is not None
+                    else await db.scalar(
+                        select(UserProfile.location_id).where(
+                            UserProfile.user_id == record.user_id
+                        )
+                    )
+                )
+                lineage = (
+                    [node.id for node in await ancestors(db, location)]
+                    if location
+                    else []
+                )
+                area = eligible.where(
+                    User.id.in_(
+                        select(ACA.user_id).where(
+                            ACA.administrative_area_id.in_(lineage),
+                            live_assignment(ACA),
+                        )
+                    ),
+                    role_exists(User.id, "DZONGKHAG_COORDINATOR"),
+                )
+                if record.review_destination == "ORGANIZATION_COORDINATOR":
+                    area = area.where(false())
+                if await db.scalar(select(area.exists())):
+                    candidates = User.id.in_(area)
+        candidates = candidates & (User.id != record.user_id)
+    elif entity_type in {"volunteer_consent", "organization_membership"}:
+        membership = entity_type == "organization_membership"
+        review_entity = cast(OrganizationMembership | VolunteerConsent, entity)
+        owner = (
+            review_entity.user_id
+            if isinstance(review_entity, OrganizationMembership)
+            else review_entity.volunteer_user_id
         )
+        review_permission = (
+            "organizations.memberships.review"
+            if membership
+            else "volunteers.consents.verify"
+        )
+        read_permission = (
+            "organizations.memberships.read_scoped"
+            if membership
+            else "volunteers.consents.read_scoped"
+        )
+        can_read: ColumnElement[bool] = User.id.in_(permission_users(read_permission))
+        if not membership:
+            can_read = can_read | User.id.in_(
+                permission_users("volunteers.consents.read_all")
+            )
+        cluster_ids = (
+            select(User.id)
+            .join(OCA, OCA.user_id == User.id)
+            .where(
+                OCA.organization_id == review_entity.organization_id,
+                live_assignment(OCA),
+                User.status == UserStatus.ACTIVE,
+                User.deleted_at.is_(None),
+                User.id != owner,
+                role_exists(User.id, "CLUSTER_COORDINATOR"),
+                User.id.in_(permission_users(review_permission)),
+                can_read,
+            )
+        )
+        if not membership:
+            cluster_ids = cluster_ids.where(
+                select(OrganizationMembership.id)
+                .where(
+                    OrganizationMembership.user_id == owner,
+                    OrganizationMembership.organization_id
+                    == review_entity.organization_id,
+                    OrganizationMembership.is_primary.is_(True),
+                    OrganizationMembership.status.in_(
+                        ["PENDING", "REVISION_REQUIRED", "ACTIVE"]
+                    ),
+                )
+                .exists()
+            )
+        has_cluster = settings.onboarding_review_destination == "COORDINATOR" and bool(
+            await db.scalar(select(cluster_ids.exists()))
+        )
+        candidates = (
+            User.id.in_(cluster_ids)
+            if has_cluster
+            else User.id.in_(
+                permission_users(
+                    "organizations.memberships.manage"
+                    if membership
+                    else "volunteers.consents.admin_override"
+                )
+            )
+        )
+        if (
+            not membership
+            and not has_cluster
+            and settings.onboarding_consent_fallback == "ADMIN_AND_AREA"
+        ):
+            candidates = candidates | User.id.in_(
+                select(ACA.user_id).where(live_assignment(ACA))
+            )
+        if owner:
+            candidates = candidates & (User.id != owner)
     elif entity_type == "organization_request":
         candidates = or_(
             User.id.in_(permission_users("organizations.requests.review")),
@@ -148,7 +300,30 @@ async def reviewer_page(
             frozenset(roles[uid]),
             user.email_verified_at is not None,
         )
-        if entity_type == "volunteer_consent":
+        if entity_type == "portfolio_record":
+            if not {
+                "portfolio_records.read_all",
+                "portfolio_records.read_scoped",
+            }.intersection(actor.permissions):
+                continue
+            try:
+                if not await db.scalar(
+                    select(PortfolioRecord.id).where(
+                        PortfolioRecord.id == identifier,
+                        record_scope(actor),
+                    )
+                ):
+                    continue
+                if not await db.scalar(
+                    select(PortfolioRecord.id).where(
+                        PortfolioRecord.id == identifier,
+                        record_scope(actor, review=True),
+                    )
+                ):
+                    continue
+            except HTTPException:
+                continue
+        elif entity_type == "volunteer_consent":
             if "volunteers.consents.verify" not in actor.permissions or not {
                 "volunteers.consents.read_scoped",
                 "volunteers.consents.read_all",
@@ -158,6 +333,19 @@ async def reviewer_page(
                 select(VolunteerConsent.id).where(
                     VolunteerConsent.id == identifier,
                     consent_scope(actor, settings, review=True),
+                )
+            ):
+                continue
+        elif entity_type == "organization_membership":
+            if not {
+                "organizations.memberships.read_scoped",
+                "organizations.memberships.review",
+            }.issubset(actor.permissions):
+                continue
+            if not await db.scalar(
+                select(OrganizationMembership.id).where(
+                    OrganizationMembership.id == identifier,
+                    membership_scope(actor, settings),
                 )
             ):
                 continue

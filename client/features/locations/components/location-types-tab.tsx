@@ -84,6 +84,8 @@ export function LocationTypesTab({
     [search.trim(), status !== "active", category !== "all"].filter(Boolean)
       .length || page > 1
   )
+  const showEmptyCreate =
+    query.isSuccess && !query.data.data.length && !hasFilters
   return (
     <CatalogBulkProvider
       records={query.data?.data ?? []}
@@ -122,7 +124,7 @@ export function LocationTypesTab({
           action={
             <>
               <CatalogBulkActions />
-              {access.can("locations.types.create") ? (
+              {!showEmptyCreate && access.can("locations.types.create") ? (
                 <Button onClick={() => setForm(null)}>
                   <Plus />
                   Add Location Type
@@ -143,8 +145,6 @@ export function LocationTypesTab({
           }}
           onRefresh={() => void query.refetch()}
           refreshing={query.isFetching}
-          total={query.data?.meta.total_items}
-          noun="location types"
           filters={countryControl}
         >
           <SearchField

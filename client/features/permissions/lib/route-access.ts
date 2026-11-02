@@ -1,4 +1,4 @@
-﻿import { catalogPermissions } from "@/features/dashboard/lib/navigation"
+import { catalogPermissions } from "@/features/dashboard/lib/navigation"
 
 export type RouteAccess = {
   all?: readonly string[]
@@ -38,20 +38,37 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "coordinator-applications": ["", ":id"],
   volunteers: ["", ":id"],
   "volunteer-consents": ["", ":id"],
-  "organization-memberships": [""],
+  "organization-memberships": ["", ":id"],
+  "onboarding-settings": [""],
+  "portfolio-review-settings": [""],
   events: ["", "new", ":id", ":id/edit", ":id/participants"],
   "volunteer-events": ["", ":id"],
   "my-participation": [""],
   announcements: ["", "new", ":id"],
-  resources: ["", "new", ":id/edit"],
+  resources: ["", "new", ":id", ":id/edit"],
   testimonials: ["", ":id", "mine", "mine/:id"],
   "audit-logs": ["", ":id"],
   notifications: [""],
   assistant: [""],
-  profile: [""],
+  profile: [
+    "",
+    "complete",
+    "organization",
+    "edit",
+    "bio",
+    "programme",
+    "identity",
+    "photo",
+    "participation",
+  ],
+  portfolio: ["", "edit", "participation"],
   settings: ["", "edit", "security", "avatar", "volunteer"],
   "participation-setup": [""],
-  "my-coordinator-applications": [""],
+  "my-coordinator-applications": ["", "cluster", "dzongkhag"],
+  "my-organizations": ["", "organization", "requests/:id", "memberships/:id"],
+  "my-skills-achievements": ["", "new", ":id", ":id/edit"],
+  "skills-achievements-review": ["", ":id"],
+  "achievement-categories": ["", "new", ":id/edit"],
 }
 
 // Presentation only: APIs still enforce current grants, ownership and scope.
@@ -83,6 +100,21 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
           : [`${catalog}.read`],
     }
   switch (section) {
+    case "portfolio-review-settings":
+      return { all: ["portfolio_records.settings.read"] }
+    case "my-skills-achievements":
+      return {
+        all:
+          create || edit
+            ? ["profile.read", "profile.update", "files.upload"]
+            : ["profile.read"],
+      }
+    case "skills-achievements-review":
+      return {
+        any: ["portfolio_records.read_all", "portfolio_records.read_scoped"],
+      }
+    case "achievement-categories":
+      return { all: ["achievement_categories.manage"] }
     case "catalogs":
       return parts.length ? null : { any: catalogPermissions }
     case "users":
@@ -140,6 +172,8 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
           "volunteers.consents.read_scoped",
         ],
       }
+    case "onboarding-settings":
+      return { all: ["onboarding.settings.read"] }
     case "organization-memberships":
       return { all: ["organizations.memberships.read_scoped"] }
     case "events":
@@ -171,10 +205,33 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       return { all: ["audit_logs.read"] }
     case "notifications":
     case "participation-setup":
-    case "my-coordinator-applications":
     case "assistant":
-    case "profile":
       return parts.length ? null : { self: true }
+    case "profile":
+      return {
+        all:
+          !parts.length || parts[0] === "participation"
+            ? ["profile.read"]
+            : parts[0] === "photo"
+              ? ["profile.read", "profile.update", "files.upload"]
+              : ["profile.read", "profile.update"],
+      }
+    case "portfolio":
+      return {
+        all:
+          edit || parts[0] === "participation"
+            ? ["profile.read", "profile.update"]
+            : ["profile.read"],
+      }
+    case "my-coordinator-applications":
+      return { self: true }
+    case "my-organizations":
+      return {
+        all:
+          parts[0] === "organization"
+            ? ["profile.read", "profile.update"]
+            : ["profile.read"],
+      }
     case "settings":
       return parts.length <= 1 &&
         (!parts.length ||

@@ -1,4 +1,5 @@
 "use client"
+import { StaffPortfolio } from "@/features/portfolios/components/portfolio-content"
 import { UsersRound } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
@@ -108,6 +109,8 @@ function CoordinatorList() {
     [search.trim(), type, !active, organization?.id, area?.id].filter(Boolean)
       .length || page > 1
   )
+  const showEmptyCreate =
+    query.isSuccess && !query.data.data.length && !hasFilters
   return (
     <ManagementPage
       title="Coordinators"
@@ -115,6 +118,7 @@ function CoordinatorList() {
     >
       <FilterBar
         action={
+          !showEmptyCreate &&
           access.can(["coordinators.assignments.manage", "users.read"]) && (
             <Button onClick={() => setAssigning(true)}>Add Coordinator</Button>
           )
@@ -127,8 +131,6 @@ function CoordinatorList() {
         onClear={clear}
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
-        total={query.data?.meta.total_items}
-        noun="coordinators"
         advanced={
           type === "ADMINISTRATIVE_AREA" ||
           (type === "ORGANIZATION" && access.can("organizations.read")) ? (
@@ -238,7 +240,7 @@ function CoordinatorList() {
               </TableCell>
               <TableCell>{row.email}</TableCell>
               <TableCell>
-                <Button variant="link" onClick={() => setSelected(row.id)}>
+                <Button variant="ghost" onClick={() => setSelected(row.id)}>
                   View assignments
                 </Button>
               </TableCell>
@@ -375,6 +377,7 @@ function CoordinatorDetails({
       >
         {row && (
           <div className="space-y-5">
+            <StaffPortfolio kind="coordinators" userId={id} />
             <Person name={row.user.username} email={row.user.email} />
             <DetailFields
               fields={[["Roles", row.roles.map(workflowLabel).join(", ")]]}
@@ -450,7 +453,7 @@ function ManualAssignment({ onClose }: { onClose: () => void }) {
   return (
     <RecordPage
       title="Add Coordinator"
-      description="Choose an existing user and the organization or Dzongkhag they will coordinate."
+      description="Choose an existing user and the organization / institution or Dzongkhag they will coordinate."
       onClose={onClose}
       pending={mutation.isPending}
     >

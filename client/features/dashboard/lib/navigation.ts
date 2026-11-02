@@ -89,7 +89,7 @@ export const catalogGroups: NavigationGroup[] = [
         icon: BadgeCheck,
         permissions: ["skills.read"],
         description:
-          "Skills volunteers can declare and activities can require.",
+          "Skills members can submit for verification and activities can require.",
       },
       {
         label: "Qualifications",
@@ -98,6 +98,13 @@ export const catalogGroups: NavigationGroup[] = [
         permissions: ["qualifications.read"],
         description:
           "Education and qualification choices for volunteer profiles.",
+      },
+      {
+        label: "Achievement Categories",
+        href: "/dashboard/achievement-categories",
+        icon: Trophy,
+        permissions: ["achievement_categories.manage"],
+        description: "Achievement categories and per-user submission limits.",
       },
       {
         label: "Occupations",
@@ -138,15 +145,15 @@ export const catalogGroups: NavigationGroup[] = [
   },
   {
     id: "organization",
-    label: "Organizations & Geography",
+    label: "Organizations / Institutions & Geography",
     icon: Network,
     items: [
       {
-        label: "Organization Types",
+        label: "Organization / Institution Types",
         href: "/dashboard/organization-types",
         icon: Network,
         permissions: ["organizations.types.manage"],
-        description: "Organization and institution classifications.",
+        description: "Organization / Institution classifications.",
         aliases: ["institution types"],
       },
       {
@@ -212,7 +219,7 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["coordinators.assignments.read"],
       },
       {
-        label: "Organizations",
+        label: "Organizations / Institutions",
         href: "/dashboard/organizations",
         icon: Network,
         permissions: ["organizations.read"],
@@ -257,7 +264,16 @@ export const navigationGroups: NavigationGroup[] = [
     icon: ClipboardList,
     items: [
       {
-        label: "Organization Requests",
+        label: "Skills & Achievements",
+        href: "/dashboard/skills-achievements-review",
+        icon: BadgeCheck,
+        permissions: [
+          "portfolio_records.read_all",
+          "portfolio_records.read_scoped",
+        ],
+      },
+      {
+        label: "Organization / Institution Requests",
         href: "/dashboard/organization-requests",
         icon: FileClock,
         permissions: [
@@ -285,7 +301,6 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/organization-memberships",
         icon: UsersRound,
         permissions: ["organizations.memberships.read_scoped"],
-        membershipReview: true,
       },
     ],
   },
@@ -330,6 +345,27 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["roles.read"],
       },
       {
+        label: "Membership & Consent Settings",
+        href: "/dashboard/onboarding-settings",
+        icon: Settings2,
+        permissions: ["onboarding.settings.read"],
+        description: "Review routing and guardian consent requirements.",
+        aliases: ["Review policy", "Membership settings", "Consent settings"],
+      },
+      {
+        label: "Skills & Achievement Verification",
+        href: "/dashboard/portfolio-review-settings",
+        icon: Settings2,
+        permissions: ["portfolio_records.settings.read"],
+        description:
+          "Verification requirements and reviewer routing for skills and achievements.",
+        aliases: [
+          "Skills settings",
+          "Achievement settings",
+          "Verification policy",
+        ],
+      },
+      {
         label: "Audit Logs",
         href: "/dashboard/audit-logs",
         icon: FileClock,
@@ -345,9 +381,54 @@ export const vimoItem: NavigationItem = {
   icon: Sparkles,
 }
 
-export const primaryItems: NavigationItem[] = [dashboardItem, vimoItem]
+export const myOrganizationsItem: NavigationItem = {
+  label: "My Organizations / Institutions",
+  href: "/dashboard/my-organizations",
+  icon: Network,
+  permissions: ["profile.read"],
+  aliases: [
+    "My institutions",
+    "Affiliations",
+    "Join Organization / Institution",
+    "Membership status",
+  ],
+  description:
+    "Memberships, organization / institution requests and review feedback.",
+}
+
+export const primaryItems: NavigationItem[] = [
+  dashboardItem,
+  vimoItem,
+  myOrganizationsItem,
+  {
+    label: "My Skills & Achievements",
+    href: "/dashboard/my-skills-achievements",
+    icon: Trophy,
+    permissions: ["profile.read"],
+  },
+]
 
 export const personalItems: NavigationItem[] = [
+  {
+    label: "My Skills & Achievements",
+    href: "/dashboard/my-skills-achievements",
+    icon: Trophy,
+    permissions: ["profile.read"],
+  },
+  {
+    label: "My profile",
+    href: "/dashboard/profile",
+    icon: UserRound,
+    permissions: ["profile.read"],
+    aliases: [
+      "Portfolio",
+      "My portfolio",
+      "Participation details",
+      "Qualifications",
+      "Affiliation",
+    ],
+  },
+  myOrganizationsItem,
   { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
   vimoItem,
   {

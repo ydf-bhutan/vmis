@@ -63,7 +63,9 @@ docs: |
   | `phone` | False | string; minLength=1; maxLength=30 or null |
   | `location_id` | False | uuid or null |
   | `address_text` | False | string; minLength=1; maxLength=2000 or null |
-  | `supporting_file_id` | False | uuid or null |
+  | `registration_certificate_file_id` | Conditional | Owned READY PDF certificate UUID, or null |
+
+  Profile metadata and registration declarations follow server/docs/organization-profiles.md. PATCH validates the complete persisted record: changing away from REGISTERED must clear the certificate/registration number and include an exemption reason when needed.
 
   Unknown fields are rejected. PATCH distinguishes omitted fields from explicit null; required fields cannot be cleared. Workflow status and reviewer fields are server-controlled.
 

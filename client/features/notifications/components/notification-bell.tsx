@@ -78,7 +78,7 @@ export function NotificationBell() {
           ) : query.isError ? (
             <div role="alert" className="p-4 text-sm">
               Notifications could not be loaded.
-              <Button variant="link" onClick={() => void query.refetch()}>
+              <Button variant="ghost" onClick={() => void query.refetch()}>
                 Retry
               </Button>
             </div>
@@ -106,10 +106,10 @@ export function NotificationBell() {
                         {item.body}
                       </p>
                       <Button
-                        variant="link"
+                        variant="ghost"
                         size="sm"
                         nativeButton={false}
-                        className="mt-2 h-auto p-0"
+                        className="mt-2"
                         render={
                           <Link
                             href={
@@ -132,7 +132,7 @@ export function NotificationBell() {
           )}
         </div>
         <Button
-          variant="link"
+          variant="ghost"
           nativeButton={false}
           className="w-full"
           render={

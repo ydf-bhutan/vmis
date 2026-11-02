@@ -4,11 +4,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_actor_permission,
+)
+from app.modules.onboarding.services.review_policy import (
+    get_programme_settings as get_settings,
 )
 from app.modules.permissions.services import require_permission
 from app.modules.users.models import User, UserStatus

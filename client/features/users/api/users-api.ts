@@ -27,21 +27,12 @@ export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
   return {
     id: user.id,
     fullName: user.full_name || user.email,
-    cid: user.cid ?? "",
+    firstName: user.first_name ?? "",
+    middleName: user.middle_name ?? "",
+    lastName: user.last_name ?? "",
+    username: user.username,
     email: user.email,
-    phone: user.phone ?? "",
-    dateOfBirth: user.date_of_birth?.slice(0, 10) ?? "",
-    gender: formatEnumLabel(user.gender),
-    maritalStatus: formatEnumLabel(user.marital_status),
-    qualification: user.qualification ?? "",
-    country: user.country ?? "",
-    volunteerTerm: user.volunteer_term ?? "",
-    organization: user.organization ?? "",
-    dzongkhag: user.dzongkhag ?? "",
-    gewog: user.gewog ?? "",
-    chiwog: user.chiwog ?? "",
     role: user.roles.map((role) => role.name).join(", ") || "Unassigned",
-    reasonForJoining: user.motivation ?? "",
     status:
       user.status === "ACTIVE"
         ? "ACTIVE"
@@ -53,20 +44,6 @@ export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
     activationSent: "Not provided by API",
     lastLogin: formatTimestamp(user.last_login_at),
   }
-}
-
-function formatEnumLabel(value: string | null): string {
-  return (
-    value
-      ?.toLowerCase()
-      .split("_")
-      .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : ""))
-      .join(" ") ?? ""
-  )
-}
-
-function apiEnumValue(value: string): string {
-  return value.trim().toUpperCase().replace(/[ -]+/g, "_")
 }
 
 export async function getManagedUsers(
@@ -126,19 +103,6 @@ export async function updateManagedUser(
     { method: "PUT", body: JSON.stringify(payload) }
   )
   return mapApiManagedUser(response.data)
-}
-
-export function toApiUserInput(
-  input: Omit<UpdateApiUserInput, "gender" | "marital_status"> & {
-    gender: string
-    marital_status: string
-  }
-): UpdateApiUserInput {
-  return {
-    ...input,
-    gender: apiEnumValue(input.gender),
-    marital_status: apiEnumValue(input.marital_status),
-  }
 }
 
 export async function updateManagedUserStatus(

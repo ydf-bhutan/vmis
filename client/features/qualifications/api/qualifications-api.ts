@@ -1,4 +1,5 @@
 import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
+import { apiRequest } from "@/lib/api/http"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import { listQuery } from "@/features/management/lib/workflow"
 
@@ -37,6 +38,22 @@ export const getQualifications = (
     `/api/v1/admin/qualifications${listQuery(params)}`,
     { signal }
   )
+
+export const searchPublicQualifications = (
+  search: string,
+  page: number,
+  signal?: AbortSignal
+) => {
+  const query = new URLSearchParams({
+    search,
+    page: String(page),
+    page_size: "20",
+  })
+  return apiRequest<PaginatedApiResponse<Pick<Qualification, "id" | "name">>>(
+    `/api/v1/public/qualifications?${query}`,
+    { signal }
+  )
+}
 export const saveQualification = async ({
   id,
   input,

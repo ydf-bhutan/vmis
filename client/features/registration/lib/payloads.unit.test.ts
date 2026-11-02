@@ -4,7 +4,7 @@ import type { PersonalProfile } from "../types/api"
 import { organizationPayload, personalPayload, profileDraft } from "./payloads"
 
 describe("registration payloads", () => {
-  it("uses the most specific Bhutan location and trims personal names", () => {
+  it("uses canonical geography and keeps account identity out of portfolio writes", () => {
     const draft = {
       ...initialDraft,
       firstName: "  Pema  ",
@@ -18,13 +18,12 @@ describe("registration payloads", () => {
       chiwog: "village",
     }
     expect(personalPayload(draft)).toMatchObject({
-      first_name: "Pema",
-      middle_name: null,
       gender: "FEMALE",
       phone: "+97517123456",
       country_id: "bhutan",
       location_id: "village",
     })
+    expect(personalPayload(draft)).not.toHaveProperty("first_name")
     expect(personalPayload({ ...draft, chiwog: "" }).location_id).toBe("block")
   })
 
@@ -43,16 +42,17 @@ describe("registration payloads", () => {
     const draft = {
       ...initialDraft,
       organizationName: "  Youth Club  ",
-      organizationAddress: "  Main Street  ",
+      registrationStatus: "REGISTERED",
+      organizationLogoFileId: "logo-file",
       organizationEmail: "  ",
       organizationPhone: "",
     }
     expect(organizationPayload(draft, "uploaded-file")).toMatchObject({
       organization_name: "Youth Club",
-      address_text: "Main Street",
+      logo_file_id: "logo-file",
       email: null,
       phone: null,
-      supporting_file_id: "uploaded-file",
+      registration_certificate_file_id: "uploaded-file",
     })
   })
 

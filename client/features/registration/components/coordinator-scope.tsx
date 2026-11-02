@@ -1,4 +1,8 @@
 "use client"
+
+import { validateOrganizationDetails } from "../lib/validation"
+import { OrganizationProfileFields } from "@/features/organizations/components/organization-profile-fields"
+import { OrganizationLogoUpload } from "@/features/organizations/components/organization-logo"
 import { Button } from "@/components/ui/button"
 import { DocumentUpload } from "@/features/registration/components/document-upload"
 import { OrganizationPicker } from "@/features/registration/components/organization-picker"
@@ -29,16 +33,26 @@ export function CoordinatorScope({
   onSelectOrganization,
   supportingFile,
   onSupportingChange,
-  field,
+  field: renderField,
   districts,
   countries,
   onLocationChange,
   organizationTypes,
   disabled = false,
+  savedSupportingFileName,
+  onRemoveSavedSupporting,
+  context = "application",
+  showSupportingDocument = true,
+  onLogoChange,
+  onLogoBusyChange,
+  organizationLabel = "Organization / Institution",
+  allowExistingOrganization = true,
 }: {
   kind: "cluster" | "dzongkhag"
   draft: OrganizationDraft
-  errors: Partial<Record<keyof OrganizationDraft, string>>
+  errors: Partial<
+    Record<keyof OrganizationDraft | "registrationCertificate", string>
+  >
   requestOrganization: boolean
   onRequestChange: (request: boolean) => void
   onSelectOrganization: (organization: Organization) => void
@@ -53,17 +67,39 @@ export function CoordinatorScope({
   ) => void
   organizationTypes: DirectoryItem[]
   disabled?: boolean
+  savedSupportingFileName?: string
+  onRemoveSavedSupporting?: () => void
+  context?: "application" | "profile"
+  showSupportingDocument?: boolean
+  onLogoChange?: (id: string) => void
+  onLogoBusyChange?: (busy: boolean) => void
+  organizationLabel?: string
+  allowExistingOrganization?: boolean
 }) {
+  const field: FieldRenderer = (name, label, props = {}) =>
+    renderField(name, label, {
+      ...props,
+      optional: !props.required,
+      validate: (value) =>
+        validateOrganizationDetails({ ...draft, [name]: value }, true)[name],
+    })
   return (
     <div className="flex flex-col gap-5">
-      <RegistrationLocationFields
-        draft={draft}
-        countries={countries}
-        districts={districts}
-        onChange={onLocationChange}
-        errors={errors}
-        disabled={disabled}
-      />
+      {(context !== "profile" || requestOrganization) && (
+        <section className="space-y-3">
+          {requestOrganization && (
+            <h3 className="font-medium">Organization / Institution address</h3>
+          )}
+          <RegistrationLocationFields
+            draft={draft}
+            countries={countries}
+            districts={districts}
+            onChange={onLocationChange}
+            errors={errors}
+            disabled={disabled}
+          />
+        </section>
+      )}
       {kind === "dzongkhag" ? (
         <p className="rounded-lg bg-muted/35 px-4 py-3 text-xs leading-6 text-muted-foreground">
           Dzongkhag coordination is available in Bhutan. Your application will
@@ -72,63 +108,93 @@ export function CoordinatorScope({
         </p>
       ) : requestOrganization ? (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-accent/40 p-4">
-            <div>
-              <h3 className="text-sm font-medium">
-                Request to add an organization
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                The organization and coordinator application are reviewed
-                separately.
-              </p>
+          {allowExistingOrganization && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-accent/40 p-4">
+              <div>
+                <h3 className="text-sm font-medium">
+                  Request to add an Organization / Institution
+                </h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {context === "profile"
+                    ? "Your organization / institution request will be reviewed before it is listed."
+                    : "The organization / institution and coordinator application are reviewed separately."}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={disabled}
+                onClick={() => onRequestChange(false)}
+              >
+                Use a listed Organization / Institution
+              </Button>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={disabled}
-              onClick={() => onRequestChange(false)}
-            >
-              Use a listed organization
-            </Button>
-          </div>
-          {field("organizationName", "Organization / institution name", {
+          )}
+          {field("organizationName", "Organization / Institution name", {
             required: true,
             maxLength: 255,
             autoComplete: "organization",
           })}
-          {field("organizationType", "Organization type", {
+          {field("organizationType", "Organization / Institution type", {
             required: true,
             options: organizationTypes.map((row) => ({
               label: row.name,
               value: row.id,
             })),
           })}
-          {field("organizationAddress", "Organization address", {
-            required: true,
-            type: "textarea",
-            maxLength: 2000,
-          })}
-          {field("organizationEmail", "Organization contact email", {
-            type: "email",
-            autoComplete: "email",
-          })}
-          {field("organizationPhone", "Organization contact number", {
-            type: "tel",
-            maxLength: 30,
-          })}
-          {field("referenceNumber", "Registration / reference number", {
-            maxLength: 100,
-          })}
-          <DocumentUpload
-            id="organizationSupporting"
-            label="Organization supporting document"
-            file={supportingFile}
-            onChange={onSupportingChange}
-            disabled={disabled}
+          {onLogoChange && showSupportingDocument && (
+            <OrganizationLogoUpload
+              value={draft.organizationLogoFileId}
+              onChange={onLogoChange}
+              onBusyChange={onLogoBusyChange}
+              disabled={disabled}
+            />
+          )}
+          {field(
+            "organizationEmail",
+            "Organization / Institution contact email",
+            {
+              type: "email",
+              autoComplete: "email",
+            }
+          )}
+          {field(
+            "organizationPhone",
+            "Organization / Institution contact number",
+            {
+              type: "tel",
+              maxLength: 30,
+            }
+          )}
+          <OrganizationProfileFields
+            field={field}
+            registrationStatus={draft.registrationStatus}
           />
+          {showSupportingDocument &&
+            draft.registrationStatus === "REGISTERED" && (
+              <DocumentUpload
+                id="organizationSupporting"
+                label="Registration certificate"
+                required
+                error={errors.registrationCertificate}
+                file={supportingFile}
+                savedFileName={savedSupportingFileName}
+                onRemoveSaved={onRemoveSavedSupporting}
+                helpText={
+                  context === "profile"
+                    ? "Upload the registration certificate as a PDF (up to 10 MB). It is shared only with authorized reviewers."
+                    : "Upload the registration certificate as a PDF (up to 10 MB). It is saved privately with this draft."
+                }
+                onChange={onSupportingChange}
+                disabled={disabled}
+              />
+            )}
         </>
       ) : (
         <OrganizationPicker
+          label={organizationLabel}
+          organizationTypes={organizationTypes}
+          unfiltered={context === "profile"}
           key={`${draft.country}:${draft.dzongkhag}`}
           countryId={draft.country}
           locationId={draft.dzongkhag}

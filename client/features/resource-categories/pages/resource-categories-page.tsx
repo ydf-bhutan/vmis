@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import {
@@ -14,7 +15,6 @@ import { toast } from "sonner"
 import Link from "next/link"
 import { Folder, Plus, Search } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 
@@ -107,6 +107,9 @@ export function ResourceCategoriesPage() {
     currentPage * pageSize
   )
 
+  const hasFilters = Boolean(search.trim() || status !== "ALL")
+  const showEmptyCreate =
+    categoriesQuery.isSuccess && filtered.length === 0 && !hasFilters
   return (
     <CatalogBulkProvider
       records={visible}
@@ -168,7 +171,7 @@ export function ResourceCategoriesPage() {
           </div>
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             <CatalogBulkActions />{" "}
-            {access.can("resource_categories.create") && (
+            {!showEmptyCreate && access.can("resource_categories.create") && (
               <Button
                 nativeButton={false}
                 render={<Link href="/dashboard/resource-categories/new" />}
@@ -188,7 +191,7 @@ export function ResourceCategoriesPage() {
             <span>Resource categories could not be loaded.</span>
             <Button
               type="button"
-              variant="link"
+              variant="ghost"
               size="sm"
               onClick={() => void categoriesQuery.refetch()}
               className="ml-2 h-auto p-0"
@@ -233,7 +236,7 @@ export function ResourceCategoriesPage() {
             description={
               "Resource categories will appear here once they have been added."
             }
-            filtered={Boolean(search.trim() || status !== "ALL")}
+            filtered={hasFilters}
             onReset={() => {
               setSearch("")
               setStatus("ALL")
@@ -309,11 +312,9 @@ export function ResourceCategoriesPage() {
                             disabled={statusMutation.isPending}
                             aria-label={`${category.is_active ? "Deactivate" : "Activate"} ${category.name}`}
                           />
-                          <Badge
-                            variant={category.is_active ? "active" : "inactive"}
-                          >
+                          <StatusBadge>
                             {category.is_active ? "Active" : "Inactive"}
-                          </Badge>
+                          </StatusBadge>
                         </div>
                       </TableCell>
                       <TableCell className="px-2 py-2">

@@ -1,3 +1,4 @@
-import { ParticipationSetupPage } from "@/features/registration/pages/participation-setup-page"
-
-export default ParticipationSetupPage
+import { redirect } from "next/navigation"
+export default function Page() {
+  redirect("/dashboard/profile")
+}

@@ -64,7 +64,7 @@ describe("dashboard participation setup", () => {
       http.get(`${origin}/api/v1/auth/me`, () =>
         HttpResponse.json({ data: identity })
       ),
-      http.get(`${origin}/api/v1/me/account`, () =>
+      http.get(`${origin}/api/v1/me/portfolio`, () =>
         HttpResponse.json({
           data: {
             account: identity,
@@ -72,17 +72,23 @@ describe("dashboard participation setup", () => {
             country: profile.country_id ? country : null,
             location_path: [],
             membership,
-            volunteer_profile: null,
-            email_verified_at: new Date().toISOString(),
+            participation: null,
+            eligibility: { email_verified: true },
           },
         })
       ),
-      http.patch(`${origin}/api/v1/me/profile`, async ({ request }) => {
-        const patch = (await request.json()) as Record<string, unknown>
-        patches.push(patch)
-        profile = { ...profile, ...patch }
-        return HttpResponse.json({ data: profile })
-      }),
+      http.patch(
+        `${origin}/api/v1/me/portfolio/personal`,
+        async ({ request }) => {
+          const patch = (await request.json()) as Record<string, unknown>
+          patches.push(patch)
+          profile = { ...profile, ...patch }
+          return HttpResponse.json({ data: profile })
+        }
+      ),
+      http.patch(`${origin}/api/v1/me/portfolio/participation`, () =>
+        HttpResponse.json({ data: {} })
+      ),
       http.get(`${origin}/api/v1/me/onboarding-status`, () =>
         HttpResponse.json({
           data: {
@@ -178,7 +184,6 @@ describe("dashboard participation setup", () => {
     await screen.findByRole("combobox", { name: /Country/ })
     expect(patches).toHaveLength(1)
     expect(patches[0]).toMatchObject({
-      first_name: "Test",
       date_of_birth: "2005-10-30",
       gender: "OTHER",
       phone: "+97517123456",
@@ -189,9 +194,10 @@ describe("dashboard participation setup", () => {
 
     const second = renderWithProviders(<VolunteerRegistrationForm />)
     await user.click(await screen.findByRole("combobox", { name: /Country/ }))
-    await user.click(screen.getByRole("option", { name: "India" }))
+    await user.click(await screen.findByRole("option", { name: "India" }))
+    await user.click(screen.getByRole("combobox", { name: "Organization" }))
     await user.click(
-      await screen.findByRole("radio", { name: "Approved School" })
+      await screen.findByRole("option", { name: "Approved School" })
     )
     await user.click(screen.getByRole("button", { name: "Save and continue" }))
     await waitFor(() => expect(membership?.status).toBe("PENDING"))

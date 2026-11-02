@@ -236,7 +236,7 @@ export function BhutanMap() {
     { label: "Female volunteers", value: stats?.female_volunteers },
     { label: "Registered schools", value: stats?.schools },
     { label: "Active clusters", value: stats?.clusters },
-    { label: "Registered organizations", value: stats?.organizations },
+    { label: "Registered organizations / institutions", value: stats?.organizations },
     { label: "Coordinators", value: stats?.coordinators },
     {
       label: activeCode ? "Dzongkhag events" : "National events",

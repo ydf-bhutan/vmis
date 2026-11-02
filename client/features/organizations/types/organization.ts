@@ -7,7 +7,6 @@ export type Organization = RegisteredOrganization &
     registration_number: string | null
     email: string | null
     phone: string | null
-    address_text: string | null
     latitude: string | number | null
     longitude: string | number | null
     created_by_user_id: string | null

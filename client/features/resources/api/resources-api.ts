@@ -17,6 +17,22 @@ export async function getResourceOptions(signal?: AbortSignal) {
   ).data
 }
 
+export function getResourceFilterCategories(
+  page: number,
+  search: string,
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: "20",
+    search,
+  })
+  return request<PaginatedApiResponse<ResourceOptions["categories"][number]>>(
+    `${base}/categories?${params}`,
+    { signal }
+  )
+}
+
 export function listManagedResources(
   filters: ResourceFilters,
   signal?: AbortSignal
@@ -31,6 +47,9 @@ export function listManagedResources(
   if (filters.status !== "ALL") params.set("status", filters.status)
   if (filters.category_id !== "ALL") {
     params.set("category_id", filters.category_id)
+  }
+  if (filters.material_type && filters.material_type !== "ALL") {
+    params.set("material_type", filters.material_type)
   }
   return request<PaginatedApiResponse<ResourceSummary>>(`${base}?${params}`, {
     signal,
@@ -79,6 +98,9 @@ export async function setResourceActive(id: string, active: boolean) {
     resource_category_id: resource.category.id,
     resource_date: resource.resource_date,
     description: resource.description,
+    youtube_url: resource.youtube_video_id
+      ? `https://www.youtube.com/watch?v=${resource.youtube_video_id}`
+      : null,
     access_all: resource.access_all,
     role_ids: resource.roles.map((role) => role.id),
     status: active ? "ACTIVE" : "DRAFT",

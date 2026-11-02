@@ -17,8 +17,8 @@ const footerGroups = [
   {
     title: "Get involved",
     links: [
-      { label: "Volunteer with Y-VIA", href: "/register" },
-      { label: "Apply as coordinator", href: "/join" },
+      { label: "Volunteer with Y-VIA", href: "/register/volunteer" },
+      { label: "Apply as coordinator", href: "/register/cluster-coordinator" },
       { label: "Login to VMIS", href: "/login", showArrow: true },
       {
         label: "Visit YDF",

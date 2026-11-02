@@ -1,5 +1,6 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Search, UsersRound } from "lucide-react"
@@ -9,7 +10,6 @@ import { toast } from "sonner"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -285,15 +285,11 @@ function EventParticipantsContent({
                       </p>
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant={
-                          row.status === "REGISTERED" ? "active" : "inactive"
-                        }
-                      >
+                      <StatusBadge>
                         {row.status === "REGISTERED"
                           ? "Registered"
                           : "Withdrawn"}
-                      </Badge>
+                      </StatusBadge>
                       {row.status === "REGISTERED" && (
                         <p className="mt-2 text-xs text-muted-foreground">
                           Registered {dateLabel(row.registered_at)}

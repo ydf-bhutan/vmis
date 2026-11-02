@@ -18,15 +18,17 @@ export type AnnouncementSummary = {
   id: string
   title: string
   status: AnnouncementStatus
-  audience_label: string
+  audience_label: string | null
   publish_at: string | null
   created_at: string
   updated_at: string
+  excerpt: string
+  attachment_count: number
 }
 export type Announcement = AnnouncementSummary & {
   content: string
   publish_method: "NOW" | "SCHEDULED" | null
-  target_all: boolean
+  target_all: boolean | null
   roles: AudienceReference[]
   locations: AudienceReference[]
   organizations: AudienceReference[]

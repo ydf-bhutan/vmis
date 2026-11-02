@@ -72,6 +72,36 @@ describe("apiRequest", () => {
     })
   })
 
+  it("preserves field locations without retaining rejected values or error context", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            detail: [
+              {
+                loc: ["body", "website_url"],
+                msg: "Invalid link",
+                input: "private-value",
+                ctx: { error: "private-context" },
+              },
+            ],
+          }),
+          { status: 422 }
+        )
+      )
+    )
+    await expect(apiRequest("/api/v1/items")).rejects.toMatchObject({
+      validationErrors: [{ loc: ["body", "website_url"], msg: "Invalid link" }],
+    })
+    try {
+      await apiRequest("/api/v1/items")
+    } catch (error) {
+      expect(JSON.stringify(error)).not.toContain("private-value")
+      expect(JSON.stringify(error)).not.toContain("private-context")
+    }
+  })
+
   it("turns network failures into a retryable API error", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")))
     await expect(apiRequest("/api/v1/items")).rejects.toMatchObject({

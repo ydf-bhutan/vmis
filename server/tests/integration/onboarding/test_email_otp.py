@@ -130,7 +130,7 @@ async def test_otp_is_hashed_deliverable_and_no_login_or_api_access_precedes_ver
             headers=headers,
             json={"verification_id": str(identifier), "code": code},
         )
-    ).status_code == 400
+    ).status_code == 401
     with pytest.raises(SuppressedEmail):
         await render(db_session, job, get_settings())
     login = await api_client.post("/api/v1/auth/login", json=credentials)

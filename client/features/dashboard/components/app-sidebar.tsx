@@ -39,11 +39,7 @@ import { NavUser } from "./nav-user"
 import { NavigationSearch } from "./navigation-search"
 import { useNavigation } from "../hooks/use-navigation"
 import { useNavigationPreferences } from "../hooks/use-navigation-preferences"
-import {
-  primaryItems,
-  navigationItemActive,
-  type NavigationGroup,
-} from "../lib/navigation"
+import { navigationItemActive, type NavigationGroup } from "../lib/navigation"
 
 const activeStyle =
   "data-active:bg-orange-50 data-active:font-medium data-active:text-orange-800 dark:data-active:bg-orange-950/40 dark:data-active:text-orange-200"
@@ -158,7 +154,7 @@ function NavigationSection({
 
 export function AppSidebar() {
   const pathname = usePathname().replace(/\/+$/, "") || "/"
-  const { groups, accountId } = useNavigation()
+  const { groups, primary, accountId } = useNavigation()
   const { preferences, remember } = useNavigationPreferences(accountId)
   const { isMobile, setOpenMobile } = useSidebar()
   return (
@@ -203,7 +199,7 @@ export function AppSidebar() {
         </SidebarGroup>
         <SidebarGroup className="px-0 pt-3 pb-0">
           <SidebarMenu className="gap-1">
-            {primaryItems.map((item) => (
+            {primary.map((item) => (
               <SidebarMenuItem key={item.href}>
                 <SidebarMenuButton
                   render={<Link href={item.href} />}

@@ -1,11 +1,15 @@
+import io
 import re
 import unicodedata
 import uuid
+import zipfile
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from urllib.parse import quote
 
 import filetype
+from defusedxml import ElementTree as SafeElementTree
+from defusedxml.common import DefusedXmlException
 from fastapi import HTTPException
 
 from app.core.config import Settings
@@ -64,6 +68,61 @@ def detect_mime(content: bytes) -> str:
     if found is None:
         raise HTTPException(422, "Uploaded content type could not be verified")
     return str(found.mime)
+
+
+OFFICE_PACKAGE_TYPES = {
+    "word/document.xml": (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+    ),
+    "xl/workbook.xml": (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+    ),
+    "ppt/presentation.xml": (
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml",
+    ),
+}
+
+
+def detect_resource_document_mime(content: bytes, declared_mime: str) -> str:
+    """Verify supported OOXML packages without extracting or decompressing parts."""
+    if declared_mime not in {mime for mime, _ in OFFICE_PACKAGE_TYPES.values()}:
+        return detect_mime(content)
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            members = archive.infolist()
+            if len(members) > 10_000:
+                raise HTTPException(422, "Uploaded document package is invalid")
+            parts = {member.filename: member for member in members}
+            content_types = parts.get("[Content_Types].xml")
+            if content_types is None or content_types.file_size > 64 * 1024:
+                raise HTTPException(422, "Uploaded document package is invalid")
+            content_type_root = SafeElementTree.fromstring(archive.read(content_types))
+            overrides = {
+                (item.attrib.get("PartName"), item.attrib.get("ContentType"))
+                for item in content_type_root
+            }
+            detected = next(
+                (
+                    mime
+                    for part, (mime, main_type) in OFFICE_PACKAGE_TYPES.items()
+                    if part in parts and (f"/{part}", main_type) in overrides
+                ),
+                None,
+            )
+    except (
+        zipfile.BadZipFile,
+        OSError,
+        ValueError,
+        DefusedXmlException,
+        SafeElementTree.ParseError,
+    ) as exc:
+        raise HTTPException(422, "Uploaded document package is invalid") from exc
+    if detected is None:
+        raise HTTPException(422, "Uploaded document format is not supported")
+    return detected
 
 
 def content_disposition(filename: str, *, inline: bool = False) -> str:

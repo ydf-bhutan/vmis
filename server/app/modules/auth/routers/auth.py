@@ -19,6 +19,10 @@ from app.modules.auth.services.auth import (
 )
 from app.modules.auth.services.passwords import change_password
 from app.modules.auth.services.security import REFRESH_COOKIE_NAME
+from app.modules.auth.services.verification_session import (
+    VERIFICATION_COOKIE_NAME,
+    VERIFICATION_SECONDS,
+)
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
@@ -47,6 +51,30 @@ def set_refresh_cookie(response: Response, token: str, settings: Settings) -> No
         secure=settings.refresh_cookie_secure,
         samesite="lax",
         path="/api/v1/auth",
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+
+def clear_verification_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        VERIFICATION_COOKIE_NAME,
+        path="/api/v1/auth/email-verification",
+        secure=settings.refresh_cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+
+def set_verification_cookie(response: Response, token: str, settings: Settings) -> None:
+    response.set_cookie(
+        VERIFICATION_COOKIE_NAME,
+        token,
+        max_age=VERIFICATION_SECONDS,
+        path="/api/v1/auth/email-verification",
+        secure=settings.refresh_cookie_secure,
+        httponly=True,
+        samesite="lax",
     )
     response.headers["Cache-Control"] = "no-store"
 
@@ -94,6 +122,7 @@ async def login_endpoint(
             return denied
         raise
     set_refresh_cookie(response, refresh, settings)
+    clear_verification_cookie(response, settings)
     return ApiResponse[TokenData](
         message="Login successful",
         data=TokenData(
@@ -133,6 +162,7 @@ async def logout_endpoint(
     settings: Settings = Depends(get_settings),
 ) -> ApiResponse[None]:
     verify_cookie_request_origin(request, settings)
+    clear_verification_cookie(response, settings)
     token = request.cookies.get(REFRESH_COOKIE_NAME)
     if token:
         await revoke_refresh(session, token)

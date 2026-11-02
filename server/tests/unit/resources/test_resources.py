@@ -2,16 +2,18 @@ import uuid
 from datetime import date
 from types import SimpleNamespace
 from typing import cast
+from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.modules.announcements.services.sanitizer import sanitize_html
 from app.modules.files.policies import UploadPolicyRegistry
 from app.modules.resources.models import Resource
-from app.modules.resources.schemas import ReferenceRead, ResourceCreate
-from app.modules.resources.services.resources import access_label
+from app.modules.resources.schemas import ReferenceRead, ResourceCreate, ResourceUpdate
+from app.modules.resources.services.resources import access_label, attach
 
 
 def payload(**changes):
@@ -72,15 +74,34 @@ def test_resource_rich_text_keeps_supported_subscript_and_strikethrough():
     )
 
 
-def test_resource_upload_policy_is_private_document_and_media_only():
+def test_resource_upload_policy_is_private_for_supported_document_formats():
     policy = UploadPolicyRegistry(Settings()).get("RESOURCE_ATTACHMENT")
     assert policy.max_size_bytes <= 10 * 1024**2
-    assert {
+    assert policy.allowed_mime_types == {
         "application/pdf",
-        "audio/mpeg",
-        "audio/mp4",
-        "audio/ogg",
-        "video/mp4",
-        "video/quicktime",
-        "video/webm",
-    } == policy.allowed_mime_types
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    }
+
+
+@pytest.mark.parametrize("schema", [ResourceCreate, ResourceUpdate])
+def test_resource_rejects_pdf_and_video_together(schema):
+    data = payload(
+        youtube_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        attachment_file_ids=[uuid.uuid4()],
+    )
+    if schema is ResourceUpdate:
+        data.pop("action")
+    with pytest.raises(ValidationError, match="Choose documents or a YouTube video"):
+        schema(**data)
+
+
+@pytest.mark.asyncio
+async def test_video_resource_rejects_attachment_before_promoting_file():
+    service = SimpleNamespace(promote_file=AsyncMock())
+    resource = SimpleNamespace(youtube_video_id="dQw4w9WgXcQ")
+    with pytest.raises(HTTPException) as error:
+        await attach(service, SimpleNamespace(), resource, uuid.uuid4())
+    assert error.value.status_code == 422
+    service.promote_file.assert_not_called()

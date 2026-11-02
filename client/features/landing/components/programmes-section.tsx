@@ -24,7 +24,7 @@ const programmes: {
     category: "Health & wellbeing",
     title: "Walk the Talk",
     description:
-      "Creating awareness and advocacy on non-communicable diseases (NCDs) through partnership with releavant organizations, while empowering young people as Health Ambassadors to lead peer education, community outreach, and healthy lifestyle promotion.",
+      "Creating awareness and advocacy on non-communicable diseases (NCDs) through partnership with releavant organizations / institutions, while empowering young people as Health Ambassadors to lead peer education, community outreach, and healthy lifestyle promotion.",
     image: walkImage,
     alt: "Y-VIA volunteers and partners gathered for a health programme",
   },
@@ -57,7 +57,7 @@ export function ProgrammesSection() {
             Learn, lead and contribute.
           </h2>
           <p className="mt-5 text-sm leading-7 sm:text-base sm:leading-8">
-            Through programmes supported by YDF and partner organizations, Y-VIA
+            Through programmes supported by YDF and partner organizations / institutions, Y-VIA
             members take part in climate action, health advocacy and skills
             development, contributing to their communities while growing through
             experience.

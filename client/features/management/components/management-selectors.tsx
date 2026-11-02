@@ -26,17 +26,27 @@ export function OrganizationTypeChoice({
   onChange,
   all = false,
   disabled,
+  required,
+  error,
+  validate,
 }: {
   value: string
   onChange: (id: string) => void
   all?: boolean
   disabled?: boolean
+  required?: boolean
+  error?: string
+  validate?: (value: string) => string | undefined
 }) {
   const directory = useRegistrationDirectory()
   return (
     <div className="max-w-full min-w-0">
       <Choice
-        label="Organization type"
+        label="Organization / Institution type"
+        name="organization_type_id"
+        required={required}
+        error={error}
+        validate={validate}
         value={value || "all"}
         onChange={(id) => onChange(id === "all" ? "" : id)}
         disabled={disabled || directory.isPending || directory.isError}
@@ -69,15 +79,25 @@ export function AdminTypeChoice({
   value,
   onChange,
   disabled,
+  required,
+  error,
+  validate,
 }: {
   value: string
   onChange: (id: string) => void
   disabled?: boolean
+  required?: boolean
+  error?: string
+  validate?: (value: string) => string | undefined
 }) {
   const types = useOrganizationTypes()
   return (
     <Choice
-      label="Organization type"
+      label="Organization / Institution type"
+      name="organization_type_id"
+      required={required}
+      error={error}
+      validate={validate}
       value={value}
       onChange={onChange}
       disabled={disabled || types === null}
@@ -203,7 +223,7 @@ export function OrganizationChoice({
   return (
     <div className="space-y-3">
       <SearchField
-        label="Search organizations"
+        label="Search organizations / institutions"
         value={search}
         onChange={(next) => {
           setSearch(next)
@@ -212,14 +232,14 @@ export function OrganizationChoice({
         disabled={disabled}
       />
       <Choice
-        label="Organization"
+        label="Organization / Institution"
         value={value?.id ?? "all"}
         onChange={(id) =>
           onChange(options.find((row) => row.id === id) ?? null)
         }
         disabled={disabled || query.isPending || query.isError}
         options={[
-          { value: "all", label: "No organization selected" },
+          { value: "all", label: "No organization / institution selected" },
           ...options.map((row) => ({ value: row.id, label: row.name })),
         ]}
       />

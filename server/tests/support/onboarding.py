@@ -64,6 +64,8 @@ async def workflow(files_api, monkeypatch):
                     first_name=label,
                     last_name="Test",
                     date_of_birth=date(2008, 10, 7),
+                    gender="OTHER",
+                    phone="+97517123456",
                 )
             )
     users = {}
@@ -88,6 +90,8 @@ async def workflow(files_api, monkeypatch):
                 first_name=label,
                 last_name="Test",
                 date_of_birth=date(2008, 10, 7),
+                gender="OTHER",
+                phone="+97517123456",
             )
         )
         users[label] = user.id
@@ -169,7 +173,12 @@ async def organization(w, name="Workflow Organization"):
         w,
         "POST",
         "/admin/organizations",
-        {"name": name, "organization_type_id": w["type"], "location_id": w["area"]},
+        {
+            "name": name,
+            "organization_type_id": w["type"],
+            "location_id": w["area"],
+            "registration_status": "NOT_REGISTERED",
+        },
         expected=201,
     )
 
@@ -243,7 +252,12 @@ async def member(w, org_id, *, as_user="volunteer"):
         as_user=as_user,
         expected=201,
     )
-    await call(w, "POST", f"/coordinator/organization-memberships/{row['id']}/approve")
+    await call(
+        w,
+        "POST",
+        f"/coordinator/organization-memberships/{row['id']}/approve",
+        {"version": row["version"]},
+    )
     return row
 
 

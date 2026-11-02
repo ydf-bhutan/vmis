@@ -73,9 +73,72 @@ export function avatarFileError(file: File): string | null {
   return null
 }
 
-export async function uploadMyAvatar(file: File): Promise<string> {
+export type AvatarUploadProgress = {
+  stage: "preparing" | "uploading" | "verifying"
+  percent: number | null
+}
+
+function uploadAvatarFile(
+  uploadUrl: string,
+  headers: Record<string, string>,
+  file: File,
+  onProgress?: (progress: AvatarUploadProgress) => void
+) {
+  return new Promise<void>((resolve, reject) => {
+    const target = new URL(uploadUrl)
+    const xhr = new XMLHttpRequest()
+    xhr.open("PUT", target.toString())
+    xhr.withCredentials = false
+    for (const [name, value] of Object.entries(headers))
+      xhr.setRequestHeader(name, value)
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable || !event.total) return
+      onProgress?.({
+        stage: "uploading",
+        percent: Math.min(100, Math.round((event.loaded / event.total) * 100)),
+      })
+    }
+    xhr.onload = () => {
+      let response: URL
+      try {
+        response = new URL(xhr.responseURL)
+      } catch {
+        reject(new Error("Your photo could not be uploaded. Try again."))
+        return
+      }
+      if (
+        xhr.status < 200 ||
+        xhr.status >= 300 ||
+        response.origin !== target.origin ||
+        response.pathname !== target.pathname
+      ) {
+        reject(
+          new Error(
+            "Your photo could not be uploaded. Check your connection and try again."
+          )
+        )
+        return
+      }
+      resolve()
+    }
+    xhr.onerror = () =>
+      reject(
+        new Error(
+          "Your photo could not be uploaded. Check your connection and try again."
+        )
+      )
+    xhr.onabort = () => reject(new Error("Photo upload was canceled."))
+    xhr.send(file)
+  })
+}
+
+export async function uploadMyAvatar(
+  file: File,
+  onProgress?: (progress: AvatarUploadProgress) => void
+): Promise<string> {
   const error = avatarFileError(file)
   if (error) throw new Error(error)
+  onProgress?.({ stage: "preparing", percent: null })
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer())
   const checksum = Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0")
@@ -113,21 +176,14 @@ export async function uploadMyAvatar(file: File): Promise<string> {
         !(process.env.NODE_ENV === "development" && url.protocol === "http:"))
     )
       throw new Error("The photo upload address is invalid.")
-    try {
-      const result = await fetch(session.upload_url, {
-        method: "PUT",
-        body: file,
-        headers: session.required_headers,
-        credentials: "omit",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-      })
-      if (!result.ok) throw new Error("Upload failed")
-    } catch {
-      throw new Error(
-        "Your photo could not be uploaded. Check your connection and try again."
-      )
-    }
+    onProgress?.({ stage: "uploading", percent: 0 })
+    await uploadAvatarFile(
+      session.upload_url,
+      session.required_headers,
+      file,
+      onProgress
+    )
+    onProgress?.({ stage: "verifying", percent: null })
     const result = (
       await authenticatedApiRequest<
         ApiResponse<{ id: string; status: string }>

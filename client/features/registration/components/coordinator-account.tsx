@@ -12,11 +12,6 @@ export function CoordinatorAccount({
 }) {
   return (
     <FieldGroup>
-      <p className="text-sm leading-6 text-muted-foreground">
-        Create your account and verify your email to open your dashboard. You
-        can add your participation details and apply for a coordinator
-        appointment there.
-      </p>
       {field("firstName", "First name", {
         required: true,
         autoComplete: "given-name",

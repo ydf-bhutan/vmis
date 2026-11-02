@@ -17,8 +17,6 @@ export function LocationToolbar({
   onClear = () => {},
   onRefresh,
   refreshing,
-  total,
-  noun,
 }: {
   title: string
   description: string
@@ -29,8 +27,6 @@ export function LocationToolbar({
   onClear?: () => void
   onRefresh: () => void
   refreshing?: boolean
-  total?: number
-  noun: string
 }) {
   return (
     <div className="space-y-4">
@@ -48,9 +44,6 @@ export function LocationToolbar({
         onClear={onClear}
         onRefresh={onRefresh}
         refreshing={refreshing}
-        total={total}
-        noun={noun}
-        showCount={total !== undefined || Boolean(refreshing)}
       >
         {children}
       </FilterBar>

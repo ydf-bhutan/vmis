@@ -1,5 +1,7 @@
 # Codebase map
 
+The [private portfolio feature](PORTFOLIOS.md) adds `client/features/portfolios`, `/dashboard/profile` routes (legacy portfolio routes redirect) and `server/app/modules/portfolios`. Account administration contains identity/access fields; shared programme information is accessed through portfolio APIs.
+
 Use this map to find authoritative code; avoid reading generated output, dependency trees, large asset lists or temporary validation profiles indiscriminately.
 
 ## Entry points and configuration

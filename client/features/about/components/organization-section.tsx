@@ -45,7 +45,9 @@ export function OrganizationSection() {
               <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
                 The organisation behind the network
               </p>
-              <p className="mt-1 text-sm text-[#625950]">Parent organization</p>
+              <p className="mt-1 text-sm text-[#625950]">
+                Parent Organization / Institution
+              </p>
             </div>
           </div>
           <h2

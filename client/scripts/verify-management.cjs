@@ -283,12 +283,19 @@ async function contracts() {
   const membership = load(
     "features/organization-memberships/api/memberships-api.ts"
   )
-  await membership.reviewMembership({ id: "member", action: "approve" })
-  check(() => assert.equal(requests.at(-1).options.body, undefined))
+  await membership.reviewMembership({
+    id: "member",
+    action: "approve",
+    version: 1,
+  })
+  check(() =>
+    assert.deepEqual(JSON.parse(requests.at(-1).options.body), { version: 1 })
+  )
   await membership.reviewMembership({
     id: "member",
     action: "reject",
     comment: "reason",
+    version: 2,
   })
   check(() =>
     assert.equal(JSON.parse(requests.at(-1).options.body).comment, "reason")
@@ -338,14 +345,16 @@ async function browserChecks() {
   const installed =
     process.env.PLAYWRIGHT_NODE_MODULES ||
     path.resolve(root, "../server/tmp/registration-browser/node_modules")
-  const { chromium } = require(path.join(installed, "playwright"))
+  const { chromium, expect } = process.env.PLAYWRIGHT_NODE_MODULES
+    ? require(path.join(installed, "playwright"))
+    : require("@playwright/test")
   const browser = await chromium.launch({
     executablePath:
       process.env.CHROME_PATH ||
       "C:/Program Files/Google/Chrome/Application/chrome.exe",
     headless: true,
   })
-  const web = process.env.MANAGEMENT_TEST_WEB || "http://localhost:3000"
+  const web = process.env.MANAGEMENT_TEST_WEB || "http://127.0.0.1:3000"
   const output = path.resolve(root, "../server/tmp/management-browser")
   fs.mkdirSync(output, { recursive: true })
   const permissions = [
@@ -503,6 +512,10 @@ async function browserChecks() {
     joined_at: null,
     left_at: null,
     approved_by_user_id: null,
+    applicant_name: "Pema Dorji",
+    applicant_email: "pema@example.test",
+    organization_name: "Example School",
+    version: 1,
   }
   const volunteer = {
     user_id: uid(1),
@@ -552,6 +565,7 @@ async function browserChecks() {
         membershipEnabled: options.membershipEnabled !== false,
       }
     const page = await context.newPage()
+    page.setDefaultNavigationTimeout(60000)
     page.on("pageerror", (error) => errors.push(error.message))
     await context.route("https://storage.test/**", (route) =>
       route.fulfill({ body: "test document", contentType: "application/pdf" })
@@ -603,13 +617,27 @@ async function browserChecks() {
         })
       if (p.endsWith("/auth/me"))
         return respond({
-          id: uid(1),
+          id: options.reviewerId || uid(1),
           username: "reviewer",
           email: "reviewer@example.test",
           status: "ACTIVE",
           permissions: grants,
         })
       if (p.endsWith("/roles")) return list([])
+      if (p.endsWith("/me/notifications/unread-count"))
+        return respond({ count: 0 })
+      if (p.endsWith("/me/notifications"))
+        return route.fulfill({
+          json: {
+            data: [],
+            meta: { next_cursor: null, has_more: false, limit: 20 },
+          },
+        })
+      if (p.endsWith("/me/notifications/stream"))
+        return route.fulfill({
+          contentType: "text/event-stream",
+          body: ": synthetic heartbeat\n\n",
+        })
       if (p.endsWith("/onboarding/options"))
         return respond({
           membership_requires_verification: state.membershipEnabled,
@@ -771,6 +799,201 @@ async function browserChecks() {
     return dialog
   }
   try {
+    if (process.env.MANAGEMENT_REVIEW_ONLY === "1") {
+      let checks = 0
+      for (const width of [320, 768, 1440]) {
+        for (const kind of ["organization", "coordinator"]) {
+          const s = await session(permissions, { width, reviewerId: uid(99) })
+          const coordinator = kind === "coordinator"
+          const row = coordinator ? s.state.application : s.state.proposal
+          const route = coordinator
+            ? "coordinator-applications"
+            : "organization-requests"
+          const title = coordinator
+            ? "Review coordinator application"
+            : "Review organization request"
+          const approval = coordinator
+            ? "Approve application"
+            : "Approve organization"
+          await s.page.goto(`${web}/dashboard/${route}/${row.id}`, {
+            waitUntil: "domcontentloaded",
+          })
+          const region = s.page.getByRole("region", {
+            name: title,
+            exact: true,
+          })
+          await expect(
+            region.getByRole("button", { name: approval, exact: true })
+          ).toBeVisible({ timeout: 60000 })
+          await expect(
+            region.getByText("Pema Wangchuk", { exact: true })
+          ).toBeVisible()
+          await expect(
+            region.getByText("Pending", { exact: true })
+          ).toHaveCount(1)
+          assert(
+            (await region.boundingBox()).width <= 900,
+            "Review uses the narrow catalog layout"
+          )
+          const details = region.getByRole("button", {
+            name: coordinator ? "Application details" : "Organization details",
+            exact: true,
+          })
+          const history = region.getByRole("button", {
+            name: "Review history",
+            exact: true,
+          })
+          await expect(details).toHaveAttribute("aria-expanded", "false")
+          await expect(history).toHaveAttribute("aria-expanded", "false")
+          assert.equal(
+            s.calls.filter((call) => call.path.includes("document-url")).length,
+            0
+          )
+          assert(
+            await s.page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth + 1
+            ),
+            `Review fits ${width}px`
+          )
+          await s.page.screenshot({
+            path: path.join(output, `${kind}-review-${width}.png`),
+            fullPage: true,
+          })
+          await details.click()
+          await expect(
+            region.getByText(
+              coordinator ? "Two years" : "Registration number",
+              { exact: true }
+            )
+          ).toBeVisible()
+          assert(
+            await region
+              .locator("dl")
+              .evaluate(
+                (node) => getComputedStyle(node).borderTopWidth === "0px"
+              ),
+            "Expanded fields do not add nested borders"
+          )
+          await details.click()
+          await history.click()
+          await expect(region.getByRole("list")).toBeVisible()
+          await history.click()
+          const menu = region.getByRole("button", {
+            name: "Other actions",
+            exact: true,
+          })
+          await menu.focus()
+          await menu.press("Enter")
+          await expect(
+            s.page.getByRole("menuitem", { name: "Reject", exact: true })
+          ).toBeVisible()
+          await s.page
+            .getByRole("menuitem", { name: "Request Changes", exact: true })
+            .press("Enter")
+          const dialog = s.page.getByRole("alertdialog")
+          await expect(dialog).toBeVisible()
+          const bounds = await dialog.boundingBox()
+          assert(
+            bounds.width <= width - 31 && bounds.x >= 15,
+            "Decision dialog fits the screen"
+          )
+          if (width >= 1280)
+            assert(bounds.width >= 850, "Reason dialog has room to write")
+          await dialog
+            .getByRole("button", { name: "Request Changes", exact: true })
+            .click()
+          await expect(dialog.getByRole("alert")).toContainText(
+            "Enter a reason"
+          )
+          await dialog
+            .getByRole("textbox", { name: /Reason/ })
+            .fill("Please update your supporting document.")
+          assert(
+            await dialog.evaluate(
+              (node) => node.scrollWidth <= node.clientWidth + 1
+            ),
+            "Decision dialog has no horizontal overflow"
+          )
+          await s.page.screenshot({
+            path: path.join(output, `${kind}-reason-${width}.png`),
+            fullPage: true,
+          })
+          await dialog
+            .getByRole("button", { name: "Request Changes", exact: true })
+            .click()
+          await expect(dialog).toHaveCount(0)
+          await expect(
+            region.getByText("Waiting for the applicant to resubmit.", {
+              exact: true,
+            })
+          ).toBeVisible()
+          assert(
+            s.calls.some(
+              (call) =>
+                call.method === "POST" &&
+                call.path.endsWith("/request-revision")
+            ),
+            "Decision uses the domain endpoint"
+          )
+          assert(
+            !s.calls.some((call) => call.path.includes("/assign")),
+            "Coordinator review does not add a separate assignment request"
+          )
+          checks += 16
+          await s.context.close()
+        }
+      }
+      const linked = await session(permissions, { reviewerId: uid(99) })
+      linked.state.application.organization_id = null
+      linked.state.application.organization_registration_request_id =
+        linked.state.proposal.id
+      await linked.page.goto(
+        `${web}/dashboard/coordinator-applications/${linked.state.application.id}`
+      )
+      await linked.page
+        .getByRole("button", { name: "View organization request", exact: true })
+        .click()
+      await expect(
+        linked.page.getByRole("heading", {
+          name: "Review organization request",
+          exact: true,
+        })
+      ).toBeVisible()
+      await linked.page
+        .getByRole("button", { name: "Back", exact: true })
+        .click()
+      await expect(
+        linked.page.getByRole("heading", {
+          name: "Review coordinator application",
+          exact: true,
+        })
+      ).toBeVisible()
+      checks += 2
+      await linked.context.close()
+      const self = await session()
+      await self.page.goto(
+        `${web}/dashboard/coordinator-applications/${self.state.application.id}`
+      )
+      await expect(
+        self.page.getByText(
+          "Another reviewer must review your own application.",
+          { exact: true }
+        )
+      ).toBeVisible()
+      await expect(
+        self.page.getByRole("button", {
+          name: "Approve application",
+          exact: true,
+        })
+      ).toHaveCount(0)
+      checks += 2
+      await self.context.close()
+      assert.deepEqual(errors, [])
+      console.log(
+        `${checks} coordinator and organization review browser checks passed; synthetic API fixtures only.`
+      )
+      return
+    }
     if (process.env.MANAGEMENT_VISUAL_ONLY === "1") {
       const routes = [
         ["organizations", "Organization / Institution Management"],
@@ -1254,38 +1477,39 @@ async function browserChecks() {
     )
     results.push("Assignment deactivation preserves historical details")
     await coordinators.context.close()
+    // Approval/revision/rejection and evidence are covered by verify-membership-review.cjs.
     const membership = await session(scoped)
     await go(membership, "organization-memberships", "Membership Requests")
-    await openReview(membership, "Review membership")
-    await actionReview(membership, "Approve", "Approve Membership")
-    await membership.page.getByRole("alertdialog").waitFor({ state: "hidden" })
-    assert(
-      membership.calls.some((call) =>
-        call.path.endsWith("/organization-memberships/" + uid(13) + "/approve")
-      )
+    const requestLink = membership.page.getByRole("link", {
+      name: "Pema Dorji",
+      exact: true,
+    })
+    await requestLink.waitFor()
+    assert.equal(
+      await requestLink.getAttribute("href"),
+      `/dashboard/organization-memberships/${uid(13)}`
     )
-    results.push("Scoped membership approval")
+    results.push("Membership queue links to request-specific review")
     await membership.context.close()
     const disabled = await session(scoped, { membershipEnabled: false })
     await go(disabled, "organization-memberships", "Membership Requests")
     await disabled.page
-      .getByText("Membership verification is disabled", { exact: false })
+      .getByRole("link", { name: "Pema Dorji", exact: true })
       .waitFor()
-    assert.equal(
-      disabled.calls.filter(
+    assert(
+      disabled.calls.some(
         (call) => call.path === "/api/v1/coordinator/organization-memberships"
-      ).length,
-      0
+      )
     )
     assert.equal(
       await disabled.page
         .locator('[data-slot="sidebar-menu-button"]')
         .filter({ hasText: "Membership Requests" })
         .count(),
-      0
+      1
     )
     results.push(
-      "Disabled membership policy hides navigation and prevents list fetching"
+      "Existing membership review/history remains available when new affiliations autoactivate"
     )
     await disabled.context.close()
     const volunteers = await session(scoped)

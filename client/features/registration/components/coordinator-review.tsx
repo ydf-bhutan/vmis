@@ -1,5 +1,5 @@
+import { registrationStatusLabel } from "@/features/organizations/types/details"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent } from "@/components/ui/card"
 import type {
   ApplicationDocuments,
   CoordinatorDraft,
@@ -14,6 +14,7 @@ export function CoordinatorReview({
   organizationTypeName,
   countryName,
   qualificationName,
+  savedDocumentNames = {},
 }: {
   kind: CoordinatorKind
   draft: CoordinatorDraft
@@ -23,6 +24,7 @@ export function CoordinatorReview({
   organizationTypeName: string
   countryName: string
   qualificationName: string
+  savedDocumentNames?: Partial<Record<keyof ApplicationDocuments, string>>
 }) {
   const rows = [
     [
@@ -47,64 +49,105 @@ export function CoordinatorReview({
     ["Dzongkhag", districtName],
     ...(kind === "cluster"
       ? [
-          ["Organization", draft.organizationName],
+          ["Organization / Institution", draft.organizationName],
           ...(requestOrganization
             ? [
-                ["Organization type", organizationTypeName],
-                ["Organization address", draft.organizationAddress],
+                ["Organization / Institution type", organizationTypeName],
+                [
+                  "Organization / Institution address",
+                  [countryName, districtName].filter(Boolean).join(" / "),
+                ],
                 ["Contact email", draft.organizationEmail],
                 ["Contact number", draft.organizationPhone],
-                ["Reference number", draft.referenceNumber],
+                [
+                  "Organization / Institution acronym",
+                  draft.organizationAcronym,
+                ],
+                [
+                  "Year of establishment",
+                  draft.organizationYearOfEstablishment,
+                ],
+                ["Website", draft.organizationWebsite],
+                ["Vision", draft.organizationVision],
+                ["Mission", draft.organizationMission],
+                [
+                  "Registration status",
+                  registrationStatusLabel(draft.registrationStatus),
+                ],
+                ...(draft.registrationStatus === "REGISTERED"
+                  ? [["Registration number", draft.referenceNumber]]
+                  : []),
+                ...(draft.registrationStatus === "EXEMPT"
+                  ? [
+                      [
+                        "Reason registration is not required",
+                        draft.registrationExemptionReason,
+                      ],
+                    ]
+                  : []),
               ]
             : []),
         ]
       : []),
     ["Reason", draft.reason],
     ["Experience", draft.experience],
-    ["Organization document", documents.organizationSupporting?.name],
+    ...(requestOrganization && draft.registrationStatus === "REGISTERED"
+      ? [
+          [
+            "Registration certificate",
+            documents.organizationSupporting?.name ??
+              savedDocumentNames.organizationSupporting,
+          ],
+        ]
+      : []),
     [
       "Expression of interest / appointment letter",
-      documents.expressionOfInterest?.name,
+      documents.expressionOfInterest?.name ??
+        savedDocumentNames.expressionOfInterest,
     ],
-    ["PSEA certificate", documents.pseaCertificate?.name],
+    [
+      "PSEA certificate",
+      documents.pseaCertificate?.name ?? savedDocumentNames.pseaCertificate,
+    ],
   ]
   return (
     <div className="space-y-5">
-      <Card>
-        <CardContent>
-          <dl className="grid gap-4 text-sm">
-            {rows
-              .filter(([, value]) => value)
-              .map(([label, value]) => (
-                <div
-                  key={label}
-                  className="grid gap-1 border-b pb-3 last:border-0 sm:grid-cols-[190px_minmax(0,1fr)]"
-                >
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="min-w-0 break-words whitespace-pre-wrap">
-                    {value}
-                  </dd>
-                </div>
-              ))}
-          </dl>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <p>Role and assignment</p>
-            <Badge variant="outline">Granted after approval</Badge>
-          </div>
-          <p className="mt-4 text-xs leading-6 text-muted-foreground">
-            Submitting creates a pending application. Coordinator privileges
-            require approval
-            {requestOrganization
-              ? ", after the organization is separately approved"
-              : ""}
-            .
-          </p>
-        </CardContent>
-      </Card>
+      <section aria-labelledby="coordinator-review-summary">
+        <h3 id="coordinator-review-summary" className="font-semibold">
+          Application summary
+        </h3>
+        <dl className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+          {rows
+            .filter(([, value]) => value)
+            .map(([label, value]) => (
+              <div key={label} className="min-w-0 space-y-1">
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="text-sm break-words whitespace-pre-wrap">
+                  {value}
+                </dd>
+              </div>
+            ))}
+        </dl>
+      </section>
+      <section
+        aria-labelledby="coordinator-review-next-steps"
+        className="space-y-2 border-t pt-5"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 id="coordinator-review-next-steps" className="font-semibold">
+            What happens next
+          </h3>
+          <Badge variant="outline">Appointment after approval</Badge>
+        </div>
+        <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
+          Submitting sends your application for review. Coordinator access is
+          granted only after approval
+          {requestOrganization
+            ? ", and the related Organization / Institution request must be approved separately"
+            : ""}
+          .
+        </p>
+      </section>
     </div>
   )
 }

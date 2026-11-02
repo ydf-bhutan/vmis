@@ -50,7 +50,7 @@ function OrganizationTypeForm({
         name: z
           .string()
           .trim()
-          .min(1, "Enter an organization/institution type name.")
+          .min(1, "Enter an organization / institution type name.")
           .max(
             CATALOG_NAME_MAX_LENGTH,
             "Name must be 255 characters or fewer."
@@ -84,15 +84,15 @@ function OrganizationTypeForm({
       )
       toast.success(
         organizationType
-          ? "Organization/institution type updated."
-          : "Organization/institution type added."
+          ? "Organization / Institution type updated."
+          : "Organization / Institution type added."
       )
       router.push("/dashboard/organization-types")
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "Unable to save this organization/institution type. Please try again."
+          : "Unable to save this organization / institution type. Please try again."
       )
       setSaving(false)
     }
@@ -107,7 +107,7 @@ function OrganizationTypeForm({
           name="name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="e.g., School or Civil Society Organization"
+          placeholder="e.g., School or Civil Society Organization / Institution"
           required
           maxLength={CATALOG_NAME_MAX_LENGTH}
           aria-invalid={Boolean(fieldErrors.name)}
@@ -139,7 +139,7 @@ function OrganizationTypeForm({
           id="organization-type-description"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
-          placeholder="Describe the organizations or institutions that belong to this type."
+          placeholder="Describe the organizations / institutions that belong to this type."
           rows={6}
           maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
           aria-invalid={Boolean(fieldErrors.description)}
@@ -231,7 +231,7 @@ export function OrganizationTypeFormPage({
       {mode === "edit" && organizationTypes === null ? (
         <div
           role="status"
-          aria-label="Loading organization/institution type"
+          aria-label="Loading organization / institution type"
           className="space-y-4"
         >
           <Skeleton className="h-7 w-40" />
@@ -240,7 +240,7 @@ export function OrganizationTypeFormPage({
         </div>
       ) : mode === "edit" && !organizationType ? (
         <div>
-          <PageTitle>Organization/institution type not found</PageTitle>
+          <PageTitle>Organization / Institution type not found</PageTitle>
           <p className="mt-2 text-sm text-muted-foreground">
             This organization/institution type is unavailable.
           </p>
@@ -249,13 +249,13 @@ export function OrganizationTypeFormPage({
         <>
           <PageTitle icon={Building2}>
             {mode === "edit"
-              ? "Edit Organization/Institution Type"
-              : "Add Organization/Institution Type"}
+              ? "Edit Organization / Institution Type"
+              : "Add Organization / Institution Type"}
           </PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "edit"
               ? "Update this type’s name and description."
-              : "Create a type to classify organizations and institutions."}
+              : "Create a type to classify organizations / institutions."}
           </p>
           <OrganizationTypeForm
             key={organizationType?.id ?? "new"}

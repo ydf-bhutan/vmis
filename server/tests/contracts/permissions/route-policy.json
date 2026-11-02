@@ -515,6 +515,28 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/admin/onboarding-settings",
+    "authenticated": true,
+    "all": [
+      "onboarding.settings.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.review_policy.read",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/onboarding-settings",
+    "authenticated": true,
+    "all": [
+      "onboarding.settings.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.review_policy.update",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/admin/organization-coordinator-assignments/{assignment_id}/deactivate",
     "authenticated": true,
@@ -898,6 +920,20 @@
       ]
     ],
     "endpoint": "app.modules.volunteers.routers.review.detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteer-consents/{consent_id}/avatar-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.review_avatar",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1328,6 +1364,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/coordinator/organization-memberships/{membership_id}",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.read_scoped"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.review_detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/coordinator/organization-memberships/{membership_id}/approve",
     "authenticated": true,
@@ -1339,6 +1386,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/coordinator/organization-memberships/{membership_id}/avatar-url",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.read_scoped"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.review_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/coordinator/organization-memberships/{membership_id}/reject",
     "authenticated": true,
@@ -1347,6 +1405,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.organizations.routers.memberships.reject",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/coordinator/organization-memberships/{membership_id}/request-revision",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.request_revision",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1375,6 +1444,20 @@
       ]
     ],
     "endpoint": "app.modules.volunteers.routers.review.detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteer-consents/{consent_id}/avatar-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.review_avatar",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2479,6 +2562,17 @@
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/me/organization-memberships/{membership_id}",
+    "authenticated": true,
+    "all": [
+      "profile.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.own_detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/me/organization-memberships/{membership_id}/leave",
     "authenticated": true,
@@ -2495,6 +2589,17 @@
     "any": [],
     "endpoint": "app.modules.organizations.routers.memberships.primary",
     "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/organization-memberships/{membership_id}/resubmit",
+    "authenticated": true,
+    "all": [
+      "profile.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.resubmit",
+    "policy": "permission-and-domain-scope"
   },
   {
     "method": "GET",
@@ -2730,6 +2835,15 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/organization-registration-requests/{request_id}/registration-certificate-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.certificates.request_certificate",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/organization-registration-requests/{request_id}/supporting-document-url",
     "authenticated": true,
     "all": [],
@@ -2763,6 +2877,17 @@
     "any": [],
     "endpoint": "app.modules.organizations.routers.public.organization",
     "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organization_id}/registration-certificate-url",
+    "authenticated": true,
+    "all": [
+      "organizations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.certificates.organization_certificate",
+    "policy": "permission-and-domain-scope"
   },
   {
     "method": "GET",

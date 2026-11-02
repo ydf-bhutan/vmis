@@ -43,6 +43,13 @@ describe("registration account and authenticated API", () => {
     const requests: string[] = []
     let verified = false
     server.use(
+      http.post(`${origin}/api/v1/auth/refresh`, () => {
+        expect(verified).toBe(true)
+        requests.push("refresh")
+        return HttpResponse.json({
+          data: { access_token: "registration-access" },
+        })
+      }),
       http.post(`${origin}/api/v1/volunteers/register`, async ({ request }) => {
         const body = (await request.json()) as AccountInput
         expect(body.email).toBe("volunteer@example.test")
@@ -97,13 +104,13 @@ describe("registration account and authenticated API", () => {
         requests.push("profile")
         return HttpResponse.json({ data: { first_name: "Test" } })
       }),
-      http.get(`${origin}/api/v1/me/account`, () => {
+      http.get(`${origin}/api/v1/me/portfolio`, () => {
         requests.push("account")
         return HttpResponse.json({
           data: {
             account: user,
             profile: { first_name: "Test" },
-            email_verified_at: new Date().toISOString(),
+            eligibility: { email_verified: true },
           },
         })
       })
@@ -141,7 +148,7 @@ describe("registration account and authenticated API", () => {
       "register",
       "login",
       "verification-session",
-      "login",
+      "refresh",
       "identity",
       "account",
     ])

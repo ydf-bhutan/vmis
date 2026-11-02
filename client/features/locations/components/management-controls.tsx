@@ -1,4 +1,7 @@
 "use client"
+import { StatusBadge as SharedStatusBadge } from "@/components/ui/status-badge"
+import { useFieldValidation } from "@/hooks/use-field-validation"
+import { FieldError } from "@/components/ui/field"
 import { useId, useRef, useState, type ReactNode } from "react"
 import { EllipsisVertical, Search, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -14,7 +17,6 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
-import { Badge } from "@/components/ui/badge"
 import {
   AlertDialog,
   AlertDialogPortal,
@@ -45,6 +47,9 @@ export function Choice({
   searchable = false,
   id,
   required = false,
+  error,
+  validate,
+  name,
 }: {
   label: string
   value: string
@@ -55,17 +60,26 @@ export function Choice({
   searchable?: boolean
   id?: string
   required?: boolean
+  error?: string
+  validate?: (value: string) => string | undefined
+  name?: string
 }) {
   const generatedId = useId()
   const controlId = id ?? generatedId
+  const validation = useFieldValidation(value, error, validate)
+  const [open, setOpen] = useState(false)
   return (
-    <div className="grid min-w-0 gap-2">
+    <div data-field-name={name} className="grid min-w-0 gap-2">
       <Label htmlFor={controlId}>
         {label}
         {required ? " *" : ""}
       </Label>
       <Select
         value={value || null}
+        onOpenChange={(next) => {
+          setOpen(next)
+          if (!next) validation.onBlur()
+        }}
         onValueChange={(next) => onChange(next ?? "")}
         disabled={disabled}
         items={options}
@@ -73,6 +87,12 @@ export function Choice({
         <SelectTrigger
           id={controlId}
           aria-label={label}
+          aria-required={required}
+          aria-invalid={Boolean(validation.error)}
+          aria-describedby={validation.error ? `${controlId}-error` : undefined}
+          onBlur={() => {
+            if (!open) validation.onBlur()
+          }}
           className="w-full min-w-0 bg-card"
         >
           <SelectValue placeholder={placeholder} />
@@ -92,6 +112,9 @@ export function Choice({
           ))}
         </SelectContent>
       </Select>
+      {validation.error && (
+        <FieldError id={`${controlId}-error`}>{validation.error}</FieldError>
+      )}
     </div>
   )
 }
@@ -132,11 +155,7 @@ export function SearchField({
   )
 }
 export function StatusBadge({ active }: { active: boolean }) {
-  return (
-    <Badge variant={active ? "active" : "inactive"}>
-      {active ? "Active" : "Inactive"}
-    </Badge>
-  )
+  return <SharedStatusBadge>{active ? "Active" : "Inactive"}</SharedStatusBadge>
 }
 export function QueryState({
   loading,

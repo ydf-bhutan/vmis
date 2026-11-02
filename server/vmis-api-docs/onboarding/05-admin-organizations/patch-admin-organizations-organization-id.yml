@@ -66,6 +66,8 @@ docs: |
   | `latitude` | False | number; minimum=-90.0; maximum=90.0 or string; pattern=^(?!^[-+.]*$)[+-]?0*\d*\.?\d{0,6}0*$ or null |
   | `longitude` | False | number; minimum=-180.0; maximum=180.0 or string; pattern=^(?!^[-+.]*$)[+-]?0*\d*\.?\d{0,6}0*$ or null |
 
+  Profile metadata and registration declarations follow server/docs/organization-profiles.md. PATCH validates the complete persisted record: changing away from REGISTERED must clear the certificate/registration number and include an exemption reason when needed.
+
   Unknown fields are rejected. PATCH distinguishes omitted fields from explicit null; required fields cannot be cleared. Workflow status and reviewer fields are server-controlled.
 
   ```json

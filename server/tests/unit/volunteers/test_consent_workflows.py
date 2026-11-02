@@ -235,3 +235,46 @@ async def test_review_requires_reason_for_rejection(monkeypatch):
 
     assert error.value.status_code == 422
     db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("preview", [False, True])
+async def test_owner_document_preview_keeps_exact_consent_authorization(
+    monkeypatch, preview
+):
+    from app.modules.volunteers.routers import own
+
+    row = consent()
+    viewer = actor("VOLUNTEER")
+    db = db_stub()
+    owned = AsyncMock(return_value=row)
+    monkeypatch.setattr(own.consents, "owned_current", owned)
+    files = SimpleNamespace(
+        create_domain_download_url=AsyncMock(
+            return_value={"download_url": "https://storage.example.test/consent.pdf"}
+        )
+    )
+    await own.document(preview=preview, actor=viewer, db=db, files=files)
+    owned.assert_awaited_once_with(db, viewer)
+    options = files.create_domain_download_url.call_args.kwargs
+    assert options["actor"] == viewer
+    assert options["preview"] is preview
+    assert await options["authorize"](SimpleNamespace(id=row.document_file_id))
+    assert not await options["authorize"](SimpleNamespace(id=uuid.uuid4()))
+
+
+@pytest.mark.asyncio
+async def test_owner_document_preview_cannot_bypass_missing_consent(monkeypatch):
+    from app.modules.volunteers.routers import own
+
+    monkeypatch.setattr(
+        own.consents,
+        "owned_current",
+        AsyncMock(side_effect=HTTPException(404, "Consent not found")),
+    )
+    files = SimpleNamespace(create_domain_download_url=AsyncMock())
+    with pytest.raises(HTTPException):
+        await own.document(
+            preview=True, actor=actor("VOLUNTEER"), db=db_stub(), files=files
+        )
+    files.create_domain_download_url.assert_not_awaited()

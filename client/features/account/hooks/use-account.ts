@@ -19,5 +19,10 @@ export function useAccountSettings() {
 }
 export function useRefreshAccount() {
   const client = useQueryClient()
-  return () => client.invalidateQueries({ queryKey: userQueryKeys.all })
+  return async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: userQueryKeys.all }),
+      client.invalidateQueries({ queryKey: ["onboarding"] }),
+    ])
+  }
 }

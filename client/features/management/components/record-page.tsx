@@ -28,9 +28,14 @@ export function RecordPage({
   }, [])
   return (
     <section className="min-w-0 space-y-6" aria-label={title}>
-      <div className="space-y-4">
-        <Button variant="ghost" onClick={onClose} disabled={pending}>
-          <ArrowLeft /> Back
+      <div className="space-y-6">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onClose}
+          disabled={pending}
+        >
+          <ArrowLeft className="size-4" /> Back
         </Button>
         <div>
           <PageTitle

@@ -1,0 +1,259 @@
+"""Own-account view; never accepts a user ID from a client."""
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.modules.coordinators.models import (
+    AdministrativeAreaCoordinatorAssignment as ACA,
+)
+from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
+from app.modules.locations.models import Country, Location, LocationType
+from app.modules.locations.repositories.location_repository import ancestors
+from app.modules.onboarding.services.common import WorkflowActor, found, mutation, now
+from app.modules.organizations.models import (
+    Organization,
+    OrganizationMembership,
+    OrganizationRegistrationRequest,
+)
+from app.modules.portfolio_records.models import AchievementCategory, PortfolioRecord
+from app.modules.portfolio_records.schemas import ApprovedRecord
+from app.modules.portfolios.models import UserPortfolio as VolunteerProfile
+from app.modules.portfolios.schemas import (
+    PortfolioAssignmentRead,
+    PortfolioCompleteInput,
+    PortfolioRead,
+    ProfileOrganizationSetup,
+)
+from app.modules.roles.models import Role, UserRole
+from app.modules.users.models import User, UserProfile
+from app.modules.users.schemas.account import (
+    AccountCountry,
+    AccountLocation,
+    AccountMembership,
+)
+from app.modules.users.schemas.management import UserRoleRead
+from app.modules.users.services.identity import current_identity
+from app.modules.volunteers.schemas import (
+    PersonalProfileResponse,
+    PersonalProfileUpdate,
+    VolunteerProfileResponse,
+)
+from app.modules.volunteers.services.eligibility import calculate
+from app.modules.volunteers.services.profiles import (
+    apply_personal_update,
+    apply_programme_update,
+)
+
+
+async def complete_portfolio(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    data: PortfolioCompleteInput,
+    settings: Settings,
+) -> PortfolioRead:
+    actor.require("profile.read")
+    actor.require("profile.update")
+    async with mutation(db):
+        await apply_personal_update(
+            db,
+            actor,
+            PersonalProfileUpdate(**data.personal.model_dump(exclude_unset=True)),
+        )
+        if data.participation is not None:
+            await apply_programme_update(db, actor, data.participation)
+        await db.flush()
+        user = found(await db.get(User, actor.user_id), "User")
+        result = await portfolio_view(db, user, actor, settings)
+    return result
+
+
+async def portfolio_view(
+    db: AsyncSession, user: User, actor: WorkflowActor, settings: Settings
+) -> PortfolioRead:
+    identity_profile = await db.get(UserProfile, user.id)
+    profile = identity_profile
+    roles = (
+        (
+            await db.execute(
+                select(Role.id, Role.code, Role.name)
+                .join(UserRole, UserRole.role_id == Role.id)
+                .where(
+                    UserRole.user_id == user.id,
+                    Role.is_active.is_(True),
+                    (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now()),
+                )
+                .order_by(Role.name)
+            )
+        )
+        .mappings()
+        .all()
+    )
+    volunteer = await db.scalar(
+        select(VolunteerProfile).where(VolunteerProfile.user_id == user.id)
+    )
+    country = (
+        await db.get(Country, profile.country_id)
+        if profile and profile.country_id
+        else None
+    )
+    path = []
+    if profile and profile.location_id:
+        nodes = await ancestors(db, profile.location_id)
+        types = {
+            row.id: row
+            for row in (
+                await db.scalars(
+                    select(LocationType).where(
+                        LocationType.id.in_({node.location_type_id for node in nodes})
+                    )
+                )
+            ).all()
+        }
+        path = [
+            {
+                "id": node.id,
+                "name": node.name,
+                "type_code": types[node.location_type_id].code,
+                "type_name": types[node.location_type_id].name,
+            }
+            for node in nodes
+        ]
+        if country is None and nodes:
+            country = await db.get(Country, nodes[0].country_id)
+    membership = None
+    if profile:
+        membership = (
+            (
+                await db.execute(
+                    select(
+                        OrganizationMembership.organization_id,
+                        Organization.name.label("organization_name"),
+                        OrganizationMembership.status,
+                    )
+                    .join(
+                        Organization,
+                        Organization.id == OrganizationMembership.organization_id,
+                    )
+                    .where(
+                        OrganizationMembership.user_id == user.id,
+                        OrganizationMembership.is_primary.is_(True),
+                        OrganizationMembership.status.in_(
+                            ["ACTIVE", "PENDING", "REVISION_REQUIRED"]
+                        ),
+                    )
+                    .order_by(
+                        (OrganizationMembership.status == "ACTIVE").desc(),
+                        OrganizationMembership.created_at.desc(),
+                        OrganizationMembership.id,
+                    )
+                    .limit(1)
+                )
+            )
+            .mappings()
+            .first()
+        )
+    orgs = await db.execute(
+        select(OCA, Organization.name)
+        .outerjoin(Organization, Organization.id == OCA.organization_id)
+        .where(OCA.user_id == user.id)
+        .order_by(OCA.started_at.desc(), OCA.id)
+        .limit(50)
+    )
+    areas = await db.execute(
+        select(ACA, Location.name)
+        .outerjoin(Location, Location.id == ACA.administrative_area_id)
+        .where(ACA.user_id == user.id)
+        .order_by(ACA.started_at.desc(), ACA.id)
+        .limit(50)
+    )
+    instant = now()
+    pending_request = await db.scalar(
+        select(OrganizationRegistrationRequest)
+        .where(
+            OrganizationRegistrationRequest.applicant_user_id == user.id,
+            OrganizationRegistrationRequest.status == "PENDING",
+            OrganizationRegistrationRequest.approved_organization_id.is_(None),
+        )
+        .order_by(
+            OrganizationRegistrationRequest.submitted_at.desc(),
+            OrganizationRegistrationRequest.id,
+        )
+        .limit(1)
+    )
+
+    def assignment(row, name):
+        return PortfolioAssignmentRead.model_validate(
+            {
+                **{
+                    key: getattr(row, key, None)
+                    for key in PortfolioAssignmentRead.model_fields
+                    if key not in {"scope_name", "is_current"}
+                },
+                "scope_name": name or "Unavailable scope",
+                "is_current": row.is_active
+                and row.started_at <= instant
+                and (row.ended_at is None or row.ended_at > instant),
+            }
+        )
+
+    approved = (
+        await db.execute(
+            select(PortfolioRecord, AchievementCategory.name)
+            .outerjoin(
+                AchievementCategory,
+                AchievementCategory.id == PortfolioRecord.category_id,
+            )
+            .where(
+                PortfolioRecord.user_id == user.id,
+                PortfolioRecord.status.in_(["APPROVED", "PUBLISHED"]),
+            )
+            .order_by(
+                PortfolioRecord.achieved_on.desc().nullslast(), PortfolioRecord.id
+            )
+        )
+    ).all()
+    visible_records = [
+        ApprovedRecord(
+            id=r.id,
+            kind=r.kind,
+            title=r.title,
+            category_name=category,
+            issuer=r.issuer,
+            achieved_on=r.achieved_on,
+            is_verified=r.status == "APPROVED",
+        )
+        for r, category in approved
+    ]
+    return PortfolioRead(
+        approved_records=[r for r in visible_records if r.is_verified],
+        profile_records=visible_records,
+        account=current_identity(
+            user,
+            identity_profile,
+            set(actor.permissions) if actor.user_id == user.id else set(),
+        ),
+        roles=[UserRoleRead.model_validate(role) for role in roles],
+        profile=PersonalProfileResponse.model_validate(profile) if profile else None,
+        participation=VolunteerProfileResponse.model_validate(volunteer)
+        if volunteer
+        else None,
+        country=AccountCountry.model_validate(country) if country else None,
+        location_path=[AccountLocation.model_validate(node) for node in path],
+        membership=AccountMembership.model_validate(membership) if membership else None,
+        organization_setup=ProfileOrganizationSetup(
+            complete=bool(
+                membership
+                or pending_request
+                or settings.onboarding_allow_independent_volunteers
+            ),
+            required=not settings.onboarding_allow_independent_volunteers,
+            pending_request_id=pending_request.id if pending_request else None,
+            pending_request_name=pending_request.organization_name
+            if pending_request
+            else None,
+        ),
+        eligibility=await calculate(db, settings, user.id),
+        organization_assignments=[assignment(row, name) for row, name in orgs],
+        administrative_area_assignments=[assignment(row, name) for row, name in areas],
+    )

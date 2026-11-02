@@ -66,18 +66,10 @@ async def volunteer_term_has_users(session: AsyncSession, name: str) -> bool:
         await session.scalar(
             text(
                 "SELECT EXISTS ("
-                "SELECT 1 FROM user_profiles "
-                "WHERE lower(volunteer_term) = lower(:name) "
-                "UNION ALL SELECT 1 FROM volunteer_profiles v LEFT JOIN volunteer_terms t ON t.id=v.volunteer_term_id "
-                "WHERE lower(t.name)=lower(:name) OR lower(v.volunteer_term)=lower(:name)"
+                "SELECT 1 FROM user_portfolios v JOIN volunteer_terms t ON t.id=v.volunteer_term_id "
+                "WHERE lower(t.name)=lower(:name)"
                 ")"
             ),
             {"name": name},
         )
     )
-
-
-
-
-
-

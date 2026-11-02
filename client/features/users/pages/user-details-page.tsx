@@ -217,12 +217,8 @@ export function UserDetailsPage() {
             {Object.entries({
               "Full name": user.fullName,
               Email: user.email,
-              Phone: user.phone,
+              Username: user.username,
               Role: user.role,
-              Country: user.country,
-              Qualification: user.qualification,
-              Organization: user.organization,
-              "Volunteer term": user.volunteerTerm,
             }).map(([label, value]) => (
               <div key={label}>
                 <dt className="text-sm text-muted-foreground">{label}</dt>

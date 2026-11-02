@@ -25,7 +25,7 @@ export function ClosingCtaSection() {
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
           <Button
             nativeButton={false}
-            render={<Link href="/register" />}
+            render={<Link href="/register/volunteer" />}
 
             className="w-full px-5 sm:w-auto"
           >
@@ -33,7 +33,7 @@ export function ClosingCtaSection() {
           </Button>
           <Button
             nativeButton={false}
-            render={<Link href="/join" />}
+            render={<Link href="/register/cluster-coordinator" />}
             variant="outline"
 
             className="w-full border-[#e7ddd2] bg-white px-5 text-[#29231d] hover:bg-[#fff7ec] sm:w-auto"

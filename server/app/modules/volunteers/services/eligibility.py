@@ -32,6 +32,9 @@ def requires_consent(settings: Settings, age: int | None) -> bool:
 async def calculate(
     db: AsyncSession, settings: Settings, user_id: uuid.UUID
 ) -> VolunteerEligibility:
+    from app.modules.onboarding.services.review_policy import effective_settings
+
+    settings = await effective_settings(db, settings)
     user = await db.get(User, user_id)
     profile = await db.get(UserProfile, user_id)
     roles = await active_roles(db, user_id)
@@ -42,7 +45,9 @@ async def calculate(
         .where(
             OrganizationMembership.user_id == user_id,
             OrganizationMembership.is_primary.is_(True),
-            OrganizationMembership.status.in_(["ACTIVE", "PENDING"]),
+            OrganizationMembership.status.in_(
+                ["ACTIVE", "PENDING", "REVISION_REQUIRED"]
+            ),
             Organization.status == "ACTIVE",
         )
         .order_by(

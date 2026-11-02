@@ -118,6 +118,7 @@ export function AnnouncementDetailPage({
   const query = useAnnouncement(announcementId)
   const queryClient = useQueryClient()
   const access = usePermissions()
+  const manager = access.can("announcements.read")
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState("")
   const [content, setContent] = useState("")
@@ -150,7 +151,7 @@ export function AnnouncementDetailPage({
       return updateAnnouncement(announcementId, {
         title: trimmedTitle,
         content,
-        target_all: query.data.target_all,
+        target_all: query.data.target_all ?? true,
         role_ids: query.data.roles.map((item) => item.id),
         location_ids: query.data.locations.map((item) => item.id),
         organization_ids: query.data.organizations.map((item) => item.id),
@@ -208,11 +209,13 @@ export function AnnouncementDetailPage({
       : record.publish_method === "SCHEDULED"
         ? "Scheduled"
         : "—"
-  const primaryDateLabel = record.published_at
-    ? "Published Date"
-    : record.scheduled_at
-      ? "Scheduled Date"
-      : "Created Date"
+  const primaryDateLabel = !manager
+    ? "Published"
+    : record.published_at
+      ? "Published Date"
+      : record.scheduled_at
+        ? "Scheduled Date"
+        : "Created Date"
   const primaryDate = formatAnnouncementDate(
     record.published_at ?? record.scheduled_at ?? record.created_at,
     true
@@ -232,10 +235,13 @@ export function AnnouncementDetailPage({
 
       <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <PageTitle icon={Megaphone}>Announcement Details</PageTitle>
+          <PageTitle icon={Megaphone}>
+            {manager ? "Announcement Details" : "Announcement"}
+          </PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
-            Review the announcement, audience, attachments, and publication
-            information.
+            {manager
+              ? "Review the announcement, audience, attachments, and publication information."
+              : "Read the announcement and view any attached files."}
           </p>
         </div>
         {record.status === "DRAFT" && !editing && (
@@ -270,10 +276,21 @@ export function AnnouncementDetailPage({
       <Card className="mt-5 gap-0 py-0">
         <header className="border-b px-5 py-5 sm:px-6">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <AnnouncementStatusBadge status={record.status} />
-            <span className="text-xs text-muted-foreground">
-              {primaryDateLabel}: {primaryDate}
-            </span>
+            {manager ? (
+              <>
+                <AnnouncementStatusBadge status={record.status} />
+                <span className="text-xs text-muted-foreground">
+                  {primaryDateLabel}: {primaryDate}
+                </span>
+              </>
+            ) : (
+              <time
+                className="text-sm text-muted-foreground"
+                dateTime={record.published_at ?? undefined}
+              >
+                Published {formatAnnouncementDate(record.published_at)}
+              </time>
+            )}
           </div>
           {editing ? (
             <div className="mt-4 grid gap-2">
@@ -378,56 +395,64 @@ export function AnnouncementDetailPage({
             </div>
           </section>
 
-          <div className="grid border-t md:grid-cols-2">
-            <section
-              className="px-5 py-5 sm:px-6 md:border-r"
-              aria-labelledby="target-audience-heading"
-            >
-              <h3
-                id="target-audience-heading"
-                className="flex items-center gap-2 text-sm font-semibold"
+          {manager && (
+            <div className="grid border-t md:grid-cols-2">
+              <section
+                className="px-5 py-5 sm:px-6 md:border-r"
+                aria-labelledby="target-audience-heading"
               >
-                <Users className="size-4 text-muted-foreground" />
-                Target Audience
-              </h3>
-              <div className="mt-4">
-                <AudienceBadges
-                  targetAll={record.target_all}
-                  roles={record.roles}
-                  locations={record.locations}
-                  organizations={record.organizations}
-                />
-              </div>
-            </section>
+                <h3
+                  id="target-audience-heading"
+                  className="flex items-center gap-2 text-sm font-semibold"
+                >
+                  <Users className="size-4 text-muted-foreground" />
+                  Target Audience
+                </h3>
+                <div className="mt-4">
+                  <AudienceBadges
+                    targetAll={record.target_all ?? false}
+                    roles={record.roles}
+                    locations={record.locations}
+                    organizations={record.organizations}
+                  />
+                </div>
+              </section>
 
-            <section
-              className="border-t px-5 py-5 sm:px-6 md:border-t-0"
-              aria-labelledby="publication-details-heading"
-            >
-              <h3
-                id="publication-details-heading"
-                className="flex items-center gap-2 text-sm font-semibold"
+              <section
+                className="border-t px-5 py-5 sm:px-6 md:border-t-0"
+                aria-labelledby="publication-details-heading"
               >
-                <CalendarDays className="size-4 text-muted-foreground" />
-                Publication Details
-              </h3>
-              <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-                <PublicationItem
-                  label="Status"
-                  value={
-                    record.status.charAt(0) +
-                    record.status.slice(1).toLowerCase()
-                  }
-                />
-                <PublicationItem label="Publish Method" value={publishMethod} />
-                <PublicationItem label={primaryDateLabel} value={primaryDate} />
-                <PublicationItem
-                  label="Last Updated"
-                  value={formatAnnouncementDate(record.updated_at, true)}
-                />
-              </dl>
-            </section>
-          </div>
+                <h3
+                  id="publication-details-heading"
+                  className="flex items-center gap-2 text-sm font-semibold"
+                >
+                  <CalendarDays className="size-4 text-muted-foreground" />
+                  Publication Details
+                </h3>
+                <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <PublicationItem
+                    label="Status"
+                    value={
+                      record.status.charAt(0) +
+                      record.status.slice(1).toLowerCase()
+                    }
+                  />
+                  <PublicationItem
+                    label="Publish Method"
+                    value={publishMethod}
+                  />
+                  <PublicationItem
+                    label={primaryDateLabel}
+                    value={primaryDate}
+                  />
+                  <PublicationItem
+                    label="Last Updated"
+                    value={formatAnnouncementDate(record.updated_at, true)}
+                  />
+                </dl>
+              </section>
+            </div>
+          )}
 
           <section
             className="border-t px-5 py-5 sm:px-6"

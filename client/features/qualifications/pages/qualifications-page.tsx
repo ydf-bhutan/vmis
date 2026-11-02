@@ -198,6 +198,9 @@ function Content() {
     is_active: status === "all" ? undefined : status === "active",
   })
   const mutation = useQualificationStatus()
+  const hasFilters = Boolean(search.trim() || status !== "all" || page > 1)
+  const showEmptyCreate =
+    query.isSuccess && !query.data.data.length && !hasFilters
   return (
     <CatalogBulkProvider
       records={query.data?.data ?? []}
@@ -250,7 +253,7 @@ function Content() {
           </FilterToolbarContext.Provider>
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             <CatalogBulkActions />{" "}
-            {access.can("qualifications.create") && (
+            {!showEmptyCreate && access.can("qualifications.create") && (
               <Button
                 nativeButton={false}
                 render={<Link href="/dashboard/qualifications/new" />}
@@ -266,18 +269,16 @@ function Content() {
           retry={() => void query.refetch()}
           empty={!query.data?.data.length}
           emptyTitle={
-            search.trim() || status !== "all" || page > 1
-              ? "No matching records"
-              : "No qualifications yet"
+            hasFilters ? "No matching records" : "No qualifications yet"
           }
           emptyIcon={GraduationCap}
           emptyMessage={
-            search.trim() || status !== "all" || page > 1
+            hasFilters
               ? "Try a different search or clear your filters."
               : "Qualifications will appear here once they have been added."
           }
           emptyAction={
-            search.trim() || status !== "all" || page > 1 ? (
+            hasFilters ? (
               <Button
                 variant="outline"
                 onClick={() => {

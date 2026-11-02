@@ -16,6 +16,7 @@ export function useManagementQuery<T>(options: {
   queryKey: QueryKey
   queryFn: QueryFunction<T>
   enabled?: boolean
+  refetchInterval?: number
 }) {
   const user = useCurrentUser()
   return useQuery({

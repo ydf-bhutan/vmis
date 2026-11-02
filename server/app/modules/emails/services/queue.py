@@ -12,7 +12,7 @@ from app.modules.emails.schemas import (
 )
 from app.modules.notifications.schemas import NotificationContext
 
-CONTEXT_TYPES: dict[str, type[EmailInput]] = {
+CONTEXT_TYPES: dict[str, type[EmailInput | NotificationContext]] = {
     "ACCOUNT_ACTION": AccountActionContext,
     "TRANSACTIONAL": TransactionalContent,
     "EMAIL_VERIFICATION": VerificationContext,

@@ -17,6 +17,7 @@ from app.modules.coordinators.schemas import (
     CoordinatorApplicationResponse,
     CoordinatorApplicationUpdate,
 )
+from app.modules.coordinators.services import drafts
 from app.modules.coordinators.services.assignments import create_assignment
 from app.modules.coordinators.services.scope import validate_area
 from app.modules.files.services import FileService
@@ -34,6 +35,7 @@ from app.modules.onboarding.services.common import (
 from app.modules.organizations import repositories as org_repo
 from app.modules.organizations.models import OrganizationRegistrationRequest
 from app.modules.organizations.services.organizations import active_organization
+from app.modules.users.models import UserProfile
 from app.shared.workflow_schemas import ActionRead
 
 
@@ -192,6 +194,23 @@ async def submit(
         )
     async with mutation(db):
         await lock_users(db, actor.user_id)
+        profile = await db.get(UserProfile, actor.user_id)
+        if not profile or not all(
+            (profile.first_name, profile.date_of_birth, profile.gender, profile.phone)
+        ):
+            raise HTTPException(
+                422,
+                "Complete your personal and contact details in your portfolio before submitting an application",
+            )
+        draft = await drafts.own(db, actor, data.draft_id) if data.draft_id else None
+        if draft and (
+            draft.version != data.draft_version
+            or draft.kind
+            != ("cluster" if data.application_type == "ORGANIZATION" else "dzongkhag")
+        ):
+            raise HTTPException(
+                409, "Your application draft changed. Reload it before submitting."
+            )
         target = await validate_target(db, actor, data)
         await attach(files, actor, settings, data.supporting_file_id)
         if data.psea_certificate_file_id:
@@ -200,13 +219,15 @@ async def submit(
                 data.psea_certificate_file_id,
                 allowed_purposes={"COORDINATOR_DOCUMENT"},
             )
-        values = data.model_dump()
+        values = data.model_dump(exclude={"draft_id", "draft_version"})
         if data.application_type == "ORGANIZATION":
             values["organization_id"] = target
         row = Application(**values, applicant_user_id=actor.user_id, submitted_at=now())
         db.add(row)
         await db.flush()
         await history(db, actor, row, "SUBMITTED")
+        if draft:
+            await db.delete(draft)
     return row
 
 
@@ -285,7 +306,9 @@ async def review(
             "Coordinator application",
         )
         if row.applicant_user_id == actor.user_id:
-            raise HTTPException(403, "Another reviewer must review your coordinator application")
+            raise HTTPException(
+                403, "Another reviewer must review your coordinator application"
+            )
         require_comment(target, comment)
         previous = transition(row, target, allowed={"PENDING"})
         if target == "APPROVED":

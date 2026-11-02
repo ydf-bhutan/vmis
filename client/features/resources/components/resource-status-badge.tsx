@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/ui/status-badge"
 import type { ResourceStatus } from "../types/resource"
 
 export function ResourceStatusBadge({
@@ -9,21 +9,12 @@ export function ResourceStatusBadge({
   draftLabel?: string
 }) {
   return (
-    <Badge
-      variant={status === "ACTIVE" ? "active" : "outline"}
-      className={
-        status === "ACTIVE"
-          ? undefined
-          : status === "ARCHIVED"
-            ? "text-muted-foreground"
-            : "border-amber-200 bg-amber-50 text-amber-700"
-      }
-    >
+    <StatusBadge>
       {status === "ACTIVE"
         ? "Active"
         : status === "ARCHIVED"
           ? "Archived"
           : draftLabel}
-    </Badge>
+    </StatusBadge>
   )
 }

@@ -122,7 +122,7 @@ docs:
     Multiple affiliations are permitted; one ACTIVE primary affiliation per user is
     enforced in PostgreSQL. An authorized Cluster Coordinator or Admin can approve/reject
     pending membership. Owner actions make an ACTIVE membership primary or leave it.
-    Rejected affiliation uses REMOVED; leaving uses LEFT, without deleting history.
+    Rejected affiliation uses REJECTED; corrections use REVISION_REQUIRED and explicit versioned resubmission. Leaving uses LEFT, without deleting history. Runtime admin settings control membership/consent routing and requirements. See docs/MEMBERSHIP_REVIEW.md for current contracts.
 
     Consent contains guardian contact data and a private READY file reference.
     It starts PENDING and moves to VERIFIED, REVISION_REQUIRED or REJECTED. Rejected

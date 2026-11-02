@@ -90,6 +90,21 @@ async def login(
                 "message": "Verify your email address before signing in.",
             },
         )
+    tokens = create_login_session(session, user, request, settings)
+    await session.commit()
+    return tokens
+
+
+def create_login_session(
+    session: AsyncSession, user: User, request: Request, settings: Settings
+) -> tuple[str, str]:
+    """Stage a verified login in the caller's locked user transaction."""
+    if (
+        user.email_verified_at is None
+        or user.deleted_at is not None
+        or user.status != UserStatus.ACTIVE
+    ):
+        raise INVALID_CREDENTIALS
     now = datetime.now(UTC)
     refresh = new_refresh_token()
     session.add(
@@ -104,7 +119,6 @@ async def login(
     user.failed_login_attempts = 0
     user.locked_until = None
     user.last_login_at = now
-    await session.commit()
     return create_access_token(
         user.id,
         settings,

@@ -2,6 +2,7 @@ import { z } from "zod"
 import { ApiError } from "@/lib/api/http"
 
 export type WorkflowAction = {
+  comment_html?: string | null
   id: string
   action: string
   actor_user_id: string | null
@@ -28,8 +29,10 @@ const labels: Record<string, string> = {
   PENDING: "Pending",
   REVISION_REQUIRED: "Changes Requested",
   APPROVED: "Approved",
+  PUBLISHED: "Added without review",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",
+  WITHDRAWN: "Withdrawn",
   VERIFIED: "Verified",
   ACTIVE: "Active",
   SUSPENDED: "Suspended",

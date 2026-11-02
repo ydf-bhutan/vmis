@@ -2,10 +2,21 @@ import { authenticatedApiRequest as request } from "@/lib/api/authenticated-requ
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import type { ApiManagedUser } from "@/features/users/types/managed-user"
 import { listQuery } from "../lib/workflow"
-export const getDocumentUrl = async (path: string) =>
+export const getReviewAvatar = async (path: string, signal?: AbortSignal) =>
+  (
+    await request<
+      ApiResponse<{
+        file_id: string
+        download_url: string
+        expires_at: string
+      } | null>
+    >(path, { signal })
+  ).data
+export const getDocumentUrl = async (path: string, signal?: AbortSignal) =>
   (
     await request<ApiResponse<{ download_url: string; expires_at: string }>>(
-      path
+      path,
+      { signal }
     )
   ).data
 export const getDocumentMetadata = async (id: string, signal?: AbortSignal) =>

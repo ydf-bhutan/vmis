@@ -15,6 +15,17 @@ export const useMemberships = (
 export const useReviewMembership = () =>
   useManagementMutation(api.reviewMembership, [
     membershipKeys.all,
+    ["my-organizations"],
+    ["users"],
+    ["onboarding"],
     ["management", "volunteers"],
     ["management", "volunteer-consents"],
   ])
+
+export const useMembershipReview = (id: string) =>
+  useQuery({
+    queryKey: [...membershipKeys.all, "detail", id],
+    queryFn: ({ signal }) => api.getMembershipReview(id, signal),
+    enabled: Boolean(id),
+    refetchInterval: 30_000,
+  })

@@ -176,19 +176,23 @@ export function Calendar({
   }
 
   const currentYear = new Date().getFullYear()
-  const years = Array.from({ length: 121 }, (_, index) => currentYear - index)
+  const extraYears = Math.max(0, Math.floor(futureYears))
+  const years = Array.from(
+    { length: 121 + extraYears },
+    (_, index) => currentYear + extraYears - index
+  )
   const hasTimePicker = onTimeChange !== undefined
 
   return (
-    <div className={cn("flex w-full", hasTimePicker && "block")}>
+    <div className={cn("flex w-full min-w-0", hasTimePicker && "block")}>
       {!hasTimePicker && (
         <Input
           id={id}
           type="text"
           inputMode="numeric"
-          autoComplete="bday"
+          autoComplete={autoComplete}
           maxLength={10}
-          placeholder="DD/MM/YYYY"
+          placeholder={placeholder}
           value={displayedDraft}
           onChange={(event) =>
             updateDraft(
@@ -200,7 +204,7 @@ export function Calendar({
           onBlur={validateDraft}
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
-          className="rounded-r-none bg-card"
+          className="min-w-0 flex-1 shrink rounded-r-none bg-card"
         />
       )}
       <Popover.Root
@@ -228,11 +232,7 @@ export function Calendar({
               size={hasTimePicker ? "default" : "icon"}
             />
           }
-          aria-label={
-            hasTimePicker
-              ? "Select date and time"
-              : "Open date of birth calendar"
-          }
+          aria-label={triggerLabel}
           aria-invalid={ariaInvalid}
           className={cn(
             "bg-card text-muted-foreground focus-visible:z-10",

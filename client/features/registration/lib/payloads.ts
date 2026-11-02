@@ -1,3 +1,4 @@
+import { organizationDetailsPayload } from "@/features/organizations/types/details"
 import type {
   OrganizationDraft,
   PersonalDraft,
@@ -12,9 +13,6 @@ const genders: Record<string, string> = {
 }
 export function personalPayload(draft: PersonalDraft & OrganizationDraft) {
   return {
-    first_name: draft.firstName.trim(),
-    middle_name: draft.middleName.trim() || null,
-    last_name: draft.lastName.trim() || null,
     gender: genders[draft.gender],
     date_of_birth: draft.dateOfBirth,
     phone: phoneForApi(draft.phone),
@@ -24,10 +22,11 @@ export function personalPayload(draft: PersonalDraft & OrganizationDraft) {
         ? draft.chiwog || draft.gewog || draft.dzongkhag || null
         : null,
     marital_status: draft.maritalStatus || null,
-    qualification_id: draft.qualification || null,
   }
 }
-export function profileDraft(profile: PersonalProfile): Partial<PersonalDraft> {
+export function profileDraft(
+  profile: PersonalProfile
+): Partial<PersonalDraft> & { bio: string } {
   return {
     firstName: profile.first_name ?? "",
     middleName: profile.middle_name ?? "",
@@ -40,7 +39,7 @@ export function profileDraft(profile: PersonalProfile): Partial<PersonalDraft> {
     phone: profile.phone ?? "",
     phoneCountry: countryForPhone(profile.phone ?? ""),
     maritalStatus: profile.marital_status ?? "",
-    qualification: profile.qualification_id ?? "",
+    bio: profile.bio ?? "",
   }
 }
 export function organizationPayload(
@@ -55,10 +54,9 @@ export function organizationPayload(
       draft.countryCode === "BT"
         ? draft.chiwog || draft.gewog || draft.dzongkhag || null
         : null,
-    address_text: draft.organizationAddress.trim(),
+    logo_file_id: draft.organizationLogoFileId || null,
     email: draft.organizationEmail.trim() || null,
     phone: phoneForApi(draft.organizationPhone) || null,
-    registration_number: draft.referenceNumber.trim() || null,
-    supporting_file_id: supportingId ?? null,
+    ...organizationDetailsPayload(draft, supportingId),
   }
 }

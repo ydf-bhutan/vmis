@@ -36,6 +36,11 @@ async function main() {
         created = 0,
         otp = 0,
         membership = null
+      let releaseLoading = () => {}
+      let pendingVerification = false
+      let currentChallenge = null
+      let holdNextRefresh = false
+      let loadingGate = Promise.resolve()
       const errors = [],
         unexpected = [],
         patches = []
@@ -78,6 +83,10 @@ async function main() {
             })
           data = identity
         } else if (p === "/api/v1/auth/refresh") {
+          if (holdNextRefresh) {
+            holdNextRefresh = false
+            await loadingGate
+          }
           if (!verified)
             return route.fulfill({
               status: 401,
@@ -104,13 +113,23 @@ async function main() {
               },
             })
           data = { access_token: "fixture-access" }
-        } else if (p === "/api/v1/auth/email-verification/session")
+        } else if (p === "/api/v1/auth/email-verification/resume") {
+          data = pendingVerification
+            ? {
+                user_id: ids.user,
+                email: identity.email,
+                verification_token: "limited-fixture",
+                challenge: currentChallenge,
+              }
+            : null
+        } else if (p === "/api/v1/auth/email-verification/session") {
+          pendingVerification = m !== "DELETE"
           data = {
             user_id: ids.user,
             email: identity.email,
             verification_token: "limited-fixture",
           }
-        else if (p === "/api/v1/auth/email-verification/request") {
+        } else if (p === "/api/v1/auth/email-verification/request") {
           otp++
           check(
             req.headers().authorization === "Bearer limited-fixture",
@@ -122,12 +141,14 @@ async function main() {
             resend_available_at: new Date(Date.now() + 60000).toISOString(),
             email_verified: false,
           }
+          currentChallenge = data
         } else if (p === "/api/v1/auth/email-verification/confirm") {
           check(
             req.postDataJSON().code === "001234",
             "OTP leading zeroes preserved"
           )
           verified = true
+          pendingVerification = false
           data = { email_verified: true }
         } else if (p === "/api/v1/me/account")
           data = {
@@ -170,6 +191,7 @@ async function main() {
           Object.assign(profile, body)
           data = profile
         } else if (p === "/api/v1/me/coordinator-applications") data = []
+        else if (p === "/api/v1/me/coordinator-application-drafts") data = []
         else if (p === "/api/v1/me/organization-registration-requests")
           data = []
         else if (p === "/api/v1/me/volunteer-consent")
@@ -245,13 +267,185 @@ async function main() {
         })
       })
       const page = await context.newPage()
-      page.setDefaultTimeout(15000)
+      page.setDefaultTimeout(30000)
       page.on("pageerror", (e) => errors.push(e.message))
-      await page.goto(`${web}/register`, { waitUntil: "domcontentloaded" })
+      if (width === 1440) {
+        for (const [legacy, canonical] of [
+          ["/join", "/register/volunteer"],
+          ["/register", "/register/volunteer"],
+          ["/apply/cluster-coordinator", "/register/cluster-coordinator"],
+          ["/apply/dzongkhag-coordinator", "/register/dzongkhag-coordinator"],
+        ]) {
+          const response = await context.request.get(
+            `${web}${legacy}?source=registration-check`,
+            { maxRedirects: 0 }
+          )
+          check(
+            response.status() === 308 &&
+              response.headers().location ===
+                `${canonical}?source=registration-check`,
+            "Legacy registration URLs redirect permanently to the canonical path and retain query parameters"
+          )
+        }
+      }
+      await page.goto(`${web}/register/volunteer`, {
+        waitUntil: "domcontentloaded",
+        timeout: 90000,
+      })
+      for (const option of [
+        {
+          label: "Cluster coordinator",
+          route: "/register/cluster-coordinator",
+          title: "Cluster coordinator application",
+          key: "cluster",
+        },
+        {
+          label: "Dzongkhag coordinator",
+          route: "/register/dzongkhag-coordinator",
+          title: "Dzongkhag coordinator application",
+          key: "dzongkhag",
+        },
+        {
+          label: "Volunteer registration",
+          route: "/register/volunteer",
+          title: "Volunteer registration",
+          key: "volunteer",
+        },
+      ]) {
+        const options = page.getByRole("tablist", {
+          name: "Registration options",
+          exact: true,
+        })
+        const originalTabs = await options.elementHandle()
+        if (option.key === "cluster") {
+          loadingGate = new Promise((resolve) => {
+            releaseLoading = resolve
+          })
+          holdNextRefresh = true
+        }
+        await options
+          .getByRole("tab", { name: option.label, exact: true })
+          .click()
+        if (option.key === "cluster") {
+          try {
+            await page
+              .getByRole("status", {
+                name: "Loading registration form",
+                exact: true,
+              })
+              .first()
+              .waitFor()
+            check(
+              await options.isVisible(),
+              "Shadcn tabs remain visible while the next form loads"
+            )
+            await options
+              .locator(
+                `[role="tab"][aria-label="${option.label}"][aria-selected="true"]`
+              )
+              .waitFor()
+            check(
+              (await page
+                .getByRole("tab", { name: option.label, exact: true })
+                .getAttribute("aria-selected")) === "true",
+              "The selected tab updates immediately while loading"
+            )
+            if (width === 320)
+              await page.screenshot({
+                path: path.join(output, "registration-loading-320.png"),
+                fullPage: true,
+                animations: "disabled",
+              })
+          } finally {
+            releaseLoading()
+          }
+        }
+        await page.waitForURL(`**${option.route}`)
+        await page
+          .getByRole("heading", { name: option.title, level: 1, exact: true })
+          .waitFor()
+        await page.getByLabel("First name", { exact: false }).waitFor()
+        check(
+          await originalTabs.evaluate(
+            (node) =>
+              node ===
+              document.querySelector(
+                '[role="tablist"][aria-label="Registration options"]'
+              )
+          ),
+          "The shared tab bar stays mounted across registration route changes"
+        )
+        check(
+          (await options
+            .getByRole("tab", { name: option.label, exact: true })
+            .getAttribute("aria-selected")) === "true",
+          "Registration choices work directly in both directions and identify the current page"
+        )
+        check(
+          (await page
+            .locator("#registration-title, #coordinator-application-title")
+            .count()) === 0,
+          "Registration pages omit the large hero banners"
+        )
+        check(
+          (await page.locator("main [data-slot='card']").count()) === 0,
+          "Registration forms have no outer bordered card"
+        )
+        check(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth + 1
+          ),
+          "Registration choices and forms fit the viewport"
+        )
+        if (width === 1440 || width === 320)
+          await page.screenshot({
+            path: path.join(output, `public-${option.key}-${width}.png`),
+            fullPage: true,
+            animations: "disabled",
+          })
+      }
+      const volunteerTab = page.getByRole("tab", {
+        name: "Volunteer registration",
+        exact: true,
+      })
+      await volunteerTab.focus()
+      await page.keyboard.press("ArrowRight")
+      check(
+        (await page
+          .getByRole("tab", { name: "Cluster coordinator", exact: true })
+          .evaluate((node) => node === document.activeElement)) &&
+          page.url().endsWith("/register/volunteer"),
+        "Arrow keys move tab focus without navigating until activation"
+      )
+      await page.keyboard.press("Enter")
+      await page.waitForURL("**/register/cluster-coordinator")
+      await page.getByLabel("First name", { exact: false }).waitFor()
+      check(
+        (await page
+          .getByRole("tab", { name: "Cluster coordinator", exact: true })
+          .getAttribute("aria-selected")) === "true",
+        "Enter activates a focused registration tab"
+      )
+      await page.goBack()
+      await page.waitForURL("**/register/volunteer")
+      check(
+        (await volunteerTab.getAttribute("aria-selected")) === "true",
+        "Browser Back restores the selected tab from the URL"
+      )
+      await page.goForward()
+      await page.waitForURL("**/register/cluster-coordinator")
+      check(
+        (await page
+          .getByRole("tab", { name: "Cluster coordinator", exact: true })
+          .getAttribute("aria-selected")) === "true",
+        "Browser Forward restores the matching registration tab"
+      )
+      await volunteerTab.click()
+      await page.waitForURL("**/register/volunteer")
       await page.getByLabel("First name", { exact: false }).fill("Test")
       check(
-        (await page.getByRole("tab").count()) === 0,
-        "No account-mode toggle"
+        (await page.getByRole("tab").count()) === 3,
+        "Standard shadcn tabs select the three registration paths"
       )
       check(
         (await page.getByLabel("Date of birth", { exact: false }).count()) ===
@@ -263,13 +457,74 @@ async function main() {
         .fill(identity.email)
       await page.locator("#password").fill("fixture-password-123")
       await page.locator("#confirmPassword").fill("fixture-password-123")
+      const registrationInputBounds = await page
+        .getByLabel("Email address", { exact: false })
+        .boundingBox()
       await page
         .getByRole("button", { name: "Create account", exact: true })
         .click()
-      await page.getByLabel("Verification code", { exact: true }).fill("001234")
-      check(otp === 1, "OTP sent automatically once")
+      const codeInput = page.getByLabel("Verification code", { exact: true })
+      await codeInput.fill("001234")
       check(
-        page.url().endsWith("/register"),
+        (await codeInput.getAttribute("data-slot")) === "input" &&
+          (await codeInput.getAttribute("type")) === "text",
+        "Email verification uses one standard shadcn text input"
+      )
+      const codeBounds = await codeInput.boundingBox()
+      const verifyBounds = await page
+        .getByRole("button", { name: "Verify email", exact: true })
+        .boundingBox()
+      check(
+        registrationInputBounds &&
+          codeBounds &&
+          verifyBounds &&
+          Math.abs(codeBounds.x - registrationInputBounds.x) < 1 &&
+          Math.abs(codeBounds.width - registrationInputBounds.width) < 1 &&
+          Math.abs(verifyBounds.x - codeBounds.x) < 1 &&
+          Math.abs(verifyBounds.width - codeBounds.width) < 1,
+        "Verification input and button match the registration field width and alignment"
+      )
+      check(
+        (await page
+          .getByRole("heading", { name: "Verify your email", exact: true })
+          .count()) === 1,
+        "Email verification has one heading"
+      )
+      check(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth
+        ),
+        "OTP layout stays within the viewport"
+      )
+      await page.screenshot({
+        path: path.join(output, `email-verification-${width}.png`),
+        fullPage: true,
+        animations: "disabled",
+      })
+      check(otp === 1, "OTP sent automatically once")
+      await page.reload({ waitUntil: "domcontentloaded" })
+      await codeInput.waitFor()
+      check(
+        (await codeInput.inputValue()) === "",
+        "Refreshing restores verification without persisting the entered code"
+      )
+      check(
+        await page.getByText(identity.email, { exact: true }).isVisible(),
+        "Refreshing restores the pending account email"
+      )
+      check(
+        otp === 1 && created === 1,
+        "Refreshing does not send another OTP or recreate the account"
+      )
+      check(
+        await page
+          .getByRole("button", { name: /Resend code in \d+s/ })
+          .isDisabled(),
+        "Refreshing retains the server resend cooldown"
+      )
+      await codeInput.fill("001234")
+      check(
+        page.url().endsWith("/register/volunteer"),
         "No dashboard before verification"
       )
       await page
@@ -327,7 +582,10 @@ async function main() {
           .isVisible(),
         "Account menu opens own applications without management permissions"
       )
-      await page.goto(`${web}/dashboard`, { waitUntil: "domcontentloaded" })
+      await page.goto(`${web}/dashboard`, {
+        waitUntil: "domcontentloaded",
+        timeout: 90000,
+      })
       await page.getByText("Your account is ready", { exact: true }).waitFor()
       check(
         patches.length === 0,
@@ -351,6 +609,16 @@ async function main() {
         })
         .click()
       await page.locator("#dateOfBirth").waitFor()
+      const registrationChoices = page.getByRole("tablist", {
+        name: "Registration options",
+        exact: true,
+      })
+      check(
+        await registrationChoices
+          .getByRole("tab", { name: "Cluster coordinator", exact: true })
+          .isEnabled(),
+        "Dashboard participation setup includes the coordinator tabs"
+      )
       const setupGeometry = await page
         .locator("main:not([data-slot='sidebar-inset'])")
         .evaluate((main) => {
@@ -404,7 +672,7 @@ async function main() {
         profile.date_of_birth === "2005-10-30",
         "Personal step saved in server fixture"
       )
-      await page.reload({ waitUntil: "domcontentloaded" })
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 90000 })
       await page.getByRole("combobox", { name: /Country/ }).click()
       check(
         (await page.locator("#dateOfBirth").count()) === 0,
@@ -424,7 +692,10 @@ async function main() {
         membership?.status === "PENDING",
         "Affiliation saved pending approval"
       )
-      await page.goto(`${web}/dashboard`, { waitUntil: "domcontentloaded" })
+      await page.goto(`${web}/dashboard`, {
+        waitUntil: "domcontentloaded",
+        timeout: 90000,
+      })
       await page
         .getByText("Awaiting organization approval", { exact: true })
         .waitFor()

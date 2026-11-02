@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import { CatalogStatusFilter } from "@/features/catalog-management/components/catalog-status-filter"
@@ -11,7 +12,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Goal, Plus, Search } from "lucide-react"
 import { toast } from "sonner"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 
@@ -77,6 +77,9 @@ function Content() {
     },
     onError: (error) => toast.error(error.message),
   })
+  const hasFilters = Boolean(search.trim() || status !== "all" || page > 1)
+  const showEmptyCreate =
+    query.isSuccess && !query.data.data.length && !hasFilters
   const totalPages = Math.max(1, query.data?.meta.total_pages ?? 1)
   if (query.data && page > totalPages) setPage(totalPages)
 
@@ -139,7 +142,7 @@ function Content() {
           />
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             <CatalogBulkActions />{" "}
-            {access.can("focus_areas.create") && (
+            {!showEmptyCreate && access.can("focus_areas.create") && (
               <Button
                 nativeButton={false}
                 render={<Link href="/dashboard/focus-areas/new" />}
@@ -179,7 +182,7 @@ function Content() {
             description={
               "Focus areas will appear here once they have been added."
             }
-            filtered={Boolean(search.trim() || status !== "all" || page > 1)}
+            filtered={hasFilters}
             onReset={() => {
               setSearch("")
               setStatus("all")
@@ -254,11 +257,9 @@ function Content() {
                             }
                             aria-label={`${area.is_active ? "Deactivate" : "Activate"} ${area.name}`}
                           />
-                          <Badge
-                            variant={area.is_active ? "active" : "inactive"}
-                          >
+                          <StatusBadge>
                             {area.is_active ? "Active" : "Inactive"}
-                          </Badge>
+                          </StatusBadge>
                         </div>
                       </TableCell>
                       <TableCell className="px-3 py-2">

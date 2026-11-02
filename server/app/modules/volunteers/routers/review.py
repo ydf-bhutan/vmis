@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.coordinators.services.scope import consent_scope
 from app.modules.files.routers.dependencies import get_file_service
@@ -17,6 +17,10 @@ from app.modules.onboarding.services.common import (
     require_actor_permission,
     require_any_actor_permission,
 )
+from app.modules.onboarding.services.review_policy import (
+    get_programme_settings as get_settings,
+)
+from app.modules.users.services.avatars import avatar_download
 from app.modules.volunteers import repositories as repo
 from app.modules.volunteers.schemas import ConsentResponse, ConsentSummary
 from app.modules.volunteers.services import consents
@@ -26,7 +30,8 @@ from app.shared import (
     PaginationParams,
     pagination_params,
 )
-from app.shared.workflow_schemas import RequiredReview, Review
+from app.shared.review_text import ConsentRichReview as RequiredReview
+from app.shared.review_text import OptionalConsentRichReview as Review
 
 router = APIRouter(prefix="/api/v1", tags=["Volunteer consent review"])
 
@@ -74,7 +79,7 @@ async def list_consents(
         submitted_to=submitted_to,
         volunteer_search=volunteer_search,
     )
-    return {"data": rows, "meta": meta}
+    return {"data": await consents.summary_page(db, rows), "meta": meta}
 
 
 @router.get(
@@ -103,11 +108,7 @@ async def detail(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    return {
-        "data": await consents.detail(
-            db, await consents.reviewer_detail(db, actor, settings, consent_id)
-        )
-    }
+    return {"data": await consents.reviewer_view(db, actor, settings, consent_id)}
 
 
 @router.post(
@@ -139,7 +140,13 @@ async def verify(
         "data": await consents.detail(
             db,
             await consents.review(
-                db, actor, settings, consent_id, "VERIFIED", data.comment
+                db,
+                actor,
+                settings,
+                consent_id,
+                "VERIFIED",
+                data.comment,
+                data.expected_updated_at,
             ),
         )
     }
@@ -174,7 +181,13 @@ async def revise(
         "data": await consents.detail(
             db,
             await consents.review(
-                db, actor, settings, consent_id, "REVISION_REQUIRED", data.comment
+                db,
+                actor,
+                settings,
+                consent_id,
+                "REVISION_REQUIRED",
+                data.comment,
+                data.expected_updated_at,
             ),
         )
     }
@@ -209,7 +222,13 @@ async def reject(
         "data": await consents.detail(
             db,
             await consents.review(
-                db, actor, settings, consent_id, "REJECTED", data.comment
+                db,
+                actor,
+                settings,
+                consent_id,
+                "REJECTED",
+                data.comment,
+                data.expected_updated_at,
             ),
         )
     }
@@ -233,6 +252,7 @@ async def reject(
 )
 async def document(
     consent_id: uuid.UUID,
+    preview: bool = Query(False),
     actor: WorkflowActor = Depends(
         require_any_actor_permission(
             "volunteers.consents.read_all", "volunteers.consents.read_scoped"
@@ -249,6 +269,33 @@ async def document(
 
     return {
         "data": await files.create_domain_download_url(
-            row.document_file_id, actor=actor, authorize=allowed
+            row.document_file_id, actor=actor, authorize=allowed, preview=preview
         )
+    }
+
+
+@router.get(
+    "/coordinator/volunteer-consents/{consent_id}/avatar-url",
+    response_model=ApiResponse[DownloadResponse | None],
+)
+@router.get(
+    "/admin/volunteer-consents/{consent_id}/avatar-url",
+    response_model=ApiResponse[DownloadResponse | None],
+)
+async def review_avatar(
+    consent_id: uuid.UUID,
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission(
+            "volunteers.consents.read_all", "volunteers.consents.read_scoped"
+        )
+    ),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    files: FileService = Depends(get_file_service),
+):
+    row = await consents.reviewer_detail(db, actor, settings, consent_id)
+    return {
+        "data": await avatar_download(files, actor, user_id=row.volunteer_user_id)
+        if row.volunteer_user_id
+        else None
     }

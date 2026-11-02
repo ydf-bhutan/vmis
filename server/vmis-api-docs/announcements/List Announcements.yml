@@ -5,4 +5,4 @@ runtime:
     - type: after-response
       code: 'bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));'
 settings: { encodeUrl: true, timeout: 0, followRedirects: true, maxRedirects: 5, forwardAuthorizationHeader: false }
-docs: "Success 200 paginated envelope. `announcements.read` returns management history; authenticated users without it receive their feed. Optional status DRAFT/SCHEDULED/PUBLISHED/ARCHIVED, audience ALL/TARGETED, literal title search, sort_order asc/desc. Errors: 401, 422."
+docs: "Success 200 paginated envelope. `announcements.read` returns management history with status and audience labels; authenticated users without it receive only audience-matched published items with a plain-text excerpt (max 240 characters) and attachment count, and no audience label. Optional status DRAFT/SCHEDULED/PUBLISHED/ARCHIVED, audience ALL/TARGETED, literal title search, sort_order asc/desc. Errors: 401, 422."

@@ -1,3 +1,5 @@
+import { organizationRequestFieldsSchema } from "@/features/organizations/schemas/organization-details-schema"
+import { zodFieldErrors } from "@/lib/api/form-errors"
 import type {
   PersonalDraft,
   OrganizationDraft,
@@ -63,30 +65,29 @@ export function validateOrganization(
   draft: OrganizationDraft,
   request: boolean
 ): Record<string, string> {
-  const errors: Record<string, string> = {}
-  Object.assign(errors, validateGeography(draft))
-  if (!request) {
-    if (!validId(draft.organizationId))
-      errors.organizationId = "Select an organization or request to add it."
-  } else {
-    if (!draft.organizationName.trim())
-      errors.organizationName = "Enter the organization name."
-    if (!validId(draft.organizationType))
-      errors.organizationType = "Select an organization type."
-    if (!draft.organizationAddress.trim())
-      errors.organizationAddress = "Enter the organization address."
-    if (draft.organizationEmail && !validEmail(draft.organizationEmail))
-      errors.organizationEmail = "Enter a valid contact email."
-    if (draft.organizationPhone) {
-      const phoneError = registrationPhoneError(
-        draft.organizationPhone,
-        draft.organizationPhoneCountry
-      )
-      if (phoneError) errors.organizationPhone = phoneError
-    }
+  return {
+    ...validateGeography(draft),
+    ...validateOrganizationDetails(draft, request),
   }
-  return errors
 }
+export function validateOrganizationDetails(
+  draft: Omit<
+    OrganizationDraft,
+    "country" | "countryCode" | "dzongkhag" | "gewog" | "chiwog"
+  >,
+  request: boolean
+): Record<string, string> {
+  if (!request)
+    return validId(draft.organizationId)
+      ? {}
+      : {
+          organizationId:
+            "Select an organization / institution or request to add it.",
+        }
+  const result = organizationRequestFieldsSchema.safeParse(draft)
+  return result.success ? {} : zodFieldErrors(result.error)
+}
+
 export function validateGeography(
   draft: OrganizationDraft
 ): Record<string, string> {

@@ -59,7 +59,10 @@ Tests and migrations require the target/configuration precautions in [TESTING.md
 
 ## Rules that matter
 
-- Frontend controls **must use shadcn components**. If a required component is missing, add it from `client/` with `pnpm exec shadcn add <component>` and use it. Preserve Base UI conventions; do not substitute Radix `asChild` APIs.
+- Frontend UI **must use standard shadcn components whenever available**, including accordions, dialogs, tabs, tables and form controls. Reuse the shared components in `client/components/ui/`; if a component is missing, install it from `client/` with `pnpm exec shadcn add <component>` and use it instead of building a custom equivalent. Preserve Base UI conventions; do not substitute Radix `asChild` APIs.
+- In user-facing frontend copy, always use **Organization / Institution** (singular) and **Organizations / Institutions** (plural) whenever referring to this concept. Apply it consistently in headings, labels, buttons, descriptions, errors, empty states, filters, navigation and public copy, even when the task uses only “organization.” Keep normal sentence capitalization, and preserve the pair in compound phrases such as “organization / institution request.” Do not rename API paths, permissions, database fields, models, or internal identifiers.
+- Use **Categories & Frameworks** pages as the default design reference for frontend tables/lists and add/edit/detail pages, including their shared table controls and narrow, flat editor layouts. Follow the widths and composition in [client/AGENTS.md](client/AGENTS.md).
+- Avoid nested card/container designs in frontend pages. Use one section surface and group its content with spacing, headings or separators instead of additional bordered containers.
 - Keep routes thin and code in existing feature/domain layers. Do not introduce a second API transport, permission engine, upload service or task queue.
 - UI permission gates are presentation only. Backend permission, current ownership, assignment scope and state checks remain mandatory.
 - Use the authenticated client for ordinary private API requests. Presigned storage uploads and bearer SSE intentionally have separate transports.

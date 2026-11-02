@@ -15,8 +15,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 from app.shared.workflow_models import IdentityTimestamps, ReviewFields
 
+from .details import OrganizationDetails, detail_constraints
 
-class OrganizationRegistrationRequest(IdentityTimestamps, ReviewFields, Base):
+
+class OrganizationRegistrationRequest(
+    OrganizationDetails, IdentityTimestamps, ReviewFields, Base
+):
     __tablename__ = "organization_registration_requests"
     applicant_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
@@ -29,12 +33,17 @@ class OrganizationRegistrationRequest(IdentityTimestamps, ReviewFields, Base):
     email: Mapped[str | None] = mapped_column(String(255))
     phone: Mapped[str | None] = mapped_column(String(30))
     location_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("locations.id", ondelete="RESTRICT")
+        "address_location_id", ForeignKey("locations.id", ondelete="RESTRICT")
     )
     country_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("countries.id", ondelete="RESTRICT"), index=True
+        "address_country_id",
+        ForeignKey("countries.id", ondelete="RESTRICT"),
+        index=True,
     )
-    address_text: Mapped[str | None] = mapped_column(Text)
+    legacy_address_text: Mapped[str | None] = mapped_column(Text)
+    logo_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("files.id", ondelete="RESTRICT"), index=True
+    )
     supporting_file_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("files.id", ondelete="RESTRICT")
     )
@@ -45,8 +54,9 @@ class OrganizationRegistrationRequest(IdentityTimestamps, ReviewFields, Base):
         ForeignKey("organizations.id", ondelete="RESTRICT")
     )
     __table_args__ = (
+        *detail_constraints("org_requests"),
         ForeignKeyConstraint(
-            ["location_id", "country_id"],
+            ["address_location_id", "address_country_id"],
             ["locations.id", "locations.country_id"],
             name="fk_org_requests_location_country",
             ondelete="RESTRICT",
@@ -63,8 +73,8 @@ class OrganizationRegistrationRequest(IdentityTimestamps, ReviewFields, Base):
             "uq_org_requests_active",
             "applicant_user_id",
             "organization_type_id",
-            "country_id",
-            "location_id",
+            "address_country_id",
+            "address_location_id",
             func.lower(func.btrim(organization_name)),
             unique=True,
             postgresql_nulls_not_distinct=True,

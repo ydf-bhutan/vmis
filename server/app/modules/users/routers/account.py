@@ -10,18 +10,34 @@ from app.modules.permissions.services.authorization import get_current_user
 from app.modules.users.models import User
 from app.modules.users.schemas.account import AccountSettingsRead
 from app.modules.users.schemas.avatar import AvatarRead, AvatarUpdate
+from app.modules.users.schemas.identity import AccountIdentityUpdate
 from app.modules.users.services.account import settings_view
 from app.modules.users.services.avatars import avatar_download, update_avatar
+from app.modules.volunteers.schemas import PersonalProfileUpdate
+from app.modules.volunteers.services.profiles import update_personal
 from app.shared import ApiResponse
 
 router = APIRouter(prefix="/api/v1/me", tags=["Account settings"])
+
+
+@router.patch("/account", response_model=ApiResponse[AccountSettingsRead])
+async def edit_account(
+    data: AccountIdentityUpdate,
+    user: User = Depends(get_current_user),
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    await update_personal(
+        db, actor, PersonalProfileUpdate(**data.model_dump(exclude_unset=True))
+    )
+    return {"data": await settings_view(db, user, actor)}
 
 
 @router.get(
     "/account",
     response_model=ApiResponse[AccountSettingsRead],
     summary="Get my account settings",
-    description="Authenticated own-account summary with split/full names, active unexpired roles, security timestamps, and profile.read-gated personal/volunteer information. Country and location labels resolve canonical relationships. Primary organization affiliation retains its ACTIVE/PENDING status. Missing profiles are null. Never returns password hashes or accepts a target user ID. Responses are not cached.",
+    description="Authenticated own-account identity, active unexpired roles and security timestamps. Programme details are returned only by the private portfolio API. Never returns password hashes or accepts a target user ID. Responses are not cached.",
 )
 async def account_settings(
     user: User = Depends(get_current_user),

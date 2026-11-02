@@ -42,9 +42,11 @@ def operation_description(path: str, method: str) -> str:
     }:
         auth += " Only the current user's records are accessible. Volunteer-specific profile, affiliation and consent submission require the VOLUNTEER role; coordinator applicants can use a basic APPLICANT account."
     if "volunteer-consents" in path:
-        auth += " Requires the corresponding volunteers.consents read/review permission plus the current responsible organization assignment and active CLUSTER_COORDINATOR role. Admin override is explicit. Dzongkhag fallback is configurable and applies only without an eligible Cluster Coordinator. Outside-scope direct access returns 403."
+        auth += " Requires the corresponding volunteers.consents read/review permission and current review policy. Coordinator routing requires a live organization assignment and active CLUSTER_COORDINATOR role; the primary affiliation may be pending, revision-required or active. Admin override is explicit. Saving runtime settings selects coordinator/admin routing and disables legacy area fallback. Outside-scope direct access returns 403. Consent decisions accept optional expected_updated_at to reject a stale document snapshot."
     elif "/coordinator/organization-memberships" in path:
-        auth += " Requires organizations.memberships read/review permission and a live assignment for the membership's organization, or explicit Admin membership management permission."
+        auth += " Requires organizations.memberships read/review permission and, under coordinator routing, a live assignment for the membership's organization, or explicit Admin membership management permission. Decisions require the current membership version; stale versions return 409. Detail exposes a safe request-scoped applicant profile without expanding general directory access."
+    elif path == "/api/v1/admin/onboarding-settings":
+        auth += " Requires onboarding.settings.read/update. Updates require the current version (0 before first save); routing and membership/consent requirements are audited and server-authoritative."
     elif path.startswith("/api/v1/admin/organization-registration-requests"):
         auth += " Requires the corresponding organizations.requests permission. Review is Admin-only by default; optional Dzongkhag delegation remains limited to the assigned area. Global read permission does not itself grant global approval."
     elif path.startswith("/api/v1/admin/coordinator-applications"):
@@ -90,6 +92,8 @@ def operation_description(path: str, method: str) -> str:
         auth = "Requires a password-proven verification-only credential, or a verified full bearer identity. Queues a six-digit code through the existing email worker. Delivery requires enabled/configured email delivery. Codes expire within ten minutes and are never returned by the API. Resend cooldown is 60 seconds, with at most five requests per account per hour. QUEUED does not mean delivered."
     if path.endswith("email-verification/confirm"):
         auth = "Requires the account's verification credential. Submit verification_id and a six-digit string code. Codes are account/email-bound and single-use; five incorrect attempts exhaust a challenge. Success verifies email and invalidates earlier account credentials. Sign in normally afterward."
+    if "organization-memberships" in path or "volunteer-consents" in path:
+        auth += " Review reasons are sanitized HTML bounded to 2,000 normalized text characters, 12,000 HTML characters and 32 nested formatting levels. Rejection and revision require meaningful text."
     return (
         auth
         + " Errors: 401 authentication; 403 permission/scope; 404 missing/private record; 409 duplicate, invalid transition or target conflict; 422 input/policy validation; 503 unavailable required service. Lists use page/page_size (maximum 100); error responses contain detail."

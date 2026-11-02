@@ -176,7 +176,7 @@ export function VolunteerTermFormPage({ termId }: Props) {
           {termQuery.isError ? (
             <Button
               type="button"
-              variant="link"
+              variant="ghost"
               onClick={() => void termQuery.refetch()}
               className="mt-2 h-auto p-0"
             >

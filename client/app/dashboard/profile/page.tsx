@@ -1,5 +1,11 @@
-import { redirect } from "next/navigation"
-
-export default function Page() {
-  redirect("/dashboard/settings")
+import {
+  ProfileRoute,
+  type ProfileSearchParams,
+} from "@/features/portfolios/components/profile-route"
+export default function Page({
+  searchParams,
+}: {
+  searchParams: ProfileSearchParams
+}) {
+  return <ProfileRoute view="overview" searchParams={searchParams} />
 }

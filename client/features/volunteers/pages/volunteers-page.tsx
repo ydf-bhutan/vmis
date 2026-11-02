@@ -1,4 +1,6 @@
 "use client"
+import { PortfolioContent } from "@/features/portfolios/components/portfolio-content"
+import { usePortfolio } from "@/features/portfolios/hooks"
 import { HeartHandshake } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
@@ -7,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
-import { useVolunteers, useVolunteer } from "../hooks/use-volunteers"
+import { useVolunteers } from "../hooks/use-volunteers"
 import {
   ManagementPage,
   FilterBar,
@@ -20,10 +22,8 @@ import {
   WorkflowStatus,
   ActionMenu,
   RecordPage,
-  DetailFields,
   Person,
 } from "@/features/management/components/workflow-ui"
-import { LocationName } from "@/features/management/components/management-selectors"
 import {
   workflowLabel,
   type ConsentMode,
@@ -72,8 +72,6 @@ function VolunteerList() {
         }}
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
-        total={query.data?.meta.total_items}
-        noun="volunteers"
       >
         <SearchField
           label="Search Volunteers"
@@ -155,7 +153,6 @@ function VolunteerList() {
   )
 }
 function VolunteerDetails({
-  mode,
   id,
   onClose,
 }: {
@@ -164,11 +161,11 @@ function VolunteerDetails({
   onClose: () => void
 }) {
   const access = usePermissions(),
-    query = useVolunteer(mode, id),
+    query = usePortfolio({ kind: "volunteers", userId: id }),
     row = query.data
   return (
     <RecordPage
-      title="Volunteer Profile"
+      title="Volunteer portfolio"
       description="Volunteer information and current participation eligibility."
       onClose={onClose}
     >
@@ -179,52 +176,7 @@ function VolunteerDetails({
       >
         {row && (
           <div className="space-y-5">
-            <Person
-              name={
-                [row.first_name, row.middle_name, row.last_name]
-                  .filter(Boolean)
-                  .join(" ") || row.username
-              }
-            />
-            <DetailFields
-              fields={[
-                [
-                  "Account status",
-                  <WorkflowStatus key="status" status={row.account_status} />,
-                ],
-                ["Phone", row.profile?.phone],
-                [
-                  "Location",
-                  <LocationName
-                    key="location"
-                    id={row.profile?.location_id ?? null}
-                  />,
-                ],
-                ["Address", row.profile?.address_text],
-                ["Qualification", row.profile?.qualification],
-                ["Volunteer term", row.volunteering?.volunteer_term],
-                ["Skills", row.volunteering?.skills.join(", ")],
-                ["Interests", row.volunteering?.interests.join(", ")],
-                [
-                  "Membership status",
-                  row.eligibility.organization_membership_status
-                    ? workflowLabel(
-                        row.eligibility.organization_membership_status
-                      )
-                    : "—",
-                ],
-                [
-                  "Consent status",
-                  row.eligibility.consent_status
-                    ? workflowLabel(row.eligibility.consent_status)
-                    : "—",
-                ],
-                [
-                  "Eligible for participation",
-                  row.eligibility.eligible_for_participation ? "Yes" : "No",
-                ],
-              ]}
-            />
+            <PortfolioContent data={row} />
             {row.eligibility.blocking_reasons.length > 0 && (
               <div>
                 <h2 className="text-sm font-medium">
@@ -249,7 +201,7 @@ function VolunteerDetails({
                 nativeButton={false}
                 render={
                   <Link
-                    href={`/dashboard/volunteer-consents?volunteer_search=${encodeURIComponent(row.username)}`}
+                    href={`/dashboard/volunteer-consents?volunteer_search=${encodeURIComponent(row.account.username)}`}
                   />
                 }
               >

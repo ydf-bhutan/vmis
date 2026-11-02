@@ -1,7 +1,20 @@
 "use client"
-import { Inbox } from "lucide-react"
+import Link from "next/link"
+import { OrganizationProfileDetails } from "@/features/organizations/components/organization-profile-details"
+import { OrganizationAddress } from "@/features/organizations/components/organization-address"
+import { OrganizationLogo } from "@/features/organizations/components/organization-logo"
+
+import { Building2, Inbox, UserRound } from "lucide-react"
+import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+} from "@/components/ui/accordion"
+import { ReviewContent } from "@/features/management/components/review-reason"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -24,7 +37,6 @@ import {
   TableCell,
   WorkflowStatus,
   ActionMenu,
-  RecordPage,
   DetailFields,
   RelatedPerson,
   WorkflowHistory,
@@ -37,7 +49,6 @@ import {
   OrganizationTypeChoice,
   TypeName,
   LocationFilter,
-  LocationName,
   OrganizationChoice,
 } from "@/features/management/components/management-selectors"
 import {
@@ -90,8 +101,9 @@ function RequestList() {
   }
   if (selected)
     return (
-      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
+      <main className="mx-auto w-full max-w-[900px] min-w-0 p-5 sm:p-7 lg:p-8">
         <OrganizationRequestDetails
+          key={selected}
           id={selected}
           onClose={() => setSelected("")}
         />
@@ -103,8 +115,8 @@ function RequestList() {
   )
   return (
     <ManagementPage
-      title="Organization Registration Requests"
-      description="Review requests to add schools, colleges, youth groups, and other organizations to VMIS."
+      title="Organization / Institution Registration Requests"
+      description="Review requests to add schools, colleges, youth groups, and other organizations / institutions to VMIS."
     >
       <FilterBar
         activeCount={
@@ -114,8 +126,6 @@ function RequestList() {
         onClear={clear}
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
-        total={query.data?.meta.total_items}
-        noun="requests"
         advanced={
           <>
             <LocationFilter
@@ -172,12 +182,14 @@ function RequestList() {
       <QueryState
         emptyIcon={Inbox}
         emptyTitle={
-          hasFilters ? "No matching records" : "No organization requests yet"
+          hasFilters
+            ? "No matching records"
+            : "No organization / institution requests yet"
         }
         emptyMessage={
           hasFilters
-            ? "No organization requests match the selected filters."
-            : "Submitted organization requests will appear here for review."
+            ? "No organization / institution requests match the selected filters."
+            : "Submitted organization / institution requests will appear here for review."
         }
         emptyAction={
           hasFilters ? (
@@ -192,7 +204,13 @@ function RequestList() {
         empty={!query.data?.data.length}
       >
         <RecordsTable
-          headers={["Organization", "Type", "Submitted", "Status", "Actions"]}
+          headers={[
+            "Organization / Institution",
+            "Type",
+            "Submitted",
+            "Status",
+            "Actions",
+          ]}
           footer={
             <DataTablePagination
               page={page}
@@ -206,7 +224,7 @@ function RequestList() {
             <TableRow key={row.id}>
               <TableCell>
                 <Button
-                  variant="link"
+                  variant="ghost"
                   className="h-auto p-0 text-left whitespace-normal"
                   onClick={() => setSelected(row.id)}
                 >
@@ -252,9 +270,10 @@ export function OrganizationRequestDetails({
     )
   const row = query.data
   return (
-    <RecordPage
-      title="Organization Registration Request"
-      description="Review the organization, supporting document, and submission history."
+    <CatalogEditorSection
+      title="Review organization / institution request"
+      description="Review the organization / institution and supporting document, then record your decision."
+      icon={Building2}
       onClose={onClose}
       pending={mutation.isPending}
     >
@@ -265,53 +284,62 @@ export function OrganizationRequestDetails({
       >
         {row && (
           <div className="space-y-6">
-            <DetailFields
-              fields={[
-                [
-                  "Applicant",
-                  <RelatedPerson key="applicant" id={row.applicant_user_id} />,
-                ],
-                ["Organization", row.organization_name],
-                ["Type", <TypeName key="type" id={row.organization_type_id} />],
-                ["Registration number", row.registration_number],
-                ["Organization email", row.email],
-                ["Organization phone", row.phone],
-                ["Address", row.address_text],
-                [
-                  "Location",
-                  <LocationName key="location" id={row.location_id} />,
-                ],
-                ["Submitted", formatDate(row.submitted_at)],
-                ["Status", <WorkflowStatus key="status" status={row.status} />],
-                ["Reviewed", formatDate(row.reviewed_at)],
-                [
-                  "Reviewed by",
-                  row.reviewed_by_user_id ? (
-                    <RelatedPerson
-                      key="reviewer"
-                      id={row.reviewed_by_user_id}
-                    />
-                  ) : (
-                    "—"
-                  ),
-                ],
-                ["Latest comment", row.review_comment],
-              ]}
-            />
-            <DocumentAction
-              fileId={row.supporting_file_id}
-              path={`/api/v1/organization-registration-requests/${encodeURIComponent(id)}/supporting-document-url`}
-              available={Boolean(row.supporting_file_id)}
-            />
-            <WorkflowHistory actions={row.actions} />
+            <section className="space-y-4 rounded-xl border bg-card p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <OrganizationLogo
+                    fileId={row.logo_file_id}
+                    path={`/api/v1/organization-registration-requests/${encodeURIComponent(id)}/logo-url`}
+                  />
+                  <div className="min-w-0 space-y-1">
+                    <h2 className="text-base font-semibold [overflow-wrap:anywhere]">
+                      {row.organization_name}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      <TypeName id={row.organization_type_id} />
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Submitted {formatDate(row.submitted_at)}
+                    </p>
+                  </div>
+                </div>
+                <WorkflowStatus status={row.status} />
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">Submitted by</p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <RelatedPerson id={row.applicant_user_id} />
+                  {row.applicant_user_id && access.can("users.read") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      nativeButton={false}
+                      role="link"
+                      render={
+                        <Link
+                          href={`/dashboard/users/${encodeURIComponent(row.applicant_user_id)}`}
+                        />
+                      }
+                    >
+                      <UserRound />
+                      View sender details
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </section>
             <ReviewActions
+              key={row.id}
+              compact
+              heading="Organization / Institution decision"
+              positiveLabel="Approve organization / institution"
               status={row.status}
               prefix="organizations.requests"
               pending={mutation.isPending}
-              description={`Approve ${row.organization_name}? This creates an official organization record, or links the request to the existing organization you select.`}
+              description={`Approve ${row.organization_name}? This adds the Organization / Institution to VMIS, or links the request to an existing Organization / Institution you select.`}
               mutate={(action, comment) => {
                 if (action === "verify")
-                  throw new Error("Invalid organization action")
+                  throw new Error("Invalid organization / institution action")
                 return mutation.mutateAsync({
                   id,
                   action,
@@ -324,8 +352,8 @@ export function OrganizationRequestDetails({
               {access.can("organizations.read") && (
                 <div className="space-y-2">
                   <p className="text-sm text-muted-foreground">
-                    Optional: link to an existing organization if this is a
-                    duplicate.
+                    Already listed? Select the existing Organization /
+                    Institution to link this request.
                   </p>
                   <OrganizationChoice
                     value={existing}
@@ -335,9 +363,92 @@ export function OrganizationRequestDetails({
                 </div>
               )}
             </ReviewActions>
+            <Accordion className="rounded-xl border bg-card px-4">
+              <AccordionItem value="organization">
+                <AccordionTrigger>
+                  Organization / Institution details
+                </AccordionTrigger>
+                <AccordionContent>
+                  <DetailFields
+                    surface="plain"
+                    fields={[
+                      ["Registration number", row.registration_number],
+                      ["Email", row.email],
+                      ["Phone", row.phone],
+                      [
+                        "Address",
+                        <OrganizationAddress
+                          key="address"
+                          countryId={row.country_id}
+                          locationId={row.location_id}
+                        />,
+                      ],
+                    ]}
+                  />
+                  <div className="mt-5">
+                    <OrganizationProfileDetails
+                      details={row}
+                      certificatePath={`/api/v1/organization-registration-requests/${encodeURIComponent(id)}/registration-certificate-url`}
+                    />
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+            {row.supporting_file_id && (
+              <section className="space-y-4 rounded-xl border bg-card p-5">
+                <h2 className="text-base font-semibold">
+                  Previous supporting document
+                </h2>
+                <DocumentAction
+                  metadataSurface="plain"
+                  fileId={row.supporting_file_id}
+                  path={`/api/v1/organization-registration-requests/${encodeURIComponent(id)}/supporting-document-url`}
+                  label="View previous supporting document"
+                />
+              </section>
+            )}
+            {(row.review_comment ||
+              row.reviewed_at ||
+              row.reviewed_by_user_id) && (
+              <section className="space-y-3 rounded-xl border bg-card p-5">
+                <h2 className="text-base font-semibold">Latest review</h2>
+                <DetailFields
+                  surface="plain"
+                  fields={[
+                    ...(row.reviewed_at
+                      ? [
+                          ["Reviewed", formatDate(row.reviewed_at)] as [
+                            string,
+                            string,
+                          ],
+                        ]
+                      : []),
+                    ...(row.reviewed_by_user_id
+                      ? [
+                          [
+                            "Reviewed by",
+                            <RelatedPerson
+                              key="reviewer"
+                              id={row.reviewed_by_user_id}
+                            />,
+                          ] as [string, ReactNode],
+                        ]
+                      : []),
+                  ]}
+                />
+                {row.review_comment && (
+                  <ReviewContent text={row.review_comment} />
+                )}
+              </section>
+            )}
+            <WorkflowHistory
+              actions={row.actions}
+              collapsible
+              title="Review history"
+            />
           </div>
         )}
       </QueryState>
-    </RecordPage>
+    </CatalogEditorSection>
   )
 }

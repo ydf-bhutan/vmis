@@ -1,5 +1,6 @@
 "use client"
 
+import { validateGeography } from "../lib/validation"
 import { Button } from "@/components/ui/button"
 import {
   RegistrationField,
@@ -60,6 +61,8 @@ export function RegistrationLocationFields({
       error={errors[name]}
       disabled={disabled}
       {...props}
+      optional={!props.required}
+      validate={(value) => validateGeography({ ...draft, [name]: value })[name]}
     />
   )
   return (
@@ -142,7 +145,7 @@ export function RegistrationLocationFields({
                   Could not load {index === 0 ? "Gewogs" : "chiwogs"}.{" "}
                   <Button
                     type="button"
-                    variant="link"
+                    variant="ghost"
                     onClick={() => void query.refetch()}
                   >
                     Try again

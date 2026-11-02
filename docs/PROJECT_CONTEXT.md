@@ -41,7 +41,7 @@ The actors, preconditions, transitions, failure cases and invariants are describ
 
 ## Intended future programme journey
 
-Event authoring, impact alignment, draft publication approval, volunteer registration, QR/manual attendance and post-completion event reports are implemented in the staged Events integration. Verified service-hour ledger, portfolio/recognition and broader programme reporting remain planned. Event-type/skill catalogs, eligibility calculation and recognition configuration do not implement those follow-on workflows.
+Event authoring, impact alignment, draft publication approval, volunteer registration, QR/manual attendance and post-completion event reports are implemented in the staged Events integration. Verified service-hour ledger, public achievement portfolios, recognition and broader programme reporting remain planned. Event-type/skill catalogs, eligibility calculation and recognition configuration do not implement those follow-on workflows.
 
 ## Boundaries and external dependencies
 
@@ -55,3 +55,5 @@ Event authoring, impact alignment, draft publication approval, volunteer registr
 ## Product questions still requiring an owner
 
 The current Settings defaults are provisional: consent policy, independent participation, membership verification, multiple coordinators, manual appointments and area review must be confirmed with YDF before production use. Future event eligibility, hours calculation, recognition issuance, retention/erasure, official report templates and AI data-processing decisions need approved requirements. Do not invent deadlines or use sample Vimo figures to answer them.
+
+Private shared volunteer/coordinator portfolios and account/profile separation were implemented on 30 October 2026. See [the current portfolio guide](PORTFOLIOS.md) for scope, migrations and validation.

@@ -6,8 +6,48 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.modules.resource_categories.models import ResourceCategory
-from app.modules.resources.models import Resource, ResourceRole
+from app.modules.resources.models import Resource, ResourceAttachment, ResourceRole
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
+
+
+async def list_visible_categories(
+    db: AsyncSession,
+    pagination: PaginationParams,
+    *,
+    manage: bool,
+    role_ids: set[uuid.UUID],
+    search: str | None = None,
+) -> tuple[list[ResourceCategory], PaginationMeta]:
+    statement = (
+        select(ResourceCategory)
+        .join(Resource, Resource.resource_category_id == ResourceCategory.id)
+        .where(ResourceCategory.is_active.is_(True))
+    )
+    if not manage:
+        role_match = (
+            exists().where(
+                ResourceRole.resource_id == Resource.id,
+                ResourceRole.role_id.in_(role_ids),
+            )
+            if role_ids
+            else false()
+        )
+        statement = statement.where(
+            Resource.status == "ACTIVE",
+            or_(Resource.access_all.is_(True), role_match),
+        )
+    if search:
+        escaped = (
+            search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
+        statement = statement.where(
+            ResourceCategory.name.ilike(f"%{escaped}%", escape="\\")
+        )
+    return await paginate_statement(
+        db,
+        statement.distinct().order_by(ResourceCategory.name, ResourceCategory.id),
+        pagination,
+    )
 
 
 def eager(statement):
@@ -34,6 +74,7 @@ async def list_rows(
     category_id: uuid.UUID | None,
     sort_by: Literal["name", "resource_date", "created_at"],
     sort_order: Literal["asc", "desc"],
+    material_type: Literal["DOCUMENTS", "VIDEOS", "ANY"] | None = None,
 ) -> tuple[list[Resource], PaginationMeta]:
     statement = eager(select(Resource).join(ResourceCategory))
     if manage:
@@ -53,6 +94,19 @@ async def list_rows(
         )
     if category_id:
         statement = statement.where(Resource.resource_category_id == category_id)
+    if material_type == "DOCUMENTS":
+        statement = statement.where(
+            exists().where(ResourceAttachment.resource_id == Resource.id)
+        )
+    elif material_type == "VIDEOS":
+        statement = statement.where(Resource.youtube_video_id.is_not(None))
+    elif material_type == "ANY":
+        statement = statement.where(
+            or_(
+                exists().where(ResourceAttachment.resource_id == Resource.id),
+                Resource.youtube_video_id.is_not(None),
+            )
+        )
     if search:
         escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"

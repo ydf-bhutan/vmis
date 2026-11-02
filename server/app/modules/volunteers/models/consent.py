@@ -16,6 +16,7 @@ class VolunteerConsent(IdentityTimestamps, ReviewFields, Base):
         ForeignKey("organizations.id", ondelete="RESTRICT")
     )
     guardian_name: Mapped[str] = mapped_column(String(150))
+    review_comment_html: Mapped[str | None] = mapped_column(String(12000))
     guardian_relationship: Mapped[str] = mapped_column(String(100))
     guardian_phone: Mapped[str] = mapped_column(String(30))
     guardian_email: Mapped[str | None] = mapped_column(String(255))

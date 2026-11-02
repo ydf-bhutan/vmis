@@ -1,8 +1,6 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import Link from "next/link"
-import { Mail } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
@@ -16,14 +14,19 @@ export function EmailVerification({
   email,
   onVerified,
   verificationToken,
+  initialChallenge,
 }: {
   email: string
   onVerified: () => void | Promise<void>
   verificationToken?: string
+  initialChallenge?: Verification | null
 }) {
-  const [challenge, setChallenge] = useState<Verification | null>(null)
+  const [challenge, setChallenge] = useState<Verification | null>(
+    initialChallenge ?? null
+  )
   const [token, setToken] = useState("")
-  const [busy, setBusy] = useState(true)
+  const [busy, setBusy] = useState(!initialChallenge)
+  const [sending, setSending] = useState(!initialChallenge)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [verified, setVerified] = useState(false)
@@ -47,7 +50,20 @@ export function EmailVerification({
     challenge?.expires_at && Date.parse(challenge.expires_at) <= clock
   )
   const pending = useRef(false)
-  const autoRequested = useRef(false)
+  const input = useRef<HTMLInputElement>(null)
+  const focusedChallenge = useRef<string | null>(null)
+  useEffect(() => {
+    if (
+      !busy &&
+      !verified &&
+      challenge?.verification_id &&
+      focusedChallenge.current !== challenge.verification_id
+    ) {
+      focusedChallenge.current = challenge.verification_id
+      input.current?.focus()
+    }
+  }, [busy, verified, challenge?.verification_id])
+  const autoRequested = useRef(Boolean(initialChallenge))
   const send = useCallback(
     async (path: string, body?: unknown): Promise<Verification> => {
       if (verificationToken)
@@ -66,6 +82,7 @@ export function EmailVerification({
     if (pending.current) return
     pending.current = true
     setBusy(true)
+    setSending(true)
     setError(null)
     try {
       const result = await send("/auth/email-verification/request")
@@ -77,9 +94,7 @@ export function EmailVerification({
       setChallenge(result)
       setClock(Date.now())
       setToken("")
-      setNotice(
-        "Your verification code has been requested. Check your inbox and spam folder, then enter the six-digit code below."
-      )
+      setNotice("Check your inbox or spam folder for the latest code.")
     } catch (problem) {
       setError(
         problem instanceof Error
@@ -89,6 +104,7 @@ export function EmailVerification({
     } finally {
       pending.current = false
       setBusy(false)
+      setSending(false)
     }
   }, [send, onVerified])
   useEffect(() => {
@@ -129,86 +145,112 @@ export function EmailVerification({
       setBusy(false)
     }
   }
+  const invalidCode = Boolean(error && challenge && !verified)
   return (
-    <div className="space-y-5">
-      <div className="rounded-xl border bg-muted/25 p-5 text-center">
-        <Mail
-          aria-hidden="true"
-          className="mx-auto mb-3 size-7 text-primary-text"
-        />
-        <p className="text-sm font-medium">Confirm your email address</p>
-        <p className="mt-2 text-sm break-all text-muted-foreground">{email}</p>
-      </div>
+    <section
+      aria-labelledby="email-verification-heading"
+      className="w-full space-y-5"
+    >
+      <header className="space-y-2">
+        <h2 id="email-verification-heading" className="text-base font-semibold">
+          Verify your email
+        </h2>
+        <p className="text-sm leading-6 text-muted-foreground">
+          Enter the six-digit code for{" "}
+          <span className="font-medium break-all text-foreground">{email}</span>
+          .
+        </p>
+      </header>
       {notice && (
-        <Alert role="status">
-          <AlertDescription>{notice}</AlertDescription>
-        </Alert>
+        <p role="status" className="text-sm text-muted-foreground">
+          {notice}
+        </p>
       )}
       {error && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        disabled={busy || cooldown > 0 || verified}
-        onClick={() => void request()}
-      >
-        {busy
-          ? challenge
-            ? "Please wait…"
-            : "Sending code…"
-          : cooldown > 0
-            ? `Resend code in ${cooldown}s`
-            : challenge
-              ? "Resend code"
-              : "Retry sending code"}
-      </Button>
-      {(challenge || verified) && (
-        <>
-          <Field>
-            <FieldLabel htmlFor="verification-token">
-              Verification code
-            </FieldLabel>
-            <Input
-              id="verification-token"
-              value={token}
-              onChange={(event) =>
-                setToken(event.target.value.replace(/\D/g, "").slice(0, 6))
-              }
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              placeholder="000000"
-              disabled={busy || verified || expired}
-              aria-describedby="verification-token-help"
-            />
-            <FieldDescription id="verification-token-help">
-              {verified
-                ? "Email verified."
-                : expired
-                  ? "This code has expired. Request a new code."
-                  : "Use the six-digit code in the latest email. Codes expire within 10 minutes."}
-            </FieldDescription>
-          </Field>
-          <Button
-            type="button"
-            disabled={busy || (!verified && (token.length !== 6 || expired))}
-            onClick={() => void confirm()}
-          >
-            {busy ? "Please wait…" : verified ? "Continue" : "Verify email"}
-          </Button>
-        </>
-      )}
-      <p className="text-sm text-muted-foreground">
-        Your account becomes available after verification.{" "}
-        <Link className="underline underline-offset-4" href="/login">
-          Sign in again
-        </Link>{" "}
-        if your verification session expires.
-      </p>
-    </div>
+      <Field>
+        <FieldLabel htmlFor="verification-token">Verification code</FieldLabel>
+        <Input
+          ref={input}
+          id="verification-token"
+          type="text"
+          value={token}
+          onChange={(event) =>
+            setToken(event.target.value.replace(/\D/g, "").slice(0, 6))
+          }
+          maxLength={6}
+          pattern="[0-9]{6}"
+          placeholder="Enter six-digit code"
+          onPaste={(event) => {
+            event.preventDefault()
+            setToken(
+              event.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6)
+            )
+          }}
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          disabled={busy || verified || expired || !challenge}
+          aria-invalid={invalidCode}
+          aria-describedby="verification-token-help"
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault()
+              void confirm()
+            }
+          }}
+        />
+        <FieldDescription id="verification-token-help">
+          {verified
+            ? "Email verified."
+            : expired
+              ? "This code has expired. Request a new code."
+              : "Use the latest code. It expires within 10 minutes."}
+        </FieldDescription>
+      </Field>
+      <div className="space-y-3 pt-2">
+        <Button
+          type="button"
+          className="w-full"
+          loading={busy}
+          disabled={
+            busy || (!verified && (!challenge || token.length !== 6 || expired))
+          }
+          onClick={() => void confirm()}
+        >
+          {busy
+            ? sending
+              ? "Sending code…"
+              : verified
+                ? "Signing in…"
+                : "Verifying…"
+            : verified
+              ? "Continue"
+              : "Verify email"}
+        </Button>
+        <div className="flex flex-col items-center gap-1 text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-center gap-1">
+            <span>Didn&apos;t receive a code?</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy || cooldown > 0 || verified}
+              onClick={() => void request()}
+            >
+              {sending
+                ? "Sending…"
+                : cooldown > 0
+                  ? `Resend code in ${cooldown}s`
+                  : challenge
+                    ? "Resend code"
+                    : "Retry sending code"}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </section>
   )
 }

@@ -22,6 +22,7 @@ runtime:
     - type: before-request
       code: |
         bru.deleteVar("membership_id");
+        bru.deleteVar("membership_version");
         const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
         for (const name of ["base_url", "organization_id", "volunteer_token"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
         function resolveBody(value) { if (typeof value === "string") return value.replace(/\{\{([^}]+)\}\}/g, (_, name) => String(lookup(name))); if (Array.isArray(value)) return value.map(resolveBody); if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, resolveBody(entry)])); return value; }
@@ -30,7 +31,7 @@ runtime:
       code: |
         test("Expected HTTP 201", function () { expect(res.getStatus()).to.equal(201); });
         test("VMIS success and required fields", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
-        if (res.getStatus() === 201 && res.getBody().data?.id != null) { bru.setVar("membership_id", res.getBody().data.id); } else { bru.deleteVar("membership_id"); }
+        if (res.getStatus() === 201 && res.getBody().data?.id != null) { bru.setVar("membership_id", res.getBody().data.id); bru.setVar("membership_version", res.getBody().data.version); } else { bru.deleteVar("membership_id"); }
         test("Required id", function () { expect(res.getBody().data).to.have.property("id"); });
 settings:
   encodeUrl: true

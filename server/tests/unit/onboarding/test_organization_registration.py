@@ -19,7 +19,12 @@ from app.modules.organizations.services import registration as service
 
 
 def actor(*permissions):
-    return WorkflowActor(uuid.uuid4(), frozenset(permissions), frozenset(), False)
+    return WorkflowActor(
+        uuid.uuid4(),
+        frozenset({"profile.read", "profile.update", *permissions}),
+        frozenset(),
+        False,
+    )
 
 
 def proposal(owner_id=None, **changes):
@@ -32,6 +37,15 @@ def proposal(owner_id=None, **changes):
         location_id=uuid.uuid4(),
         country_id=uuid.uuid4(),
         registration_number=None,
+        registration_status="NOT_REGISTERED",
+        registration_certificate_file_id=None,
+        registration_exemption_reason=None,
+        year_of_establishment=None,
+        acronym=None,
+        website_url=None,
+        vision=None,
+        mission=None,
+        logo_file_id=None,
         email=None,
         phone=None,
         address_text=None,
@@ -103,15 +117,18 @@ async def test_review_history_does_not_queue_another_review_hint(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_optional_organization_document_is_promoted_only_when_present():
+async def test_registration_certificate_is_promoted_only_when_present():
     files = AsyncMock()
     applicant = actor()
-    await service.attach(files, applicant, None)
+    files.promote_file.return_value = SimpleNamespace(
+        detected_mime_type="application/pdf", size_bytes=100
+    )
+    await service.attach_certificate(files, applicant, None)
     files.promote_file.assert_not_awaited()
     file_id = uuid.uuid4()
-    await service.attach(files, applicant, file_id)
+    await service.attach_certificate(files, applicant, file_id)
     files.promote_file.assert_awaited_once_with(
-        applicant, file_id, allowed_purposes={"ORGANIZATION_DOCUMENT"}
+        applicant, file_id, allowed_purposes={"ORGANIZATION_REGISTRATION_CERTIFICATE"}
     )
 
 
@@ -140,7 +157,9 @@ async def test_submit_rejects_matching_organization_without_writing(monkeypatch)
     )
     monkeypatch.setattr(service.repo, "duplicate", AsyncMock(return_value=proposal()))
     data = OrganizationRequestCreate(
-        organization_name="YDF Group", organization_type_id=uuid.uuid4()
+        registration_status="NOT_REGISTERED",
+        organization_name="YDF Group",
+        organization_type_id=uuid.uuid4(),
     )
     with pytest.raises(HTTPException) as error:
         await service.submit(db, actor(), data, AsyncMock())
@@ -160,9 +179,10 @@ async def test_submit_records_proposal_after_validating_target(monkeypatch):
     monkeypatch.setattr(service.repo, "duplicate", AsyncMock(return_value=None))
     attach = AsyncMock()
     history = AsyncMock()
-    monkeypatch.setattr(service, "attach", attach)
+    monkeypatch.setattr(service, "attach_certificate", attach)
     monkeypatch.setattr(service, "history", history)
     data = OrganizationRequestCreate(
+        registration_status="NOT_REGISTERED",
         organization_name="YDF Group",
         organization_type_id=uuid.uuid4(),
         email="contact@example.com",
@@ -185,10 +205,12 @@ async def test_submit_without_email_still_creates_proposal(monkeypatch):
     monkeypatch.setattr(service, "lock_users", AsyncMock())
     monkeypatch.setattr(service, "validate_fields", AsyncMock(return_value=None))
     monkeypatch.setattr(service.repo, "duplicate", AsyncMock(return_value=None))
-    monkeypatch.setattr(service, "attach", AsyncMock())
+    monkeypatch.setattr(service, "attach_certificate", AsyncMock())
     monkeypatch.setattr(service, "history", AsyncMock())
     data = OrganizationRequestCreate(
-        organization_name="YDF Group", organization_type_id=uuid.uuid4()
+        registration_status="NOT_REGISTERED",
+        organization_name="YDF Group",
+        organization_type_id=uuid.uuid4(),
     )
     assert (await service.submit(db, actor(), data, AsyncMock())).email is None
 
@@ -219,7 +241,7 @@ async def test_location_edit_revalidates_country(monkeypatch):
     new_location, resolved_country = uuid.uuid4(), uuid.uuid4()
     monkeypatch.setattr(service, "lock_users", AsyncMock())
     monkeypatch.setattr(service, "owned", AsyncMock(return_value=row))
-    monkeypatch.setattr(service, "attach", AsyncMock())
+    monkeypatch.setattr(service, "attach_certificate", AsyncMock())
     monkeypatch.setattr(service, "history", AsyncMock())
     validate = AsyncMock(return_value=resolved_country)
     monkeypatch.setattr(service, "validate_fields", validate)
@@ -247,7 +269,7 @@ async def test_name_edit_preserves_existing_country(monkeypatch):
     original_country = row.country_id
     monkeypatch.setattr(service, "lock_users", AsyncMock())
     monkeypatch.setattr(service, "owned", AsyncMock(return_value=row))
-    monkeypatch.setattr(service, "attach", AsyncMock())
+    monkeypatch.setattr(service, "attach_certificate", AsyncMock())
     monkeypatch.setattr(service, "history", AsyncMock())
     validate = AsyncMock(return_value=original_country)
     monkeypatch.setattr(service, "validate_fields", validate)

@@ -32,15 +32,17 @@ export const reviewConsent = async ({
   id,
   action,
   comment,
+  expected_updated_at,
 }: {
   mode: ConsentMode
   id: string
   action: "verify" | "request-revision" | "reject"
   comment?: string
+  expected_updated_at?: string
 }) =>
   (
     await request<ApiResponse<ConsentDetail>>(
       `${base(mode)}/${encodeURIComponent(id)}/${action}`,
-      { method: "POST", body: JSON.stringify({ comment }) }
+      { method: "POST", body: JSON.stringify({ comment, expected_updated_at }) }
     )
   ).data

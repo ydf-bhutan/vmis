@@ -16,6 +16,8 @@ def register_models() -> None:
         "files",
         "organizations",
         "volunteers",
+        "portfolios",
+        "portfolio_records",
         "volunteer_terms",
         "coordinators",
         "onboarding",

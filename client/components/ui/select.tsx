@@ -63,13 +63,17 @@ function SelectContent({
   className,
   children,
   searchable = false,
+  footer,
   side = "bottom",
   sideOffset = 4,
   align = "start",
   alignOffset = 0,
   alignItemWithTrigger = false,
   ...props
-}: SelectPrimitive.Popup.Props & { searchable?: boolean } & Pick<
+}: SelectPrimitive.Popup.Props & {
+  searchable?: boolean
+  footer?: ReactNode
+} & Pick<
     SelectPrimitive.Positioner.Props,
     "side" | "sideOffset" | "align" | "alignOffset" | "alignItemWithTrigger"
   >) {
@@ -130,6 +134,11 @@ function SelectContent({
               </div>
             )}
           </SelectPrimitive.List>
+          {footer && (
+            <div className="sticky bottom-0 border-t bg-popover p-1">
+              {footer}
+            </div>
+          )}
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>

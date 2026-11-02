@@ -145,6 +145,17 @@ def sanitize_html(value: str) -> str:
 def visible_text(value: str) -> str:
     class Text(HTMLParser):
         content = ""
+        block_tags = frozenset({"br", "p", "div", "h1", "h2", "h3", "li", "blockquote"})
+
+        def handle_starttag(
+            self, tag: str, attrs: list[tuple[str, str | None]]
+        ) -> None:
+            if tag in self.block_tags:
+                self.content += " "
+
+        def handle_endtag(self, tag: str) -> None:
+            if tag in self.block_tags:
+                self.content += " "
 
         def handle_data(self, data: str) -> None:
             self.content += data

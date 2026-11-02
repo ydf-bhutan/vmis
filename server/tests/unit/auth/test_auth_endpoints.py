@@ -43,6 +43,21 @@ def test_only_development_allows_missing_origin(auth_settings):
     )
 
 
+def test_verification_cookie_is_short_lived_http_only_and_secure(auth_settings):
+    response = Response()
+    router.set_verification_cookie(response, "synthetic-limited-proof", auth_settings)
+    cookie = response.headers["set-cookie"].lower()
+    for expected in (
+        "httponly",
+        "secure",
+        "samesite=lax",
+        "max-age=900",
+        "path=/api/v1/auth/email-verification",
+    ):
+        assert expected in cookie
+    assert response.headers["cache-control"] == "no-store"
+
+
 @pytest.mark.asyncio
 async def test_login_response_sets_private_scoped_cookie_without_exposing_refresh(
     monkeypatch, auth_settings, session_mock

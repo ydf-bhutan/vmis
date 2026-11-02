@@ -26,6 +26,7 @@ export type LocationCascadeSelectProps = {
   maxDepth?: number
   allowedTypeCodes?: string[]
   includeCountry?: boolean
+  layout?: "stack" | "grid"
   showPath?: boolean
   className?: string
 }
@@ -85,14 +86,11 @@ function CascadeLevel({
       : parent
         ? `Location within ${parent.name}`
         : "Administrative Area"
-  if (!query.isPending && !query.isError && !rows.length && !current)
+  if (!query.isPending && !query.isError && !rows.length && !current) {
+    if (parent && page === 1) return null
     return (
       <div className="space-y-2 text-xs text-muted-foreground">
-        <p>
-          {parent
-            ? "No active child locations have been added."
-            : "No active root locations are available."}
-        </p>
+        {!parent && <p>No active root locations are available.</p>}
         {page > 1 && (
           <Button
             type="button"
@@ -105,6 +103,7 @@ function CascadeLevel({
         )}
       </div>
     )
+  }
   return (
     <div className="min-w-0 space-y-2">
       <Choice
@@ -181,6 +180,7 @@ export function LocationCascadeSelect({
   maxDepth = 12,
   allowedTypeCodes,
   includeCountry = false,
+  layout = "stack",
   showPath = true,
   className,
 }: LocationCascadeSelectProps) {
@@ -223,7 +223,9 @@ export function LocationCascadeSelect({
     onValueChange(id, next)
   }
   return (
-    <div className={`min-w-0 space-y-4 ${className ?? ""}`}>
+    <div
+      className={`min-w-0 ${layout === "grid" ? "grid grid-cols-1 gap-4 sm:grid-cols-2" : "space-y-4"} ${className ?? ""}`}
+    >
       {includeCountry && (
         <CountrySelect
           value={countryId}
@@ -290,7 +292,9 @@ export function LocationCascadeSelect({
                 )
               )}
               {showPath && path.length > 0 && (
-                <p className="text-xs break-words text-muted-foreground">
+                <p
+                  className={`text-xs break-words text-muted-foreground ${layout === "grid" ? "col-span-full" : ""}`}
+                >
                   {[
                     hierarchy.data?.country.name,
                     ...path.map((row) => row.name),

@@ -20,6 +20,7 @@ class VolunteerConsentAction(Base):
     )
     action: Mapped[str] = mapped_column(String(30))
     comment: Mapped[str | None] = mapped_column(String(2000))
+    comment_html: Mapped[str | None] = mapped_column(String(12000))
     document_file_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("files.id", ondelete="RESTRICT")
     )

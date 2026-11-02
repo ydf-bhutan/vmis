@@ -1,10 +1,14 @@
 "use client"
 
-import { useCallback, useRef, useState, useEffect } from "react"
+import { useCallback, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { login, type VerificationSession } from "@/features/auth/api/auth-api"
+import {
+  login,
+  refreshAccessToken,
+  type VerificationSession,
+} from "@/features/auth/api/auth-api"
 import { getCurrentUser } from "@/features/users/api/users-api"
-import { getAccountSettings } from "@/features/account/api/account-api"
+import { getMyPortfolio } from "@/features/portfolios/api"
 import {
   registerAccount,
   registrationRequest,
@@ -15,6 +19,7 @@ import type {
   OnboardingStatus,
   PersonalProfile,
 } from "@/features/registration/types/api"
+import type { RegistrationOption } from "../data/registration-paths"
 
 export function useRegistrationAccount() {
   const [account, setAccount] = useState<{
@@ -23,21 +28,14 @@ export function useRegistrationAccount() {
     verified: boolean
   } | null>(null)
   const created = useRef<{ id: string; email: string } | null>(null)
-  const credentials = useRef<{ email: string; password: string } | null>(null)
   const [verification, setVerification] = useState<VerificationSession | null>(
     null
-  )
-  useEffect(
-    () => () => {
-      credentials.current = null
-    },
-    []
   )
   const queryClient = useQueryClient()
   const restore = useCallback(async () => {
     const user = await getCurrentUser()
     setRegistrationOwner(user.id)
-    const details = await getAccountSettings()
+    const details = await getMyPortfolio()
     if (details.account.id !== user.id)
       throw new Error("Your account changed. Sign in again before continuing.")
     if (!details.profile)
@@ -47,7 +45,7 @@ export function useRegistrationAccount() {
     const active = {
       id: user.id,
       email: user.email,
-      verified: Boolean(details.email_verified_at),
+      verified: details.eligibility.email_verified,
     }
     setAccount(active)
     return { account: active, profile: details.profile, details }
@@ -55,7 +53,8 @@ export function useRegistrationAccount() {
   async function register(
     kind: "volunteer" | "applicant",
     data: AccountInput,
-    onAuthenticated?: () => void
+    onAuthenticated?: () => void,
+    intent: RegistrationOption = "volunteer"
   ) {
     if (account) {
       if (!account.verified) return { account, profile: null, details: null }
@@ -69,7 +68,7 @@ export function useRegistrationAccount() {
       return {
         account: active,
         profile: await registrationRequest<PersonalProfile>("/me/profile"),
-        details: await getAccountSettings(),
+        details: await getMyPortfolio(),
       }
     }
     const email = data.email.trim().toLowerCase()
@@ -81,11 +80,10 @@ export function useRegistrationAccount() {
       throw new Error(
         "Your account was created. Sign in using the same email address to continue."
       )
-    const loginResult = await login({ email, password: data.password })
+    const loginResult = await login({ email, password: data.password }, intent)
     await queryClient.cancelQueries()
     queryClient.removeQueries()
     if (loginResult?.verificationRequired) {
-      credentials.current = { email, password: data.password }
       setVerification(loginResult)
       const active = { id: loginResult.user_id, email, verified: false }
       setAccount(active)
@@ -107,7 +105,7 @@ export function useRegistrationAccount() {
     return {
       account: active,
       profile: await registrationRequest<PersonalProfile>("/me/profile"),
-      details: await getAccountSettings(),
+      details: await getMyPortfolio(),
     }
   }
   return {
@@ -116,11 +114,8 @@ export function useRegistrationAccount() {
     restore,
     register,
     markVerified: async () => {
-      if (credentials.current) {
-        const result = await login(credentials.current)
-        if (result?.verificationRequired)
-          throw new Error("Verify your email before continuing.")
-        credentials.current = null
+      if (verification) {
+        await refreshAccessToken()
         setVerification(null)
         await queryClient.cancelQueries()
         queryClient.removeQueries()

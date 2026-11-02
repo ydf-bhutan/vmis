@@ -142,7 +142,7 @@ export function createDemoResult(request: DemoRequest): AssistantResult {
         "This is a general sample checklist, not a check of your account or an eligibility decision.",
       points: [
         "Verify the account email and complete the required personal profile fields.",
-        "Confirm the required organization affiliation and consent review under the configured programme policy.",
+        "Confirm the required organization / institution affiliation and consent review under the configured programme policy.",
         "Check event-specific eligibility, registration deadlines, and capacity. A coordinator handles any required reviews.",
       ],
       sources: [

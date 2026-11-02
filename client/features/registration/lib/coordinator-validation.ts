@@ -1,7 +1,5 @@
 import {
-  validateAccount,
   validateOrganization,
-  validatePersonal,
   validId,
   validateGeography,
 } from "@/features/registration/lib/validation"
@@ -15,15 +13,26 @@ export function validateCoordinatorStep(
   step: ApplicationStep,
   draft: CoordinatorDraft,
   kind: CoordinatorKind,
-  request: boolean
+  request: boolean,
+  hasCertificate = false
 ): ApplicationErrors {
-  if (step === "account") return validateAccount(draft)
   if (step === "details") {
-    const errors = validatePersonal(draft)
+    const errors: ApplicationErrors = {}
     if (!draft.designation.trim())
       errors.designation = "Enter your designation or position."
     return errors
   }
+  if (
+    step === "scope" &&
+    kind === "cluster" &&
+    request &&
+    draft.registrationStatus === "REGISTERED" &&
+    !hasCertificate
+  )
+    return {
+      ...validateOrganization(draft, request),
+      registrationCertificate: "Upload the registration certificate.",
+    }
   if (step === "scope")
     return kind === "cluster"
       ? validateOrganization(draft, request)

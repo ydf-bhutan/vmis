@@ -1,10 +1,11 @@
 "use client"
 
+import { StatusBadge } from "@/components/ui/status-badge"
+import { Badge } from "@/components/ui/badge"
 import Image from "next/image"
 import { EmptyState } from "@/components/empty-state"
 import type { EventStatus } from "@/features/events/api/events-api"
 import type { EventDetailsTabsContext } from "./event-details-tabs-context"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -49,7 +50,6 @@ export function EventDetailsOverviewTab({
     event,
     formatDate,
     label,
-    approvalStatusClass,
     access,
     attendanceQrs,
     downloadingAttachmentId,
@@ -222,7 +222,7 @@ export function EventDetailsOverviewTab({
             <>
               <div>
                 <p className="text-xs text-muted-foreground">
-                  Selected organizations
+                  Selected Organizations / Institutions
                 </p>
                 <p className="mt-1">
                   {event.audience_organizations
@@ -244,16 +244,13 @@ export function EventDetailsOverviewTab({
           )}
           <div>
             <p className="text-xs text-muted-foreground">Approval</p>
-            <Badge
-              variant="outline"
-              className={`mt-1 ${approvalStatusClass(event.approval_status)}`}
-            >
+            <StatusBadge className="mt-1">
               {event.approval_status === "NOT_SUBMITTED"
                 ? ["OPEN", "FULL"].includes(event.status)
                   ? "Not required"
                   : "Not submitted"
                 : label(event.approval_status)}
-            </Badge>
+            </StatusBadge>
           </div>
           {event.approval_comment && (
             <div className="sm:col-span-2">

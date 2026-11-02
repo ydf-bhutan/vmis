@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import { CatalogStatusFilter } from "@/features/catalog-management/components/catalog-status-filter"
@@ -17,7 +18,6 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 
@@ -77,6 +77,9 @@ function Content({ kind }: { kind: CatalogKind }) {
     status,
     sort_order: sortOrder,
   })
+  const hasFilters = Boolean(search.trim() || status !== "all" || page > 1)
+  const showEmptyCreate =
+    query.isSuccess && !query.data.data.length && !hasFilters
   const totalPages = Math.max(1, query.data?.meta.total_pages ?? 1)
   if (query.data && page > totalPages) setPage(totalPages)
 
@@ -149,7 +152,7 @@ function Content({ kind }: { kind: CatalogKind }) {
           />
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             <CatalogBulkActions />{" "}
-            {access.can(`${config.permission}.create`) && (
+            {!showEmptyCreate && access.can(`${config.permission}.create`) && (
               <Button
                 nativeButton={false}
                 render={<Link href={`/dashboard/${kind}/new`} />}
@@ -186,7 +189,7 @@ function Content({ kind }: { kind: CatalogKind }) {
             icon={Icon}
             title={`No ${config.plural} yet`}
             description={`No ${config.plural} have been added yet.`}
-            filtered={Boolean(search.trim() || status !== "all" || page > 1)}
+            filtered={hasFilters}
             onReset={() => {
               setSearch("")
               setStatus("all")
@@ -258,11 +261,9 @@ function Content({ kind }: { kind: CatalogKind }) {
                           }
                           aria-label={`${record.is_active ? "Deactivate" : "Activate"} ${record.name}`}
                         />
-                        <Badge
-                          variant={record.is_active ? "active" : "inactive"}
-                        >
+                        <StatusBadge>
                           {record.is_active ? "Active" : "Inactive"}
-                        </Badge>
+                        </StatusBadge>
                       </div>
                     </TableCell>
                     <TableCell>

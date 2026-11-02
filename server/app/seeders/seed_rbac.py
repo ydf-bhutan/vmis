@@ -30,6 +30,7 @@ from app.seeders.onboarding_permissions import (
     SCOPED_CONSENT_PERMISSIONS,
 )
 from app.seeders.opportunity_catalog_permissions import OPPORTUNITY_CATALOG_PERMISSIONS
+from app.seeders.portfolio_record_permissions import PORTFOLIO_RECORD_PERMISSIONS
 from app.seeders.resource_permissions import RESOURCE_PERMISSIONS
 from app.seeders.testimonial_permissions import TESTIMONIAL_PERMISSIONS
 
@@ -147,6 +148,7 @@ PERMISSIONS.update(LOCATION_PERMISSIONS)
 PERMISSIONS.update(ANNOUNCEMENT_PERMISSIONS)
 PERMISSIONS.update(RESOURCE_PERMISSIONS)
 PERMISSIONS.update(TESTIMONIAL_PERMISSIONS)
+PERMISSIONS.update(PORTFOLIO_RECORD_PERMISSIONS)
 PERMISSIONS.update(FILE_PERMISSIONS)
 PERMISSIONS.update(ONBOARDING_PERMISSIONS)
 PERMISSIONS.update(EMAIL_PERMISSIONS)
@@ -247,6 +249,11 @@ ROLE_PERMISSIONS.update(
         },
     }
 )
+for _role in ("CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"):
+    ROLE_PERMISSIONS[_role].update(
+        {"portfolio_records.read_scoped", "portfolio_records.review_scoped"}
+    )
+
 ROLE_DETAILS = {
     ADMIN_ROLE: ("Administrator", "Full system administration access."),
     COORDINATOR_ROLE: (

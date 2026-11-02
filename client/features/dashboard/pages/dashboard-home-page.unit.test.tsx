@@ -78,8 +78,8 @@ describe("dashboard home", () => {
     expect(screen.getByText("Personal details")).toBeVisible()
     expect(screen.queryByText("Guardian consent")).not.toBeInTheDocument()
     expect(
-      screen.getByRole("link", { name: "Complete participation details" })
-    ).toHaveAttribute("href", "/dashboard/participation-setup")
+      screen.getByRole("link", { name: "Complete my profile" })
+    ).toHaveAttribute("href", "/dashboard/profile")
     expect(screen.getByRole("link", { name: "Explore events" })).toBeVisible()
   })
 
@@ -101,7 +101,7 @@ describe("dashboard home", () => {
     expect(screen.getByText("Awaiting organization approval")).toBeVisible()
     expect(screen.getByText("Awaiting consent review")).toBeVisible()
     expect(
-      screen.queryByRole("link", { name: "Complete participation details" })
+      screen.queryByRole("link", { name: "Complete my profile" })
     ).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Explore events" })).toBeVisible()
   })
@@ -145,8 +145,8 @@ describe("dashboard home", () => {
       management.queryByRole("link", { name: "Discover Events" })
     ).not.toBeInTheDocument()
     expect(
-      screen.getByRole("link", { name: "Set up volunteering" })
-    ).toHaveAttribute("href", "/dashboard/participation-setup")
+      screen.getByRole("link", { name: "View my profile" })
+    ).toHaveAttribute("href", "/dashboard/profile")
     expect(screen.queryByText("Setup or review needed")).not.toBeInTheDocument()
     expect(
       screen.queryByText(/affiliation needs approval/)
@@ -198,7 +198,7 @@ describe("dashboard home", () => {
     expect(screen.getByText("Setup or review needed")).toBeVisible()
     expect(screen.getByText("Location and organization")).toBeVisible()
     expect(
-      screen.getByRole("link", { name: "Complete participation details" })
+      screen.getByRole("link", { name: "Complete my profile" })
     ).toBeVisible()
     expect(screen.getByRole("link", { name: "Explore events" })).toBeVisible()
     expect(
@@ -226,10 +226,10 @@ describe("dashboard home", () => {
     render(<DashboardHomePage />)
     expect(screen.getByText("Participation ready")).toBeVisible()
     expect(
-      screen.queryByRole("link", { name: "Complete participation details" })
+      screen.queryByRole("link", { name: "Complete my profile" })
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("link", { name: "Set up volunteering" })
+      screen.queryByRole("link", { name: "View my profile" })
     ).not.toBeInTheDocument()
   })
 
@@ -238,9 +238,7 @@ describe("dashboard home", () => {
     expect(
       screen.queryByRole("link", { name: "View my applications" })
     ).not.toBeInTheDocument()
-    expect(
-      screen.getByRole("link", { name: "Set up volunteering" })
-    ).toBeVisible()
+    expect(screen.getByRole("link", { name: "View my profile" })).toBeVisible()
     expect(
       screen.queryByText("Your management workspace")
     ).not.toBeInTheDocument()

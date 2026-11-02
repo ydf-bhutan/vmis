@@ -15,9 +15,10 @@ async def list_qualifications(
     sort_order: str = "asc",
 ) -> tuple[list[Qualification], PaginationMeta]:
     statement = select(Qualification)
-    if search:
+    term = search.strip() if search else ""
+    if term:
         statement = statement.where(
-            func.lower(Qualification.name).contains(search.lower(), autoescape=True)
+            func.lower(Qualification.name).contains(term.lower(), autoescape=True)
         )
     if active is not None:
         statement = statement.where(Qualification.is_active.is_(active))

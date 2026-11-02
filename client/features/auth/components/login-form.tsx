@@ -1,8 +1,10 @@
 "use client"
 
-import { useRef, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useQueryClient } from "@tanstack/react-query"
+import { refreshAccessToken } from "@/features/auth/api/auth-api"
 import { Eye, EyeOff } from "lucide-react"
 import { z } from "zod"
 
@@ -12,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { useLogin } from "@/features/auth/hooks/use-login"
 import type { VerificationSession } from "@/features/auth/api/auth-api"
 import { EmailVerification } from "@/features/registration/components/email-verification"
+import { registrationDestination } from "@/features/registration/data/registration-paths"
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -21,12 +24,10 @@ const loginSchema = z.object({
 export function LoginForm() {
   const router = useRouter()
   const login = useLogin()
+  const queryClient = useQueryClient()
   const [showPassword, setShowPassword] = useState(false)
   const [validationError, setValidationError] = useState("")
   const [verification, setVerification] = useState<VerificationSession | null>(
-    null
-  )
-  const pendingCredentials = useRef<{ email: string; password: string } | null>(
     null
   )
 
@@ -46,13 +47,23 @@ export function LoginForm() {
     setValidationError("")
 
     try {
-      const result = await login.mutateAsync({ email, password })
+      const requested = new URLSearchParams(window.location.search).get(
+        "application"
+      )
+      const registrationIntent =
+        requested === "cluster" || requested === "dzongkhag"
+          ? requested
+          : "volunteer"
+      const result = await login.mutateAsync({
+        email,
+        password,
+        registrationIntent,
+      })
       if (result?.verificationRequired) {
-        pendingCredentials.current = { email, password }
         setVerification(result)
         return
       }
-      router.replace("/dashboard")
+      router.replace(registrationDestination(registrationIntent))
     } catch {
       // The mutation renders the API error below the password field.
     }
@@ -64,13 +75,12 @@ export function LoginForm() {
         email={verification.email}
         verificationToken={verification.verification_token}
         onVerified={async () => {
-          if (!pendingCredentials.current)
-            throw new Error("Sign in again to continue.")
-          const result = await login.mutateAsync(pendingCredentials.current)
-          if (result?.verificationRequired)
-            throw new Error("Your email is not verified yet.")
-          pendingCredentials.current = null
-          router.replace("/dashboard")
+          await refreshAccessToken()
+          await queryClient.cancelQueries()
+          queryClient.removeQueries()
+          router.replace(
+            registrationDestination(verification.registration_intent)
+          )
         }}
       />
     )
@@ -173,7 +183,7 @@ export function LoginForm() {
       <p className="mt-5 text-center text-xs text-muted-foreground">
         Don&apos;t have an account?{" "}
         <Link
-          href="/join"
+          href="/register/volunteer"
           className="text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           Sign up

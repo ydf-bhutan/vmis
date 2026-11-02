@@ -10,6 +10,7 @@ import {
   navigationGroups,
   navigationItemVisible,
   personalItems,
+  primaryItems,
   personalizeItem,
 } from "../lib/navigation"
 
@@ -35,6 +36,7 @@ export function useNavigation() {
     .filter((group) => group.items.length > 0)
 
   return {
+    primary: primaryItems.filter(visible),
     groups,
     catalogs,
     accountId: user.data?.id,

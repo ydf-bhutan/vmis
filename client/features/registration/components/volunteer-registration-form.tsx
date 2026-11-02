@@ -1,4 +1,10 @@
 "use client"
+
+import { apiFieldErrors, focusFormError } from "@/lib/api/form-errors"
+import { organizationDraftErrorAliases } from "@/features/organizations/types/details"
+import { organizationCertificateErrors } from "@/features/organizations/schemas/organization-details-schema"
+
+import { organizationDetailsDraft } from "@/features/organizations/types/details"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { ArrowLeft, ArrowRight, Info } from "lucide-react"
@@ -10,7 +16,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { userQueryKeys } from "@/features/users/api/query-keys"
 import { accountDraft } from "../lib/account-draft"
 import { validatePersonal } from "../lib/validation"
-import type { AccountSettings } from "@/features/account/types/account"
+import type { Portfolio } from "@/features/portfolios/types"
 import { ConsentUpload } from "@/features/registration/components/consent-upload"
 import { ApplicationProgress } from "@/features/registration/components/application-progress"
 import { CoordinatorScope } from "@/features/registration/components/coordinator-scope"
@@ -66,7 +72,7 @@ export function VolunteerRegistrationForm() {
   const [restoring, setRestoring] = useState(true)
   const [restoreAttempt, setRestoreAttempt] = useState(0)
   const [restored, setRestored] = useState(false)
-  const [savedDetails, setSavedDetails] = useState<AccountSettings | null>(null)
+  const [savedDetails, setSavedDetails] = useState<Portfolio | null>(null)
   const [initialStatus, setInitialStatus] = useState<OnboardingStatus | null>(
     null
   )
@@ -136,7 +142,8 @@ export function VolunteerRegistrationForm() {
             ? {
                 organizationName: pendingOrganization.organization_name,
                 organizationType: pendingOrganization.organization_type_id,
-                organizationAddress: pendingOrganization.address_text ?? "",
+                ...organizationDetailsDraft(pendingOrganization),
+                organizationLogoFileId: pendingOrganization.logo_file_id ?? "",
                 organizationEmail: pendingOrganization.email ?? "",
                 organizationPhone: pendingOrganization.phone ?? "",
                 organizationPhoneCountry: countryForPhone(
@@ -176,7 +183,8 @@ export function VolunteerRegistrationForm() {
             ...accountDraft(active.details),
             organizationName: pendingOrganization.organization_name,
             organizationType: pendingOrganization.organization_type_id,
-            organizationAddress: pendingOrganization.address_text ?? "",
+            ...organizationDetailsDraft(pendingOrganization),
+            organizationLogoFileId: pendingOrganization.logo_file_id ?? "",
             organizationEmail: pendingOrganization.email ?? "",
             organizationPhone: pendingOrganization.phone ?? "",
             referenceNumber: pendingOrganization.registration_number ?? "",
@@ -186,7 +194,8 @@ export function VolunteerRegistrationForm() {
             key: JSON.stringify(
               organizationPayload(
                 restoredDraft,
-                pendingOrganization.supporting_file_id ?? undefined
+                pendingOrganization.registration_certificate_file_id ??
+                  undefined
               )
             ),
           }
@@ -283,6 +292,15 @@ export function VolunteerRegistrationForm() {
             independent,
             revisingConsent
           )
+    if (step === 1 && requestOrganization && !independent)
+      Object.assign(
+        nextErrors,
+        organizationCertificateErrors(
+          draft.registrationStatus,
+          organizationDocument,
+          requestCheckpoint.current?.record.registration_certificate_file_id
+        )
+      )
     setErrors(nextErrors)
     const invalid = Object.keys(nextErrors)[0]
     if (invalid) {
@@ -292,7 +310,9 @@ export function VolunteerRegistrationForm() {
             ? "consent-button"
             : invalid === "organizationId"
               ? "organization-search"
-              : invalid
+              : invalid === "registrationCertificate"
+                ? "organizationSupporting-button"
+                : invalid
         )
         ?.focus()
       return
@@ -316,7 +336,11 @@ export function VolunteerRegistrationForm() {
                 location_id: payload.location_id,
                 address_text: draft.address.trim() || null,
               }
-        await registrationRequest("/me/profile", "PATCH", fields)
+        await registrationRequest("/me/portfolio/personal", "PATCH", fields)
+        if (step === 0)
+          await registrationRequest("/me/portfolio/participation", "PATCH", {
+            qualification_id: draft.qualification || null,
+          })
         if (step === 1) {
           const current = await session.restore()
           await persistOrganization(current.account.id)
@@ -353,11 +377,11 @@ export function VolunteerRegistrationForm() {
       : draft.organizationId || null
     if (requestOrganization && !independent) {
       const fileId =
-        requestCheckpoint.current?.record.supporting_file_id ??
-        (organizationDocument
+        requestCheckpoint.current?.record.registration_certificate_file_id ??
+        (organizationDocument && draft.registrationStatus === "REGISTERED"
           ? await uploadDocument(
               organizationDocument,
-              "ORGANIZATION_DOCUMENT",
+              "ORGANIZATION_REGISTRATION_CERTIFICATE",
               ownerId
             )
           : undefined)
@@ -365,10 +389,20 @@ export function VolunteerRegistrationForm() {
       const key = JSON.stringify(payload)
       if (requestCheckpoint.current && requestCheckpoint.current.key !== key)
         throw new Error(
-          "Your organization request is saved. Continue with its saved details while it is reviewed."
+          "Your organization / institution request is saved. Continue with its saved details while it is reviewed."
         )
       organization =
-        requestCheckpoint.current?.record ?? (await submitOrganization(payload))
+        requestCheckpoint.current?.record ??
+        (await submitOrganization(payload).catch((error: unknown) => {
+          const fields = apiFieldErrors(error, organizationDraftErrorAliases)
+          if (Object.keys(fields).length) {
+            setErrors(fields)
+            setReview(false)
+            setStep(1)
+            focusFormError(fields)
+          }
+          throw error
+        }))
       requestCheckpoint.current = { key, record: organization }
       canonicalId = organization.approved_organization_id
     }
@@ -396,6 +430,15 @@ export function VolunteerRegistrationForm() {
               )
         )
     )
+    if (requestOrganization && !independent)
+      Object.assign(
+        combined,
+        organizationCertificateErrors(
+          draft.registrationStatus,
+          organizationDocument,
+          requestCheckpoint.current?.record.registration_certificate_file_id
+        )
+      )
     if (Object.keys(combined).length) {
       setErrors(combined)
       setReview(false)
@@ -428,21 +471,24 @@ export function VolunteerRegistrationForm() {
           )
         : personal
       if (Object.keys(personalChanges).length)
-        await registrationRequest("/me/profile", "PATCH", personalChanges)
+        await registrationRequest(
+          "/me/portfolio/personal",
+          "PATCH",
+          personalChanges
+        )
       const volunteer: Record<string, unknown> = {}
-      const previousVolunteer = savedDetails?.volunteer_profile
+      const previousVolunteer = savedDetails?.participation
       if (previousVolunteer?.motivation !== (draft.motivation.trim() || null))
         volunteer.motivation = draft.motivation.trim() || null
       if (previousVolunteer?.volunteer_term_id !== draft.volunteerTerm)
         volunteer.volunteer_term_id = draft.volunteerTerm
-      const education =
-        directory.data.qualifications.find(
-          (row) => row.id === draft.qualification
-        )?.name ?? null
-      if (previousVolunteer?.education_details !== education)
-        volunteer.education_details = education
+      volunteer.qualification_id = draft.qualification || null
       if (Object.keys(volunteer).length)
-        await registrationRequest("/me/volunteer-profile", "PATCH", volunteer)
+        await registrationRequest(
+          "/me/portfolio/participation",
+          "PATCH",
+          volunteer
+        )
       const { organization, membership, canonicalId } =
         await persistOrganization(ownerId)
       let savedConsent = consentCheckpoint.current ?? existingConsent
@@ -613,14 +659,15 @@ export function VolunteerRegistrationForm() {
           </p>
           {result.organization && (
             <p className="mt-3 text-sm">
-              Your organization request is{" "}
+              Your organization / institution request is{" "}
               {result.organization.status.toLowerCase()}. Affiliation can be
               completed after approval.
             </p>
           )}
           {result.membership && (
             <p className="mt-3 text-sm">
-              Organization membership: {result.membership.status.toLowerCase()}.
+              Organization / Institution membership:{" "}
+              {result.membership.status.toLowerCase()}.
             </p>
           )}
           {result.consent && (
@@ -667,7 +714,7 @@ export function VolunteerRegistrationForm() {
             {directory.error.message}
             <Button
               type="button"
-              variant="link"
+              variant="ghost"
               onClick={() => void directory.refetch()}
             >
               Try again
@@ -717,8 +764,11 @@ export function VolunteerRegistrationForm() {
                     )?.name,
                   ],
                   ["Dzongkhag", districtName],
-                  ["Organization", draft.organizationName],
-                  ["Current address", draft.address],
+                  ["Organization / Institution", draft.organizationName],
+                  [
+                    "Address details",
+                    draft.countryCode === "BT" ? null : draft.address,
+                  ],
                   [
                     "Volunteer term",
                     directory.data?.volunteerTerms.find(
@@ -751,7 +801,7 @@ export function VolunteerRegistrationForm() {
                 Your current consent is {existingConsent.status.toLowerCase()}.{" "}
                 <Button
                   type="button"
-                  variant="link"
+                  variant="ghost"
                   disabled={busy}
                   onClick={() => {
                     setConsent(null)
@@ -808,21 +858,13 @@ export function VolunteerRegistrationForm() {
           <FieldGroup>
             {step === 0 && (
               <>
-                <div className="grid gap-5 sm:grid-cols-3">
-                  {field("firstName", "First name", {
-                    required: true,
-                    maxLength: 100,
-                    autoComplete: "given-name",
-                  })}
-                  {field("middleName", "Middle name", {
-                    maxLength: 100,
-                    autoComplete: "additional-name",
-                  })}
-                  {field("lastName", "Last name", {
-                    maxLength: 100,
-                    autoComplete: "family-name",
-                  })}
-                </div>
+                <p className="text-sm text-muted-foreground">
+                  Account name:{" "}
+                  {[draft.firstName, draft.middleName, draft.lastName]
+                    .filter(Boolean)
+                    .join(" ")}
+                  . You can update your name from My profile.
+                </p>
                 <div className="grid gap-5 sm:grid-cols-2">
                   {field("gender", "Gender", {
                     required: true,
@@ -862,8 +904,8 @@ export function VolunteerRegistrationForm() {
                     onClick={() => setIndependent((current) => !current)}
                   >
                     {independent
-                      ? "Register with an organization"
-                      : "Register without an organization"}
+                      ? "Register with an organization / institution"
+                      : "Register without an organization / institution"}
                   </Button>
                 )}
                 {independent ? (
@@ -886,8 +928,16 @@ export function VolunteerRegistrationForm() {
                       update("organizationId", organization.id)
                       update("organizationName", organization.name)
                     }}
+                    onLogoChange={(id) => update("organizationLogoFileId", id)}
+                    onLogoBusyChange={setBusy}
                     supportingFile={organizationDocument}
-                    onSupportingChange={setOrganizationDocument}
+                    onSupportingChange={(file) => {
+                      setOrganizationDocument(file)
+                      setErrors((current) => ({
+                        ...current,
+                        registrationCertificate: undefined,
+                      }))
+                    }}
                     field={field}
                     districts={directory.data.districts}
                     countries={directory.data.countries}
@@ -896,10 +946,11 @@ export function VolunteerRegistrationForm() {
                     disabled={busy}
                   />
                 )}
-                {field("address", "Current address", {
-                  type: "textarea",
-                  maxLength: 2000,
-                })}
+                {draft.countryCode !== "BT" &&
+                  field("address", "Address details (optional)", {
+                    type: "textarea",
+                    maxLength: 2000,
+                  })}
               </>
             )}
             {step === 2 && (

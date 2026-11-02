@@ -4,6 +4,8 @@ The `app.modules.announcements` domain owns announcement content, status, normal
 
 Audience categories use intersection semantics and selections within a category use union semantics. Backend detail/list/download checks use effective roles, profile location ancestry, live area assignments, active organization memberships, and live organization coordinator assignments. Management access is based on current permission grants, not role labels.
 
+The list summary includes a 240-character plain-text excerpt and attachment count. Management readers also receive the audience label and criteria for their table/detail; audience-filtered users receive no audience labels or criteria. The frontend presents management summaries in a table and ordinary user summaries in a feed. The feed is not a read-receipt or notification-delivery system.
+
 The shared Files domain owns upload verification and signed downloads. Announcement records store only an immutable file reference and copied display metadata. The `ANNOUNCEMENT_ATTACHMENT` policy accepts private PDF/JPEG/PNG files up to 10 MiB or the lower global configuration limit.
 
 Scheduled publication is reconciled from PostgreSQL by the existing `vmis.notifications.tick` Celery Beat task. Each tick locks a bounded due batch using `SKIP LOCKED`; only `SCHEDULED` rows are changed, making retries safe. Production must run the existing Celery worker and Beat described in [notifications](notifications.md). Development can use the in-app notification worker. If notification workers are intentionally disabled, scheduled publication reconciliation is also disabled.

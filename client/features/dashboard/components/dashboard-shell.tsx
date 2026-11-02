@@ -38,7 +38,43 @@ type DashboardPage = {
 }
 
 const dashboardPages: DashboardPage[] = [
-  { route: "/dashboard/participation-setup", title: "Participation Details" },
+  {
+    route: "/dashboard/portfolio-review-settings",
+    title: "Skills & Achievement Verification",
+  },
+  {
+    route: "/dashboard/my-skills-achievements",
+    title: "My Skills & Achievements",
+    add: "Add submission",
+    edit: "Update submission",
+    details: "Submission details",
+  },
+  {
+    route: "/dashboard/skills-achievements-review",
+    title: "Skills & Achievements Review",
+    details: "Review submission",
+  },
+  {
+    route: "/dashboard/achievement-categories",
+    title: "Achievement Categories",
+    add: "Add category",
+    edit: "Edit category",
+  },
+  {
+    route: "/dashboard/onboarding-settings",
+    title: "Membership & Consent Settings",
+  },
+  {
+    route: "/dashboard/my-organizations",
+    title: "My Organizations / Institutions",
+    details: "Organization / Institution request",
+  },
+  {
+    route: "/dashboard/profile",
+    title: "My profile",
+    edit: "Personal details",
+  },
+  { route: "/dashboard/participation-setup", title: "My profile" },
   {
     route: "/dashboard/my-coordinator-applications",
     title: "My Coordinator Applications",
@@ -103,21 +139,21 @@ const dashboardPages: DashboardPage[] = [
   {
     route: "/dashboard/settings",
     title: "Account Settings",
-    edit: "Edit profile",
+    edit: "Change username",
     details: "Security",
   },
   { route: "/dashboard/qualifications", title: "Qualifications" },
   {
     route: "/dashboard/organizations",
     title: "Organization / Institution Management",
-    add: "Add Organization",
-    edit: "Edit Organization",
-    details: "Organization Details",
+    add: "Add Organization / Institution",
+    edit: "Edit Organization / Institution",
+    details: "Organization / Institution Details",
   },
   {
     route: "/dashboard/organization-requests",
-    title: "Organization Registration Requests",
-    details: "Organization Request",
+    title: "Organization / Institution Registration Requests",
+    details: "Organization / Institution Request",
   },
   {
     route: "/dashboard/coordinator-applications",
@@ -186,10 +222,10 @@ const dashboardPages: DashboardPage[] = [
   },
   {
     route: "/dashboard/organization-types",
-    title: "Organization/Institution Type",
-    add: "Add Organization/Institution Type",
-    edit: "Edit Organization/Institution Type",
-    details: "Organization/Institution Type Details",
+    title: "Organization / Institution Type",
+    add: "Add Organization / Institution Type",
+    edit: "Edit Organization / Institution Type",
+    details: "Organization / Institution Type Details",
   },
   {
     route: "/dashboard/resource-categories",
@@ -243,17 +279,41 @@ function DashboardHeader() {
       ? "Dashboard"
       : formatRouteName(pathname.split("/")[2] ?? "dashboard"))
 
-  const nestedTitle = isCreate
-    ? (page?.add ?? `Add ${sectionTitle}`)
-    : isEdit
-      ? roleName
-        ? `Edit ${roleName}`
-        : (page?.edit ?? `Edit ${sectionTitle}`)
-      : pathname === "/dashboard/settings/avatar"
-        ? "Profile photo"
-        : pathname === "/dashboard/settings/volunteer"
-          ? "Volunteer preferences"
-          : (page?.details ?? `${sectionTitle} Details`)
+  const applicationKind =
+    page?.route === "/dashboard/my-coordinator-applications"
+      ? pathname.split("/").at(-1)
+      : undefined
+  const profileEditorTitle = pathname.startsWith("/dashboard/profile/")
+    ? (
+        {
+          edit: "Personal details",
+          complete: "Complete your profile",
+          organization: "Join Organization / Institution",
+          programme: "Experience & involvement",
+          identity: "Edit name",
+          photo: "Profile photo",
+          participation: "Guardian consent",
+        } as Record<string, string>
+      )[pathname.split("/").at(-1) ?? ""]
+    : undefined
+  const nestedTitle =
+    (pathname.startsWith("/dashboard/my-organizations/memberships/")
+      ? "Membership details"
+      : undefined) ??
+    profileEditorTitle ??
+    (applicationKind === "cluster" || applicationKind === "dzongkhag"
+      ? `${applicationKind === "cluster" ? "Cluster" : "Dzongkhag"} Coordinator Application`
+      : isCreate
+        ? (page?.add ?? `Add ${sectionTitle}`)
+        : isEdit
+          ? roleName
+            ? `Edit ${roleName}`
+            : (page?.edit ?? `Edit ${sectionTitle}`)
+          : pathname === "/dashboard/settings/avatar"
+            ? "Profile photo"
+            : pathname === "/dashboard/settings/volunteer"
+              ? "Volunteer preferences"
+              : (page?.details ?? `${sectionTitle} Details`))
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-foreground sm:px-4 md:px-6">
@@ -296,7 +356,8 @@ function DashboardHeader() {
                 )}
               </BreadcrumbItem>
 
-              {isNested ? (
+              {isNested &&
+              pathname !== "/dashboard/my-organizations/organization" ? (
                 <>
                   <BreadcrumbSeparator />
                   <BreadcrumbItem className="min-w-0">

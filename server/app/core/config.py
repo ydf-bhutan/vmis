@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     onboarding_consent_policy: Literal["ALL", "UNDER_AGE", "NONE"] = "ALL"
     onboarding_consent_age_threshold: int = Field(default=18, ge=1, le=100)
     organization_membership_requires_verification: bool = True
+    onboarding_review_destination: Literal["COORDINATOR", "ADMIN"] = "COORDINATOR"
     onboarding_allow_independent_volunteers: bool = False
     onboarding_consent_fallback: Literal["ADMIN", "ADMIN_AND_AREA"] = "ADMIN"
     onboarding_area_can_review_organizations: bool = False

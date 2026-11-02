@@ -277,6 +277,7 @@ async def test_missing_profile_is_created_and_update_permission_is_required(work
     user = User(
         email="avatar-restricted@example.com",
         username="avatar-restricted",
+        email_verified_at=flows.now(),
         password_hash="unused",
         status=UserStatus.ACTIVE,
     )

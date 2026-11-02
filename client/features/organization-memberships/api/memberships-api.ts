@@ -4,31 +4,49 @@ import type {
   PaginatedApiResponse,
   PaginationParams,
 } from "@/lib/api/types"
-import type { Membership } from "../types/membership"
+import type { Membership, MembershipSummary } from "../types/membership"
+import type { MembershipReviewDetail } from "../types/membership-review"
 import { listQuery } from "@/features/management/lib/workflow"
 const base = "/api/v1/coordinator/organization-memberships"
+export async function getMembershipReview(id: string, signal?: AbortSignal) {
+  return (
+    await request<ApiResponse<MembershipReviewDetail>>(
+      `${base}/${encodeURIComponent(id)}`,
+      { signal }
+    )
+  ).data
+}
 export const getMemberships = (
-  filters: PaginationParams & { status?: string; organization_id?: string },
+  filters: PaginationParams & {
+    status?: string
+    organization_id?: string
+    search?: string
+  },
   signal?: AbortSignal
 ) =>
-  request<PaginatedApiResponse<Membership>>(`${base}${listQuery(filters)}`, {
-    signal,
-  })
+  request<PaginatedApiResponse<MembershipSummary>>(
+    `${base}${listQuery(filters)}`,
+    {
+      signal,
+    }
+  )
 export const reviewMembership = async ({
   id,
   action,
   comment,
+  version,
 }: {
   id: string
-  action: "approve" | "reject"
+  action: "approve" | "reject" | "request-revision"
   comment?: string
+  version: number
 }) =>
   (
     await request<ApiResponse<Membership>>(
       `${base}/${encodeURIComponent(id)}/${action}`,
       {
         method: "POST",
-        ...(action === "reject" ? { body: JSON.stringify({ comment }) } : {}),
+        body: JSON.stringify({ version, ...(comment ? { comment } : {}) }),
       }
     )
   ).data

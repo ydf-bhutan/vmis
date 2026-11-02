@@ -2,97 +2,35 @@
 
 import uuid
 from datetime import timedelta
-from types import SimpleNamespace
-
-import pytest
-from sqlalchemy import select
 
 from app.modules.onboarding.services.common import now
 from app.modules.organizations.models import OrganizationMembership
-from app.modules.users.models import User
-from app.modules.users.services.profile_catalogs import synchronize_profile
 from app.modules.volunteers.services.eligibility import calculate
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
 
 
-@pytest.mark.parametrize("selected_status", ["ACTIVE", "PENDING"])
-async def test_profile_promotes_existing_secondary_affiliation_without_duplicates(
-    workflow, selected_status
-):
+async def test_portfolio_personal_edits_do_not_modify_affiliations(workflow):
     w = workflow
-    db = w["db"]
-    user = await db.get(User, w["users"]["volunteer"])
-    await db.refresh(user, ["profile"])
-    primary_org = await flows.organization(w, name="Previous primary organization")
-    selected_org = await flows.organization(w, name="Selected secondary organization")
-    untouched_org = await flows.organization(w, name="Unchanged secondary organization")
-    primary = OrganizationMembership(
-        user_id=user.id,
-        organization_id=uuid.UUID(primary_org["id"]),
+    org = await flows.organization(w)
+    member = OrganizationMembership(
+        user_id=w["users"]["volunteer"],
+        organization_id=uuid.UUID(org["id"]),
         status="ACTIVE",
         is_primary=True,
-        joined_at=now(),
     )
-    selected = OrganizationMembership(
-        user_id=user.id,
-        organization_id=uuid.UUID(selected_org["id"]),
-        status=selected_status,
-        is_primary=False,
-        joined_at=now() if selected_status == "ACTIVE" else None,
-        approved_by_user_id=w["users"]["admin"]
-        if selected_status == "ACTIVE"
-        else None,
+    w["db"].add(member)
+    await w["db"].commit()
+    await flows.call(
+        w,
+        "PATCH",
+        "/me/portfolio/personal",
+        {"address_text": "Updated address"},
+        as_user="volunteer",
     )
-    untouched = OrganizationMembership(
-        user_id=user.id,
-        organization_id=uuid.UUID(untouched_org["id"]),
-        status="ACTIVE",
-        is_primary=False,
-    )
-    db.add_all([primary, selected, untouched])
-    await db.commit()
-    selected_id, reviewed_by = selected.id, selected.approved_by_user_id
-    data = SimpleNamespace(
-        country="Bhutan",
-        dzongkhag="Sarpang",
-        gewog="Samtenling",
-        chiwog="Samthenthang",
-        qualification=None,
-        volunteer_term="1 Year",
-        organization=selected_org["name"],
-    )
-    await synchronize_profile(db, user, data)
-    await db.commit()
-    rows = list(
-        await db.scalars(
-            select(OrganizationMembership).where(
-                OrganizationMembership.user_id == user.id
-            )
-        )
-    )
-    assert len(rows) == 3
-    assert selected.id == selected_id and selected.is_primary
-    assert selected.status == selected_status
-    assert selected.approved_by_user_id == reviewed_by
-    assert primary.status == "LEFT" and not primary.is_primary and primary.left_at
-    assert untouched.status == "ACTIVE" and not untouched.is_primary
-    # Repeating the same edit cannot create another row or reset approval.
-    await synchronize_profile(db, user, data)
-    await db.commit()
-    assert (
-        len(
-            list(
-                await db.scalars(
-                    select(OrganizationMembership).where(
-                        OrganizationMembership.user_id == user.id
-                    )
-                )
-            )
-        )
-        == 3
-    )
+    await w["db"].refresh(member)
+    assert member.status == "ACTIVE" and member.is_primary
 
 
 async def test_eligibility_prefers_active_primary_over_newer_pending_affiliation(

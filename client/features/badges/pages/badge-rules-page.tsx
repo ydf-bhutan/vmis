@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import { nextSortDirection, type SortDirection } from "@/lib/table-sort"
@@ -26,7 +27,6 @@ import {
   AlertDialogPortal,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
@@ -117,6 +117,11 @@ function Content() {
   const count = [filters.recipient, filters.measurement, filters.method].filter(
     (value) => value !== "all"
   ).length
+  const hasFilters = Boolean(
+    search.trim() || filters.status !== "all" || count > 0 || page > 1
+  )
+  const showEmptyCreate =
+    query.isSuccess && !query.data.data.length && !hasFilters
   return (
     <CatalogBulkProvider
       records={query.data?.data ?? []}
@@ -172,7 +177,7 @@ function Content() {
           </Button>
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             <CatalogBulkActions />{" "}
-            {access.can("badge_rules.create") && (
+            {!showEmptyCreate && access.can("badge_rules.create") && (
               <Button
                 nativeButton={false}
                 render={<Link href="/dashboard/badge-rules/new" />}
@@ -192,7 +197,7 @@ function Content() {
             {options.isError ? (
               <div role="alert" className="text-sm">
                 {options.error.message}
-                <Button variant="link" onClick={() => void options.refetch()}>
+                <Button variant="ghost" onClick={() => void options.refetch()}>
                   Retry filters
                 </Button>
               </div>
@@ -275,9 +280,7 @@ function Content() {
             description={
               "Recognition rules will appear here once they have been added."
             }
-            filtered={Boolean(
-              search.trim() || filters.status !== "all" || count > 0 || page > 1
-            )}
+            filtered={hasFilters}
             onReset={() => {
               setSearch("")
               setFilters({
@@ -371,11 +374,9 @@ function Content() {
                             status.mutate({ record, active })
                           }
                         />
-                        <Badge
-                          variant={record.is_active ? "active" : "inactive"}
-                        >
+                        <StatusBadge>
                           {record.is_active ? "Active" : "Inactive"}
-                        </Badge>
+                        </StatusBadge>
                       </div>
                     </TableCell>
                     <TableCell>

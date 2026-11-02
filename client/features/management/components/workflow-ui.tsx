@@ -1,5 +1,10 @@
 "use client"
 import {
+  ReviewReasonEditor,
+  ReviewContent,
+  validateReviewReason,
+} from "./review-reason"
+import {
   useId,
   useContext,
   useRef,
@@ -23,12 +28,18 @@ import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+} from "@/components/ui/accordion"
 import {
   AlertDialog,
   AlertDialogPortal,
@@ -104,7 +115,7 @@ export function Choice(props: ComponentProps<typeof ExistingChoice>) {
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="w-56 max-w-[calc(100vw-2rem)]"
+        className="w-max max-w-[calc(100vw-2rem)]"
       >
         <DropdownMenuRadioGroup
           value={props.value}
@@ -115,7 +126,7 @@ export function Choice(props: ComponentProps<typeof ExistingChoice>) {
               key={option.value}
               value={option.value}
               closeOnClick
-              className="py-2 whitespace-normal"
+              className="py-2 whitespace-normal sm:whitespace-nowrap"
             >
               {option.label}
             </DropdownMenuRadioItem>
@@ -241,33 +252,19 @@ export function ManagementPage({
   )
 }
 export function WorkflowStatus({ status }: { status: string }) {
-  if (status === "ACTIVE" || status === "INACTIVE") {
-    return (
-      <Badge variant={status === "ACTIVE" ? "active" : "inactive"}>
-        {workflowLabel(status)}
-      </Badge>
-    )
-  }
-  const color = ["APPROVED", "VERIFIED"].includes(status)
-    ? "border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300"
-    : ["PENDING", "REVISION_REQUIRED"].includes(status)
-      ? "border-amber-200/70 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"
-      : ["REJECTED", "SUSPENDED"].includes(status)
-        ? "border-red-200/70 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300"
-        : "border-border bg-muted/50 text-muted-foreground"
-  return (
-    <Badge
-      variant="outline"
-      className={`gap-1.5 rounded-md px-2 py-1 font-medium ${color}`}
-    >
-      <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
-      {workflowLabel(status)}
-    </Badge>
-  )
+  return <StatusBadge>{workflowLabel(status)}</StatusBadge>
 }
-export function DetailFields({ fields }: { fields: [string, ReactNode][] }) {
+export function DetailFields({
+  fields,
+  surface = "muted",
+}: {
+  fields: [string, ReactNode][]
+  surface?: "muted" | "card" | "plain"
+}) {
   return (
-    <dl className="grid gap-x-6 gap-y-5 rounded-xl border border-border bg-muted/10 p-4 sm:grid-cols-2 sm:p-5">
+    <dl
+      className={`grid gap-x-6 gap-y-5 sm:grid-cols-2 ${surface === "plain" ? "" : `rounded-xl border border-border p-4 sm:p-5 ${surface === "card" ? "bg-card" : "bg-muted/10"}`}`}
+    >
       {fields.map(([label, value]) => (
         <div key={label} className="min-w-0">
           <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -281,7 +278,7 @@ export function DetailFields({ fields }: { fields: [string, ReactNode][] }) {
 }
 export function Person({ name, email }: { name: string; email?: string }) {
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 items-center gap-3">
       <Avatar className="size-9 shrink-0">
         <AvatarFallback className="bg-primary/10 text-xs font-medium text-primary">
           {name
@@ -292,10 +289,14 @@ export function Person({ name, email }: { name: string; email?: string }) {
             .toUpperCase()}
         </AvatarFallback>
       </Avatar>
-      <div className="min-w-0">
-        <p className="text-sm font-medium [overflow-wrap:anywhere]">{name}</p>
+      <div className="grid min-w-0 gap-0">
+        <p className="m-0 text-sm leading-5 font-medium [overflow-wrap:anywhere]">
+          {name}
+        </p>
         {email && (
-          <p className="text-xs break-words text-muted-foreground">{email}</p>
+          <p className="m-0 text-xs leading-4 break-words text-muted-foreground">
+            {email}
+          </p>
         )}
       </div>
     </div>
@@ -356,38 +357,86 @@ export function RelatedVolunteer({
     </QueryState>
   )
 }
-export function WorkflowHistory({ actions }: { actions: WorkflowAction[] }) {
+export function WorkflowTimeline({
+  actions,
+  newestFirst = false,
+  showActors = true,
+  formatEventDate = formatDate,
+}: {
+  actions: WorkflowAction[]
+  newestFirst?: boolean
+  showActors?: boolean
+  formatEventDate?: (value: string) => string
+}) {
   return (
+    <ol className="ml-1 space-y-6 border-l border-border pl-5">
+      {[...actions]
+        .sort((a, b) =>
+          newestFirst
+            ? b.created_at.localeCompare(a.created_at)
+            : a.created_at.localeCompare(b.created_at)
+        )
+        .map((action) => (
+          <li key={action.id} className="relative min-w-0 space-y-1.5">
+            <span
+              aria-hidden="true"
+              className="absolute top-1 left-[-1.55rem] size-2.5 rounded-full border-2 border-primary bg-background"
+            />
+            <p className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
+              {workflowLabel(action.action)}
+            </p>
+            <time
+              dateTime={action.created_at}
+              className="block text-xs leading-5 text-muted-foreground"
+            >
+              {formatEventDate(action.created_at)}
+            </time>
+            {showActors && <RelatedPerson id={action.actor_user_id} />}
+            {action.comment && (
+              <div className="mt-3 min-w-0 border-l-2 border-border pl-3 text-muted-foreground">
+                <ReviewContent
+                  html={action.comment_html}
+                  text={action.comment}
+                />
+              </div>
+            )}
+          </li>
+        ))}
+    </ol>
+  )
+}
+
+export function WorkflowHistory({
+  actions,
+  collapsible = false,
+  title = "Workflow history",
+}: {
+  actions: WorkflowAction[]
+  collapsible?: boolean
+  title?: string
+}) {
+  const entries = actions.length ? (
+    <WorkflowTimeline actions={actions} newestFirst={collapsible} />
+  ) : collapsible ? (
+    <p className="text-sm text-muted-foreground">No review history yet.</p>
+  ) : (
+    <EmptyState
+      title="No workflow history yet"
+      description="Recorded changes will appear here when they are available."
+      className="py-8 sm:py-8"
+    />
+  )
+  return collapsible ? (
+    <Accordion className="rounded-xl border bg-card px-4">
+      <AccordionItem value="history">
+        <AccordionTrigger>{title}</AccordionTrigger>
+        <AccordionContent className="pb-4">{entries}</AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  ) : (
     <section className="space-y-3">
-      <h2 className="text-sm font-medium">Workflow history</h2>
-      {!actions.length ? (
-        <EmptyState
-          title="No workflow history yet"
-          description="Recorded changes will appear here when they are available."
-          className="py-8 sm:py-8"
-        />
-      ) : (
-        <ol className="space-y-4 border-l pl-4">
-          {[...actions]
-            .sort((a, b) => a.created_at.localeCompare(b.created_at))
-            .map((action) => (
-              <li key={action.id} className="space-y-1">
-                <p className="text-sm font-medium">
-                  {workflowLabel(action.action)}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {formatDate(action.created_at)}
-                </p>
-                <RelatedPerson id={action.actor_user_id} />
-                {action.comment && (
-                  <p className="text-sm break-words whitespace-pre-wrap">
-                    {action.comment}
-                  </p>
-                )}
-              </li>
-            ))}
-        </ol>
-      )}
+      <h2 className="text-sm font-medium">{title}</h2>
+      {entries}
     </section>
   )
 }
@@ -396,11 +445,13 @@ export function DocumentAction({
   label = "View Document",
   available = true,
   fileId,
+  metadataSurface = "muted",
 }: {
   path: string
   label?: string
   available?: boolean
   fileId?: string | null
+  metadataSurface?: "muted" | "card" | "plain"
 }) {
   const access = usePermissions()
   const metadata = useQuery({
@@ -447,6 +498,7 @@ export function DocumentAction({
     <div className="space-y-2">
       {access.can("files.view_all") && metadata.data && (
         <DetailFields
+          surface={metadataSurface}
           fields={[
             ["Filename", metadata.data.original_filename],
             ["Type", metadata.data.mime_type],
@@ -484,6 +536,22 @@ export function ActionMenu({
   name: string
   actions: { label: string; run: () => void; destructive?: boolean }[]
 }) {
+  const directAction =
+    actions.length === 1 && !actions[0].destructive ? actions[0] : null
+
+  if (directAction)
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`${directAction.label} ${name}`}
+        onClick={directAction.run}
+      >
+        <EllipsisVertical />
+      </Button>
+    )
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -497,7 +565,10 @@ export function ActionMenu({
       >
         <EllipsisVertical />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        className="w-max max-w-[calc(100vw-2rem)] min-w-48"
+      >
         {actions.map((action) => (
           <DropdownMenuItem
             key={action.label}
@@ -516,23 +587,31 @@ export function ReviewConfirmation({
   description,
   confirmLabel,
   reasonRequired = false,
+  richText = false,
   withComment = true,
   destructive = false,
   pending,
   onConfirm,
   onCancel,
   children,
+  wide = false,
+  commentLabel,
+  commentPlaceholder,
 }: {
   title: string
   description: string
   confirmLabel: string
   reasonRequired?: boolean
+  richText?: boolean
   withComment?: boolean
   destructive?: boolean
   pending: boolean
   onConfirm: (comment: string) => Promise<unknown>
   onCancel: () => void
   children?: ReactNode
+  wide?: boolean
+  commentLabel?: string
+  commentPlaceholder?: string
 }) {
   const [comment, setComment] = useState(""),
     [error, setError] = useState("")
@@ -541,15 +620,20 @@ export function ReviewConfirmation({
     lock = useRef(false)
   async function submit() {
     if (pending || lock.current) return
+    const rich = richText ? validateReviewReason(comment, reasonRequired) : null
+    if (rich?.error) {
+      setError(rich.error)
+      return
+    }
     const result = reviewCommentSchema.safeParse(comment)
-    if ((reasonRequired || comment.trim()) && !result.success) {
+    if (!richText && (reasonRequired || comment.trim()) && !result.success) {
       setError(result.error!.issues[0].message)
       return
     }
     lock.current = true
     setError("")
     try {
-      await onConfirm(comment.trim())
+      await onConfirm(rich ? (rich.text ? rich.html : "") : comment.trim())
       onCancel()
     } catch (cause) {
       setError(managementError(cause))
@@ -566,24 +650,41 @@ export function ReviewConfirmation({
     >
       <AlertDialogPortal>
         <AlertDialogBackdrop />
-        <AlertDialogPopup className="max-h-[calc(100svh-2rem)] overflow-y-auto">
+        <AlertDialogPopup
+          className={`max-h-[calc(100svh-2rem)] min-w-0 grid-cols-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto ${(richText || wide) && withComment ? "max-w-4xl" : ""}`}
+        >
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
           {children}
           {withComment && (
-            <div className="space-y-2">
-              <Label htmlFor={reasonId}>
-                {reasonRequired ? "Reason *" : "Comment (optional)"}
+            <div className="min-w-0 space-y-2">
+              <Label id={`${reasonId}-label`} htmlFor={reasonId}>
+                {commentLabel ??
+                  (reasonRequired ? "Reason *" : "Comment (optional)")}
               </Label>
-              <Textarea
-                id={reasonId}
-                value={comment}
-                maxLength={2000}
-                disabled={pending}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? errorId : undefined}
-                onChange={(event) => setComment(event.target.value)}
-              />
+              {richText ? (
+                <ReviewReasonEditor
+                  value={comment}
+                  onChange={setComment}
+                  id={reasonId}
+                  errorId={errorId}
+                  invalid={Boolean(error)}
+                  required={reasonRequired}
+                  disabled={pending}
+                  placeholder={commentPlaceholder}
+                />
+              ) : (
+                <Textarea
+                  className={wide ? "min-h-48 sm:min-h-56" : undefined}
+                  id={reasonId}
+                  value={comment}
+                  maxLength={2000}
+                  disabled={pending}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? errorId : undefined}
+                  onChange={(event) => setComment(event.target.value)}
+                />
+              )}
             </div>
           )}
           {error && (
@@ -591,11 +692,17 @@ export function ReviewConfirmation({
               {error}
             </p>
           )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" disabled={pending} onClick={onCancel}>
+          <div className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              className="w-full sm:w-auto"
+              variant="outline"
+              disabled={pending}
+              onClick={onCancel}
+            >
               Cancel
             </Button>
             <Button
+              className="w-full whitespace-normal sm:w-auto"
               variant={destructive ? "destructive" : "default"}
               disabled={pending}
               onClick={() => void submit()}
@@ -613,35 +720,48 @@ export function ReviewActions({
   status,
   prefix,
   positive = "approve",
+  richText = false,
+  reviewToken,
   description,
   pending,
   mutate,
   children,
+  compact = false,
+  positiveLabel,
+  heading = "Review decision",
 }: {
   status: string
   prefix: string
   positive?: "approve" | "verify"
+  richText?: boolean
+  reviewToken?: string
   description: string
   pending: boolean
   mutate: (
     action: "approve" | "verify" | "reject" | "request-revision",
-    comment: string
+    comment: string,
+    token?: string
   ) => Promise<unknown>
   children?: ReactNode
+  compact?: boolean
+  positiveLabel?: string
+  heading?: string
 }) {
   const access = usePermissions(),
     [action, setAction] = useState<
       "approve" | "verify" | "reject" | "request-revision" | null
     >(null)
+  const [token, setToken] = useState<string | undefined>(undefined)
   const choices = [
     {
       value: positive,
-      label: positive === "verify" ? "Verify Consent" : "Approve",
+      label:
+        positiveLabel ?? (positive === "verify" ? "Verify Consent" : "Approve"),
     },
     { value: "request-revision" as const, label: "Request Changes" },
     { value: "reject" as const, label: "Reject" },
   ].filter((item) => access.can(`${prefix}.${item.value.replaceAll("-", "_")}`))
-  if (!canReview(status))
+  if (!canReview(status) || (compact && !choices.length))
     return (
       <p className="text-sm text-muted-foreground">
         {status === "REVISION_REQUIRED"
@@ -651,26 +771,81 @@ export function ReviewActions({
     )
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        {choices.map((item) => (
-          <Button
-            key={item.value}
-            variant={
-              item.value === "reject"
-                ? "destructive"
-                : item.value === "request-revision"
-                  ? "outline"
-                  : "default"
-            }
-            disabled={pending}
-            onClick={() => setAction(item.value)}
-          >
-            {item.label}
-          </Button>
-        ))}
-      </div>
+      {compact ? (
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
+          <h2 className="text-base font-semibold">{heading}</h2>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            {choices
+              .filter((item) => item.value === positive)
+              .map((item) => (
+                <Button
+                  key={item.value}
+                  disabled={pending}
+                  onClick={() => {
+                    setToken(reviewToken)
+                    setAction(item.value)
+                  }}
+                >
+                  {item.label}
+                </Button>
+              ))}
+            {choices.some((item) => item.value !== positive) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  disabled={pending}
+                  render={<Button variant="ghost" />}
+                >
+                  Other actions <ChevronDown />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  {choices
+                    .filter((item) => item.value !== positive)
+                    .map((item) => (
+                      <DropdownMenuItem
+                        key={item.value}
+                        variant={
+                          item.value === "reject" ? "destructive" : "default"
+                        }
+                        onClick={() => {
+                          setToken(reviewToken)
+                          setAction(item.value)
+                        }}
+                      >
+                        {item.label}
+                      </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+        </section>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {choices.map((item) => (
+            <Button
+              key={item.value}
+              variant={
+                item.value === "reject"
+                  ? "destructive"
+                  : item.value === "request-revision"
+                    ? "outline"
+                    : "default"
+              }
+              disabled={pending}
+              onClick={() => {
+                setToken(reviewToken)
+                setAction(item.value)
+              }}
+            >
+              {item.label}
+            </Button>
+          ))}
+        </div>
+      )}
       {action && (
         <ReviewConfirmation
+          wide={compact}
+          richText={richText}
           key={action}
           title={
             choices.find((item) => item.value === action)?.label ?? "Review"
@@ -688,7 +863,7 @@ export function ReviewActions({
           reasonRequired={action !== positive}
           destructive={action === "reject"}
           pending={pending}
-          onConfirm={(comment) => mutate(action, comment)}
+          onConfirm={(comment) => mutate(action, comment, token)}
           onCancel={() => setAction(null)}
         >
           {action === positive && children}

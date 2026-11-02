@@ -13,6 +13,7 @@ export function CatalogEditorSection({
   children,
   pending = false,
   icon: Icon = MapPinned,
+  wide = false,
 }: {
   title: string
   description: string
@@ -20,6 +21,7 @@ export function CatalogEditorSection({
   children: ReactNode
   pending?: boolean
   icon?: LucideIcon
+  wide?: boolean
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -28,7 +30,7 @@ export function CatalogEditorSection({
   return (
     <section
       aria-label={title}
-      className="mx-auto w-full max-w-[900px] min-w-0"
+      className={`mx-auto w-full min-w-0 ${wide ? "max-w-[1500px]" : "max-w-[900px]"}`}
     >
       <Button variant="outline" onClick={onClose} disabled={pending}>
         <ArrowLeft className="size-4" />

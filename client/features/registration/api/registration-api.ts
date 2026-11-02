@@ -219,8 +219,12 @@ async function storagePut(
 export function uploadDocument(
   file: File,
   purpose:
-    "GUARDIAN_CONSENT" | "ORGANIZATION_DOCUMENT" | "COORDINATOR_DOCUMENT",
-  ownerId: string
+    | "GUARDIAN_CONSENT"
+    | "PORTFOLIO_EVIDENCE"
+    | "ORGANIZATION_REGISTRATION_CERTIFICATE"
+    | "COORDINATOR_DOCUMENT",
+  ownerId: string,
+  request: typeof registrationRequest = registrationRequest
 ): Promise<string> {
   const key = `${ownerId}:${purpose}`
   let cache = uploaded.get(file)
@@ -237,23 +241,19 @@ export function uploadDocument(
       !file.name.toLowerCase().endsWith(".pdf")
     )
       throw new Error("Choose a PDF no larger than 10 MB.")
-    const session = await registrationRequest<Upload>(
-      "/files/uploads",
-      "POST",
-      {
-        filename: file.name,
-        content_type: "application/pdf",
-        size_bytes: file.size,
-        purpose,
-      }
-    )
+    const session = await request<Upload>("/files/uploads", "POST", {
+      filename: file.name,
+      content_type: "application/pdf",
+      size_bytes: file.size,
+      purpose,
+    })
     if (session.upload_type === "MULTIPART") {
       const parts: { part_number: number; etag: string }[] = []
       try {
         if (!session.part_size_bytes || !session.total_parts)
           throw new Error("Upload details are incomplete.")
         for (let number = 1; number <= session.total_parts; number++) {
-          const part = await registrationRequest<Part>(
+          const part = await request<Part>(
             `/files/multipart/${session.upload_session_id}/parts/${number}/presign`,
             "POST"
           )
@@ -272,7 +272,7 @@ export function uploadDocument(
             )
           parts.push({ part_number: number, etag })
         }
-        const result = await registrationRequest<{
+        const result = await request<{
           id: string
           status: string
         }>(`/files/multipart/${session.upload_session_id}/complete`, "POST", {
@@ -282,7 +282,7 @@ export function uploadDocument(
           throw new Error("The document is not ready. Please try again.")
         return result.id
       } catch (error) {
-        await registrationRequest(
+        await request(
           `/files/multipart/${session.upload_session_id}/abort`,
           "POST"
         ).catch(() => undefined)
@@ -292,7 +292,7 @@ export function uploadDocument(
     if (!session.upload_url)
       throw new Error("The upload service did not provide an upload address.")
     await storagePut(session.upload_url, session.required_headers, file)
-    const result = await registrationRequest<{ id: string; status: string }>(
+    const result = await request<{ id: string; status: string }>(
       `/files/uploads/${session.upload_session_id}/complete`,
       "POST"
     )

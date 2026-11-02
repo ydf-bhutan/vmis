@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { StrictMode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -6,6 +6,12 @@ import { EmailVerification } from "./email-verification"
 
 const request = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/api/http", () => ({ apiRequest: request }))
+
+async function readyCodeInput() {
+  const input = await screen.findByLabelText("Verification code")
+  await waitFor(() => expect(input).toBeEnabled())
+  return input
+}
 
 beforeEach(() => {
   request.mockReset().mockResolvedValue({
@@ -29,7 +35,7 @@ describe("numeric email verification", () => {
         onVerified={verified}
       />
     )
-    const input = await screen.findByLabelText("Verification code")
+    const input = await readyCodeInput()
     expect(request).toHaveBeenCalledOnce()
     expect(input).toHaveAttribute("inputmode", "numeric")
     expect(input).toHaveAttribute("autocomplete", "one-time-code")
@@ -77,7 +83,7 @@ describe("numeric email verification", () => {
     expect(screen.getByText(/This code has expired/)).toBeVisible()
   })
 
-  it("retains a rejected code and offers continuation without replaying a consumed OTP", async () => {
+  it("offers continuation without replaying a consumed OTP after sign-in fails", async () => {
     const user = userEvent.setup()
     const verified = vi
       .fn()
@@ -90,7 +96,7 @@ describe("numeric email verification", () => {
         onVerified={verified}
       />
     )
-    await user.type(await screen.findByLabelText("Verification code"), "123456")
+    await user.type(await readyCodeInput(), "123456")
     await user.click(screen.getByRole("button", { name: "Verify email" }))
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Sign-in connection failed"
@@ -99,6 +105,60 @@ describe("numeric email verification", () => {
     await user.click(screen.getByRole("button", { name: "Continue" }))
     expect(verified).toHaveBeenCalledTimes(2)
     expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it("accepts a formatted paste with leading zeroes and verifies using Enter", async () => {
+    const user = userEvent.setup()
+    const verified = vi.fn()
+    render(
+      <EmailVerification
+        email="volunteer@example.com"
+        verificationToken="limited"
+        onVerified={verified}
+      />
+    )
+    const input = await readyCodeInput()
+    await user.click(input)
+    await user.paste("00 12-34")
+    expect(input).toHaveValue("001234")
+    await user.keyboard("{Enter}")
+    expect(request).toHaveBeenLastCalledWith(
+      "/api/v1/auth/email-verification/confirm",
+      expect.objectContaining({
+        body: JSON.stringify({
+          verification_id: "challenge-1",
+          code: "001234",
+        }),
+      })
+    )
+    expect(verified).toHaveBeenCalledOnce()
+  })
+
+  it("keeps a rejected code available to correct and retry", async () => {
+    const user = userEvent.setup()
+    const verified = vi.fn()
+    render(
+      <EmailVerification
+        email="volunteer@example.com"
+        verificationToken="limited"
+        onVerified={verified}
+      />
+    )
+    const input = await readyCodeInput()
+    await user.type(input, "123456")
+    request.mockRejectedValueOnce(new Error("Incorrect verification code"))
+    await user.click(screen.getByRole("button", { name: "Verify email" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Incorrect verification code"
+    )
+    expect(input).toHaveValue("123456")
+    expect(input).toHaveAttribute("aria-invalid", "true")
+    expect(verified).not.toHaveBeenCalled()
+    await user.clear(input)
+    await user.type(input, "001234")
+    await user.click(screen.getByRole("button", { name: "Verify email" }))
+    expect(verified).toHaveBeenCalledOnce()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
   it("requests automatically only once through Strict Mode and parent rerenders", async () => {
@@ -111,7 +171,7 @@ describe("numeric email verification", () => {
         />
       </StrictMode>
     )
-    await screen.findByLabelText("Verification code")
+    await readyCodeInput()
     rerender(
       <StrictMode>
         <EmailVerification
@@ -146,7 +206,7 @@ describe("numeric email verification", () => {
     )
     expect(request).toHaveBeenCalledOnce()
     await user.click(screen.getByRole("button", { name: "Retry sending code" }))
-    await screen.findByLabelText("Verification code")
+    await readyCodeInput()
     expect(request).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })

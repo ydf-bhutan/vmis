@@ -11,7 +11,7 @@ const blockingReasonMessages: Record<string, string> = {
   PROFILE_INCOMPLETE:
     "Complete your volunteer profile before you can register.",
   ORGANIZATION_MEMBERSHIP_NOT_ACTIVE:
-    "Your organization membership must be active before you can register.",
+    "Your organization / institution membership must be active before you can register.",
   PARENT_GUARDIAN_CONSENT_NOT_VERIFIED:
     "A parent or guardian’s consent must be verified before you can register.",
 }
@@ -40,11 +40,14 @@ function getBlockingReasonMessage(reasons: unknown): string | null {
   return `You can’t register for this event yet. ${messages.join(" ")}`
 }
 
+export type ApiValidationIssue = { loc: (string | number)[]; msg: string }
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly code?: string
+    public readonly code?: string,
+    public readonly validationErrors: readonly ApiValidationIssue[] = []
   ) {
     super(message)
     this.name = "ApiError"
@@ -174,7 +177,23 @@ export async function apiRequest<T>(
     throw new ApiError(
       getErrorMessage(payload, fallback),
       response.status,
-      code
+      code,
+      Array.isArray(detail)
+        ? detail
+            .filter((issue): issue is ApiValidationIssue =>
+              Boolean(
+                issue &&
+                typeof issue === "object" &&
+                Array.isArray(issue.loc) &&
+                issue.loc.every(
+                  (part: unknown) =>
+                    typeof part === "string" || typeof part === "number"
+                ) &&
+                typeof issue.msg === "string"
+              )
+            )
+            .map((issue) => ({ loc: issue.loc, msg: issue.msg }))
+        : []
     )
   }
 

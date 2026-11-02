@@ -1,10 +1,18 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { Building2, Check, ChevronLeft, ChevronRight, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+} from "@/components/ui/combobox"
 import {
   Field,
   FieldLabel,
@@ -12,7 +20,10 @@ import {
   FieldError,
 } from "@/components/ui/field"
 import { findOrganizations } from "@/features/registration/api/registration-api"
-import type { Organization } from "@/features/registration/types/api"
+import type {
+  DirectoryItem,
+  Organization,
+} from "@/features/registration/types/api"
 
 export function OrganizationPicker({
   locationId,
@@ -23,6 +34,9 @@ export function OrganizationPicker({
   onRequest,
   error,
   disabled = false,
+  unfiltered = false,
+  organizationTypes = [],
+  label: fieldLabel = "Organization / Institution",
 }: {
   locationId: string
   countryId: string
@@ -32,12 +46,22 @@ export function OrganizationPicker({
   onRequest: () => void
   error?: string
   disabled?: boolean
+  unfiltered?: boolean
+  organizationTypes?: DirectoryItem[]
+  label?: string
 }) {
+  const id = useId()
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [debounced, setDebounced] = useState("")
   const [page, setPage] = useState(1)
   const [localOnly, setLocalOnly] = useState(Boolean(locationId))
+  const searchCountry = unfiltered ? "" : countryId
+  const searchLocation = unfiltered || !localOnly ? "" : locationId
   const searchPending = search.trim() !== debounced
+  const unavailable = disabled || (!unfiltered && !countryId)
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search.trim()), 250)
     return () => clearTimeout(timer)
@@ -46,159 +70,291 @@ export function OrganizationPicker({
     queryKey: [
       "registration",
       "organizations",
-      countryId,
-      localOnly ? locationId : "",
+      searchCountry,
+      searchLocation,
       debounced,
       page,
     ],
     queryFn: ({ signal }) =>
-      findOrganizations(
-        localOnly ? locationId : "",
-        debounced,
-        page,
-        signal,
-        countryId
-      ),
-    enabled: Boolean(countryId) && !searchPending,
+      findOrganizations(searchLocation, debounced, page, signal, searchCountry),
+    enabled: open && !unavailable && !searchPending,
+    staleTime: 60_000,
   })
+  const loading = searchPending || results.isPending || results.isFetching
+  const ready = !loading && results.isSuccess
+  const rows = ready ? results.data.data : []
+  const meta = ready ? results.data.meta : null
+  const lastPage = Math.max(1, meta?.total_pages ?? 1)
+  // A deletion may remove the last page while the picker is open.
+  if (ready && page > lastPage) setPage(lastPage)
+  function changeSearch(value: string) {
+    setSearch(value)
+    if (value.trim() !== search.trim()) setPage(1)
+    if (listRef.current) listRef.current.scrollTop = 0
+  }
+  function changePage(next: number) {
+    setPage(next)
+    if (listRef.current) listRef.current.scrollTop = 0
+    searchRef.current?.focus()
+  }
+  const selectedLabel = selected
+    ? selectedName || "Selected organization / institution"
+    : `Search and select an ${fieldLabel.toLowerCase()}`
   return (
-    <Field data-invalid={Boolean(error)}>
-      <FieldLabel htmlFor="organization-search">Organization *</FieldLabel>
-      <Input
-        id="organization-search"
-        value={search}
-        onChange={(event) => {
-          setSearch(event.target.value)
-          setPage(1)
+    <Field data-invalid={Boolean(error)} className="min-w-0">
+      <FieldLabel htmlFor={id}>
+        {fieldLabel} <span aria-hidden="true">*</span>
+      </FieldLabel>
+      <Combobox<string>
+        items={rows.map((row) => row.id)}
+        filter={null}
+        value={selected || null}
+        open={open && !unavailable}
+        disabled={unavailable}
+        inputValue={search}
+        autoHighlight
+        itemToStringLabel={(value) =>
+          rows.find((row) => row.id === value)?.name ??
+          (value === selected ? (selectedName ?? "") : "")
+        }
+        onInputValueChange={(value, details) => {
+          if (
+            details.reason === "input-change" ||
+            details.reason === "input-clear"
+          )
+            changeSearch(value)
         }}
-        placeholder="Search approved organizations"
-        maxLength={255}
-        disabled={disabled || !countryId}
-        aria-invalid={Boolean(error)}
-        aria-describedby="organization-search-help"
-      />
-      <FieldDescription id="organization-search-help">
-        {localOnly
-          ? "Showing organizations in your selected Dzongkhag."
-          : "Showing organizations across your selected country."}{" "}
-        Organizations without a recorded location are also included. Select one
-        result to continue.
-      </FieldDescription>
-      {locationId && (
-        <Button
-          type="button"
-          variant="outline"
-          aria-pressed={localOnly}
-          disabled={disabled || searchPending}
-          onClick={() => {
-            setLocalOnly((value) => !value)
+        onOpenChange={(next) => {
+          setOpen(next)
+          if (next) {
+            changeSearch("")
             setPage(1)
-          }}
+          }
+        }}
+        onValueChange={(value) => {
+          const row = rows.find((item) => item.id === value)
+          if (row) onSelect(row)
+        }}
+      >
+        <ComboboxTrigger
+          id={id}
+          aria-label={fieldLabel}
+          aria-required="true"
+          aria-invalid={Boolean(error)}
+          aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`}
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full min-w-0 justify-between font-normal"
+            />
+          }
         >
-          {localOnly
-            ? "Search across the country"
-            : "Limit to selected Dzongkhag"}
-        </Button>
-      )}
-      {selected && selectedName && (
-        <p role="status" className="rounded-lg border bg-muted/25 p-3 text-sm">
-          Selected organization:{" "}
-          <span className="font-medium">{selectedName}</span>
-        </p>
-      )}
-      {(results.isPending || searchPending) && countryId && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading organizations…
-        </p>
-      )}
-      {results.isError && (
-        <div role="alert" className="text-sm text-destructive">
-          {results.error.message}
-          <Button
-            type="button"
-            variant="link"
-            onClick={() => void results.refetch()}
-          >
-            Try again
-          </Button>
-        </div>
-      )}
-      {results.data && (
-        <>
-          <RadioGroup
-            disabled={disabled || searchPending || results.isFetching}
-            value={selected}
-            onValueChange={(id) => {
-              const organization = results.data.data.find(
-                (item) => item.id === id
-              )
-              if (organization) onSelect(organization)
-            }}
-            aria-label="Organization search results"
-          >
-            {results.data.data.map((organization) => (
-              <FieldLabel
-                key={organization.id}
-                htmlFor={`organization-${organization.id}`}
-              >
-                <RadioGroupItem
-                  id={`organization-${organization.id}`}
-                  value={organization.id}
-                />
-                {organization.name}
-              </FieldLabel>
-            ))}
-          </RadioGroup>
-          {!results.data.data.length && (
-            <p
-              role="status"
-              className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground"
-            >
-              {localOnly
-                ? "No matching approved organization in this Dzongkhag. Try searching across the country or request to add yours below."
-                : "No matching approved organization. Try a different name or request to add yours below."}
-            </p>
+          {selected ? (
+            <Check aria-hidden="true" className="shrink-0 text-primary" />
+          ) : (
+            <Building2
+              aria-hidden="true"
+              className="shrink-0 text-muted-foreground"
+            />
           )}
-          {(page > 1 || results.data.meta.has_next) && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className={`min-w-0 flex-1 truncate text-left ${selected ? "" : "text-muted-foreground"}`}
+            title={selected ? selectedLabel : undefined}
+          >
+            {selectedLabel}
+          </span>
+        </ComboboxTrigger>
+        <ComboboxContent
+          initialFocus={searchRef}
+          className="flex max-h-[min(26rem,var(--available-height))] max-w-[calc(100vw-2rem)] min-w-0 flex-col"
+        >
+          <ComboboxInput
+            ref={searchRef}
+            showTrigger={false}
+            aria-label="Search organizations / institutions"
+            placeholder="Search by organization / institution name or acronym…"
+            maxLength={255}
+            autoComplete="off"
+          />
+          {!unfiltered && locationId && (
+            <div className="px-2 pt-2">
               <Button
                 type="button"
+                size="sm"
                 variant="outline"
-                disabled={
-                  disabled || page === 1 || results.isFetching || searchPending
-                }
-                onClick={() => setPage((current) => current - 1)}
+                aria-pressed={localOnly}
+                disabled={loading && !results.isPending}
+                onClick={() => {
+                  setLocalOnly((current) => !current)
+                  setPage(1)
+                  searchRef.current?.focus()
+                }}
               >
-                Previous results
-              </Button>
-              <span className="text-xs text-muted-foreground">Page {page}</span>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={
-                  disabled ||
-                  !results.data.meta.has_next ||
-                  results.isFetching ||
-                  searchPending
-                }
-                onClick={() => setPage((current) => current + 1)}
-              >
-                More results
+                {localOnly
+                  ? "Search across the country"
+                  : "Limit to selected Dzongkhag"}
               </Button>
             </div>
           )}
-        </>
-      )}
-      {error && <FieldError>{error}</FieldError>}
-      <Button
-        type="button"
-        variant="link"
-        className="self-start"
-        onClick={onRequest}
-        disabled={disabled || !countryId}
-      >
-        Request to add an organization
-      </Button>
+          {loading && (
+            <div
+              className="space-y-2 p-3"
+              role="status"
+              aria-label="Loading organizations / institutions"
+            >
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+              <span className="sr-only">
+                Loading Organizations / Institutions…
+              </span>
+            </div>
+          )}
+          {!loading && results.isError && (
+            <div role="alert" className="space-y-2 p-3 text-sm">
+              <p>Organizations / Institutions could not be loaded.</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void results.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+          {ready && !rows.length && (
+            <div className="space-y-3 p-4">
+              <p role="status" className="text-sm text-muted-foreground">
+                {debounced
+                  ? "No matching organizations / institutions. Try another name or request to add yours below."
+                  : "No approved organizations / institutions found. You can request to add yours below."}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setOpen(false)
+                  onRequest()
+                }}
+              >
+                <Plus aria-hidden="true" />
+                Request a new Organization / Institution
+              </Button>
+            </div>
+          )}
+          <ComboboxList
+            ref={listRef}
+            aria-label="Organization / Institution search results"
+            aria-busy={loading}
+            className="max-h-none min-h-0 flex-1"
+            data-lenis-prevent
+          >
+            {(value: string) => {
+              const row = rows.find((item) => item.id === value)!
+              const type = organizationTypes.find(
+                (item) => item.id === row.organization_type_id
+              )?.name
+              const detail = [
+                type,
+
+                row.registration_number
+                  ? `Registration: ${row.registration_number}`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+              return (
+                <ComboboxItem
+                  key={value}
+                  value={value}
+                  className="items-start py-2.5"
+                  aria-label={row.name}
+                >
+                  <Building2
+                    aria-hidden="true"
+                    className="mt-0.5 shrink-0 text-muted-foreground"
+                  />
+                  <div className="min-w-0">
+                    <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">
+                      {row.name}
+                    </span>
+                    {detail && (
+                      <span className="mt-0.5 line-clamp-2 text-xs [overflow-wrap:anywhere] text-muted-foreground">
+                        {detail}
+                      </span>
+                    )}
+                  </div>
+                </ComboboxItem>
+              )
+            }}
+          </ComboboxList>
+          {meta && (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t p-2">
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-xs text-muted-foreground"
+              >
+                {meta.total_items
+                  ? `${(page - 1) * meta.page_size + 1}–${Math.min(page * meta.page_size, meta.total_items)} of ${meta.total_items}`
+                  : "0 organizations / institutions"}
+                {meta.total_pages > 1 && (
+                  <span className="block">
+                    Page {page} of {meta.total_pages}
+                  </span>
+                )}
+              </p>
+              {meta.total_pages > 1 && (
+                <div className="flex gap-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Previous organization / institution page"
+                    disabled={!meta.has_previous}
+                    onClick={() => changePage(page - 1)}
+                  >
+                    <ChevronLeft />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Next organization / institution page"
+                    disabled={!meta.has_next}
+                    onClick={() => changePage(page + 1)}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </ComboboxContent>
+      </Combobox>
+      <FieldDescription id={`${id}-help`}>
+        {selected
+          ? "Your selection is kept while you search other results."
+          : `Choose the ${fieldLabel.toLowerCase()} you belong to.`}
+      </FieldDescription>
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <span className="text-xs text-muted-foreground">
+          Can&apos;t find your Organization / Institution?
+        </span>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={onRequest}
+          disabled={unavailable}
+        >
+          <Plus aria-hidden="true" />
+          Request to add an Organization / Institution
+        </Button>
+      </div>
     </Field>
   )
 }

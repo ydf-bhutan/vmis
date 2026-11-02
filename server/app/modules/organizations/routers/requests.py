@@ -68,12 +68,20 @@ async def submit(
     ),
 )
 async def my_requests(
+    status: Literal["PENDING", "APPROVED", "REJECTED", "REVISION_REQUIRED", "CANCELLED"]
+    | None = None,
+    search: str | None = Query(None, max_length=255),
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
+    actor.require("profile.read")
     rows, meta = await repo.requests_list(
-        db, pagination, applicant_user_id=actor.user_id
+        db,
+        pagination,
+        applicant_user_id=actor.user_id,
+        status=status,
+        search=search.strip() if search and search.strip() else None,
     )
     return {"data": rows, "meta": meta}
 

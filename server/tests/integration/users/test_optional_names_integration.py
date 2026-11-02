@@ -5,7 +5,7 @@ import uuid
 import pytest
 
 from app.modules.auth.services.security import create_access_token
-from app.modules.users.models import UserProfile
+from app.modules.users.models import User, UserProfile
 from app.modules.volunteers.services.eligibility import calculate
 from tests.support import onboarding as flows
 
@@ -45,6 +45,9 @@ async def test_registration_accepts_omitted_null_and_blank_optional_names(
     identifier = uuid.UUID(row["id"])
     profile = await w["db"].get(UserProfile, identifier)
     assert profile.last_name is None and profile.middle_name == expected_middle
+    user = await w["db"].get(User, identifier)
+    user.email_verified_at = flows.now()
+    await w["db"].commit()
     w["headers"]["single"] = {
         "Authorization": "Bearer " + create_access_token(identifier, w["settings"])
     }

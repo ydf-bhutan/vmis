@@ -8,7 +8,11 @@ from app.shared.workflow_schemas import Read
 
 JobStatus = Literal["PENDING", "PROCESSING", "SENT", "FAILED", "CANCELLED"]
 TemplateName = Literal[
-    "TRANSACTIONAL", "EMAIL_VERIFICATION", "WORKFLOW_NOTIFICATION", "ACCOUNT_ACTION", "NOTIFICATION"
+    "TRANSACTIONAL",
+    "EMAIL_VERIFICATION",
+    "WORKFLOW_NOTIFICATION",
+    "ACCOUNT_ACTION",
+    "NOTIFICATION",
 ]
 
 
@@ -19,7 +23,12 @@ class EmailInput(BaseModel):
 class TransactionalContent(EmailInput):
     subject: str = Field(min_length=1, max_length=200)
     text: str = Field(min_length=1, max_length=100000)
-    html: str | None = Field(default=None, max_length=100000)
+    html: str | None = Field(
+        default=None,
+        max_length=100000,
+        deprecated=True,
+        description="Legacy input accepted for compatibility. Outbound HTML is generated from text using the shared VMIS template.",
+    )
 
     @field_validator("subject")
     @classmethod

@@ -1,11 +1,12 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { ApiError } from "@/lib/api/http"
 import {
   getManagedResource,
+  getResourceFilterCategories,
   getResourceOptions,
   listManagedResources,
 } from "../api/resources-api"
@@ -22,12 +23,30 @@ function retry(count: number, error: Error) {
   )
 }
 
-export function useManagedResources(filters: ResourceFilters) {
+export function useManagedResources(filters: ResourceFilters, enabled = true) {
   const owner = useCurrentUser().data?.id
   return useQuery({
     queryKey: [...resourceKeys.all, owner, "list", filters],
     queryFn: ({ signal }) => listManagedResources(filters, signal),
-    enabled: Boolean(owner),
+    enabled: Boolean(owner && enabled),
+    retry,
+  })
+}
+
+export function useInfiniteManagedResources(
+  filters: ResourceFilters,
+  enabled = true
+) {
+  const owner = useCurrentUser().data?.id
+  const listFilters = { ...filters, page: 1 }
+  return useInfiniteQuery({
+    queryKey: [...resourceKeys.all, owner, "infinite-list", listFilters],
+    queryFn: ({ pageParam, signal }) =>
+      listManagedResources({ ...filters, page: pageParam }, signal),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.has_next ? lastPage.meta.page + 1 : undefined,
+    enabled: Boolean(owner && enabled),
     retry,
   })
 }
@@ -47,6 +66,20 @@ export function useResourceOptions(enabled = true) {
   return useQuery({
     queryKey: [...resourceKeys.all, owner, "options"],
     queryFn: ({ signal }) => getResourceOptions(signal),
+    enabled: Boolean(owner && enabled),
+    retry,
+  })
+}
+
+export function useResourceFilterCategories(search: string, enabled = true) {
+  const owner = useCurrentUser().data?.id
+  return useInfiniteQuery({
+    queryKey: [...resourceKeys.all, owner, "filter-categories", search],
+    queryFn: ({ pageParam, signal }) =>
+      getResourceFilterCategories(pageParam, search, signal),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.has_next ? lastPage.meta.page + 1 : undefined,
     enabled: Boolean(owner && enabled),
     retry,
   })

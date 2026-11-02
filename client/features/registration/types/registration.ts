@@ -15,7 +15,9 @@ export type PersonalDraft = {
   password: string
   confirmPassword: string
 }
-export type OrganizationDraft = {
+import type { OrganizationDetailsDraft } from "@/features/organizations/types/details"
+
+export type OrganizationDraft = OrganizationDetailsDraft & {
   country: string
   countryCode: string
   dzongkhag: string
@@ -24,7 +26,7 @@ export type OrganizationDraft = {
   organizationId: string
   organizationName: string
   organizationType: string
-  organizationAddress: string
+  organizationLogoFileId: string
   organizationEmail: string
   organizationPhone: string
   organizationPhoneCountry: CountryCode
@@ -42,5 +44,8 @@ export type RegistrationDraft = PersonalDraft &
     guardianEmail: string
   }
 export type RegistrationErrors = Partial<
-  Record<keyof RegistrationDraft | "consent", string>
+  Record<
+    keyof RegistrationDraft | "consent" | "registrationCertificate",
+    string
+  >
 >

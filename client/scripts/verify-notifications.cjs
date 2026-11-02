@@ -207,6 +207,24 @@ async function main() {
           exact: true,
         })
         .waitFor()
+      const popup = page.locator('[data-slot="popover-content"]')
+      const details = popup.getByText("View details", { exact: true }).first()
+      await details.hover()
+      assert.equal(
+        await details.evaluate(
+          (node) => getComputedStyle(node).textDecorationLine
+        ),
+        "none"
+      )
+      const viewAll = popup.getByText("View all notifications", { exact: true })
+      await viewAll.hover()
+      assert.equal(
+        await viewAll.evaluate(
+          (node) => getComputedStyle(node).textDecorationLine
+        ),
+        "none"
+      )
+      checks += 2
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth > innerWidth
@@ -290,7 +308,7 @@ async function main() {
     checks++
     await page.getByRole("button", { name: "Unread", exact: true }).click()
     await page
-      .getByRole("heading", { name: "You’re all caught up", exact: true })
+      .getByRole("heading", { name: "You're all caught up", exact: true })
       .waitFor()
     checks++
     assert.deepEqual(errors, [])
@@ -304,14 +322,12 @@ async function main() {
     })
     console.error(
       "Rendered switches:",
-      await page
-        .getByRole("switch")
-        .evaluateAll((nodes) =>
-          nodes.map((node) => ({
-            label: node.getAttribute("aria-label"),
-            html: node.outerHTML,
-          }))
-        )
+      await page.getByRole("switch").evaluateAll((nodes) =>
+        nodes.map((node) => ({
+          label: node.getAttribute("aria-label"),
+          html: node.outerHTML,
+        }))
+      )
     )
     console.error("Page errors:", errors)
     throw error

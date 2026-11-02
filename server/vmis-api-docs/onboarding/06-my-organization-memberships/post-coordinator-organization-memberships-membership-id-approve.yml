@@ -5,16 +5,24 @@ info:
 http:
   method: POST
   url: '{{base_url}}/coordinator/organization-memberships/{{membership_id}}/approve'
-  headers: []
+  headers:
+    - name: Content-Type
+      value: application/json
   auth:
     type: bearer
     token: '{{cluster_coordinator_token}}'
+  body:
+    type: json
+    data: |-
+      {"version": {{membership_version}}}
 runtime:
   scripts:
     - type: before-request
       code: |
         const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
-        for (const name of ["base_url", "cluster_coordinator_token", "membership_id"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
+        if (!Number.isInteger(Number(lookup("membership_version"))) || Number(lookup("membership_version")) < 1) throw new Error("Read the current request version before reviewing.");
+        for (const name of ["base_url", "cluster_coordinator_token", "membership_id", "membership_version"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
+        req.setBody({version: Number(lookup("membership_version"))});
     - type: tests
       code: |
         test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
@@ -30,6 +38,8 @@ docs: |
   # POST /coordinator/organization-memberships/{membership_id}/approve
 
 
+
+  Read GET /coordinator/organization-memberships/{membership_id} first and set membership_version to its current version. Decisions reject stale versions with 409. Runtime settings may restrict reviews to administrators; use an authorized admin token when configured. Rich reasons have 2,000 normalized text / 12,000 HTML character and 32 nesting limits. See docs/MEMBERSHIP_REVIEW.md.
 
   ## Authorization and workflow
 

@@ -8,6 +8,8 @@ from app.shared.workflow_schemas import ActionRead, Input, PatchInput, Read
 
 
 class CoordinatorApplicationCreate(Input):
+    draft_id: uuid.UUID | None = None
+    draft_version: int | None = Field(None, ge=1)
     application_type: Literal["ORGANIZATION", "ADMINISTRATIVE_AREA"]
     organization_id: uuid.UUID | None = None
     organization_registration_request_id: uuid.UUID | None = None
@@ -20,6 +22,8 @@ class CoordinatorApplicationCreate(Input):
 
     @model_validator(mode="after")
     def target_shape(self) -> Self:
+        if (self.draft_id is None) != (self.draft_version is None):
+            raise ValueError("Draft ID and version must be supplied together")
         if self.application_type == "ORGANIZATION":
             if self.administrative_area_id or bool(self.organization_id) == bool(
                 self.organization_registration_request_id

@@ -1,4 +1,6 @@
+import io
 import uuid
+import zipfile
 from datetime import UTC, datetime
 
 import pytest
@@ -11,6 +13,7 @@ from app.modules.files.schemas import MultipartComplete, UploadCreate
 from app.modules.files.services.validation import (
     content_disposition,
     detect_mime,
+    detect_resource_document_mime,
     object_keys,
     safe_filename,
     validate_request,
@@ -75,6 +78,45 @@ def test_actual_signatures(body, mime):
 def test_html_disguised_as_image_rejected():
     with pytest.raises(HTTPException):
         detect_mime(b"<html><script>alert(1)</script></html>")
+
+
+@pytest.mark.parametrize(
+    "part,mime,main_type",
+    [
+        (
+            "word/document.xml",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+        ),
+        (
+            "xl/workbook.xml",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+        ),
+        (
+            "ppt/presentation.xml",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml",
+        ),
+    ],
+)
+def test_supported_office_package_signatures(part, mime, main_type):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "[Content_Types].xml",
+            f'<Types><Override PartName="/{part}" ContentType="{main_type}" /></Types>',
+        )
+        archive.writestr(part, "<document />")
+    assert detect_resource_document_mime(buffer.getvalue(), mime) == mime
+
+
+def test_invalid_office_package_rejected():
+    with pytest.raises(HTTPException, match="document package is invalid"):
+        detect_resource_document_mime(
+            b"not a zip",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
 
 
 @pytest.mark.parametrize(

@@ -39,7 +39,7 @@ function CatalogHub() {
         <PageTitle icon={Shapes}>Categories &amp; Frameworks</PageTitle>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           Manage the shared choices and frameworks used across volunteer
-          profiles, organizations and activities.
+          profiles, organizations / institutions and activities.
         </p>
       </div>
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

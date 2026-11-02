@@ -28,6 +28,12 @@ from app.modules.organizations.schemas import (
     OrganizationRequestResponse,
     OrganizationRequestUpdate,
 )
+from app.modules.organizations.schemas.details import DETAIL_FIELDS
+from app.modules.organizations.services.details import (
+    attach_certificate,
+    validate_details,
+)
+from app.modules.organizations.services.logos import attach_logo
 from app.modules.organizations.services.organizations import (
     active_organization,
     validate_fields,
@@ -53,6 +59,7 @@ async def detail(db: AsyncSession, row: Request) -> OrganizationRequestResponse:
 async def owned(
     db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID, *, lock: bool = False
 ) -> Request:
+    actor.require("profile.read")
     row = found(
         await repo.get(db, Request, identifier, lock=lock), "Organization request"
     )
@@ -103,8 +110,15 @@ async def history(
     previous: str | None = None,
 ) -> None:
     snapshot = {
+        **{
+            name: str(getattr(row, name))
+            if name == "registration_certificate_file_id" and getattr(row, name)
+            else getattr(row, name)
+            for name in DETAIL_FIELDS
+        },
         "status": row.status,
         "from": previous,
+        "logo_file_id": str(row.logo_file_id) if row.logo_file_id else None,
         "supporting_file_id": str(row.supporting_file_id)
         if row.supporting_file_id
         else None,
@@ -150,46 +164,50 @@ async def history(
         )
 
 
-async def attach(
-    files: FileService, actor: WorkflowActor, identifier: uuid.UUID | None
-) -> None:
-    if identifier:
-        await files.promote_file(
-            actor, identifier, allowed_purposes={"ORGANIZATION_DOCUMENT"}
-        )
-
-
 async def submit(
     db: AsyncSession,
     actor: WorkflowActor,
     data: OrganizationRequestCreate,
     files: FileService,
 ) -> Request:
+    actor.require("profile.read")
+    actor.require("profile.update")
     async with mutation(db):
-        await lock_users(db, actor.user_id)
-        country_id = await validate_fields(
-            db, data.organization_type_id, data.location_id, data.country_id
+        return await apply_submission(db, actor, data, files)
+
+
+async def apply_submission(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    data: OrganizationRequestCreate,
+    files: FileService,
+) -> Request:
+    """Apply a proposal inside the caller-owned transaction."""
+    await lock_users(db, actor.user_id)
+    country_id = await validate_fields(
+        db, data.organization_type_id, data.location_id, data.country_id
+    )
+    if await repo.duplicate(
+        db,
+        data.organization_name,
+        data.organization_type_id,
+        data.location_id,
+        data.registration_number,
+        country_id=country_id,
+    ):
+        raise HTTPException(
+            409, "An organization matching this proposal already exists"
         )
-        if await repo.duplicate(
-            db,
-            data.organization_name,
-            data.organization_type_id,
-            data.location_id,
-            data.registration_number,
-            country_id=country_id,
-        ):
-            raise HTTPException(
-                409, "An organization matching this proposal already exists"
-            )
-        await attach(files, actor, data.supporting_file_id)
-        values = data.model_dump()
-        values["country_id"] = country_id
-        if values["email"]:
-            values["email"] = str(values["email"])
-        row = Request(**values, applicant_user_id=actor.user_id, submitted_at=now())
-        db.add(row)
-        await db.flush()
-        await history(db, actor, row, "SUBMITTED")
+    await attach_certificate(files, actor, data.registration_certificate_file_id)
+    await attach_logo(files, actor, data.logo_file_id)
+    values = data.model_dump()
+    values["country_id"] = country_id
+    if values["email"]:
+        values["email"] = str(values["email"])
+    row = Request(**values, applicant_user_id=actor.user_id, submitted_at=now())
+    db.add(row)
+    await db.flush()
+    await history(db, actor, row, "SUBMITTED")
     return row
 
 
@@ -200,20 +218,23 @@ async def edit(
     data: OrganizationRequestUpdate,
     files: FileService,
 ) -> Request:
+    actor.require("profile.update")
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await owned(db, actor, identifier, lock=True)
         if row.status != "REVISION_REQUIRED":
             raise HTTPException(409, "Only revision-required requests can be edited")
-        await attach(
-            files,
-            actor,
-            data.supporting_file_id
-            if "supporting_file_id" in data.model_fields_set
-            else None,
-        )
+        if (
+            "logo_file_id" in data.model_fields_set
+            and data.logo_file_id != row.logo_file_id
+        ):
+            await attach_logo(files, actor, data.logo_file_id)
         await history(db, actor, row, "UPDATED")  # preserve previous document reference
+        previous_certificate = row.registration_certificate_file_id
         changes(row, data.model_dump(exclude_unset=True))
+        validate_details(row, require_status=True)
+        if row.registration_certificate_file_id != previous_certificate:
+            await attach_certificate(files, actor, row.registration_certificate_file_id)
         if (
             "location_id" in data.model_fields_set
             and "country_id" not in data.model_fields_set
@@ -230,6 +251,7 @@ async def edit(
 async def owner_action(
     db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID, action: str
 ) -> Request:
+    actor.require("profile.update")
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await owned(db, actor, identifier, lock=True)
@@ -241,6 +263,7 @@ async def owner_action(
             else {"PENDING", "REVISION_REQUIRED"},
         )
         if action == "RESUBMITTED":
+            validate_details(row, require_status=True)
             await validate_fields(
                 db, row.organization_type_id, row.location_id, row.country_id
             )
@@ -277,6 +300,7 @@ async def review(
             raise HTTPException(409, f"Cannot transition {row.status} to {target}")
         previous = row.status
         if target == "APPROVED":
+            validate_details(row, require_status=True)
             await validate_fields(
                 db, row.organization_type_id, row.location_id, row.country_id
             )
@@ -304,6 +328,7 @@ async def review(
                 )
             else:
                 org = Organization(
+                    **{name: getattr(row, name) for name in DETAIL_FIELDS},
                     name=row.organization_name,
                     organization_type_id=row.organization_type_id,
                     location_id=row.location_id,
@@ -311,7 +336,7 @@ async def review(
                     registration_number=row.registration_number,
                     email=row.email,
                     phone=row.phone,
-                    address_text=row.address_text,
+                    logo_file_id=row.logo_file_id,
                     created_by_user_id=row.applicant_user_id,
                     approved_by_user_id=actor.user_id,
                     approved_at=now(),

@@ -6,6 +6,12 @@ Notifications owns workflow fanout, in-app receipts, preference policy, real-tim
 
 Generic `NotificationService.send` writes common content once, bounded unique receipts and email jobs in the caller's transaction. Workflow events remain a transactional outbox; one dispatcher processes both channels in resumable recipient batches and then marks processing complete. Email verification and invitations/recovery retain their specialized templates and derive private tokens only while rendering.
 
+All email families use the shared [email templates](email-templates.md): minimal
+VMIS/YDF branding, readable HTML and matching plain text, purpose-specific next
+steps, and Bhutan-time expiry. OTPs are single selectable six-digit strings;
+custom clipboard buttons are omitted because mail-client scripting support is
+not reliable. The preview gallery uses synthetic content and sends no email.
+
 Celery tasks carry IDs and publication tokens. PostgreSQL remains authoritative for pending jobs, idempotency, attempt/lease ownership, quota reservations and terminal state. A short broker reservation commits before Redis publication; failed/lost publication is retried after its reservation expires. Duplicate or stale Celery messages cannot claim a new publication token. Sender-wide rate/daily limits and current recipient/challenge/reviewer checks happen before SMTP. Network sending holds no database transaction.
 
 SSE uses authenticated fetch streaming and a multiplexed Redis subscription per API process. Inbox records are persistent; Pub/Sub is only an update hint. REST reconciliation recovers missed hints. Queries use account-specific cache keys and keyset pagination; a partial unread index and bounded retention indexes avoid full-history queries. Slow-client hints coalesce, stream counts are capped, preference queries load on demand, and incoming hints refresh inbox/counts without repeatedly loading preferences.

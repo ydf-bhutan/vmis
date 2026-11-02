@@ -11,6 +11,18 @@ same panel and accepts `emptyTitle`, `emptyIcon`, `emptyMessage` and `emptyActio
 Loading and failures retain their existing feedback and retry controls. Compact
 selector messages and terminal tree nodes keep their contextual presentation.
 
+When the empty panel offers Add, Create or Join, hide the duplicate primary
+toolbar action. Keep search, filters and unrelated actions such as refresh or
+import available. Restore the toolbar primary action when records are present
+or the list is loading or has failed. For filtered results with no matches,
+the panel offers Clear filters and the primary action stays in the toolbar.
+Apply the same permission checks to both placements. This convention applies
+across dashboard lists and personal workspaces, including Categories & Frameworks,
+Locations, Users, Roles & Permissions, Announcements, Resources, Events,
+Organizations, Coordinators, My organizations and My coordinator applications.
+Application choices move into the initial empty panel when both submitted
+applications and saved drafts have loaded successfully and neither has records.
+
 ## List toolbar placement
 
 List pages use `components/list-toolbar.tsx`, either directly or through
@@ -19,6 +31,32 @@ bulk and create actions form a right-aligned group, with the primary action last
 The toolbar sits below the title and description. Actions keep their right
 alignment when controls wrap on smaller screens. `ManagementPage` contains the
 heading; pass create actions to `FilterBar.action` rather than the heading.
+
+## Coordinator and organization review pages
+
+Coordinator applications and organization registration requests use the centered
+900px `CatalogEditorSection` layout with normal page scrolling and no outer card.
+A compact summary shows identity, status and submission date once. Supporting
+application/organization fields and newest-first review history use shadcn
+accordions, collapsed by default. Documents remain available without opening the
+profile details; fields inside section surfaces have no nested border/background.
+
+`ReviewActions` opts into `compact` for these pages: a labeled approval button and
+an **Other actions** menu for permitted revision/rejection actions. Confirmations
+retain required plain-text reasons, failure recovery and wider writing space.
+These APIs accept plain-text review comments; their contracts are unchanged.
+Organization duplicate linking remains inside approval only. Coordinator approval
+still uses the existing atomic endpoint, self-review stays hidden, and a linked
+organization request opens its own review with Back returning to the application.
+Applicant identity/photos remain limited to existing authorized projections; no
+broader account or private-file access is introduced.
+
+Focused integration coverage lives in
+`tests/integration/users/application-request-review.integration.test.tsx`. Run
+`MANAGEMENT_REVIEW_ONLY=1 node scripts/verify-management.cjs --browser` with the
+frontend running for synthetic review checks at 320, 768 and 1440px. Screenshots
+are written to the ignored `server/tmp/management-browser/` directory; these
+checks do not access a live backend or private storage.
 
 ## Programme Structure UI refresh — 2026-10-08
 
@@ -203,3 +241,11 @@ Verified results on 7 October 2026:
 8. Live browser validation did not exercise real RustFS/S3 bytes or email delivery, or browser login/refresh itself. It tested actual backend management authorization, persistence, histories, and transactions using supplied test sessions. Existing authentication integration was left intact.
 
 Recommended next frontend task: add backend-supported summary projections for applicant/Volunteer names and organization/location labels, plus a scoped organization-options endpoint. Those contracts would allow richer operational tables without per-row lookups. Verify live object-storage download behavior separately in the deployment environment.
+
+Membership and consent review share `review-applicant.tsx` (safe, request-scoped profile projection) and `review-reason.tsx` (bounded rich-text editor and sanitized rendering). Use rich ReviewActions with a captured reviewToken for membership version or consent update timestamp. Rejection/revision needs meaningful text: 2,000 normalized characters, 12,000 HTML characters and 32 nesting levels. Keep consent and membership decisions separate; never fetch a pending applicant through the active-member directory as a workaround. See [workflow guide](../../../docs/MEMBERSHIP_REVIEW.md).
+
+
+The shared `DescriptionEditor` toolbar keeps bold, italic, underline, bulleted and
+numbered lists, links, undo and redo. Use these controls for descriptions and review
+feedback rather than adding decorative formatting controls to individual forms.
+Existing saved formatting is still rendered through the existing sanitizer.

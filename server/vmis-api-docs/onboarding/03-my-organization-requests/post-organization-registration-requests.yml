@@ -16,7 +16,7 @@ http:
     data: |-
       {
         "organization_type_id": "{{organization_type_id}}",
-        "organization_name": "Example"
+        "organization_name": "Example", "registration_status": "NOT_REGISTERED"
       }
 runtime:
   scripts:
@@ -26,7 +26,7 @@ runtime:
         const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
         for (const name of ["base_url", "organization_type_id", "user_token"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
         function resolveBody(value) { if (typeof value === "string") return value.replace(/\{\{([^}]+)\}\}/g, (_, name) => String(lookup(name))); if (Array.isArray(value)) return value.map(resolveBody); if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, resolveBody(entry)])); return value; }
-        req.setBody(resolveBody({"organization_type_id": "{{organization_type_id}}", "organization_name": "Example"}));
+        req.setBody(resolveBody({"organization_type_id": "{{organization_type_id}}", "organization_name": "Example", "registration_status": "NOT_REGISTERED"}));
     - type: tests
       code: |
         test("Expected HTTP 201", function () { expect(res.getStatus()).to.equal(201); });
@@ -46,7 +46,7 @@ docs: |
 
   ## Authorization and workflow
 
-  Requires an ACTIVE account and a valid bearer access token. Only the current user's records are accessible. Volunteer-specific profile, affiliation and consent submission require the VOLUNTEER role; coordinator applicants can use a basic APPLICANT account. Attached files must be owned, PRIVATE and READY with the exact GUARDIAN_CONSENT, COORDINATOR_DOCUMENT or ORGANIZATION_DOCUMENT purpose. Errors: 401 authentication; 403 permission/scope; 404 missing/private record; 409 duplicate, invalid transition or target conflict; 422 input/policy validation; 503 unavailable required service. Lists use page/page_size (maximum 100); error responses contain detail.
+  Requires an ACTIVE account and a valid bearer access token. Only the current user's records are accessible. Volunteer-specific profile, affiliation and consent submission require the VOLUNTEER role; coordinator applicants can use a basic APPLICANT account. Attached files must be owned, PRIVATE and READY with the exact GUARDIAN_CONSENT, COORDINATOR_DOCUMENT or ORGANIZATION_REGISTRATION_CERTIFICATE purpose. Errors: 401 authentication; 403 permission/scope; 404 missing/private record; 409 duplicate, invalid transition or target conflict; 422 input/policy validation; 503 unavailable required service. Lists use page/page_size (maximum 100); error responses contain detail.
 
   ## Request body
 
@@ -57,16 +57,27 @@ docs: |
   | `email` | False | email; maxLength=255 or null |
   | `phone` | False | string; minLength=1; maxLength=30 or null |
   | `location_id` | False | uuid or null |
-  | `address_text` | False | string; minLength=1; maxLength=2000 or null |
+  | `country_id` | False | uuid or null |
+  | `logo_file_id` | False | uuid or null |
   | `organization_name` | True | string; minLength=1; maxLength=255 |
-  | `supporting_file_id` | False | uuid or null |
+
+
+  | `registration_status` | True | REGISTERED, NOT_REGISTERED or EXEMPT |
+  | `registration_certificate_file_id` | When REGISTERED | Owned READY PDF certificate UUID |
+  | `registration_exemption_reason` | When EXEMPT | Nonempty explanation, at most 1000 characters |
+  | `year_of_establishment` | False | Integer from 1000 through current year, or null |
+  | `acronym` | False | Trimmed string, at most 50 characters, or null |
+  | `website_url` | False | HTTP(S) URL without credentials, at most 2048 characters, or null |
+  | `vision`, `mission` | False | Plain text, at most 10000 characters each, or null |
+
+  Only REGISTERED records accept registration numbers/certificates. EXEMPT records require an explanation and no certificate. See server/docs/organization-profiles.md for rollout and legacy behavior.
 
   Unknown fields are rejected. PATCH distinguishes omitted fields from explicit null; required fields cannot be cleared. Workflow status and reviewer fields are server-controlled.
 
   ```json
   {
     "organization_type_id": "{{organization_type_id}}",
-    "organization_name": "Example"
+    "organization_name": "Example", "registration_status": "NOT_REGISTERED"
   }
   ```
 
@@ -85,7 +96,7 @@ docs: |
       "created_at": "2026-10-06T00:00:00Z",
       "updated_at": "2026-10-06T00:00:00Z",
       "applicant_user_id": null,
-      "organization_name": "Example",
+      "organization_name": "Example", "registration_status": "NOT_REGISTERED",
       "organization_type_id": "11111111-1111-4111-8111-111111111111",
       "registration_number": null,
       "email": null,

@@ -165,7 +165,7 @@ export function ResourceCategoryFormPage({ categoryId }: Props) {
           {categoryQuery.isError ? (
             <Button
               type="button"
-              variant="link"
+              variant="ghost"
               onClick={() => void categoryQuery.refetch()}
               className="mt-2 h-auto p-0"
             >

@@ -43,6 +43,7 @@ async def test_missing_organization_and_coordinator_are_separate_approvals(workf
         "POST",
         "/organization-registration-requests",
         {
+            "registration_status": "NOT_REGISTERED",
             "organization_name": "New Youth Group",
             "organization_type_id": w["type"],
             "location_id": w["area"],
@@ -237,7 +238,11 @@ async def test_closed_organization_requests_remain_historical(workflow, target):
         w,
         "POST",
         "/organization-registration-requests",
-        {"organization_name": "Historical Request", "organization_type_id": w["type"]},
+        {
+            "registration_status": "NOT_REGISTERED",
+            "organization_name": "Historical Request",
+            "organization_type_id": w["type"],
+        },
         as_user="applicant",
         expected=201,
     )
@@ -273,7 +278,11 @@ async def test_closed_organization_requests_remain_historical(workflow, target):
 
 async def test_duplicate_proposal_and_owner_isolation(workflow):
     w = workflow
-    body = {"organization_name": "Duplicate Request", "organization_type_id": w["type"]}
+    body = {
+        "registration_status": "NOT_REGISTERED",
+        "organization_name": "Duplicate Request",
+        "organization_type_id": w["type"],
+    }
     req = await call(
         w,
         "POST",
@@ -322,6 +331,7 @@ async def test_duplicate_canonical_organization_requires_explicit_resolution(wor
         "POST",
         "/organization-registration-requests",
         {
+            "registration_status": "NOT_REGISTERED",
             "organization_name": "Resolved Duplicate",
             "organization_type_id": w["type"],
             "location_id": w["area"],
@@ -512,6 +522,7 @@ async def test_membership_primary_and_scope_verification(workflow):
         w,
         "POST",
         f"/coordinator/organization-memberships/{membership['id']}/approve",
+        {"version": membership["version"]},
         as_user="applicant",
     )
     another = await member(w, second["id"])
@@ -628,7 +639,10 @@ async def test_email_verification_is_one_time_and_does_not_grant_coordinator(wor
     challenge = await call(
         w, "POST", "/auth/email-verification/request", as_user="applicant"
     )
-    assert "development_token" not in challenge and challenge["delivery_status"] == "QUEUED"
+    assert (
+        "development_token" not in challenge
+        and challenge["delivery_status"] == "QUEUED"
+    )
     await call(
         w,
         "POST",
@@ -657,7 +671,7 @@ async def test_email_verification_is_one_time_and_does_not_grant_coordinator(wor
             "code": token_for(uuid.UUID(challenge["verification_id"]), w["settings"]),
         },
         as_user="applicant",
-        expected=400,
+        expected=401,
     )
     assert (
         await w["db"].scalar(
@@ -718,6 +732,7 @@ async def test_new_workflow_seeders_are_idempotent(workflow):
             "/organization-registration-requests",
             "POST",
             {
+                "registration_status": "NOT_REGISTERED",
                 "organization_name": "Anonymous",
                 "organization_type_id": "11111111-1111-4111-8111-111111111111",
             },
@@ -997,6 +1012,7 @@ async def test_area_proposal_delegation_remains_explicit_and_scoped(workflow):
         "POST",
         "/organization-registration-requests",
         {
+            "registration_status": "NOT_REGISTERED",
             "organization_name": "Area-reviewed school",
             "organization_type_id": w["type"],
             "location_id": w["area"],
@@ -1018,7 +1034,11 @@ async def test_area_proposal_delegation_remains_explicit_and_scoped(workflow):
         w,
         "POST",
         "/organization-registration-requests",
-        {"organization_name": "No area school", "organization_type_id": w["type"]},
+        {
+            "registration_status": "NOT_REGISTERED",
+            "organization_name": "No area school",
+            "organization_type_id": w["type"],
+        },
         as_user="other_applicant",
         expected=201,
     )
@@ -1047,10 +1067,10 @@ async def test_rejected_consent_and_affiliation_remain_historical(workflow):
         w,
         "POST",
         f"/coordinator/organization-memberships/{membership['id']}/reject",
-        {"comment": "Please confirm affiliation"},
+        {"version": membership["version"], "comment": "Please confirm affiliation"},
     )
     retained = await w["db"].get(OrganizationMembership, uuid.UUID(membership["id"]))
-    assert retained.status == "REMOVED"
+    assert retained.status == "REJECTED"
     first = await consent(w)
     await call(
         w,

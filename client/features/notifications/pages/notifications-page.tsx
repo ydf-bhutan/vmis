@@ -120,7 +120,7 @@ export function NotificationsPage() {
               <div role="alert">
                 Preferences could not be loaded.
                 <Button
-                  variant="link"
+                  variant="ghost"
                   onClick={() => void preferences.refetch()}
                 >
                   Retry
@@ -247,7 +247,8 @@ export function NotificationsPage() {
                     </p>
                     {safeActionPath(item.action_path) && (
                       <Button
-                        variant="link"
+                        variant="ghost"
+                        size="sm"
                         nativeButton={false}
                         render={
                           <Link
@@ -258,7 +259,7 @@ export function NotificationsPage() {
                             }}
                           />
                         }
-                        className="mt-3 h-auto p-0"
+                        className="mt-3"
                       >
                         View details
                       </Button>

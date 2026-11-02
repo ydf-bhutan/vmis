@@ -23,12 +23,14 @@ export type ResourceSummary = {
   status: ResourceStatus
   access_label: string
   attachment_count: number
+  youtube_video_id: string | null
   created_at: string
   updated_at: string
 }
 
 export type ManagedResource = ResourceSummary & {
   description: string
+  youtube_video_id: string | null
   access_all: boolean
   roles: ResourceReference[]
   attachments: ResourceAttachment[]
@@ -50,6 +52,7 @@ export type ResourceFilters = {
   search: string
   status: ResourceStatus | "ALL"
   category_id: string
+  material_type?: "ALL" | "DOCUMENTS" | "VIDEOS" | "ANY"
   sort_by: "name" | "resource_date" | "created_at"
   sort_order: "asc" | "desc"
 }
@@ -59,6 +62,7 @@ export type ResourceInput = {
   resource_category_id: string
   resource_date: string
   description: string
+  youtube_url: string | null
   access_all: boolean
   role_ids: string[]
 }
