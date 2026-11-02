@@ -4,7 +4,7 @@ Open `server/vmis-api-docs` as the Bruno collection, choose an authenticated env
 
 ## Folders
 
-- **Event Management**: create/list/read/publish/review/complete events and download event attachments.
+- **Event Management**: create/list/read/publish/review events and download event attachments.
 - **Event Management** also includes **25 Calendar Events**, which returns the current user's visible events for a bounded timezone-aware date range.
 - **Attendance**: retrieve organizer QR images and scan a check-in/check-out QR as the registered volunteer.
 - **Reporting and Feedback**: save/read reports, download report evidence, submit feedback once, and review feedback.

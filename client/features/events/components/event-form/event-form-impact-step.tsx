@@ -1,8 +1,16 @@
 "use client"
 
+import { Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
+import { EmptyState } from "@/components/empty-state"
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
 import type { EventFormStepContext } from "./event-form-step-context"
 
 export function EventFormImpactStep({
@@ -10,8 +18,15 @@ export function EventFormImpactStep({
 }: {
   context: EventFormStepContext
 }) {
-  const { values, options, toggleId, search, setSearch, selectedOption } =
-    context
+  const { values, options, update, search, setSearch } = context
+  function updateImpactSelection(
+    key: "focusAreaIds" | "sdgIds" | "gnhPillarIds",
+    ids: string[]
+  ) {
+    if (key === "focusAreaIds") update("focusAreaIds", ids)
+    else if (key === "sdgIds") update("sdgIds", ids)
+    else update("gnhPillarIds", ids)
+  }
   return (
     <div className="space-y-4">
       {(
@@ -49,25 +64,13 @@ export function EventFormImpactStep({
         ] as const
       ).map((group) => (
         <div key={group.title} className="rounded-xl border bg-muted/10 p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
             <div>
               <p className="text-sm font-medium">{group.title}</p>
               <p className="text-xs text-muted-foreground">
                 {group.description}
               </p>
             </div>
-            <Input
-              aria-label={group.placeholder}
-              placeholder={group.placeholder}
-              value={search[group.searchKey]}
-              onChange={(event) =>
-                setSearch((current) => ({
-                  ...current,
-                  [group.searchKey]: event.target.value,
-                }))
-              }
-              className="bg-card sm:max-w-xs"
-            />
           </div>
           {options.isPending ? (
             <p className="mt-3 text-sm text-muted-foreground">
@@ -87,36 +90,106 @@ export function EventFormImpactStep({
                 Retry
               </Button>
             </div>
+          ) : group.rows.length === 0 ? (
+            <EmptyState
+              title={`No active ${group.title.toLowerCase()} available`}
+              description={`There are currently no ${group.title.toLowerCase()} to connect with this event.`}
+              className="mt-3 flex-none gap-2 p-4 py-5 sm:py-5 [&_[data-slot=empty-header]]:gap-1 [&_[data-slot=empty-icon]]:mb-0"
+            />
           ) : (
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {group.rows
-                .filter((item) => selectedOption(group.searchKey, item.name))
-                .map((item) => {
-                  const key = group.key
-                  const checked = values[key].includes(item.id)
-                  return (
-                    <label
-                      key={item.id}
-                      className="flex items-center gap-2 rounded-md px-1 py-1 text-sm"
-                    >
-                      <Checkbox
-                        checked={checked}
-                        onCheckedChange={(value) =>
-                          toggleId(key, item.id, value === true)
-                        }
-                      />
-                      {item.name}
-                    </label>
-                  )
-                })}
-              {group.rows.filter((item) =>
-                selectedOption(group.searchKey, item.name)
-              ).length === 0 && (
-                <p className="py-2 text-sm text-muted-foreground">
-                  No matching records.
-                </p>
+            <Combobox
+              multiple
+              items={group.rows}
+              value={group.rows.filter((item) =>
+                values[group.key].includes(item.id)
               )}
-            </div>
+              inputValue={search[group.searchKey]}
+              onInputValueChange={(inputValue) =>
+                setSearch((current) => ({
+                  ...current,
+                  [group.searchKey]: inputValue,
+                }))
+              }
+              onValueChange={(selected) =>
+                updateImpactSelection(
+                  group.key,
+                  selected.map((item) => item.id)
+                )
+              }
+              itemToStringLabel={(item) => item.name}
+              itemToStringValue={(item) => item.id}
+              isItemEqualToValue={(item, value) => item.id === value.id}
+              autoHighlight
+              filter={(item, query) =>
+                item.name
+                  .toLocaleLowerCase()
+                  .includes(query.trim().toLocaleLowerCase())
+              }
+            >
+              <div className="relative mt-3">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-2.5 z-10 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <ComboboxInput
+                  showTrigger={false}
+                  placeholder={group.placeholder}
+                  aria-label={group.placeholder}
+                  className="w-full bg-card [&_[data-slot=input-group-control]]:pl-9"
+                />
+              </div>
+              <ComboboxContent className="max-w-[calc(100vw-2rem)]">
+                <ComboboxEmpty>No matching records.</ComboboxEmpty>
+                <ComboboxList>
+                  {(item) => (
+                    <ComboboxItem key={item.id} value={item}>
+                      {item.name}
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+              {values[group.key].length > 0 && (
+                <div className="mt-3 space-y-2 rounded-lg border bg-muted/20 p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {values[group.key].length} selected
+                    </p>
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      onClick={() => updateImpactSelection(group.key, [])}
+                      className="h-auto p-0 text-xs"
+                    >
+                      Clear all
+                    </Button>
+                  </div>
+                  <div className="flex max-h-28 [scrollbar-width:thin] flex-wrap gap-2 overflow-y-auto overscroll-contain">
+                    {group.rows
+                      .filter((item) => values[group.key].includes(item.id))
+                      .map((item) => (
+                        <Button
+                          key={item.id}
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          aria-label={`Remove ${item.name}`}
+                          onClick={() =>
+                            updateImpactSelection(
+                              group.key,
+                              values[group.key].filter((id) => id !== item.id)
+                            )
+                          }
+                          className="h-7 max-w-full gap-1 px-2"
+                        >
+                          <span className="truncate">{item.name}</span>
+                          <X aria-hidden="true" className="size-3.5 shrink-0" />
+                        </Button>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </Combobox>
           )}
         </div>
       ))}

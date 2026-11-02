@@ -12,7 +12,10 @@ from app.modules.resource_categories.repositories import (
 from app.modules.resource_categories.repositories import (
     get_resource_category as find_resource_category,
 )
-from app.modules.resource_categories.schemas.resource_category import ResourceCategoryCreate, ResourceCategoryUpdate
+from app.modules.resource_categories.schemas.resource_category import (
+    ResourceCategoryCreate,
+    ResourceCategoryUpdate,
+)
 from app.shared import PaginationMeta, PaginationParams
 
 

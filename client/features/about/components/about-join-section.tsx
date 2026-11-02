@@ -23,11 +23,11 @@ const paths = [
     audience: "For teachers, youth workers & professionals",
     title: "Support as a coordinator.",
     description:
-      "Guide young people, facilitate regular engagement and connect volunteers with YDF and the wider Y-VIA network.",
+      "Guide young people, facilitate monthly meetings and engagement and connect volunteers with YDF and the wider Y-VIA network.",
     points: [
       "Guide youth-led action",
-      "Coordinate participation",
-      "Support reporting and recognition",
+      "Volunteer for at least one year",
+      "Submit reports and safeguard youth",
     ],
     action: "Apply as Coordinator",
     href: "/register/cluster-coordinator",

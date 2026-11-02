@@ -1,9 +1,9 @@
 "use client"
 
 import { StatusBadge } from "@/components/ui/status-badge"
-import { Badge } from "@/components/ui/badge"
+
 import { useDeferredValue, useEffect, useRef, useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import {
   Bookmark,
@@ -17,6 +17,7 @@ import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -27,29 +28,17 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   eventKeys,
   removeSavedVolunteerEvent,
+  getEventAttachmentDownloadUrl,
   registerForEvent,
   saveVolunteerEvent,
   type VolunteerEventView,
 } from "@/features/events/api/events-api"
 import { useVolunteerOpportunities } from "@/features/events/hooks/use-events"
-
-function dateLabel(value: string | null) {
-  if (!value) return "Schedule to be announced"
-  return new Date(value).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  })
-}
-
-function dateParts(value: string | null) {
-  if (!value) return { month: "TBA", day: "—" }
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return { month: "TBA", day: "—" }
-  return {
-    month: date.toLocaleDateString(undefined, { month: "short" }),
-    day: date.toLocaleDateString(undefined, { day: "2-digit" }),
-  }
-}
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import {
+  eventDateParts,
+  formatEventDate,
+} from "@/features/events/lib/event-time"
 
 export function VolunteerEventsPage() {
   return (
@@ -66,8 +55,23 @@ function VolunteerEventsContent() {
   const deferredSearch = useDeferredValue(search)
   const loadMoreRef = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
+  const currentUser = useCurrentUser()
   const query = useVolunteerOpportunities(view, deferredSearch)
   const events = query.data?.pages.flatMap((page) => page.data) ?? []
+  const bannerQueries = useQueries({
+    queries: events.map((event) => ({
+      queryKey: [
+        ...eventKeys.detail(event.id),
+        "banner-preview",
+        currentUser.data?.id ?? "signed-out",
+        event.banner_image?.id,
+      ],
+      queryFn: async () =>
+        (await getEventAttachmentDownloadUrl(event.id, event.banner_image!.id))
+          .download_url,
+      enabled: Boolean(event.banner_image?.id && currentUser.data?.id),
+    })),
+  })
   const {
     hasNextPage,
     isFetching,
@@ -118,7 +122,8 @@ function VolunteerEventsContent() {
       <div className="mb-6">
         <PageTitle icon={Compass}>Discover events</PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
-          Browse published events across organizations and Dzongkhags.
+          Browse published events across Organizations / Institutions and
+          Dzongkhags.
         </p>
       </div>
       <ParticipationNotice />
@@ -154,10 +159,10 @@ function VolunteerEventsContent() {
         </div>
         <p className="text-sm text-muted-foreground">
           {view === "DESIGNATED"
-            ? "Events designated for your active primary organization / institution."
+            ? "Events designated for your active primary Organization / Institution."
             : view === "SAVED"
               ? "Events you have saved."
-              : "All upcoming events, including national, organization / institution and Dzongkhag events."}
+              : "All upcoming events, including national, Organization / Institution and Dzongkhag events."}
         </p>
       </div>
       {query.isError && !query.data ? (
@@ -184,7 +189,7 @@ function VolunteerEventsContent() {
             view === "SAVED"
               ? "You have no saved events"
               : view === "DESIGNATED"
-                ? "No events for your organization / institution"
+                ? "No events for your Organization / Institution"
                 : "No events open for registration"
           }
           description={
@@ -205,157 +210,183 @@ function VolunteerEventsContent() {
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {events.map((event) => (
-              <article
-                key={event.id}
-                className="flex flex-col overflow-hidden rounded-xl border bg-card"
-              >
-                <div className="relative h-36 overflow-hidden bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200">
-                  <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-r from-orange-600/80 via-orange-400/30 to-transparent [clip-path:polygon(0_40%,25%_12%,52%_85%,78%_38%,100%_5%,100%_100%,0_100%)]" />
-                  <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
-                    <span className="text-[10px] leading-none font-semibold uppercase">
-                      {dateParts(event.start_at).month}
-                    </span>
-                    <span className="text-lg leading-tight font-semibold">
-                      {dateParts(event.start_at).day}
-                    </span>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="icon"
-                    className="absolute top-3 right-14 bg-background/90 shadow-sm hover:bg-background"
-                    aria-label={
-                      event.is_saved ? "Remove saved event" : "Save event"
-                    }
-                    title={event.is_saved ? "Remove saved event" : "Save event"}
-                    disabled={savedMutation.isPending}
-                    onClick={() =>
-                      savedMutation.mutate({
-                        id: event.id,
-                        saved: event.is_saved,
-                      })
+            {events.map((event, eventIndex) => {
+              const bannerUrl = bannerQueries[eventIndex]?.data
+              return (
+                <article
+                  key={event.id}
+                  className="flex flex-col overflow-hidden rounded-xl border bg-card"
+                >
+                  <div
+                    role={bannerUrl ? "img" : undefined}
+                    aria-label={bannerUrl ? `${event.title} banner` : undefined}
+                    className={`relative h-36 overflow-hidden ${bannerUrl ? "bg-cover bg-center" : "bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200"}`}
+                    style={
+                      bannerUrl
+                        ? {
+                            backgroundImage: `linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.35)), url("${bannerUrl}")`,
+                          }
+                        : undefined
                     }
                   >
-                    {event.is_saved ? (
-                      <BookmarkCheck className="size-4" />
-                    ) : (
-                      <Bookmark className="size-4" />
-                    )}
-                  </Button>
-                </div>
-                <div className="flex flex-1 flex-col p-4">
-                  <div className="flex flex-wrap gap-2">
-                    <Badge variant="secondary">{event.event_type_name}</Badge>
-                    <StatusBadge>
-                      {event.current_user_registered
-                        ? "Registered"
-                        : event.status === "COMPLETED" ||
-                            event.status === "ARCHIVED"
-                          ? "Completed"
-                          : event.status === "FULL"
-                            ? "Full"
-                            : "Registration open"}
-                    </StatusBadge>
-                    {event.audience_scope === "ALL_VOLUNTEERS" && (
-                      <Badge variant="outline">National</Badge>
-                    )}
-                    {!event.audience_matches &&
-                      !event.current_user_registered && (
-                        <StatusBadge>Registration restricted</StatusBadge>
-                      )}
-                  </div>
-                  <h2 className="mt-3 text-lg font-semibold">{event.title}</h2>
-                  {event.description && (
-                    <div
-                      className="mt-1 line-clamp-2 min-h-10 text-sm text-muted-foreground [&_*]:inline"
-                      dangerouslySetInnerHTML={{ __html: event.description }}
-                    />
-                  )}
-                  <div className="mt-4 grid gap-2 text-sm text-muted-foreground">
-                    <p className="flex items-center gap-2">
-                      <CalendarDays className="size-4 shrink-0" />
-                      {dateLabel(event.start_at)}
-                    </p>
-                    <div className="flex items-start gap-2">
-                      <MapPin className="size-4 shrink-0" />
-                      {event.venue_name ? (
-                        <div
-                          className="line-clamp-2 min-w-0 [&_*]:inline"
-                          dangerouslySetInnerHTML={{ __html: event.venue_name }}
-                        />
-                      ) : event.participation_format === "VIRTUAL" ? (
-                        "Online"
-                      ) : (
-                        "Location to be announced"
-                      )}
-                    </div>
-                  </div>
-                  <div className="mt-4">
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>{event.registered_count} registered</span>
-                      <span>
-                        {event.capacity === null
-                          ? "No capacity limit"
-                          : `${Math.max(event.capacity - event.registered_count, 0)} spots left`}
+                    <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-r from-orange-600/70 via-orange-400/25 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]" />
+                    <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
+                      <span className="text-[10px] leading-none font-semibold uppercase">
+                        {
+                          eventDateParts(event.start_at, event.timezone_name)
+                            .month
+                        }
+                      </span>
+                      <span className="text-lg leading-tight font-semibold">
+                        {
+                          eventDateParts(event.start_at, event.timezone_name)
+                            .day
+                        }
                       </span>
                     </div>
-                    {event.capacity !== null && (
-                      <div
-                        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
-                        role="img"
-                        aria-label={`${event.registered_count} of ${event.capacity} spots filled`}
-                      >
-                        <div
-                          className="h-full rounded-full bg-primary"
-                          style={{
-                            width: `${Math.min((event.registered_count / event.capacity) * 100, 100)}%`,
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
                     <Button
-                      variant="outline"
-                      className={
-                        event.current_user_registered ||
-                        event.status !== "OPEN" ||
-                        !event.audience_matches
-                          ? "col-span-2"
-                          : undefined
+                      type="button"
+                      variant="secondary"
+                      size="icon"
+                      className="absolute top-3 right-3 bg-background/90 shadow-sm hover:bg-background"
+                      aria-label={
+                        event.is_saved ? "Remove saved event" : "Save event"
                       }
-                      nativeButton={false}
-                      render={
-                        <Link
-                          href={`/dashboard/volunteer-events/${event.id}`}
-                        />
+                      title={
+                        event.is_saved ? "Remove saved event" : "Save event"
+                      }
+                      disabled={savedMutation.isPending}
+                      onClick={() =>
+                        savedMutation.mutate({
+                          id: event.id,
+                          saved: event.is_saved,
+                        })
                       }
                     >
-                      View details
-                    </Button>
-                    {access.can("registrations.create") &&
-                      !event.current_user_registered &&
-                      event.audience_matches &&
-                      event.status === "OPEN" && (
-                        <Button
-                          disabled={
-                            mutation.isPending ||
-                            (event.capacity !== null &&
-                              event.registered_count >= event.capacity)
-                          }
-                          onClick={() => mutation.mutate({ id: event.id })}
-                        >
-                          {event.capacity !== null &&
-                          event.registered_count >= event.capacity
-                            ? "Full"
-                            : "Participate"}
-                        </Button>
+                      {event.is_saved ? (
+                        <BookmarkCheck className="size-4" />
+                      ) : (
+                        <Bookmark className="size-4" />
                       )}
+                    </Button>
                   </div>
-                </div>
-              </article>
-            ))}
+                  <div className="flex flex-1 flex-col p-4">
+                    <div className="flex flex-wrap gap-2">
+                      <Badge variant="secondary">{event.event_type_name}</Badge>
+                      <StatusBadge>
+                        {event.current_user_registered
+                          ? "Registered"
+                          : event.status === "COMPLETED" ||
+                              event.status === "ARCHIVED"
+                            ? "Completed"
+                            : event.status === "FULL"
+                              ? "Full"
+                              : "Registration open"}
+                      </StatusBadge>
+                      {event.audience_scope === "ALL_VOLUNTEERS" && (
+                        <Badge variant="outline">National</Badge>
+                      )}
+                      {!event.audience_matches &&
+                        !event.current_user_registered && (
+                          <StatusBadge>Registration restricted</StatusBadge>
+                        )}
+                    </div>
+                    <h2 className="mt-3 text-lg font-semibold">
+                      {event.title}
+                    </h2>
+                    {event.description && (
+                      <div
+                        className="mt-1 line-clamp-2 min-h-10 text-sm text-muted-foreground [&_*]:inline"
+                        dangerouslySetInnerHTML={{ __html: event.description }}
+                      />
+                    )}
+                    <div className="mt-4 grid gap-2 text-sm text-muted-foreground">
+                      <p className="flex items-center gap-2">
+                        <CalendarDays className="size-4 shrink-0" />
+                        {formatEventDate(event.start_at, event.timezone_name)}
+                      </p>
+                      <div className="flex items-start gap-2">
+                        <MapPin className="size-4 shrink-0" />
+                        {event.venue_name ? (
+                          <div
+                            className="line-clamp-2 min-w-0 [&_*]:inline"
+                            dangerouslySetInnerHTML={{
+                              __html: event.venue_name,
+                            }}
+                          />
+                        ) : event.participation_format === "VIRTUAL" ? (
+                          "Online"
+                        ) : (
+                          "Location to be announced"
+                        )}
+                      </div>
+                    </div>
+                    <div className="mt-4">
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>{event.registered_count} registered</span>
+                        <span>
+                          {event.capacity === null
+                            ? "No capacity limit"
+                            : `${Math.max(event.capacity - event.registered_count, 0)} spots left`}
+                        </span>
+                      </div>
+                      {event.capacity !== null && (
+                        <div
+                          className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
+                          role="img"
+                          aria-label={`${event.registered_count} of ${event.capacity} spots filled`}
+                        >
+                          <div
+                            className="h-full rounded-full bg-primary"
+                            style={{
+                              width: `${Math.min((event.registered_count / event.capacity) * 100, 100)}%`,
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
+                      <Button
+                        variant="outline"
+                        className={
+                          event.current_user_registered ||
+                          event.status !== "OPEN" ||
+                          !event.audience_matches
+                            ? "col-span-2"
+                            : undefined
+                        }
+                        nativeButton={false}
+                        render={
+                          <Link
+                            href={`/dashboard/volunteer-events/${event.id}`}
+                          />
+                        }
+                      >
+                        View details
+                      </Button>
+                      {access.can("registrations.create") &&
+                        !event.current_user_registered &&
+                        event.audience_matches &&
+                        event.status === "OPEN" && (
+                          <Button
+                            disabled={
+                              mutation.isPending ||
+                              (event.capacity !== null &&
+                                event.registered_count >= event.capacity)
+                            }
+                            onClick={() => mutation.mutate({ id: event.id })}
+                          >
+                            {event.capacity !== null &&
+                            event.registered_count >= event.capacity
+                              ? "Full"
+                              : "Participate"}
+                          </Button>
+                        )}
+                    </div>
+                  </div>
+                </article>
+              )
+            })}
           </div>
           {hasNextPage && (
             <div ref={loadMoreRef} aria-hidden="true" className="h-px" />

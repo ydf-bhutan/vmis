@@ -1,25 +1,50 @@
 "use client"
 
 import { StatusBadge } from "@/components/ui/status-badge"
+
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, Search, UsersRound } from "lucide-react"
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  ListChecks,
+  Info,
+  ListFilter,
+  EllipsisVertical,
+  Search,
+  XCircle,
+  UsersRound,
+} from "lucide-react"
 import Link from "next/link"
 import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Separator } from "@/components/ui/separator"
 import { Label } from "@/components/ui/label"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogCancel,
+  AlertDialogDescription,
+  AlertDialogPopup,
+  AlertDialogPortal,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -42,11 +67,29 @@ import {
 } from "@/features/events/hooks/use-events"
 import {
   eventKeys,
-  updateParticipantAttendance,
-  type EventParticipant,
+  bulkUpdateParticipantAttendance,
 } from "@/features/events/api/events-api"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { userInitials } from "@/features/users/lib/user-identity"
+
+function safeAvatarUrl(value: string | null) {
+  if (!value) return undefined
+  try {
+    const url = new URL(value)
+    if (
+      !url.username &&
+      !url.password &&
+      (url.protocol === "https:" ||
+        (process.env.NODE_ENV === "development" && url.protocol === "http:"))
+    ) {
+      return url.toString()
+    }
+  } catch {
+    // Invalid download links fall back to initials.
+  }
+  return undefined
+}
 
 function dateLabel(value: string | null) {
   return value
@@ -81,9 +124,11 @@ function EventParticipantsContent({
   const [search, setSearch] = useState("")
   const [attendance, setAttendance] = useState("ALL")
   const [registrationStatus, setRegistrationStatus] = useState("ALL")
-  const [withdrawnParticipant, setWithdrawnParticipant] =
-    useState<EventParticipant | null>(null)
   const [page, setPage] = useState(1)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [bulkActionDialog, setBulkActionDialog] = useState<
+    "PRESENT" | "ABSENT" | null
+  >(null)
   const eventQuery = useEvent(eventId)
   const rowsQuery = useEventParticipants(
     eventId,
@@ -94,23 +139,55 @@ function EventParticipantsContent({
   )
   const queryClient = useQueryClient()
   const access = usePermissions()
-  const attendanceMutation = useMutation({
+  const bulkAttendanceMutation = useMutation({
     mutationFn: ({
-      row,
+      registrationIds,
       action,
     }: {
-      row: EventParticipant
-      action: "PRESENT" | "ABSENT" | "NOT_MARKED" | "CHECK_IN" | "CHECK_OUT"
-    }) => updateParticipantAttendance(eventId, row.id, action),
-    onSuccess: async () => {
+      registrationIds: string[]
+      action: "PRESENT" | "ABSENT"
+    }) => bulkUpdateParticipantAttendance(eventId, registrationIds, action),
+    onSuccess: async (result) => {
+      setSelectedIds([])
+      setBulkActionDialog(null)
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
-      toast.success("Attendance updated.")
+      toast.success(
+        `${result.updated_count} participants marked ${result.action.toLowerCase()}.`
+      )
     },
     onError: (error: Error) =>
       toast.error(error.message || "Could not update attendance."),
   })
   const rows = rowsQuery.data?.data ?? []
   const meta = rowsQuery.data?.meta
+  const hasActiveFilters = Boolean(
+    search.trim() || registrationStatus !== "ALL" || attendance !== "ALL"
+  )
+  const eventStatus = eventQuery.data?.status
+  const attendanceActionsOpen = eventStatus === "OPEN" || eventStatus === "FULL"
+  const canBulkMark =
+    access.can("checkins.record") &&
+    (attendanceActionsOpen || eventStatus === "COMPLETED")
+  const selectableRows = rows.filter(
+    (row) =>
+      row.status === "REGISTERED" &&
+      (attendanceActionsOpen ||
+        (eventStatus === "COMPLETED" && row.attendance_review_required))
+  )
+  const selectedOnPage = selectableRows.filter((row) =>
+    selectedIds.includes(row.id)
+  ).length
+  const allSelectableSelected =
+    selectableRows.length > 0 && selectedOnPage === selectableRows.length
+  const someSelectableSelected = selectedOnPage > 0 && !allSelectableSelected
+  const setPageSelection = (checked: boolean) =>
+    setSelectedIds((current) => {
+      const pageIds = new Set(selectableRows.map((row) => row.id))
+      const otherPageIds = current.filter((id) => !pageIds.has(id))
+      return checked
+        ? [...otherPageIds, ...selectableRows.map((row) => row.id)]
+        : otherPageIds
+    })
 
   return (
     <section
@@ -138,85 +215,261 @@ function EventParticipantsContent({
             <Skeleton className="mt-2 h-5 w-64" />
           ) : (
             <p className="mt-1 text-sm text-muted-foreground">
-              {eventQuery.data?.title} ·{" "}
-              {eventQuery.data?.registered_count ?? 0} registered ·{" "}
-              {eventQuery.data?.participated_count ?? 0} participated
+              {eventQuery.data?.title}
             </p>
           )}
         </div>
       )}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <div className="w-full space-y-1 sm:max-w-md">
-          <Label htmlFor="event-participant-search">Search volunteers</Label>
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              id="event-participant-search"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(1)
-              }}
-              placeholder="Name or email"
-              className="pl-9"
-            />
+      <Alert className="mb-5">
+        <Info />
+        <AlertTitle>How to use this roster</AlertTitle>
+        <AlertDescription>
+          Review event registrations here. While the event is open, record
+          check-in when a volunteer arrives and check-out when they leave. After
+          the event is completed, resolve any attendance record marked{" "}
+          <strong>Needs review</strong> as Present or Absent.
+        </AlertDescription>
+      </Alert>
+      {eventQuery.data && (
+        <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <Card className="gap-2 border border-border p-4 shadow-none ring-0">
+            <CardHeader className="p-0">
+              <CardTitle className="text-sm font-normal text-muted-foreground">
+                Registered volunteers
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1 p-0">
+              <p className="text-2xl font-semibold">
+                {eventQuery.data.registered_count}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Currently registered for this event
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="gap-2 border border-border p-4 shadow-none ring-0">
+            <CardHeader className="p-0">
+              <CardTitle className="text-sm font-normal text-muted-foreground">
+                Present
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1 p-0">
+              <p className="text-2xl font-semibold">
+                {eventQuery.data.participated_count}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Participants marked Present
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="gap-2 border border-border p-4 shadow-none ring-0">
+            <CardHeader className="p-0">
+              <CardTitle className="text-sm font-normal text-muted-foreground">
+                Absent
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1 p-0">
+              <p className="text-2xl font-semibold">
+                {eventQuery.data.absent_count}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Participants marked Absent
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="gap-2 border border-border p-4 shadow-none ring-0">
+            <CardHeader className="p-0">
+              <CardTitle className="text-sm font-normal text-muted-foreground">
+                Needs review
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1 p-0">
+              <p className="text-2xl font-semibold">
+                {eventQuery.data.attendance_review_count}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Attendance records to review
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="gap-2 border border-border p-4 shadow-none ring-0">
+            <CardHeader className="p-0">
+              <CardTitle className="text-sm font-normal text-muted-foreground">
+                Withdrawn
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1 p-0">
+              <p className="text-2xl font-semibold">
+                {eventQuery.data.withdrawn_count}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Volunteers who withdrew
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+      <Card className="mb-4 gap-0 border border-border p-4 shadow-none ring-0">
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <ListFilter className="size-4 text-muted-foreground" />
+          Find participants
+        </div>
+        <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
+          <div className="w-full min-w-0 flex-1">
+            <Label className="sr-only" htmlFor="event-participant-search">
+              Search by name or email
+            </Label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="event-participant-search"
+                aria-label="Search by name or email"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  setPage(1)
+                  setSelectedIds([])
+                }}
+                placeholder="Search by name or email"
+                className="pl-9"
+              />
+            </div>
           </div>
+          <div className="w-full lg:w-52">
+            <Label className="sr-only" htmlFor="event-registration-filter">
+              Filter by registration status
+            </Label>
+            <Select
+              items={[
+                { value: "ALL", label: "All registrations" },
+                { value: "REGISTERED", label: "Registered" },
+                { value: "CANCELLED", label: "Withdrawn" },
+              ]}
+              value={registrationStatus}
+              onValueChange={(value) => {
+                setRegistrationStatus(value ?? "ALL")
+                if (value === "CANCELLED") setAttendance("ALL")
+                setPage(1)
+                setSelectedIds([])
+              }}
+            >
+              <SelectTrigger
+                id="event-registration-filter"
+                aria-label="Filter by registration status"
+                className="w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All registrations</SelectItem>
+                <SelectItem value="REGISTERED">Registered</SelectItem>
+                <SelectItem value="CANCELLED">Withdrawn</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="w-full lg:w-52">
+            <Label className="sr-only" htmlFor="event-attendance-filter">
+              Filter by attendance
+            </Label>
+            <Select
+              items={[
+                { value: "ALL", label: "All attendance" },
+                { value: "PRESENT", label: "Present" },
+                { value: "ABSENT", label: "Absent" },
+                { value: "REVIEW_REQUIRED", label: "Needs review" },
+                { value: "NOT_MARKED", label: "Not marked" },
+              ]}
+              value={attendance}
+              disabled={registrationStatus === "CANCELLED"}
+              onValueChange={(value) => {
+                setAttendance(value ?? "ALL")
+                setPage(1)
+                setSelectedIds([])
+              }}
+            >
+              <SelectTrigger
+                id="event-attendance-filter"
+                aria-label="Filter by attendance"
+                className="w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All attendance</SelectItem>
+                <SelectItem value="PRESENT">Present</SelectItem>
+                <SelectItem value="ABSENT">Absent</SelectItem>
+                <SelectItem value="REVIEW_REQUIRED">Needs review</SelectItem>
+                <SelectItem value="NOT_MARKED">Not marked</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {hasActiveFilters && (
+            <div className="flex items-center">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setSearch("")
+                  setRegistrationStatus("ALL")
+                  setAttendance("ALL")
+                  setPage(1)
+                  setSelectedIds([])
+                }}
+              >
+                Clear filters
+              </Button>
+            </div>
+          )}
+          {canBulkMark && selectableRows.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    className="shrink-0 bg-muted/40"
+                    disabled={
+                      !selectedOnPage || bulkAttendanceMutation.isPending
+                    }
+                  />
+                }
+              >
+                <ListChecks className="size-4" />
+                Bulk actions ({selectedOnPage})
+                <ChevronDown className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem
+                  onClick={() => setBulkActionDialog("PRESENT")}
+                >
+                  <CheckCircle2 />
+                  Mark selected present
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setBulkActionDialog("ABSENT")}>
+                  <XCircle />
+                  Mark selected absent
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
-        <div className="w-full space-y-1 sm:w-52">
-          <Label htmlFor="event-registration-filter">Registration</Label>
-          <Select
-            items={[
-              { value: "ALL", label: "All registrations" },
-              { value: "REGISTERED", label: "Registered" },
-              { value: "CANCELLED", label: "Withdrawn" },
-            ]}
-            value={registrationStatus}
-            onValueChange={(value) => {
-              setRegistrationStatus(value ?? "ALL")
-              if (value === "CANCELLED") setAttendance("ALL")
-              setPage(1)
-            }}
-          >
-            <SelectTrigger id="event-registration-filter" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All registrations</SelectItem>
-              <SelectItem value="REGISTERED">Registered</SelectItem>
-              <SelectItem value="CANCELLED">Withdrawn</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="w-full space-y-1 sm:w-56">
-          <Label htmlFor="event-attendance-filter">
-            Attendance (registered only)
-          </Label>
-          <Select
-            items={[
-              { value: "ALL", label: "All attendance" },
-              { value: "PRESENT", label: "Present" },
-              { value: "ABSENT", label: "Absent" },
-              { value: "NOT_MARKED", label: "Not marked" },
-            ]}
-            value={attendance}
-            disabled={registrationStatus === "CANCELLED"}
-            onValueChange={(value) => {
-              setAttendance(value ?? "ALL")
-              setPage(1)
-            }}
-          >
-            <SelectTrigger id="event-attendance-filter" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All attendance</SelectItem>
-              <SelectItem value="PRESENT">Present</SelectItem>
-              <SelectItem value="ABSENT">Absent</SelectItem>
-              <SelectItem value="NOT_MARKED">Not marked</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+        {(registrationStatus === "CANCELLED" || hasActiveFilters) && (
+          <>
+            <Separator className="my-3" />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              {registrationStatus === "CANCELLED" ? (
+                <p>
+                  Attendance filtering is unavailable for withdrawn
+                  registrations.
+                </p>
+              ) : null}
+              {hasActiveFilters && (
+                <p aria-live="polite">{meta?.total_items ?? 0} matches</p>
+              )}
+            </div>
+          </>
+        )}
+      </Card>
       {rowsQuery.isError ? (
         <div role="alert" className="rounded-xl border bg-card p-5">
           <p>{rowsQuery.error.message || "Could not load participants."}</p>
@@ -237,9 +490,15 @@ function EventParticipantsContent({
       ) : rows.length === 0 ? (
         <ListEmptyState
           icon={UsersRound}
-          title={"No participants yet"}
+          title={
+            hasActiveFilters || page > 1
+              ? "No matching participants"
+              : "No participants yet"
+          }
           description={
-            "Volunteers will appear here once they register for this event."
+            hasActiveFilters || page > 1
+              ? "Try changing or clearing your filters to see more participants."
+              : "Volunteers appear here after they register for this event."
           }
           filtered={Boolean(
             search.trim() ||
@@ -255,168 +514,207 @@ function EventParticipantsContent({
           }}
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
-          <div className="overflow-x-auto">
-            <Table className="w-full min-w-[1100px] xl:min-w-0">
-              <TableHeader>
-                <TableRow className="bg-muted/50">
-                  <TableHead>Volunteer</TableHead>
-                  <TableHead>Contact</TableHead>
-                  <TableHead className="min-w-56">Registration</TableHead>
-                  <TableHead>Check in</TableHead>
-                  <TableHead>Check out</TableHead>
-                  <TableHead>Attendance</TableHead>
-                  <TableHead className="w-[250px]">Check-in tools</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell>
-                      <p className="font-medium">{row.volunteer_name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {row.gender ?? ""}
-                      </p>
-                    </TableCell>
-                    <TableCell>
-                      <p>{row.email}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {row.phone ?? "—"}
-                      </p>
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge>
-                        {row.status === "REGISTERED"
-                          ? "Registered"
-                          : "Withdrawn"}
-                      </StatusBadge>
-                      {row.status === "REGISTERED" && (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Registered {dateLabel(row.registered_at)}
-                        </p>
-                      )}
-                      {row.status === "CANCELLED" && (
-                        <div className="mt-2 space-y-2">
-                          <p className="text-xs text-muted-foreground">
-                            {row.cancelled_at
-                              ? `Withdrawn ${dateLabel(row.cancelled_at)}`
-                              : "Withdrawn"}
-                          </p>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setWithdrawnParticipant(row)}
-                          >
-                            View reason
-                          </Button>
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell>{dateLabel(row.check_in_at)}</TableCell>
-                    <TableCell>{dateLabel(row.check_out_at)}</TableCell>
-                    <TableCell>
-                      {row.status === "REGISTERED" ? (
-                        <Select
-                          disabled={!access.can("checkins.record")}
-                          value={row.attendance_status}
-                          onValueChange={(value) => {
-                            if (value)
-                              attendanceMutation.mutate({
-                                row,
-                                action: value as
-                                  "PRESENT" | "ABSENT" | "NOT_MARKED",
-                              })
-                          }}
-                        >
-                          <SelectTrigger className="w-36">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="NOT_MARKED">
-                              Not marked
-                            </SelectItem>
-                            <SelectItem value="PRESENT">Present</SelectItem>
-                            <SelectItem value="ABSENT">Absent</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {row.status === "REGISTERED" &&
-                        access.can("checkins.record") && (
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={attendanceMutation.isPending}
-                              onClick={() =>
-                                attendanceMutation.mutate({
-                                  row,
-                                  action: "CHECK_IN",
-                                })
-                              }
-                            >
-                              Check in
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={
-                                attendanceMutation.isPending || !row.check_in_at
-                              }
-                              onClick={() =>
-                                attendanceMutation.mutate({
-                                  row,
-                                  action: "CHECK_OUT",
-                                })
-                              }
-                            >
-                              Check out
-                            </Button>
-                          </div>
+        <>
+          <div className="overflow-hidden rounded-xl border bg-card">
+            <div className="overflow-x-auto">
+              <Table className="w-full min-w-[900px] table-fixed xl:min-w-0">
+                <TableHeader>
+                  <TableRow className="bg-muted/50">
+                    <TableHead className="w-[38%]">
+                      <div className="flex items-center gap-3">
+                        {canBulkMark && selectableRows.length > 0 && (
+                          <Checkbox
+                            aria-label="Select all eligible participants on this page"
+                            checked={allSelectableSelected}
+                            indeterminate={someSelectableSelected}
+                            aria-checked={
+                              someSelectableSelected
+                                ? "mixed"
+                                : allSelectableSelected
+                            }
+                            onCheckedChange={setPageSelection}
+                          />
                         )}
-                    </TableCell>
+                        <span>Volunteer</span>
+                      </div>
+                    </TableHead>
+                    <TableHead className="w-[22%]">Attendance status</TableHead>
+                    <TableHead className="w-[17%]">Checked in</TableHead>
+                    <TableHead className="w-[17%]">Checked out</TableHead>
+                    <TableHead className="w-[6%] text-right">Actions</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((row) => (
+                    <TableRow key={row.id} className="align-middle">
+                      <TableCell className="py-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          {canBulkMark &&
+                          selectableRows.some((item) => item.id === row.id) ? (
+                            <Checkbox
+                              aria-label={`Select ${row.volunteer_name}`}
+                              checked={selectedIds.includes(row.id)}
+                              onCheckedChange={(checked) =>
+                                setSelectedIds((current) =>
+                                  checked
+                                    ? [...current, row.id]
+                                    : current.filter((id) => id !== row.id)
+                                )
+                              }
+                            />
+                          ) : (
+                            <span
+                              className="size-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <Avatar className="size-10">
+                            {safeAvatarUrl(row.avatar_url) && (
+                              <AvatarImage
+                                src={safeAvatarUrl(row.avatar_url)}
+                                alt={`${row.volunteer_name} avatar`}
+                                className="object-cover"
+                                referrerPolicy="no-referrer"
+                              />
+                            )}
+                            <AvatarFallback>
+                              {userInitials(row.volunteer_name)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <p
+                              className="truncate font-medium"
+                              title={row.volunteer_name}
+                            >
+                              {row.volunteer_name}
+                            </p>
+                            <p
+                              className="truncate text-xs text-muted-foreground"
+                              title={row.email}
+                            >
+                              {row.email}
+                            </p>
+                            {row.phone && (
+                              <p className="text-xs text-muted-foreground">
+                                {row.phone}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="py-3">
+                        <StatusBadge>
+                          {row.status === "CANCELLED"
+                            ? "Withdrawn"
+                            : row.attendance_review_required
+                              ? "Needs review"
+                              : row.attendance_status === "NOT_MARKED"
+                                ? "Not marked"
+                                : row.attendance_status === "PRESENT"
+                                  ? "Present"
+                                  : "Absent"}
+                        </StatusBadge>
+                      </TableCell>
+                      <TableCell className="py-3 text-sm">
+                        {dateLabel(row.check_in_at)}
+                      </TableCell>
+                      <TableCell className="py-3 text-sm">
+                        {dateLabel(row.check_out_at)}
+                      </TableCell>
+                      <TableCell className="py-3 text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Actions for ${row.volunteer_name}`}
+                              />
+                            }
+                          >
+                            <EllipsisVertical className="size-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-56">
+                            <DropdownMenuItem
+                              render={
+                                <Link
+                                  href={`/dashboard/events/${eventId}/participants/${row.id}`}
+                                />
+                              }
+                            >
+                              View participant details
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            {meta && (
+              <DataTablePagination
+                page={page}
+                pageSize={meta.page_size}
+                totalItems={meta.total_items}
+                onPageChange={(nextPage) => {
+                  setSelectedIds([])
+                  setPage(nextPage)
+                }}
+              />
+            )}
           </div>
-          {meta && (
-            <DataTablePagination
-              page={page}
-              pageSize={meta.page_size}
-              totalItems={meta.total_items}
-              onPageChange={setPage}
-            />
-          )}
-        </div>
+        </>
       )}
-      <Sheet
-        open={withdrawnParticipant !== null}
+      <AlertDialog
+        open={bulkActionDialog !== null}
         onOpenChange={(open) => {
-          if (!open) setWithdrawnParticipant(null)
+          if (!bulkAttendanceMutation.isPending && !open)
+            setBulkActionDialog(null)
         }}
       >
-        <SheetContent className="w-full! gap-0 sm:max-w-md!">
-          <SheetHeader className="border-b pr-12">
-            <SheetTitle>Withdrawal reason</SheetTitle>
-            <SheetDescription>
-              {withdrawnParticipant?.volunteer_name}
-              {withdrawnParticipant?.cancelled_at
-                ? ` withdrew on ${dateLabel(withdrawnParticipant.cancelled_at)}.`
-                : " withdrew from this event."}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="min-h-0 overflow-y-auto p-4">
-            <p className="break-words whitespace-pre-wrap">
-              {withdrawnParticipant?.cancellation_reason ||
-                "No reason recorded."}
-            </p>
-          </div>
-        </SheetContent>
-      </Sheet>
+        <AlertDialogPortal>
+          <AlertDialogBackdrop />
+          <AlertDialogPopup>
+            <AlertDialogTitle>
+              Mark {selectedOnPage} participants{" "}
+              {bulkActionDialog?.toLowerCase()}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This applies to the selected participants on this page only. You
+              can review or change individual records afterward.
+            </AlertDialogDescription>
+            <div className="flex justify-end gap-2">
+              <AlertDialogCancel
+                render={
+                  <Button
+                    variant="outline"
+                    disabled={bulkAttendanceMutation.isPending}
+                  />
+                }
+              >
+                Go back
+              </AlertDialogCancel>
+              <Button
+                disabled={!bulkActionDialog || bulkAttendanceMutation.isPending}
+                onClick={() => {
+                  if (bulkActionDialog) {
+                    bulkAttendanceMutation.mutate({
+                      registrationIds: selectableRows
+                        .filter((row) => selectedIds.includes(row.id))
+                        .map((row) => row.id),
+                      action: bulkActionDialog,
+                    })
+                  }
+                }}
+              >
+                {bulkAttendanceMutation.isPending ? "Saving…" : "Confirm"}
+              </Button>
+            </div>
+          </AlertDialogPopup>
+        </AlertDialogPortal>
+      </AlertDialog>
     </section>
   )
 }

@@ -41,13 +41,23 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "organization-memberships": ["", ":id"],
   "onboarding-settings": [""],
   "portfolio-review-settings": [""],
-  events: ["", "new", ":id", ":id/edit", ":id/participants"],
+  events: [
+    "",
+    "new",
+    "reports",
+    ":id",
+    ":id/edit",
+    ":id/participants",
+    ":id/participants/:id",
+  ],
+  "event-calendar": [""],
   "volunteer-events": ["", ":id"],
   "my-participation": [""],
   announcements: ["", "new", ":id"],
   resources: ["", "new", ":id", ":id/edit"],
   testimonials: ["", ":id", "mine", "mine/:id"],
   "audit-logs": ["", ":id"],
+  "certificate-templates": [""],
   notifications: [""],
   assistant: [""],
   profile: [
@@ -134,6 +144,8 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       }
     case "organization-types":
       return { all: ["organizations.types.manage"] }
+    case "certificate-templates":
+      return { all: ["certificate_templates.read"] }
     case "locations":
       return { all: ["locations.read"] }
     case "organizations":
@@ -182,10 +194,12 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
           ? ["events.create"]
           : edit
             ? ["events.read", "events.update"]
-            : parts.at(-1) === "participants"
+            : parts.includes("participants")
               ? ["events.read", "registrations.read"]
               : ["events.read"],
       }
+    case "event-calendar":
+      return { all: ["events.read"] }
     case "volunteer-events":
     case "my-participation":
       return { all: ["activities.read"] }

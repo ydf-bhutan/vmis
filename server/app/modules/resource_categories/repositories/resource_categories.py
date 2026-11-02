@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.resource_categories.models.resource_category import ResourceCategory
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
 
+
 async def get_resource_category(
     session: AsyncSession, category_id: uuid.UUID, *, for_update: bool = False
 ) -> ResourceCategory | None:
@@ -56,5 +57,3 @@ async def list_resource_categories(
         ResourceCategory.id,
     )
     return await paginate_statement(session, statement, pagination)
-
-

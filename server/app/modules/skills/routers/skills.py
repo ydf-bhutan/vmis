@@ -7,13 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.modules.permissions.services import require_permission
 from app.modules.skills.models.skill import Skill
-from app.shared.named_catalogs import list_records
 from app.modules.skills.schemas.named_catalog import (
     CatalogStatusUpdate,
     SkillCreate,
     SkillRead,
 )
-from app.shared import named_catalog_service as service
 from app.modules.users.models import User
 from app.shared import (
     ApiResponse,
@@ -21,6 +19,8 @@ from app.shared import (
     PaginationParams,
     pagination_params,
 )
+from app.shared import named_catalog_service as service
+from app.shared.named_catalogs import list_records
 
 router = APIRouter(prefix="/api/v1/skills", tags=["skills"])
 

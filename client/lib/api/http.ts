@@ -135,11 +135,16 @@ function getErrorMessage(payload: unknown, fallback: string): string {
 
 export async function apiRequest<T>(
   path: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  responseType: "json" | "blob" = "json"
 ): Promise<T> {
   const requestUrl = `${getApiBaseUrl()}${path}`
   const headers = new Headers(init.headers)
-  headers.set("Accept", "application/json")
+  if (!headers.has("Accept"))
+    headers.set(
+      "Accept",
+      responseType === "blob" ? "application/octet-stream" : "application/json"
+    )
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json")
   }
@@ -162,6 +167,8 @@ export async function apiRequest<T>(
     )
   }
 
+  if (response.ok && responseType === "blob")
+    return (await response.blob()) as T
   const payload: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const fallback =

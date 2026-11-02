@@ -21,38 +21,38 @@ import heroFourImage from "@/assets/hero-banner/vmis-hero-4.webp"
 
 const slides = [
   {
-    eyebrow: "Volunteer. Lead. Grow.",
-    cardTitle: "Volunteer service",
-    title: ["Turn your time into", "lasting impact."],
+    eyebrow: "Volunteerism with integrity",
+    cardTitle: "Shared purpose",
+    title: ["Serve with purpose.", "Grow together."],
     description:
-      "Discover Y-VIA opportunities across Bhutan, serve your community, and build a verified record of every contribution.",
+      "Y-VIA brings young people together for community service, civic responsibility and meaningful participation.",
     image: heroOneImage,
     alt: "Y-VIA volunteers gathered outdoors in Bhutan",
   },
   {
-    eyebrow: "Opportunities across Bhutan",
-    cardTitle: "Community action",
-    title: ["Find a cause. Show up.", "Make it count."],
+    eyebrow: "Nurture a Tree",
+    cardTitle: "Climate action",
+    title: ["Plant for today.", "Protect tomorrow."],
     description:
-      "Browse activities, register in a few steps, and use simple digital check-ins to keep your service history accurate.",
+      "Tree-planting initiatives empower young people to lead climate action and strengthen environmental stewardship in their communities.",
     image: heroTwoImage,
     alt: "Y-VIA volunteers planting a sapling together",
   },
   {
-    eyebrow: "Build your volunteer journey",
-    cardTitle: "Personal growth",
-    title: ["Your service tells a", "story worth sharing."],
+    eyebrow: "Capacity building",
+    cardTitle: "Essential skills",
+    title: ["Build the skills", "to lead and act."],
     description:
-      "Bring your verified hours, skills, leadership, certificates, and milestones together in one digital portfolio.",
+      "Y-VIA activities develop communication, creative problem-solving, self-management, teamwork and leadership.",
     image: heroThreeImage,
     alt: "Young Y-VIA volunteers taking part in an indoor activity",
   },
   {
-    eyebrow: "Make an impact together",
-    cardTitle: "Shared impact",
-    title: ["Be part of something", "bigger than yourself."],
+    eyebrow: "A countrywide youth network",
+    cardTitle: "Youth participation",
+    title: ["Connected across Bhutan.", "United through service."],
     description:
-      "Join fellow volunteers in meaningful activities and see the difference your shared effort makes in your community.",
+      "Across schools, institutions and communities, Y-VIA connects young people through participation, volunteerism and shared responsibility.",
     image: heroFourImage,
     alt: "A large group of Y-VIA volunteers outside the Youth Development Fund",
   },
@@ -325,19 +325,19 @@ export function HeroSection() {
 
         <div aria-hidden="true" className="h-20 shrink-0 sm:h-[84px]" />
 
-        <div className="hero-content relative z-10 mx-auto flex min-h-0 w-full max-w-7xl flex-1 items-center pt-8 pb-[21rem] sm:pb-[23rem] lg:pt-0 xl:pb-0">
+        <div className="hero-content relative z-10 mx-auto flex min-h-0 w-full max-w-7xl flex-1 items-center pt-8 pb-[21rem] sm:pb-[23rem] lg:pt-0 xl:pb-0 xl:pl-24">
           <div
             key={activeSlide}
             role="group"
             aria-roledescription="slide"
             aria-label={`${activeSlide + 1} of ${slides.length}`}
-            className="hero-copy max-w-[48rem]"
+            className="hero-copy max-w-[40rem]"
             data-transitioned={hasTransitioned}
           >
             <p className="hero-copy-kicker mb-4 text-xs font-semibold tracking-[0.22em] text-orange-100 uppercase sm:mb-5 sm:text-sm">
               {slide.eyebrow}
             </p>
-            <h1 className="hero-copy-title text-[clamp(1.5rem,7vw,2.25rem)] leading-[0.98] font-semibold tracking-[-0.055em] sm:text-5xl lg:text-[4rem] xl:text-[4.5rem]">
+            <h1 className="hero-copy-title text-[clamp(1.5rem,7vw,2.25rem)] leading-[1.02] font-semibold tracking-[-0.045em] sm:text-5xl lg:text-[3.5rem] xl:text-[3.75rem]">
               <span className="block">{slide.title[0]}</span>
               <span className="block">{slide.title[1]}</span>
             </h1>
@@ -348,7 +348,7 @@ export function HeroSection() {
               size="lg"
               nativeButton={false}
               render={<Link href="/resources" />}
-              className="hero-copy-cta mt-6 bg-primary-button px-6 text-base text-primary-button-foreground shadow-lg shadow-black/20 hover:bg-primary-button-hover sm:mt-8"
+              className="hero-copy-cta mt-6 h-11 rounded-md bg-primary-button px-6 text-base text-primary-button-foreground shadow-lg shadow-black/20 hover:bg-primary-button-hover sm:mt-8"
             >
               Explore opportunities
               <ArrowUpRight data-icon="inline-end" />
@@ -358,46 +358,49 @@ export function HeroSection() {
 
         <nav
           aria-label="Choose a featured slide"
-          className="absolute bottom-24 left-5 z-20 hidden -translate-y-1/2 flex-col items-center gap-3 xl:top-1/2 xl:bottom-auto xl:left-[7.5%] xl:flex"
+          className="absolute bottom-24 left-5 z-20 hidden -translate-y-1/2 xl:top-1/2 xl:bottom-auto xl:left-[max(2rem,calc((100%_-_80rem)/2_+_1.5rem))] xl:block"
         >
-          <span className="text-xs font-semibold text-white tabular-nums">
-            {String(activeSlide + 1).padStart(2, "0")}
-          </span>
-          <span
-            className="relative my-1 h-36 w-px bg-white/30"
-            aria-hidden="true"
-          >
+          <div className="relative flex flex-col gap-2 py-1">
             <span
-              className="absolute top-0 left-0 w-px bg-orange-300 transition-transform duration-700 ease-out"
-              style={{
-                height: `${100 / slides.length}%`,
-                transform: `translateY(${activeSlide * 100}%)`,
-              }}
-            />
-          </span>
-          {slides.map((item, index) => (
-            <Button
-              key={item.image.src}
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={`Show slide ${index + 1}: ${item.eyebrow}`}
-              aria-pressed={index === activeSlide}
-              onClick={() => selectSlide(index)}
-              className="absolute left-1/2 -translate-x-1/2 p-0 hover:bg-white/15"
-              style={{ top: `${42 + index * 39}px` }}
+              className="absolute top-3 bottom-3 left-[0.21875rem] w-px bg-white/30"
+              aria-hidden="true"
             >
               <span
-                className={cn(
-                  "size-2 rounded-full bg-white/55 transition-[transform,background-color] duration-300",
-                  index === activeSlide && "scale-125 bg-orange-300"
-                )}
+                className="absolute left-0 w-px bg-orange-300 transition-transform duration-700 ease-out"
+                style={{
+                  height: `${100 / slides.length}%`,
+                  transform: `translateY(${activeSlide * 100}%)`,
+                }}
               />
-            </Button>
-          ))}
-          <span className="text-xs text-white/60 tabular-nums">
-            {String(slides.length).padStart(2, "0")}
-          </span>
+            </span>
+            {slides.map((item, index) => (
+              <Button
+                key={item.image.src}
+                type="button"
+                variant="ghost"
+                aria-label={`Show slide ${index + 1}: ${item.eyebrow}`}
+                aria-pressed={index === activeSlide}
+                onClick={() => selectSlide(index)}
+                className="relative h-8 w-12 justify-start gap-2 rounded-full p-0 text-white hover:bg-white/10 hover:text-white"
+              >
+                <span
+                  className={cn(
+                    "relative z-10 size-2 rounded-full border border-white/45 bg-white/55 transition-[transform,background-color,border-color] duration-300",
+                    index === activeSlide &&
+                      "scale-125 border-orange-300 bg-orange-300"
+                  )}
+                />
+                <span
+                  className={cn(
+                    "text-xs font-medium text-white/55 tabular-nums transition-colors duration-300",
+                    index === activeSlide && "text-white"
+                  )}
+                >
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+              </Button>
+            ))}
+          </div>
         </nav>
 
         <nav
@@ -447,7 +450,7 @@ export function HeroSection() {
             size="icon"
             aria-label="Previous slide"
             onClick={showPrevious}
-            className="bg-white/75 text-stone-900 shadow-lg shadow-black/15 backdrop-blur-sm transition-transform duration-300 hover:scale-105 hover:bg-white"
+            className="size-11 rounded-full bg-white/75 text-stone-900 shadow-lg shadow-black/15 backdrop-blur-sm transition-transform duration-300 hover:scale-105 hover:bg-white"
           >
             <ArrowLeft aria-hidden="true" />
           </Button>
@@ -457,7 +460,7 @@ export function HeroSection() {
             size="icon"
             aria-label="Next slide"
             onClick={showNext}
-            className="bg-white/75 text-stone-900 shadow-lg shadow-black/15 backdrop-blur-sm transition-transform duration-300 hover:scale-105 hover:bg-white"
+            className="size-11 rounded-full bg-white/75 text-stone-900 shadow-lg shadow-black/15 backdrop-blur-sm transition-transform duration-300 hover:scale-105 hover:bg-white"
           >
             <ArrowRight aria-hidden="true" />
           </Button>
@@ -483,7 +486,7 @@ export function HeroSection() {
             aria-label={isPaused ? "Play slideshow" : "Pause slideshow"}
             aria-pressed={isPaused}
             onClick={() => setIsPaused((paused) => !paused)}
-            className="ml-1 bg-black/25 text-white backdrop-blur-sm hover:bg-black/40 hover:text-white"
+            className="ml-1 size-11 rounded-full bg-black/25 text-white backdrop-blur-sm hover:bg-black/40 hover:text-white"
           >
             {isPaused ? (
               <Play aria-hidden="true" />

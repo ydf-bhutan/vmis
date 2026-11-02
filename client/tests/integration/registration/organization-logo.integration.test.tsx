@@ -78,7 +78,9 @@ describe("organization logo upload", () => {
   it("rejects oversized and unsafe formats before uploading", async () => {
     const user = userEvent.setup({ applyAccept: false })
     renderWithProviders(<Harness />)
-    const input = screen.getByLabelText("Organization logo (optional)")
+    const input = screen.getByLabelText(
+      "Organization / Institution logo (optional)"
+    )
     await user.upload(
       input,
       new File(["svg"], "logo.svg", { type: "image/svg+xml" })
@@ -96,7 +98,9 @@ describe("organization logo upload", () => {
   it("keeps server validation failures visible and supports retry/removal", async () => {
     const user = userEvent.setup()
     renderWithProviders(<Harness />)
-    const input = screen.getByLabelText("Organization logo (optional)")
+    const input = screen.getByLabelText(
+      "Organization / Institution logo (optional)"
+    )
     fail = true
     await user.upload(
       input,

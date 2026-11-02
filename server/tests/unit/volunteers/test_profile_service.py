@@ -14,6 +14,8 @@ from app.modules.volunteers.services import profiles
 
 
 def actor(*roles, permissions=()):
+    if roles and not permissions:
+        permissions = ("profile.update",)
     return WorkflowActor(uuid.uuid4(), frozenset(permissions), frozenset(roles), True)
 
 
@@ -109,7 +111,6 @@ async def test_personal_profile_location_sets_its_country(monkeypatch):
     )
 
     assert result.country_id == country_id
-    assert result.dzongkhag is result.gewog is result.village is None
 
 
 @pytest.mark.asyncio
@@ -155,111 +156,49 @@ async def test_personal_profile_country_change_clears_existing_location(monkeypa
 
     assert result.country_id == new_country
     assert result.location_id is None
-    assert result.dzongkhag is result.gewog is result.village is None
+
+
+def test_personal_profile_rejects_programme_fields():
+    with pytest.raises(ValueError):
+        PersonalProfileUpdate(qualification_id=uuid.uuid4())
 
 
 @pytest.mark.asyncio
-async def test_personal_profile_assigns_matching_qualification_id_and_name(monkeypatch):
+async def test_programme_profile_assigns_matching_qualification_id(monkeypatch):
     db = db_stub()
-    row = personal_row()
-    db.get.return_value = row
+    row = SimpleNamespace(id=uuid.uuid4())
+    db.scalar.return_value = row
     qualification = SimpleNamespace(id=uuid.uuid4(), name="High school", is_active=True)
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
     monkeypatch.setattr(profiles, "emit", AsyncMock())
-    lookup = AsyncMock(return_value=qualification)
-    monkeypatch.setattr(profiles.qualifications, "get", lookup)
-
-    result = await profiles.update_personal(
+    monkeypatch.setattr(
+        profiles.qualifications, "get", AsyncMock(return_value=qualification)
+    )
+    result = await profiles.update_volunteer(
         db,
         actor(permissions=("profile.update",)),
-        PersonalProfileUpdate(
-            qualification_id=qualification.id, qualification=qualification.name
-        ),
+        VolunteerProfileUpdate(qualification_id=qualification.id),
     )
-
     assert result.qualification_id == qualification.id
     assert result.qualification_record is qualification
-    assert result.qualification == qualification.name
 
 
 @pytest.mark.asyncio
-async def test_personal_profile_rejects_missing_or_inactive_qualification(monkeypatch):
+async def test_programme_profile_rejects_missing_or_inactive_qualification(monkeypatch):
     for record in (None, SimpleNamespace(is_active=False)):
         db = db_stub()
-        db.get.return_value = personal_row()
+        db.scalar.return_value = SimpleNamespace(id=uuid.uuid4())
         monkeypatch.setattr(profiles, "lock_users", AsyncMock())
         monkeypatch.setattr(
             profiles.qualifications, "get", AsyncMock(return_value=record)
         )
         with pytest.raises(HTTPException) as error:
-            await profiles.update_personal(
+            await profiles.update_volunteer(
                 db,
                 actor(permissions=("profile.update",)),
-                PersonalProfileUpdate(qualification_id=uuid.uuid4()),
+                VolunteerProfileUpdate(qualification_id=uuid.uuid4()),
             )
         assert error.value.status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_personal_profile_rejects_qualification_id_name_mismatch(monkeypatch):
-    db = db_stub()
-    db.get.return_value = personal_row()
-    qualification = SimpleNamespace(id=uuid.uuid4(), name="High school", is_active=True)
-    monkeypatch.setattr(profiles, "lock_users", AsyncMock())
-    monkeypatch.setattr(
-        profiles.qualifications, "get", AsyncMock(return_value=qualification)
-    )
-
-    with pytest.raises(HTTPException) as error:
-        await profiles.update_personal(
-            db,
-            actor(permissions=("profile.update",)),
-            PersonalProfileUpdate(
-                qualification_id=qualification.id, qualification="College"
-            ),
-        )
-
-    assert error.value.status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_personal_profile_resolves_qualification_by_name(monkeypatch):
-    db = db_stub()
-    db.get.return_value = personal_row()
-    qualification = SimpleNamespace(id=uuid.uuid4(), name="High school", is_active=True)
-    monkeypatch.setattr(profiles, "lock_users", AsyncMock())
-    monkeypatch.setattr(profiles, "emit", AsyncMock())
-    monkeypatch.setattr(
-        profiles.qualifications, "by_name", AsyncMock(return_value=qualification)
-    )
-
-    result = await profiles.update_personal(
-        db,
-        actor(permissions=("profile.update",)),
-        PersonalProfileUpdate(qualification="High school"),
-    )
-
-    assert result.qualification_id == qualification.id
-    assert result.qualification == qualification.name
-
-
-@pytest.mark.asyncio
-async def test_personal_profile_rejects_unknown_qualification_name(monkeypatch):
-    db = db_stub()
-    db.get.return_value = personal_row()
-    monkeypatch.setattr(profiles, "lock_users", AsyncMock())
-    monkeypatch.setattr(
-        profiles.qualifications, "by_name", AsyncMock(return_value=None)
-    )
-
-    with pytest.raises(HTTPException) as error:
-        await profiles.update_personal(
-            db,
-            actor(permissions=("profile.update",)),
-            PersonalProfileUpdate(qualification="Unknown"),
-        )
-
-    assert error.value.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -280,10 +219,10 @@ async def test_personal_profile_cannot_select_inactive_country(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_volunteer_profile_requires_volunteer_role():
+async def test_programme_profile_requires_profile_update_permission():
     with pytest.raises(HTTPException) as error:
         await profiles.update_volunteer(
-            db_stub(), actor(), VolunteerProfileUpdate(skills=["Teaching"])
+            db_stub(), actor(), VolunteerProfileUpdate(interests=["Teaching"])
         )
     assert error.value.status_code == 403
 
@@ -298,10 +237,9 @@ async def test_volunteer_profile_creation_updates_fields_and_audits(monkeypatch)
     result = await profiles.update_volunteer(
         db,
         actor("VOLUNTEER"),
-        VolunteerProfileUpdate(skills=["Teaching"], interests=["Outdoors"]),
+        VolunteerProfileUpdate(interests=["Outdoors"]),
     )
 
-    assert result.skills == ["Teaching"]
     assert result.interests == ["Outdoors"]
     profiles.emit.assert_awaited_once()
     db.commit.assert_awaited_once()
@@ -341,7 +279,7 @@ async def test_volunteer_profile_resolves_term_by_id(monkeypatch):
     )
 
     assert result.volunteer_term_id == term.id
-    assert result.volunteer_term is None
+    assert result.term is term
 
 
 @pytest.mark.asyncio

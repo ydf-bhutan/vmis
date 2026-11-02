@@ -18,7 +18,7 @@ const families = {
 }
 const approvals = {
   coordinator: "Approve application",
-  organization: "Approve organization",
+  organization: "Approve organization / institution",
 }
 const history = [
   {
@@ -223,7 +223,7 @@ describe.each<Kind>(["coordinator", "organization"])(
         name:
           kind === "coordinator"
             ? "Application details"
-            : "Organization details",
+            : "Organization / Institution details",
       })
       expect(details).toHaveAttribute("aria-expanded", "false")
       const historyTrigger = screen.getByRole("button", {
@@ -385,10 +385,14 @@ it("opens a linked organization review and returns to the coordinator applicatio
   const user = userEvent.setup()
   renderReview("coordinator")
   await user.click(
-    await screen.findByRole("button", { name: "View organization request" })
+    await screen.findByRole("button", {
+      name: "View Organization / Institution request",
+    })
   )
   expect(
-    screen.getByRole("heading", { name: "Review organization request" })
+    screen.getByRole("heading", {
+      name: "Review organization / institution request",
+    })
   ).toBeVisible()
   await user.click(screen.getByRole("button", { name: "Back" }))
   expect(
@@ -405,11 +409,13 @@ it("does not fetch a linked request without organization-request read permission
   renderReview("coordinator")
   expect(
     await screen.findByText(
-      "This application includes an organization registration request."
+      "This application includes an organization / institution registration request."
     )
   ).toBeVisible()
   expect(
-    screen.queryByRole("button", { name: "View organization request" })
+    screen.queryByRole("button", {
+      name: "View Organization / Institution request",
+    })
   ).not.toBeInTheDocument()
   expect(requestReads).toBe(0)
 })
@@ -419,17 +425,21 @@ it("includes an explicitly selected existing organization only on approval", asy
   const user = userEvent.setup()
   renderReview("organization")
   await user.click(
-    await screen.findByRole("button", { name: "Approve organization" })
+    await screen.findByRole("button", {
+      name: "Approve organization / institution",
+    })
   )
   const dialog = screen.getByRole("alertdialog")
   await user.click(
-    within(dialog).getByRole("combobox", { name: "Organization" })
+    within(dialog).getByRole("combobox", { name: "Organization / Institution" })
   )
   await user.click(
     await screen.findByRole("option", { name: "Existing School" })
   )
   await user.click(
-    within(dialog).getByRole("button", { name: "Approve organization" })
+    within(dialog).getByRole("button", {
+      name: "Approve organization / institution",
+    })
   )
   await waitFor(() => expect(writes).toHaveLength(1))
   expect(writes[0].body.existing_organization_id).toBe("existing")

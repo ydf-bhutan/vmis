@@ -51,3 +51,11 @@ No automatic cleanup deployment was found: file-cleanup CLI needs an operator sc
 ## Unknown production facts
 
 Actual infrastructure access, domains/proxy, provider/IAM configuration, backups/recovery tests, production permissions/retention, capacity, monitoring and YDF/GovTech acceptance were not verified. Hosting direction in the proposal is an intention, not a deployed architecture. [Status snapshot](PROJECT_STATUS.md) and [security](SECURITY.md) identify implementation limits requiring release-specific work.
+
+## Event document exports
+
+After `uv sync --locked`, install the matching browser runtime for event certificate PDFs with `uv run playwright install chromium`. On Linux deployment images, use `uv run playwright install --with-deps chromium` during image provisioning. Install the browser under the account/cache used by the API process.
+
+Event report DOCX exports use the checked-in Y-VIA template. Report PDF exports additionally require LibreOffice on the API host. Set `LIBREOFFICE_PATH` to the `soffice` executable or make `soffice`/`libreoffice` available on PATH. Standard Windows LibreOffice installations are also discovered automatically. A missing converter produces an explicit 503 response; DOCX downloads continue to work. No conversion service is started by migrations or application startup.
+
+Apply migrations through `20261102_0082`, then run the idempotent RBAC seeder so existing administrators receive event-wide management and certificate-template permissions. Existing custom-role grants are retained; assign new capabilities deliberately.

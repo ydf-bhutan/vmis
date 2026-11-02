@@ -39,6 +39,7 @@ const profile = {
   phone: null,
   marital_status: null,
   address_text: null,
+  bio: "Support my community",
   country_id: null,
   location_id: null,
 }
@@ -54,7 +55,6 @@ const portfolio = {
     skills: ["Teamwork"],
     interests: [],
     education_details: null,
-    motivation: "Support my community",
   },
   country: null,
   location_path: [],
@@ -309,6 +309,8 @@ describe("combined owner profile and separate settings", () => {
           data: {
             ...portfolio,
             roles: [{ id: "admin", code: "ADMIN", name: "Administrator" }],
+            participation: null,
+            eligibility: { ...portfolio.eligibility, volunteer_role: false },
           },
         })
       )

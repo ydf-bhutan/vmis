@@ -371,10 +371,7 @@ async def references(db: AsyncSession, row: Announcement):
             AudienceReference(id=item.id, code=item.code, name=item.name)
             for item in roles
         ],
-        [
-            AudienceReference(id=item.id, code=item.code, name=item.name)
-            for item in locations
-        ],
+        [AudienceReference(id=item.id, name=item.name) for item in locations],
         [AudienceReference(id=item.id, name=item.name) for item in organizations],
     )
 

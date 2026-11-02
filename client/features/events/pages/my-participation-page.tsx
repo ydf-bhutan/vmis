@@ -4,7 +4,7 @@ import { StatusBadge } from "@/components/ui/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { useDeferredValue, useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
 import jsQR from "jsqr"
 import {
   CalendarDays,
@@ -40,33 +40,21 @@ import {
 } from "@/features/events/hooks/use-events"
 import {
   eventKeys,
+  getEventAttachmentDownloadUrl,
   scanEventAttendance,
   type EventParticipationPeriod,
 } from "@/features/events/api/events-api"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import {
+  eventDateParts,
+  formatEventDate,
+} from "@/features/events/lib/event-time"
 
 type QrDetector = {
   detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>
 }
 type QrWindow = Window & {
   BarcodeDetector?: new (options: { formats: string[] }) => QrDetector
-}
-
-function formatDate(value: string | null) {
-  if (!value) return "Schedule to be announced"
-  return new Date(value).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  })
-}
-
-function dateParts(value: string | null) {
-  if (!value) return { month: "TBA", day: "—" }
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return { month: "TBA", day: "—" }
-  return {
-    month: date.toLocaleDateString(undefined, { month: "short" }),
-    day: date.toLocaleDateString(undefined, { day: "2-digit" }),
-  }
 }
 
 export function MyParticipationPage() {
@@ -93,9 +81,28 @@ function MyParticipationContent() {
   const imageReadIdRef = useRef(0)
   const loadMoreRef = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
+  const currentUser = useCurrentUser()
   const query = useMyEventParticipationFeed(period, useDeferredValue(search))
   const summaryQuery = useMyEventParticipation("ALL", "", 1, 100)
   const events = query.data?.pages.flatMap((page) => page.data) ?? []
+  const bannerQueries = useQueries({
+    queries: events.map((event) => ({
+      queryKey: [
+        ...eventKeys.detail(event.event_id),
+        "participation-banner",
+        currentUser.data?.id ?? "signed-out",
+        event.banner_image?.id,
+      ],
+      queryFn: async () =>
+        (
+          await getEventAttachmentDownloadUrl(
+            event.event_id,
+            event.banner_image!.id
+          )
+        ).download_url,
+      enabled: Boolean(event.banner_image?.id && currentUser.data?.id),
+    })),
+  })
   const {
     hasNextPage,
     isFetching,
@@ -492,8 +499,12 @@ function MyParticipationContent() {
       ) : (
         <>
           <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {events.map((event) => {
-              const date = dateParts(event.event_start_at)
+            {events.map((event, eventIndex) => {
+              const date = eventDateParts(
+                event.event_start_at,
+                event.timezone_name
+              )
+              const bannerUrl = bannerQueries[eventIndex]?.data
               const completed =
                 event.event_status === "COMPLETED" ||
                 event.event_status === "ARCHIVED"
@@ -506,8 +517,23 @@ function MyParticipationContent() {
                   key={event.event_id}
                   className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card"
                 >
-                  <div className="relative h-36 overflow-hidden bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200">
-                    <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-r from-orange-600/80 via-orange-400/30 to-transparent [clip-path:polygon(0_40%,25%_12%,52%_85%,78%_38%,100%_5%,100%_100%,0_100%)]" />
+                  <div className="relative h-36 overflow-hidden">
+                    <div
+                      role={bannerUrl ? "img" : undefined}
+                      aria-label={
+                        bannerUrl ? `${event.event_title} banner` : undefined
+                      }
+                      className={`absolute inset-0 ${bannerUrl ? "bg-cover bg-center" : "bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200"}`}
+                      style={
+                        bannerUrl
+                          ? {
+                              backgroundImage: `linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.35)), url("${bannerUrl}")`,
+                            }
+                          : undefined
+                      }
+                    >
+                      <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-r from-orange-600/70 via-orange-400/25 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]" />
+                    </div>
                     <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
                       <span className="text-[10px] leading-none font-semibold uppercase">
                         {date.month}
@@ -538,7 +564,10 @@ function MyParticipationContent() {
                     <div className="mt-4 grid gap-2 text-sm text-muted-foreground">
                       <p className="flex items-center gap-2">
                         <CalendarDays className="size-4 shrink-0" />
-                        {formatDate(event.event_start_at)}
+                        {formatEventDate(
+                          event.event_start_at,
+                          event.timezone_name
+                        )}
                       </p>
                       <div className="flex items-start gap-2">
                         <MapPin className="size-4 shrink-0" />
@@ -555,9 +584,11 @@ function MyParticipationContent() {
                       </div>
                       <p className="text-xs">
                         Attendance:{" "}
-                        {event.attendance_status
-                          .replaceAll("_", " ")
-                          .toLowerCase()}
+                        {event.attendance_review_required
+                          ? "Pending coordinator review"
+                          : event.attendance_status
+                              .replaceAll("_", " ")
+                              .toLowerCase()}
                       </p>
                     </div>
                     <div className="mt-4">

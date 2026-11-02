@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -29,7 +29,11 @@ import type {
   EventField,
   FormValues,
 } from "@/features/events/components/event-form/event-form-types"
-import { cleanDescription } from "@/lib/description"
+import {
+  cleanDescription,
+  countWords,
+  richTextToPlainText,
+} from "@/lib/description"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
@@ -39,6 +43,7 @@ import {
   getAudienceDzongkhags,
   getAudienceOrganizations,
   getEvent,
+  getEventAttachmentDownloadUrl,
   saveEventDraft,
   submitEvent,
   type EventInput,
@@ -47,12 +52,23 @@ import {
 } from "@/features/events/api/events-api"
 import {
   uploadEventPdf,
+  uploadEventBannerImage,
   validateEventPdf,
 } from "@/features/events/api/event-upload"
 import {
   useEventOptions,
   useEventSubmissionPolicy,
 } from "@/features/events/hooks/use-events"
+import {
+  DEFAULT_EVENT_TIME_ZONE,
+  dateTimeInputInZone,
+  localDateTimeToIso,
+} from "@/features/events/lib/event-time"
+import {
+  EVENT_DESCRIPTION_WORD_LIMIT,
+  EVENT_RICH_TEXT_MARKUP_LIMIT,
+  EVENT_VENUE_WORD_LIMIT,
+} from "@/features/events/lib/event-rich-text-limits"
 const steps = [
   {
     title: "Event details",
@@ -101,20 +117,13 @@ const blank: FormValues = {
   sdgIds: [],
   gnhPillarIds: [],
   visibleToAll: true,
+  certificateReleaseEnabled: true,
+  timezoneName: DEFAULT_EVENT_TIME_ZONE,
+  feedbackQuestions: [],
   organizationIds: [],
   dzongkhagIds: [],
 }
 
-function toLocalDateTime(value: string | null) {
-  if (!value) return ""
-  const date = new Date(value)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16)
-}
-function toIsoDateTime(value: string) {
-  return value ? new Date(value).toISOString() : null
-}
 function localDatePart(value: string) {
   return value.slice(0, 10)
 }
@@ -127,20 +136,27 @@ function localDateString(date: Date) {
   const day = String(date.getDate()).padStart(2, "0")
   return `${year}-${month}-${day}`
 }
-function firstAllowedEventDate() {
-  const date = new Date()
-  date.setHours(0, 0, 0, 0)
+function firstAllowedEventDate(timeZone: string) {
+  const today = dateTimeInputInZone(new Date().toISOString(), timeZone).slice(
+    0,
+    10
+  )
+  const date = new Date(`${today}T00:00:00`)
   date.setDate(date.getDate() + 1)
   return date
 }
 function formFromRecord(record: EventRecord): FormValues {
+  const timezoneName = record.timezone_name || DEFAULT_EVENT_TIME_ZONE
   return {
     title: record.title,
     eventTypeId: record.event_type_id,
     description: record.description ?? "",
-    startAt: toLocalDateTime(record.start_at),
-    endAt: toLocalDateTime(record.end_at),
-    registrationClosesAt: toLocalDateTime(record.registration_closes_at),
+    startAt: dateTimeInputInZone(record.start_at, timezoneName),
+    endAt: dateTimeInputInZone(record.end_at, timezoneName),
+    registrationClosesAt: dateTimeInputInZone(
+      record.registration_closes_at,
+      timezoneName
+    ),
     participationFormat: record.participation_format,
     venueName: record.venue_name ?? "",
     capacity: record.capacity?.toString() ?? "",
@@ -158,18 +174,31 @@ function formFromRecord(record: EventRecord): FormValues {
     visibleToAll: record.visibility_scope === "ALL_VOLUNTEERS",
     organizationIds: record.audience_organizations.map((row) => row.id),
     dzongkhagIds: record.audience_dzongkhags.map((row) => row.id),
+    certificateReleaseEnabled: record.certificate_release_enabled,
+    timezoneName,
+    feedbackQuestions: record.feedback_questions ?? [],
   }
 }
-function toInput(values: FormValues, attachmentIds: string[]): EventInput {
+function toInput(
+  values: FormValues,
+  attachmentIds: string[],
+  bannerFileId: string | null
+): EventInput {
   const description = cleanDescription(values.description)
   const venue = cleanDescription(values.venueName)
   return {
     title: values.title.trim(),
     event_type_id: values.eventTypeId,
     description: description.text ? description.html : null,
-    start_at: toIsoDateTime(values.startAt),
-    end_at: toIsoDateTime(values.endAt),
-    registration_closes_at: toIsoDateTime(values.registrationClosesAt),
+    start_at: values.startAt
+      ? localDateTimeToIso(values.startAt, values.timezoneName)
+      : null,
+    end_at: values.endAt
+      ? localDateTimeToIso(values.endAt, values.timezoneName)
+      : null,
+    registration_closes_at: values.registrationClosesAt
+      ? localDateTimeToIso(values.registrationClosesAt, values.timezoneName)
+      : null,
     participation_format: values.participationFormat,
     venue_name: venue.text ? venue.html : null,
     capacity: values.capacity ? Number(values.capacity) : null,
@@ -192,18 +221,34 @@ function toInput(values: FormValues, attachmentIds: string[]): EventInput {
     sdg_ids: values.sdgIds,
     gnh_pillar_ids: values.gnhPillarIds,
     attachment_file_ids: attachmentIds,
+    banner_file_id: bannerFileId,
+    certificate_release_enabled: values.certificateReleaseEnabled,
+    timezone_name: values.timezoneName,
+    feedback_questions: values.feedbackQuestions,
   }
 }
 
-export function EventFormPage({ eventId }: { eventId?: string }) {
+export function EventFormPage({
+  eventId,
+  initialStartDate,
+}: {
+  eventId?: string
+  initialStartDate?: string
+}) {
   return (
     <PermissionGate permissions={eventId ? "events.update" : "events.create"}>
-      <EventFormContent eventId={eventId} />
+      <EventFormContent eventId={eventId} initialStartDate={initialStartDate} />
     </PermissionGate>
   )
 }
 
-function EventFormContent({ eventId: initialId }: { eventId?: string }) {
+function EventFormContent({
+  eventId: initialId,
+  initialStartDate,
+}: {
+  eventId?: string
+  initialStartDate?: string
+}) {
   const currentUser = useCurrentUser()
   const eventQuery = useQuery({
     queryKey: eventKeys.detail(initialId ?? ""),
@@ -277,6 +322,7 @@ function EventFormContent({ eventId: initialId }: { eventId?: string }) {
       key={initialId ?? "new"}
       initialId={initialId}
       initialRecord={eventQuery.data}
+      initialStartDate={initialStartDate}
     />
   )
 }
@@ -284,9 +330,11 @@ function EventFormContent({ eventId: initialId }: { eventId?: string }) {
 function EventFormEditor({
   initialId,
   initialRecord,
+  initialStartDate,
 }: {
   initialId?: string
   initialRecord?: EventRecord
+  initialStartDate?: string
 }) {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -299,9 +347,12 @@ function EventFormEditor({
   const options = useEventOptions()
   const countriesQuery = useCountryOptions(true)
   const [eventId, setEventId] = useState(initialId)
-  const [values, setValues] = useState(() =>
-    initialRecord ? formFromRecord(initialRecord) : blank
-  )
+  const [values, setValues] = useState(() => {
+    if (initialRecord) return formFromRecord(initialRecord)
+    if (initialStartDate)
+      return { ...blank, startAt: `${initialStartDate}T09:00` }
+    return blank
+  })
   const [attachments, setAttachments] = useState<AttachmentDraft[]>(
     () =>
       initialRecord?.attachments.map((file) => ({
@@ -310,6 +361,39 @@ function EventFormEditor({
         size: file.size_bytes ?? 0,
       })) ?? []
   )
+  const [bannerImage, setBannerImage] = useState<AttachmentDraft | null>(() =>
+    initialRecord?.banner_image
+      ? {
+          id: initialRecord.banner_image.id,
+          name: initialRecord.banner_image.original_filename,
+          size: initialRecord.banner_image.size_bytes ?? 0,
+        }
+      : null
+  )
+  const bannerPreviewQuery = useQuery({
+    queryKey: [
+      ...eventKeys.detail(initialRecord?.id ?? "new"),
+      "banner-preview",
+      currentUser.data?.id ?? "signed-out",
+      bannerImage?.id,
+    ],
+    queryFn: async () =>
+      (await getEventAttachmentDownloadUrl(initialRecord!.id, bannerImage!.id!))
+        .download_url,
+    enabled: Boolean(initialRecord?.id && bannerImage?.id),
+  })
+  const [localBannerUrl, setLocalBannerUrl] = useState<string>()
+  useEffect(() => {
+    if (localBannerUrl) return () => URL.revokeObjectURL(localBannerUrl)
+  }, [localBannerUrl])
+  function selectBannerImage(file: File) {
+    setLocalBannerUrl(URL.createObjectURL(file))
+    setBannerImage({ name: file.name, size: file.size, file })
+  }
+  function clearBannerImage() {
+    setLocalBannerUrl(undefined)
+    setBannerImage(null)
+  }
   const [step, setStep] = useState(0)
   const [error, setError] = useState("")
   const [fieldErrors, setFieldErrors] = useState<
@@ -400,21 +484,17 @@ function EventFormEditor({
       if (field in next) delete next[field as EventField]
       if (key === "startAt") delete next.registrationClosesAt
       if (key === "minAge" || key === "maxAge") {
+        delete next.ageEligibility
+        delete next.minAge
+        delete next.maxAge
+      }
+      if (key === "ageEnabled" && !value) {
+        delete next.ageEligibility
         delete next.minAge
         delete next.maxAge
       }
       return next
     })
-  }
-  function toggleId(
-    key: "skillIds" | "focusAreaIds" | "sdgIds" | "gnhPillarIds",
-    id: string,
-    checked: boolean
-  ) {
-    update(
-      key,
-      checked ? [...values[key], id] : values[key].filter((item) => item !== id)
-    )
   }
   function toggleAudienceTarget(
     key: "organizationIds" | "dzongkhagIds",
@@ -450,14 +530,19 @@ function EventFormEditor({
       else if (values.title.trim().length > 255)
         errors.title = "Event name must be 255 characters or fewer."
       if (!values.eventTypeId) errors.eventTypeId = "Select an event type."
-      if (cleanDescription(values.description).text.length > 10000)
-        errors.description = "Description must be 10,000 characters or fewer."
-      else if (values.description.length > 20000)
+      if (
+        countWords(richTextToPlainText(values.description)) >
+        EVENT_DESCRIPTION_WORD_LIMIT
+      )
+        errors.description = `Description must be ${EVENT_DESCRIPTION_WORD_LIMIT.toLocaleString()} words or fewer.`
+      else if (values.description.length > EVENT_RICH_TEXT_MARKUP_LIMIT)
         errors.description = "Description formatting is too long."
       return errors
     }
     if (target === 1) {
-      const firstAllowedDate = localDateString(firstAllowedEventDate())
+      const firstAllowedDate = localDateString(
+        firstAllowedEventDate(values.timezoneName)
+      )
       if (!values.startAt || !localTimePart(values.startAt, ""))
         errors.startAt = "Select an event start date and time."
       else if (localDatePart(values.startAt) < firstAllowedDate)
@@ -466,22 +551,45 @@ function EventFormEditor({
         errors.endAt = "Select an event end date and time."
       else if (localDatePart(values.endAt) < firstAllowedDate)
         errors.endAt = "End date cannot be in the past or today."
-      else if (
-        values.startAt &&
-        localDatePart(values.endAt) < localDatePart(values.startAt)
-      )
-        errors.endAt = "End date must be on or after the start date."
-      else if (
-        values.startAt &&
-        new Date(values.endAt) <= new Date(values.startAt)
+      let startInstant: number | undefined
+      let endInstant: number | undefined
+      if (values.startAt) {
+        try {
+          startInstant = new Date(
+            localDateTimeToIso(values.startAt, values.timezoneName)
+          ).getTime()
+        } catch (cause) {
+          errors.startAt =
+            cause instanceof Error
+              ? cause.message
+              : "Choose a valid start time."
+        }
+      }
+      if (values.endAt) {
+        try {
+          endInstant = new Date(
+            localDateTimeToIso(values.endAt, values.timezoneName)
+          ).getTime()
+        } catch (cause) {
+          errors.endAt =
+            cause instanceof Error ? cause.message : "Choose a valid end time."
+        }
+      }
+      if (
+        startInstant !== undefined &&
+        endInstant !== undefined &&
+        endInstant <= startInstant
       )
         errors.endAt = "End time must be after start time."
       const venueText = cleanDescription(values.venueName).text
       if (values.participationFormat !== "VIRTUAL" && !venueText)
         errors.location = "Enter a venue or meeting point."
-      else if (venueText.length > 255)
-        errors.location = "Venue name must be 255 characters or fewer."
-      else if (values.venueName.length > 4000)
+      else if (
+        countWords(richTextToPlainText(values.venueName)) >
+        EVENT_VENUE_WORD_LIMIT
+      )
+        errors.location = `Venue name must be ${EVENT_VENUE_WORD_LIMIT} words or fewer.`
+      else if (values.venueName.length > EVENT_RICH_TEXT_MARKUP_LIMIT)
         errors.location = "Venue formatting is too long."
       return errors
     }
@@ -494,19 +602,36 @@ function EventFormEditor({
         !localTimePart(values.registrationClosesAt, "")
       )
         errors.registrationClosesAt = "Select a registration deadline."
-      else if (
-        values.startAt &&
-        new Date(values.registrationClosesAt) > new Date(values.startAt)
-      )
-        errors.registrationClosesAt =
-          "Registration deadline must be on or before the event start."
-      if (
+      else if (values.startAt) {
+        try {
+          if (
+            new Date(
+              localDateTimeToIso(
+                values.registrationClosesAt,
+                values.timezoneName
+              )
+            ).getTime() >
+            new Date(
+              localDateTimeToIso(values.startAt, values.timezoneName)
+            ).getTime()
+          )
+            errors.registrationClosesAt =
+              "Registration deadline must be on or before the event start."
+        } catch (cause) {
+          errors.registrationClosesAt =
+            cause instanceof Error ? cause.message : "Choose a valid deadline."
+        }
+      }
+      if (values.ageEnabled && !values.minAge && !values.maxAge) {
+        errors.ageEligibility = "Enter a minimum age or a maximum age."
+      } else if (
         values.ageEnabled &&
         values.minAge &&
         values.maxAge &&
         Number(values.minAge) > Number(values.maxAge)
-      )
+      ) {
         errors.maxAge = "Maximum age must be at least the minimum age."
+      }
       if (values.allowance) {
         if (
           !/^\d{1,8}(\.\d{1,2})?$/.test(values.allowanceAmount) ||
@@ -519,14 +644,65 @@ function EventFormEditor({
       }
       return errors
     }
-    if (
-      target === 4 &&
-      !values.visibleToAll &&
-      !values.organizationIds.length &&
-      !values.dzongkhagIds.length
-    )
-      errors.audience = "Select at least one Organization / Institution or Dzongkhag."
+    if (target === 4) {
+      if (
+        !values.visibleToAll &&
+        !values.organizationIds.length &&
+        !values.dzongkhagIds.length
+      )
+        errors.audience =
+          "Select at least one Organization / Institution or Dzongkhag."
+      for (const [index, question] of values.feedbackQuestions.entries()) {
+        if (!question.prompt.trim()) {
+          errors.feedbackQuestions = `Enter the text for question ${index + 1}.`
+          break
+        }
+        if (
+          (question.response_type === "SINGLE_CHOICE" ||
+            question.response_type === "MULTIPLE_CHOICE") &&
+          new Set(
+            question.options.map((option) => option.trim()).filter(Boolean)
+          ).size < 2
+        ) {
+          errors.feedbackQuestions = `Add at least two unique options to question ${index + 1}.`
+          break
+        }
+        if (question.options.some((option) => option.trim().length > 120)) {
+          errors.feedbackQuestions = `Keep each answer choice to 120 characters or fewer in question ${index + 1}.`
+          break
+        }
+      }
+    }
     return errors
+  }
+
+  function canNavigateToStep(target: number) {
+    if (target <= step) return true
+    for (let previous = 0; previous < target; previous += 1) {
+      if (Object.keys(validateStep(previous)).length > 0) return false
+    }
+    return true
+  }
+
+  function navigateToStep(target: number) {
+    if (target <= step) {
+      setStep(target)
+      setFieldErrors({})
+      setError("")
+      return
+    }
+    for (let previous = 0; previous < target; previous += 1) {
+      const errors = validateStep(previous)
+      if (Object.keys(errors).length > 0) {
+        setStep(previous)
+        setFieldErrors(errors)
+        setError("")
+        return
+      }
+    }
+    setStep(target)
+    setFieldErrors({})
+    setError("")
   }
 
   async function saveDraft() {
@@ -559,8 +735,17 @@ function EventFormEditor({
           )
         )
       }
+      let bannerFileId = bannerImage?.id ?? null
+      if (bannerImage?.file) {
+        bannerFileId = await uploadEventBannerImage(bannerImage.file)
+        setBannerImage({
+          id: bannerFileId,
+          name: bannerImage.name,
+          size: bannerImage.size,
+        })
+      }
       return await draftMutation.mutateAsync({
-        input: toInput(values, fileIds),
+        input: toInput(values, fileIds, bannerFileId),
         id: eventId,
       })
     } catch (cause) {
@@ -620,17 +805,21 @@ function EventFormEditor({
     }
     setAttachments(next)
   }
-  const selectedOption = (field: "focus" | "sdg" | "gnh", name: string) => {
-    const term = search[field].trim().toLowerCase()
-    return !term || name.toLowerCase().includes(term)
-  }
   const stepContext = {
     values,
+    feedbackQuestionsLocked: initialRecord?.feedback_questions_locked ?? false,
     fieldErrors,
     update,
     options,
     addFiles,
     attachments,
+    bannerImage,
+    setBannerImage,
+    selectBannerImage,
+    clearBannerImage,
+    bannerImageUrl: bannerImage
+      ? (localBannerUrl ?? bannerPreviewQuery.data)
+      : undefined,
     setAttachments,
     attachmentSize,
     canUpload,
@@ -638,10 +827,8 @@ function EventFormEditor({
     localTimePart,
     localDateString,
     firstAllowedEventDate,
-    toggleId,
     search,
     setSearch,
-    selectedOption,
     audienceSearch,
     setAudienceSearch,
     organizationPage,
@@ -689,27 +876,71 @@ function EventFormEditor({
           </AlertDescription>
         </Alert>
       )}
-      <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-3 sm:grid-cols-5">
-        {steps.map((item, index) => (
-          <div
-            key={item.title}
-            className={`flex items-center gap-2 rounded-lg px-2 py-2 text-xs sm:flex-col sm:gap-1 sm:text-center ${index === step ? "bg-card font-medium text-primary shadow-sm" : index < step ? "text-foreground" : "text-muted-foreground"}`}
-          >
-            <span
-              className={`grid size-6 shrink-0 place-items-center rounded-full border ${index <= step ? "border-primary text-primary" : "border-muted-foreground/40"}`}
-            >
-              {index < step ? <Check className="size-3.5" /> : index + 1}
-            </span>
-            <span>{item.title}</span>
-          </div>
-        ))}
+      <div className="mb-4 rounded-lg border bg-muted/20 px-2 py-2.5 sm:px-5">
+        <nav aria-label="Event creation steps" className="overflow-x-auto">
+          <ol className="flex min-w-[760px] items-start px-1 sm:min-w-0 sm:px-0">
+            {steps.flatMap((item, index) => {
+              const active = index === step
+              const completed =
+                index < step && Object.keys(validateStep(index)).length === 0
+              const unlocked = canNavigateToStep(index)
+              const result = [
+                <li key={`step-${index}`} className="flex-none">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={!unlocked}
+                    aria-current={active ? "step" : undefined}
+                    onClick={() => navigateToStep(index)}
+                    className="flex h-auto w-auto min-w-0 flex-col gap-1.5 px-1 py-0 whitespace-nowrap hover:bg-transparent disabled:opacity-100"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`grid size-5 shrink-0 place-items-center rounded-full border-2 bg-background ${active || completed ? "border-primary" : "border-muted-foreground/70"}`}
+                    >
+                      {completed && (
+                        <Check
+                          className="size-3.5 text-primary"
+                          strokeWidth={2.5}
+                        />
+                      )}
+                    </span>
+                    <span
+                      className={`text-center text-xs leading-tight sm:text-sm ${active || completed ? "font-medium text-primary" : "text-muted-foreground"}`}
+                    >
+                      {item.title}
+                    </span>
+                  </Button>
+                </li>,
+              ]
+              if (index < steps.length - 1) {
+                result.push(
+                  <li
+                    key={`connector-${index}`}
+                    aria-hidden="true"
+                    className="flex min-w-6 flex-1 justify-center"
+                  >
+                    <span
+                      className={`mt-[9px] h-1 w-12 shrink-0 rounded-full ${completed ? "bg-primary" : "bg-muted-foreground/20"}`}
+                    />
+                  </li>
+                )
+              }
+              return result
+            })}
+          </ol>
+        </nav>
       </div>
-      <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
-        <div className="mb-5 rounded-lg border bg-muted/20 px-3 py-2.5">
-          <p className="text-sm font-medium">{steps[step].title}</p>
-          <p className="text-xs text-muted-foreground">
-            {steps[step].description}
-          </p>
+      <section>
+        <div className="mb-5 flex items-start gap-2 rounded-lg border bg-card px-3 py-2.5">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="text-sm font-medium">{steps[step].title}</p>
+            <p className="text-xs text-muted-foreground">
+              {steps[step].description}
+            </p>
+          </div>
         </div>
 
         {step === 0 && <EventFormBasicsStep context={stepContext} />}
@@ -788,6 +1019,7 @@ function EventFormEditor({
                   submissionPolicy.isError
                 }
                 onClick={() => void publish()}
+                loading={publishMutation.isPending}
                 className="gap-2"
               >
                 {submissionPolicy.data?.submission_mode === "APPROVAL_REQUIRED"

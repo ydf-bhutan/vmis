@@ -1,4 +1,7 @@
-import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
+import {
+  authenticatedApiBlobRequest,
+  authenticatedApiRequest,
+} from "@/lib/api/authenticated-request"
 import { apiRequest } from "@/lib/api/http"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import type { LocationSummary } from "@/features/locations/types"
@@ -23,6 +26,20 @@ export type EventAttachment = {
   mime_type: string
   size_bytes: number | null
 }
+export type EventBannerImage = EventAttachment
+export type EventFeedbackQuestion = {
+  id: string
+  prompt: string
+  response_type:
+    | "RATING"
+    | "YES_NO"
+    | "SINGLE_CHOICE"
+    | "MULTIPLE_CHOICE"
+    | "SHORT_TEXT"
+    | "LONG_TEXT"
+  required: boolean
+  options: string[]
+}
 export type EventRecord = {
   id: string
   title: string
@@ -37,7 +54,18 @@ export type EventRecord = {
   venue_name: string | null
   capacity: number | null
   registered_count: number
+  withdrawn_count: number
   participated_count: number
+  absent_count: number
+  attendance_review_count: number
+  female_count?: number
+  male_count?: number
+  other_count?: number
+  unspecified_gender_count?: number
+  present_female_count?: number
+  present_male_count?: number
+  present_other_count?: number
+  present_unspecified_gender_count?: number
   min_age: number | null
   max_age: number | null
   allowed_gender: "ALL" | "FEMALE" | "MALE" | "OTHER"
@@ -62,6 +90,11 @@ export type EventRecord = {
   sdgs: EventCatalogItem[]
   gnh_pillars: EventCatalogItem[]
   attachments: EventAttachment[]
+  banner_image?: EventBannerImage | null
+  certificate_release_enabled: boolean
+  timezone_name: string
+  feedback_questions?: EventFeedbackQuestion[]
+  feedback_questions_locked?: boolean
 }
 export type EventInput = {
   title: string
@@ -87,6 +120,10 @@ export type EventInput = {
   sdg_ids: string[]
   gnh_pillar_ids: string[]
   attachment_file_ids: string[]
+  banner_file_id: string | null
+  certificate_release_enabled: boolean
+  timezone_name: string
+  feedback_questions: EventFeedbackQuestion[]
 }
 export type EventFilters = {
   page: number
@@ -111,6 +148,7 @@ export type EventSubmissionPolicy = {
 export type EventAttendanceQrCode = {
   payload: string
   image_data_url: string
+  pdf_data_url: string
 }
 export type EventAttendanceQrs = {
   event_id: string
@@ -128,12 +166,31 @@ export type EventAttendanceScanResult = {
 export type EventCertificate = {
   certificate_number: string
   volunteer_name: string
+  volunteer_cid: string | null
   event_id: string
   event_title: string
   event_type_name: string
   event_start_at: string | null
   event_end_at: string | null
+  timezone_name: string
   issued_at: string
+  template_name: string
+  brand_label: string
+  certificate_title: string
+  intro_text: string
+  participation_text: string
+  accent_color: string
+  orientation: "LANDSCAPE" | "PORTRAIT"
+  organization_name: string | null
+  organization_logo_data: string | null
+  background_svg: string | null
+  text_color: string
+  font_family: "SERIF" | "SANS" | "CLASSIC"
+  signature_blocks: { image_data: string; name: string; title: string }[]
+  show_event_type: boolean
+  show_event_date: boolean
+  show_certificate_number: boolean
+  preview_html: string
 }
 export type EventOpportunity = {
   id: string
@@ -152,12 +209,15 @@ export type EventOpportunity = {
   audience_matches: boolean
   status: "OPEN" | "FULL" | "COMPLETED" | "ARCHIVED"
   audience_scope: "ALL_VOLUNTEERS" | "RESTRICTED"
+  banner_image?: EventBannerImage | null
+  timezone_name: string
 }
 export type VolunteerEventView = "ALL" | "DESIGNATED" | "SAVED"
 export type VolunteerEventDetail = EventRecord & {
   current_user_registration_status: "REGISTERED" | "CANCELLED" | null
   current_user_audience_matches: boolean
   current_user_attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT" | null
+  current_user_attendance_review_required: boolean
   current_user_withdrawn_at: string | null
   current_user_withdrawal_reason: string | null
   current_user_feedback: EventFeedbackRecord | null
@@ -170,8 +230,11 @@ export type EventParticipant = {
   email: string
   phone: string | null
   gender: string | null
+  avatar_file_id: string | null
+  avatar_url: string | null
   status: "REGISTERED" | "CANCELLED"
   attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT"
+  attendance_review_required: boolean
   registered_at: string
   cancelled_at: string | null
   cancellation_reason: string | null
@@ -190,22 +253,83 @@ export type EventReportRecord = {
   submitted_by_user_id: string
   event_summary: string
   results_challenges: string
+  activity_partners: string
+  activity_key_outcomes: string
+  initiative_name: string
+  initiative_objective: string
+  initiative_outcome: string
+  initiative_value_addition: string
+  initiative_status: "" | "PLANNED" | "ONGOING" | "COMPLETED"
+  initiative_ydf_alignment: string
+  challenges_risks: string
+  opportunities: string
+  upcoming_plans: string
+  testimonials: string
+  media_links: string
+  funds_raised: number | string
+  funds_received: number | string
+  expenditure: number | string
+  balance: number | string
   submitted_at: string
   attachments: EventReportAttachment[]
+}
+export type EventReportListRecord = {
+  report_id: string
+  event_id: string
+  event_title: string
+  event_type_name: string
+  event_start_at: string | null
+  event_end_at: string | null
+  timezone_name: string
+  event_status: EventStatus
+  submitted_by_user_id: string
+  submitted_by_name: string
+  submitted_at: string
 }
 export type EventFeedbackRecord = {
   id: string
   event_id: string
   volunteer_user_id: string
   volunteer_name: string
-  content: string
+  content: string | null
+  overall_rating: number | null
+  organization_rating: number | null
+  relevance_rating: number | null
+  safety_rating: number | null
+  custom_answers?: Record<string, unknown>
   submitted_at: string
+}
+export type EventFeedbackFilters = {
+  search: string
+  rating: string
+  hasComment: boolean
+  sortBy: "newest" | "oldest" | "lowest_rating" | "highest_rating"
+}
+export type EventFeedbackRatingSummary = {
+  average: number | null
+  distribution: number[]
+}
+export type EventFeedbackSummary = {
+  total_responses: number
+  overall_rating: EventFeedbackRatingSummary
+  organization_rating: EventFeedbackRatingSummary
+  relevance_rating: EventFeedbackRatingSummary
+  safety_rating: EventFeedbackRatingSummary
+}
+export type EventFeedbackSubmission = {
+  overall_rating: number
+  organization_rating: number
+  relevance_rating: number
+  safety_rating: number
+  content?: string | null
+  custom_answers?: Record<string, unknown>
 }
 export type EventMyFeedbackRecord = {
   event_id: string
   event_title: string
   event_start_at: string | null
   event_end_at: string | null
+  timezone_name: string
   feedback: EventFeedbackRecord | null
 }
 export type EventMyParticipationRecord = {
@@ -215,11 +339,14 @@ export type EventMyParticipationRecord = {
   event_type_name: string
   event_start_at: string | null
   event_end_at: string | null
+  timezone_name: string
   venue_name: string | null
   capacity: number | null
   registered_count: number
   event_status: "OPEN" | "FULL" | "COMPLETED" | "ARCHIVED"
+  banner_image?: EventBannerImage | null
   attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT"
+  attendance_review_required: boolean
   check_in_at: string | null
   check_out_at: string | null
   feedback: EventFeedbackRecord | null
@@ -248,8 +375,16 @@ export const eventKeys = {
   detail: (id: string) => [...eventRootKey, "detail", id] as const,
   report: (id: string, userId: string) =>
     [...eventRootKey, "report", id, userId] as const,
-  feedback: (id: string, userId: string, page: number) =>
-    [...eventRootKey, "feedback", id, userId, page] as const,
+  reports: (userId: string, page: number, search: string, status: string) =>
+    [...eventRootKey, "reports", userId, page, search, status] as const,
+  feedback: (
+    id: string,
+    userId: string,
+    page: number,
+    filters: EventFeedbackFilters
+  ) => [...eventRootKey, "feedback", id, userId, page, filters] as const,
+  feedbackSummary: (id: string, userId: string) =>
+    [...eventRootKey, "feedback-summary", id, userId] as const,
   myFeedback: (userId: string, page: number) =>
     [...eventRootKey, "my-feedback", userId, page] as const,
   myParticipation: (
@@ -292,6 +427,8 @@ export const eventKeys = {
       attendance,
       registrationStatus,
     ] as const,
+  participant: (id: string, userId: string, registrationId: string) =>
+    [...eventRootKey, "participant", id, userId, registrationId] as const,
   opportunities: (userId: string, view: VolunteerEventView, search: string) =>
     [...eventRootKey, "opportunities", userId, view, search] as const,
   volunteerDetail: (id: string, userId: string) =>
@@ -405,13 +542,45 @@ export async function getEventReport(id: string, signal?: AbortSignal) {
     )
   ).data
 }
+export async function getEventReports(
+  page: number,
+  search: string,
+  status: string,
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: "20",
+  })
+  if (search.trim()) params.set("search", search.trim())
+  if (status !== "ALL") params.set("event_status", status)
+  return authenticatedApiRequest<PaginatedApiResponse<EventReportListRecord>>(
+    `/api/v1/events/reports?${params}`,
+    { signal }
+  )
+}
 export async function getEventFeedback(
   id: string,
   page: number,
+  filters: EventFeedbackFilters,
   signal?: AbortSignal
 ) {
+  const params = new URLSearchParams({ page: String(page), page_size: "20" })
+  if (filters.search.trim()) params.set("search", filters.search.trim())
+  if (filters.rating !== "ALL") params.set("rating", filters.rating)
+  if (filters.hasComment) params.set("has_comment", "true")
+  if (filters.sortBy !== "newest") params.set("sort_by", filters.sortBy)
   return authenticatedApiRequest<PaginatedApiResponse<EventFeedbackRecord>>(
-    `/api/v1/events/${encodeURIComponent(id)}/feedback?page=${page}&page_size=20`,
+    `/api/v1/events/${encodeURIComponent(id)}/feedback?${params.toString()}`,
+    { signal }
+  )
+}
+export async function getEventFeedbackSummary(
+  id: string,
+  signal?: AbortSignal
+) {
+  return authenticatedApiRequest<ApiResponse<EventFeedbackSummary>>(
+    `/api/v1/events/${encodeURIComponent(id)}/feedback/summary`,
     { signal }
   )
 }
@@ -438,19 +607,52 @@ export async function getMyEventParticipation(
     PaginatedApiResponse<EventMyParticipationRecord>
   >(`/api/v1/events/my-participation?${params}`, { signal })
 }
-export async function submitEventFeedback(eventId: string, content: string) {
+export async function submitEventFeedback(
+  eventId: string,
+  submission: EventFeedbackSubmission
+) {
   return (
     await authenticatedApiRequest<ApiResponse<EventFeedbackRecord>>(
       `/api/v1/events/${encodeURIComponent(eventId)}/feedback/me`,
-      { method: "PUT", body: JSON.stringify({ content }) }
+      { method: "PUT", body: JSON.stringify(submission) }
     )
   ).data
+}
+
+export async function updateEventFeedbackQuestions(
+  id: string,
+  questions: EventFeedbackQuestion[]
+) {
+  const response = await authenticatedApiRequest<ApiResponse<EventRecord>>(
+    `/api/v1/events/${id}/feedback-questions`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ questions }),
+    }
+  )
+  return response.data
 }
 export async function saveEventReport(
   id: string,
   input: {
     event_summary: string
     results_challenges: string
+    activity_partners: string
+    activity_key_outcomes: string
+    initiative_name: string
+    initiative_objective: string
+    initiative_outcome: string
+    initiative_value_addition: string
+    initiative_status: "" | "PLANNED" | "ONGOING" | "COMPLETED"
+    initiative_ydf_alignment: string
+    challenges_risks: string
+    opportunities: string
+    upcoming_plans: string
+    testimonials: string
+    media_links: string
+    funds_raised: number
+    funds_received: number
+    expenditure: number
     attachment_file_ids: string[]
   }
 ) {
@@ -460,6 +662,14 @@ export async function saveEventReport(
       { method: "PUT", body: JSON.stringify(input) }
     )
   ).data
+}
+export async function downloadEventReportDocument(
+  id: string,
+  format: "docx" | "pdf" = "docx"
+) {
+  return authenticatedApiBlobRequest(
+    `/api/v1/events/${encodeURIComponent(id)}/report/export?format=${format}`
+  )
 }
 export async function getVolunteerOpportunities(
   search: string,
@@ -541,6 +751,18 @@ export async function getEventParticipants(
     { signal }
   )
 }
+export async function getEventParticipant(
+  eventId: string,
+  registrationId: string,
+  signal?: AbortSignal
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventParticipant>>(
+      `/api/v1/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}`,
+      { signal }
+    )
+  ).data
+}
 export async function updateParticipantAttendance(
   eventId: string,
   registrationId: string,
@@ -550,6 +772,27 @@ export async function updateParticipantAttendance(
     await authenticatedApiRequest<ApiResponse<EventParticipant>>(
       `/api/v1/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/attendance`,
       { method: "PATCH", body: JSON.stringify({ action }) }
+    )
+  ).data
+}
+export async function bulkUpdateParticipantAttendance(
+  eventId: string,
+  registrationIds: string[],
+  action: "PRESENT" | "ABSENT"
+) {
+  return (
+    await authenticatedApiRequest<
+      ApiResponse<{
+        action: "PRESENT" | "ABSENT"
+        updated_count: number
+        updated_ids: string[]
+      }>
+    >(
+      `/api/v1/events/${encodeURIComponent(eventId)}/participants/bulk-attendance`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ registration_ids: registrationIds, action }),
+      }
     )
   ).data
 }
@@ -575,6 +818,12 @@ export async function getMyEventCertificate(id: string) {
       `/api/v1/events/${encodeURIComponent(id)}/certificate/me`
     )
   ).data
+}
+export async function downloadMyEventCertificate(id: string) {
+  return authenticatedApiBlobRequest(
+    `/api/v1/events/${encodeURIComponent(id)}/certificate/me/pdf`,
+    { headers: { Accept: "application/pdf" } }
+  )
 }
 export async function getEventAttachmentDownloadUrl(
   eventId: string,
@@ -628,14 +877,6 @@ export async function cancelEvent(id: string, reason: string) {
     await authenticatedApiRequest<ApiResponse<EventRecord>>(
       `/api/v1/events/${encodeURIComponent(id)}/cancel`,
       { method: "POST", body: JSON.stringify({ reason }) }
-    )
-  ).data
-}
-export async function completeEvent(id: string) {
-  return (
-    await authenticatedApiRequest<ApiResponse<EventRecord>>(
-      `/api/v1/events/${encodeURIComponent(id)}/complete`,
-      { method: "POST" }
     )
   ).data
 }

@@ -11,7 +11,6 @@ from app.modules.resource_categories.schemas.resource_category import (
     ResourceCategoryRead,
     ResourceCategoryUpdate,
 )
-from app.shared.catalog_schemas import ResourceStatusUpdate
 from app.modules.resource_categories.services.resource_categories import (
     create_resource_category,
     delete_resource_category,
@@ -27,6 +26,7 @@ from app.shared import (
     PaginationParams,
     pagination_params,
 )
+from app.shared.catalog_schemas import ResourceStatusUpdate
 
 router = APIRouter(prefix="/api/v1/resource-categories", tags=["resource categories"])
 

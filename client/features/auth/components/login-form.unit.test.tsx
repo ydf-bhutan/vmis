@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react"
+import { renderWithProviders as render } from "@/tests/render"
+import { screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { LoginForm } from "./login-form"
@@ -47,8 +48,9 @@ describe("LoginForm", () => {
     expect(mutation.mutateAsync).toHaveBeenCalledWith({
       email: "person@example.com",
       password: " secret password ",
+      registrationIntent: "volunteer",
     })
-    expect(navigation.replace).toHaveBeenCalledWith("/dashboard")
+    expect(navigation.replace).toHaveBeenCalledWith("/dashboard/profile")
   })
 
   it("retains credentials and stays on the page after a rejected login", async () => {

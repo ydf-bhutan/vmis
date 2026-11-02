@@ -3,9 +3,11 @@ import {
   Bell,
   BriefcaseBusiness,
   CalendarDays,
+  Award,
   ClipboardList,
   Compass,
   FileClock,
+  FileText,
   FolderKanban,
   GraduationCap,
   Heart,
@@ -250,6 +252,18 @@ export const navigationGroups: NavigationGroup[] = [
         icon: CalendarDays,
         permissions: ["events.read"],
       },
+      {
+        label: "Event Reports",
+        href: "/dashboard/events/reports",
+        icon: FileText,
+        permissions: ["events.read"],
+      },
+      {
+        label: "Event Calendar",
+        href: "/dashboard/event-calendar",
+        icon: CalendarDays,
+        permissions: ["events.read"],
+      },
     ],
   },
   {
@@ -371,6 +385,12 @@ export const navigationGroups: NavigationGroup[] = [
         icon: FileClock,
         permissions: ["audit_logs.read"],
       },
+      {
+        label: "Certificate Templates",
+        href: "/dashboard/certificate-templates",
+        icon: Award,
+        permissions: ["certificate_templates.read"],
+      },
     ],
   },
 ]
@@ -446,7 +466,20 @@ export function routeMatches(pathname: string, href: string) {
 }
 
 export function navigationItemActive(pathname: string, item: NavigationItem) {
-  return routeMatches(pathname, item.href)
+  if (!routeMatches(pathname, item.href)) return false
+
+  const allItems = [
+    ...primaryItems,
+    ...navigationGroups.flatMap((group) => group.items),
+  ]
+  const hasMoreSpecificMatch = allItems.some(
+    (candidate) =>
+      candidate.href.length > item.href.length &&
+      candidate.href.startsWith(`${item.href}/`) &&
+      routeMatches(pathname, candidate.href)
+  )
+
+  return !hasMoreSpecificMatch
 }
 
 export function navigationItemVisible(

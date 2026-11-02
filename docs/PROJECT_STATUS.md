@@ -1,5 +1,9 @@
 # Project status snapshot
 
+## Development integration update - 2 November 2026
+
+Local development combines the current fix-issues base, selected Home/About Us updates, and the updated event feature. Event calendar/report pages, roster detail and bulk attendance, attendance review, configurable feedback, private event banners, versioned certificate design and participation certificate PDF rendering are implemented. Events use the shared user/profile/catalog/file models. Revisions `0070`-`0082` append the event schema without overwriting portfolio migrations. Automated database, API, frontend and build results are reported with the integration change; older assessment statements above remain historical. Verified service-hour accounting and programme award issuance remain separate planned features.
+
 **1 November 2026 implementation update:** Organization membership decisions now retain rejection/revision reasons and history, expose request-scoped applicant/guardian review, and support versioned resubmission. Admin runtime settings control coordinator/admin routing and membership/consent requirements. See [workflow, migration and validation boundaries](MEMBERSHIP_REVIEW.md). Source migration `20261101_0061` was validated on a disposable database; this is not evidence of application migration or live delivery.
 
 **30 October 2026 implementation update:** Private shared volunteer/coordinator portfolios, a combined owner profile/portfolio with separate sign-in/security settings, narrow account administration contracts, portfolio-based onboarding and migration `0054` are implemented. See [current scope and validation](PORTFOLIOS.md). This does not implement a public CV, achievements, service-hour ledger or award issuance; the dated assessment below remains historical.

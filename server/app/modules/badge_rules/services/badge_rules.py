@@ -7,10 +7,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.files.constants import FileStatus
-from app.modules.files.models import File
-from app.modules.files.policies.access import FileActor
-from app.modules.files.services.files import FileService
 from app.modules.badge_rules.models.recognition_level import RecognitionLevel as Level
 from app.modules.badge_rules.models.recognition_rule import RecognitionRule as Rule
 from app.modules.badge_rules.repositories.badge_rules import get_rule
@@ -19,6 +15,10 @@ from app.modules.badge_rules.schemas.badge_rule import (
     BadgeRuleRead,
     BadgeRuleUpdate,
 )
+from app.modules.files.constants import FileStatus
+from app.modules.files.models import File
+from app.modules.files.policies.access import FileActor
+from app.modules.files.services.files import FileService
 
 
 @asynccontextmanager

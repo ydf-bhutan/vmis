@@ -21,6 +21,23 @@ describe("API origin", () => {
 })
 
 describe("apiRequest", () => {
+  it("downloads binary exports without parsing them as JSON and preserves the requested media type", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response("%PDF-1.7 synthetic export", { status: 200 })
+      )
+    vi.stubGlobal("fetch", fetchMock)
+    const file = await apiRequest<Blob>(
+      "/api/v1/events/example/report/export",
+      { headers: { Accept: "application/pdf" } },
+      "blob"
+    )
+    expect(await file.text()).toBe("%PDF-1.7 synthetic export")
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).get("accept")).toBe(
+      "application/pdf"
+    )
+  })
   it("sends JSON requests with cookies and preserves caller headers", async () => {
     const fetchMock = vi
       .fn()

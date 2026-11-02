@@ -37,7 +37,12 @@ START = datetime(2026, 11, 1, 9, tzinfo=UTC)
     ],
 )
 def test_draft_rejects_inconsistent_schedule_audience_and_limits(change):
-    payload = {"title": "Cleanup", "event_type_id": EVENT_TYPE_ID, "start_at": START}
+    payload = {
+        "title": "Cleanup",
+        "event_type_id": EVENT_TYPE_ID,
+        "start_at": START,
+        "timezone_name": "UTC",
+    }
     payload.update(change)
     with pytest.raises(ValidationError):
         EventDraftInput(**payload)
@@ -47,6 +52,7 @@ def test_restricted_draft_accepts_deduplicated_audience_and_sanitizes_text():
     draft = EventDraftInput(
         title="Cleanup",
         event_type_id=EVENT_TYPE_ID,
+        timezone_name="UTC",
         start_at=START,
         end_at=START + timedelta(hours=2),
         registration_closes_at=START,
@@ -57,6 +63,16 @@ def test_restricted_draft_accepts_deduplicated_audience_and_sanitizes_text():
     assert draft.organization_ids == [EVENT_TYPE_ID]
     assert "Help" in draft.description
     assert "<script" not in draft.description
+
+
+def test_schedule_offsets_must_match_the_declared_event_time_zone():
+    with pytest.raises(ValidationError, match="selected event time zone"):
+        EventDraftInput(
+            title="Cleanup",
+            event_type_id=EVENT_TYPE_ID,
+            start_at=START,
+            timezone_name="Asia/Thimphu",
+        )
 
 
 @pytest.mark.parametrize(

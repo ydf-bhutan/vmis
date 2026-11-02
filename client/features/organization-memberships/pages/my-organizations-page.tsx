@@ -218,72 +218,74 @@ export function MyOrganizationsPage({
             </TabsTrigger>
           </TabsList>
           <TabsContent value="memberships" className="space-y-4 pt-4">
-            {(!membershipsEmpty || membershipsFilteredEmpty) && (
-              <FilterBar
-                activeCount={memberFiltersCount}
-                onClear={() => {
-                  setMemberSearch("")
+            <FilterBar
+              activeCount={memberFiltersCount}
+              onClear={() => {
+                setMemberSearch("")
+                setMemberStatus("")
+                setMemberPage(1)
+              }}
+              onRefresh={() => void memberships.refetch()}
+              refreshing={memberships.isFetching}
+              action={
+                !membershipsEmpty || membershipsFilteredEmpty
+                  ? joinAction
+                  : undefined
+              }
+            >
+              <Choice
+                label="Membership view"
+                value={current ? "current" : "past"}
+                onChange={(value) => {
+                  setCurrent(value === "current")
                   setMemberStatus("")
                   setMemberPage(1)
                 }}
-                onRefresh={() => void memberships.refetch()}
-                refreshing={memberships.isFetching}
-                action={joinAction}
-              >
-                <Choice
-                  label="Membership view"
-                  value={current ? "current" : "past"}
-                  onChange={(value) => {
-                    setCurrent(value === "current")
-                    setMemberStatus("")
-                    setMemberPage(1)
-                  }}
-                  options={[
-                    {
-                      value: "current",
-                      label: "Current memberships & join requests",
-                    },
-                    { value: "past", label: "Past memberships" },
-                  ]}
-                />
-                <SearchField
-                  label="Search Organizations / Institutions"
-                  value={memberSearch}
-                  onChange={(value) => {
-                    setMemberSearch(value)
-                    setMemberPage(1)
-                  }}
-                />
-                <Choice
-                  label="Status"
-                  value={memberStatus || "all"}
-                  onChange={(value) => {
-                    setMemberStatus(
-                      value === "all" ? "" : (value as OwnMembershipStatus)
-                    )
-                    setMemberPage(1)
-                  }}
-                  options={[
-                    { value: "all", label: "All statuses" },
-                    ...(current
-                      ? [
-                          { value: "PENDING", label: "Awaiting approval" },
-                          {
-                            value: "REVISION_REQUIRED",
-                            label: "Changes requested",
-                          },
-                          { value: "REJECTED", label: "Rejected" },
-                          { value: "ACTIVE", label: "Active" },
-                        ]
-                      : [
-                          { value: "INACTIVE", label: "Inactive" },
-                          { value: "LEFT", label: "Left" },
-                          { value: "REMOVED", label: "Removed" },
-                        ]),
-                  ]}
-                />
-              </FilterBar>
-            )}
+                options={[
+                  {
+                    value: "current",
+                    label: "Current memberships & join requests",
+                  },
+                  { value: "past", label: "Past memberships" },
+                ]}
+              />
+              <SearchField
+                label="Search Organizations / Institutions"
+                value={memberSearch}
+                onChange={(value) => {
+                  setMemberSearch(value)
+                  setMemberPage(1)
+                }}
+              />
+              <Choice
+                label="Status"
+                value={memberStatus || "all"}
+                onChange={(value) => {
+                  setMemberStatus(
+                    value === "all" ? "" : (value as OwnMembershipStatus)
+                  )
+                  setMemberPage(1)
+                }}
+                options={[
+                  { value: "all", label: "All statuses" },
+                  ...(current
+                    ? [
+                        { value: "PENDING", label: "Awaiting approval" },
+                        {
+                          value: "REVISION_REQUIRED",
+                          label: "Changes requested",
+                        },
+                        { value: "REJECTED", label: "Rejected" },
+                        { value: "ACTIVE", label: "Active" },
+                      ]
+                    : [
+                        { value: "INACTIVE", label: "Inactive" },
+                        { value: "LEFT", label: "Left" },
+                        { value: "REMOVED", label: "Removed" },
+                      ]),
+                ]}
+              />
+            </FilterBar>
             <QueryState
               loading={memberships.isPending}
               error={memberships.error}

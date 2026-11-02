@@ -12,6 +12,17 @@ from app.modules.users.models import User, UserStatus
 from app.modules.volunteers.services import eligibility
 
 
+@pytest.fixture(autouse=True)
+def no_saved_review_policy(monkeypatch):
+    from app.modules.onboarding.services import review_policy
+
+    monkeypatch.setattr(
+        review_policy,
+        "effective_settings",
+        AsyncMock(side_effect=lambda db, settings: settings),
+    )
+
+
 @pytest.mark.asyncio
 async def test_verified_volunteer_with_active_membership_is_eligible(monkeypatch):
     user_id = uuid.uuid4()

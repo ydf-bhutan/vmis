@@ -1,6 +1,7 @@
 """Transactional catalog writes with database-backed uniqueness and row locking."""
 
 import uuid
+from typing import Any, Protocol
 
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
@@ -11,7 +12,13 @@ from app.shared.named_catalogs import (
     find_name,
     get_record,
 )
-from pydantic import BaseModel
+
+
+class CatalogInput(Protocol):
+    name: str
+    description: str | None
+
+    def model_dump(self) -> dict[str, Any]: ...
 
 
 def sqlstate(exc: IntegrityError) -> str | None:
@@ -43,7 +50,7 @@ async def commit_name(session: AsyncSession, label: str) -> None:
 
 
 async def create(
-    session: AsyncSession, model: type[Catalog], data: BaseModel, label: str
+    session: AsyncSession, model: type[Catalog], data: CatalogInput, label: str
 ) -> Catalog:
     if await find_name(session, model, data.name):
         raise HTTPException(409, f"{label} name already exists")
@@ -58,7 +65,7 @@ async def update(
     session: AsyncSession,
     model: type[Catalog],
     record_id: uuid.UUID,
-    data: BaseModel,
+    data: CatalogInput,
     label: str,
 ) -> Catalog:
     row = await retrieve(session, model, record_id, label, lock=True)

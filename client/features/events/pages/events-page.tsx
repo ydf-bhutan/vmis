@@ -1,6 +1,7 @@
 "use client"
 
 import { StatusBadge } from "@/components/ui/status-badge"
+
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -9,6 +10,7 @@ import {
   Check,
   Clock3,
   EllipsisVertical,
+  LoaderCircle,
   Plus,
   Search,
   UsersRound,
@@ -58,7 +60,7 @@ import {
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
-import { richTextToPlainText } from "@/lib/description"
+import { countWords, richTextToPlainText } from "@/lib/description"
 import {
   archiveEvent,
   cancelEvent,
@@ -69,25 +71,16 @@ import {
   type EventStatus,
 } from "@/features/events/api/events-api"
 import { useEvents, useEventSummary } from "@/features/events/hooks/use-events"
+import { formatEventDate } from "@/features/events/lib/event-time"
 
 type DialogAction = {
   kind: "REJECT" | "CANCEL" | "ARCHIVE" | "DELETE"
   event: EventRecord
 } | null
 
-function dateLabel(value: string | null) {
-  if (!value) return "Not scheduled"
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? "Invalid date"
-    : date.toLocaleString(undefined, {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      })
-}
+const EVENT_CANCELLATION_REASON_WORD_LIMIT = 400
+const EVENT_CANCELLATION_REASON_CHARACTER_LIMIT = 25_000
+
 function durationLabel(event: EventRecord) {
   if (!event.start_at || !event.end_at) return "—"
   const hours = Math.max(
@@ -99,10 +92,16 @@ function durationLabel(event: EventRecord) {
 }
 function statusLabel(status: EventStatus) {
   return status === "PENDING_APPROVAL"
-    ? "Awaiting approval"
+    ? "Awaiting review"
     : status === "OPEN"
       ? "Open"
       : status.charAt(0) + status.slice(1).toLowerCase().replaceAll("_", " ")
+}
+
+function eventDisplayStatus(event: EventRecord) {
+  if (event.status === "PENDING_APPROVAL") return "Awaiting review"
+  if (event.status === "REJECTED") return "Rejected"
+  return statusLabel(event.status)
 }
 
 export function EventsPage() {
@@ -135,11 +134,6 @@ function EventsContent() {
     sort_order: "asc" as const,
   }
   const eventsQuery = useEvents(filters)
-  const hasFilters = Boolean(
-    search.trim() || status !== "ALL" || approval !== "ALL" || page > 1
-  )
-  const showEmptyCreate =
-    eventsQuery.isSuccess && !eventsQuery.data.data.length && !hasFilters
   const summaryQuery = useEventSummary()
   const mutation = useMutation({
     mutationFn: async ({ kind, event }: Exclude<DialogAction, null>) => {
@@ -201,6 +195,15 @@ function EventsContent() {
       setActionError("Enter a cancellation reason of at least 3 characters.")
       return
     }
+    if (
+      action.kind === "CANCEL" &&
+      countWords(comment) > EVENT_CANCELLATION_REASON_WORD_LIMIT
+    ) {
+      setActionError(
+        `Cancellation reason must be ${EVENT_CANCELLATION_REASON_WORD_LIMIT} words or fewer.`
+      )
+      return
+    }
     if (action.kind === "REJECT" && comment.trim().length < 3) {
       setActionError("Enter a review comment of at least 3 characters.")
       return
@@ -230,7 +233,7 @@ function EventsContent() {
           { label: "Open", value: summaryQuery.data?.open, icon: UsersRound },
           { label: "Full", value: summaryQuery.data?.full, icon: UsersRound },
           {
-            label: "Awaiting approval",
+            label: "Awaiting review",
             value: summaryQuery.data?.awaiting_approval,
             icon: Clock3,
           },
@@ -264,7 +267,6 @@ function EventsContent() {
       <ListToolbar
         className="mb-4"
         actions={
-          !showEmptyCreate &&
           access.can("events.create") && (
             <Button
               nativeButton={false}
@@ -299,7 +301,7 @@ function EventsContent() {
           items={[
             { value: "ALL", label: "All statuses" },
             { value: "DRAFT", label: "Draft" },
-            { value: "PENDING_APPROVAL", label: "Awaiting approval" },
+            { value: "PENDING_APPROVAL", label: "Awaiting review" },
             { value: "OPEN", label: "Open" },
             { value: "FULL", label: "Full" },
             { value: "COMPLETED", label: "Completed" },
@@ -314,7 +316,7 @@ function EventsContent() {
           <SelectContent>
             <SelectItem value="ALL">All statuses</SelectItem>
             <SelectItem value="DRAFT">Draft</SelectItem>
-            <SelectItem value="PENDING_APPROVAL">Awaiting approval</SelectItem>
+            <SelectItem value="PENDING_APPROVAL">Awaiting review</SelectItem>
             <SelectItem value="OPEN">Open</SelectItem>
             <SelectItem value="FULL">Full</SelectItem>
             <SelectItem value="COMPLETED">Completed</SelectItem>
@@ -330,22 +332,22 @@ function EventsContent() {
             setPage(1)
           }}
           items={[
-            { value: "ALL", label: "All approval states" },
-            { value: "PENDING", label: "Pending approval" },
+            { value: "ALL", label: "All review states" },
+            { value: "PENDING", label: "Awaiting review" },
             { value: "APPROVED", label: "Approved" },
             { value: "REJECTED", label: "Rejected" },
-            { value: "NOT_SUBMITTED", label: "Not submitted" },
+            { value: "NOT_SUBMITTED", label: "No review record" },
           ]}
         >
           <SelectTrigger className="w-full bg-card sm:w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All approval states</SelectItem>
-            <SelectItem value="PENDING">Pending approval</SelectItem>
+            <SelectItem value="ALL">All review states</SelectItem>
+            <SelectItem value="PENDING">Awaiting review</SelectItem>
             <SelectItem value="APPROVED">Approved</SelectItem>
             <SelectItem value="REJECTED">Rejected</SelectItem>
-            <SelectItem value="NOT_SUBMITTED">Not submitted</SelectItem>
+            <SelectItem value="NOT_SUBMITTED">No review record</SelectItem>
           </SelectContent>
         </Select>
         <Button
@@ -383,7 +385,9 @@ function EventsContent() {
           icon={CalendarDays}
           title={"No events yet"}
           description={"Events will appear here once they have been created."}
-          filtered={hasFilters}
+          filtered={Boolean(
+            search.trim() || status !== "ALL" || approval !== "ALL" || page > 1
+          )}
           onReset={() => {
             setSearch("")
             setStatus("ALL")
@@ -416,8 +420,7 @@ function EventsContent() {
                   <TableHead>Volunteers</TableHead>
                   <TableHead>Participated</TableHead>
                   <TableHead>Hours</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Approval</TableHead>
+                  <TableHead>Event status</TableHead>
                   <TableHead className="w-12 text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
@@ -441,7 +444,7 @@ function EventsContent() {
                     </TableCell>
                     <TableCell>{event.event_type_name}</TableCell>
                     <TableCell className="whitespace-nowrap">
-                      {dateLabel(event.start_at)}
+                      {formatEventDate(event.start_at, event.timezone_name)}
                     </TableCell>
                     <TableCell className="max-w-[180px]">
                       {event.venue_name ? (
@@ -474,18 +477,9 @@ function EventsContent() {
                     <TableCell>{event.participated_count}</TableCell>
                     <TableCell>{durationLabel(event)}</TableCell>
                     <TableCell>
-                      <StatusBadge>{statusLabel(event.status)}</StatusBadge>
+                      <StatusBadge>{eventDisplayStatus(event)}</StatusBadge>
                     </TableCell>
-                    <TableCell>
-                      <StatusBadge>
-                        {event.approval_status === "NOT_SUBMITTED"
-                          ? ["OPEN", "FULL"].includes(event.status)
-                            ? "Not required"
-                            : "—"
-                          : event.approval_status.charAt(0) +
-                            event.approval_status.slice(1).toLowerCase()}
-                      </StatusBadge>
-                    </TableCell>
+
                     <TableCell className="text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger
@@ -605,8 +599,18 @@ function EventsContent() {
       >
         <AlertDialogPortal>
           <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>
+          <AlertDialogPopup
+            className={
+              action?.kind === "CANCEL"
+                ? "max-w-3xl gap-6 rounded-2xl p-6 sm:p-8"
+                : undefined
+            }
+          >
+            <AlertDialogTitle
+              className={
+                action?.kind === "CANCEL" ? "text-xl sm:text-2xl" : undefined
+              }
+            >
               {action?.kind === "REJECT"
                 ? "Reject this event?"
                 : action?.kind === "CANCEL"
@@ -615,7 +619,13 @@ function EventsContent() {
                     ? "Archive this event?"
                     : "Delete this draft?"}
             </AlertDialogTitle>
-            <AlertDialogDescription>
+            <AlertDialogDescription
+              className={
+                action?.kind === "CANCEL"
+                  ? "text-base leading-relaxed sm:text-lg"
+                  : undefined
+              }
+            >
               {action?.kind === "REJECT"
                 ? `The event “${action.event.title}” will be returned to its organiser with your review comment.`
                 : action?.kind === "CANCEL"
@@ -625,7 +635,7 @@ function EventsContent() {
                     : `The draft “${action?.event.title}” will be permanently deleted.`}
             </AlertDialogDescription>
             {(action?.kind === "REJECT" || action?.kind === "CANCEL") && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <Label htmlFor="event-action-comment">
                   {action.kind === "REJECT"
                     ? "Review comment *"
@@ -634,14 +644,50 @@ function EventsContent() {
                 <Textarea
                   id="event-action-comment"
                   value={comment}
-                  maxLength={2000}
+                  maxLength={
+                    action.kind === "CANCEL"
+                      ? EVENT_CANCELLATION_REASON_CHARACTER_LIMIT
+                      : 2000
+                  }
+                  autoFocus={action.kind === "CANCEL"}
                   onChange={(event) => {
                     setComment(event.target.value)
                     setActionError("")
                   }}
-                  rows={3}
-                  className="bg-card"
+                  placeholder={
+                    action.kind === "CANCEL"
+                      ? "Briefly explain why this event is being cancelled…"
+                      : undefined
+                  }
+                  aria-invalid={Boolean(actionError)}
+                  aria-describedby={
+                    action.kind === "CANCEL"
+                      ? "event-action-comment-help event-action-comment-count"
+                      : undefined
+                  }
+                  rows={action.kind === "CANCEL" ? 4 : 3}
+                  className={
+                    action.kind === "CANCEL"
+                      ? "min-h-28 resize-y bg-background"
+                      : "bg-card"
+                  }
                 />
+                {action.kind === "CANCEL" && (
+                  <div className="flex items-start justify-between gap-4 text-xs text-muted-foreground">
+                    <p id="event-action-comment-help">
+                      Enter at least 3 characters to continue.
+                    </p>
+                    <p
+                      id="event-action-comment-count"
+                      aria-live="polite"
+                      className="shrink-0 tabular-nums"
+                    >
+                      {countWords(comment).toLocaleString()} /{" "}
+                      {EVENT_CANCELLATION_REASON_WORD_LIMIT.toLocaleString()}{" "}
+                      words
+                    </p>
+                  </div>
+                )}
               </div>
             )}
             {actionError && (
@@ -668,6 +714,12 @@ function EventsContent() {
                 disabled={mutation.isPending}
                 onClick={confirmAction}
               >
+                {mutation.isPending && action?.kind === "CANCEL" && (
+                  <LoaderCircle
+                    className="size-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                )}
                 {mutation.isPending
                   ? "Saving…"
                   : action?.kind === "DELETE"

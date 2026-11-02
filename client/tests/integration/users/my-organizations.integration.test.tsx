@@ -207,7 +207,7 @@ describe("owner organization workspace", () => {
     ).toBeVisible()
     await user.click(
       screen.getByRole("button", {
-        name: "Memberships: Current memberships & join requests",
+        name: "Membership view: Current memberships & join requests",
       })
     )
     await user.click(
@@ -230,16 +230,13 @@ describe("owner organization workspace", () => {
       screen.getByRole("columnheader", { name: "Review feedback" })
     ).toBeVisible()
     await user.click(
-      screen.getByRole("button", { name: "Actions for Community institution" })
+      screen.getByRole("button", { name: "View details Community institution" })
     )
     expect(
       screen.queryByRole("menuitem", {
         name: /Leave organization \/ institution/i,
       })
     ).not.toBeInTheDocument()
-    await user.click(
-      await screen.findByRole("menuitem", { name: "View details" })
-    )
     expect(navigation.push).toHaveBeenCalledWith(
       "/dashboard/my-organizations/memberships/membership"
     )

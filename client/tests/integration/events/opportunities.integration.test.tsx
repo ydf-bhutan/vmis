@@ -25,6 +25,8 @@ const opportunity = {
   audience_matches: true,
   status: "OPEN",
   audience_scope: "ALL_VOLUNTEERS",
+  timezone_name: "Asia/Thimphu",
+  banner_image: null,
 }
 
 function identity() {
@@ -32,7 +34,10 @@ function identity() {
   server.use(
     http.get(`${origin}/api/v1/auth/me`, () =>
       HttpResponse.json({
-        data: { id: "volunteer-1", permissions: ["activities.read"] },
+        data: {
+          id: "volunteer-1",
+          permissions: ["activities.read", "registrations.create"],
+        },
       })
     )
   )

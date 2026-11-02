@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.modules.permissions.services import require_permission
+from app.modules.users.models import User
 from app.modules.volunteer_terms.schemas.volunteer_term import (
     VolunteerTermCreate,
     VolunteerTermRead,
@@ -19,15 +20,13 @@ from app.modules.volunteer_terms.services.volunteer_terms import (
     set_volunteer_term_status,
     update_volunteer_term,
 )
-from app.shared.catalog_schemas import ResourceStatusUpdate
-
-from app.modules.users.models import User
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
     PaginationParams,
     pagination_params,
 )
+from app.shared.catalog_schemas import ResourceStatusUpdate
 
 router = APIRouter(prefix="/api/v1/volunteer-terms", tags=["volunteer terms"])
 

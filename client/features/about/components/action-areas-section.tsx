@@ -4,14 +4,14 @@ import communityImage from "@/assets/home-page/about-community.webp"
 import { Badge } from "@/components/ui/badge"
 
 const areas = [
-  "Community service",
-  "Peer support",
-  "Advocacy campaigns",
-  "Fundraising",
+  "Community Service",
+  "Peer Help",
+  "Advocacy Campaigns",
+  "Raise Fund",
   "Networking",
-  "Capacity building",
-  "Care for living beings",
-  "Culture & nature",
+  "Capacity Building",
+  "Care & Support for all sentient beings",
+  "Promotion of culture (Flora & Fauna)",
 ] as const
 
 export function ActionAreasSection() {

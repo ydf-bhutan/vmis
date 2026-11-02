@@ -5,7 +5,10 @@ import {
   setAccessToken,
 } from "@/features/auth/lib/access-token"
 import { ApiError, apiRequest } from "./http"
-import { authenticatedApiRequest } from "./authenticated-request"
+import {
+  authenticatedApiRequest,
+  authenticatedApiBlobRequest,
+} from "./authenticated-request"
 
 vi.mock("./http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./http")>()),
@@ -24,6 +27,23 @@ beforeEach(() => {
 })
 
 describe("authenticatedApiRequest", () => {
+  it("refreshes an expired export request using the same authenticated transport", async () => {
+    setAccessToken("expired-access")
+    const file = new Blob(["synthetic export"])
+    request
+      .mockRejectedValueOnce(new ApiError("Expired", 401))
+      .mockResolvedValueOnce(file)
+    await expect(
+      authenticatedApiBlobRequest("/export", {
+        headers: { Accept: "application/pdf" },
+      })
+    ).resolves.toBe(file)
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(request.mock.calls[1][2]).toBe("blob")
+    const headers = new Headers(request.mock.calls[1][1]?.headers)
+    expect(headers.get("authorization")).toBe("Bearer rotated-access")
+    expect(headers.get("accept")).toBe("application/pdf")
+  })
   it("uses the memory token, preserves options, and replaces caller authorization", async () => {
     setAccessToken("current-access")
     request.mockResolvedValue({ data: "saved" })

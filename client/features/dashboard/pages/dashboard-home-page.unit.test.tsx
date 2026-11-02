@@ -98,7 +98,9 @@ describe("dashboard home", () => {
     })
     render(<DashboardHomePage />)
     expect(screen.getByText("Awaiting review")).toBeVisible()
-    expect(screen.getByText("Awaiting organization approval")).toBeVisible()
+    expect(
+      screen.getByText("Awaiting organization / institution approval")
+    ).toBeVisible()
     expect(screen.getByText("Awaiting consent review")).toBeVisible()
     expect(
       screen.queryByRole("link", { name: "Complete my profile" })
@@ -179,16 +181,14 @@ describe("dashboard home", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("respects membership-review policy on management shortcuts", () => {
+  it("keeps membership history available when verification is disabled", () => {
     state.permissions = ["organizations.memberships.read_scoped"]
     state.membershipReview = false
     render(<DashboardHomePage />)
     expect(
-      screen.queryByRole("link", { name: "Membership Requests" })
-    ).not.toBeInTheDocument()
-    expect(
-      screen.queryByText("Your management workspace")
-    ).not.toBeInTheDocument()
+      screen.getByRole("link", { name: "Membership Requests" })
+    ).toBeVisible()
+    expect(screen.getByText("Your management workspace")).toBeVisible()
   })
 
   it("keeps participation warnings and event discovery for an enrolled volunteer", () => {
@@ -196,7 +196,9 @@ describe("dashboard home", () => {
     state.onboarding!.volunteer.volunteer_role = true
     render(<DashboardHomePage />)
     expect(screen.getByText("Setup or review needed")).toBeVisible()
-    expect(screen.getByText("Location and organization")).toBeVisible()
+    expect(
+      screen.getByText("Location and organization / institution")
+    ).toBeVisible()
     expect(
       screen.getByRole("link", { name: "Complete my profile" })
     ).toBeVisible()

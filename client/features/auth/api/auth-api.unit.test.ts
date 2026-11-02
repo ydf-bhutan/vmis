@@ -7,7 +7,10 @@ import {
 } from "../lib/access-token"
 import { login, logout, refreshAccessToken } from "./auth-api"
 
-vi.mock("@/lib/api/http", () => ({ apiRequest: vi.fn() }))
+vi.mock("@/lib/api/http", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/http")>()),
+  apiRequest: vi.fn(),
+}))
 const request = vi.mocked(apiRequest)
 const tokenResponse = (token: string) => ({
   success: true,

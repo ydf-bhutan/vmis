@@ -196,6 +196,7 @@ async def test_attendance_scan_requires_existing_registration(monkeypatch):
             return_value=SimpleNamespace(
                 id=event_id,
                 published_at=now,
+                status="OPEN",
                 cancelled_at=None,
                 start_at=now - timedelta(minutes=30),
                 end_at=now + timedelta(minutes=30),
@@ -232,6 +233,7 @@ async def test_registered_volunteer_can_scan_check_in(monkeypatch):
                 id=event_id,
                 title="Cleanup",
                 published_at=now,
+                status="OPEN",
                 cancelled_at=None,
                 start_at=now - timedelta(minutes=30),
                 end_at=now + timedelta(minutes=30),

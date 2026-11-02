@@ -7,12 +7,15 @@ import { refreshAccessToken } from "@/features/auth/api/auth-api"
 
 export async function authenticatedApiRequest<T>(
   path: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  responseType: "json" | "blob" = "json"
 ): Promise<T> {
   function sendWithToken(token: string): Promise<T> {
     const headers = new Headers(init.headers)
     headers.set("Authorization", `Bearer ${token}`)
-    return apiRequest<T>(path, { ...init, headers })
+    return responseType === "blob"
+      ? apiRequest<T>(path, { ...init, headers }, "blob")
+      : apiRequest<T>(path, { ...init, headers })
   }
 
   let accessToken = getAccessToken()
@@ -32,4 +35,11 @@ export async function authenticatedApiRequest<T>(
       throw retryError
     }
   }
+}
+
+export function authenticatedApiBlobRequest(
+  path: string,
+  init: RequestInit = {}
+): Promise<Blob> {
+  return authenticatedApiRequest<Blob>(path, init, "blob")
 }

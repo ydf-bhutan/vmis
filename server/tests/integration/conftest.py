@@ -17,6 +17,7 @@ from tests.support.files import files_api  # noqa: F401 - shared pytest fixture
 from tests.support.geography import api  # noqa: F401 - shared pytest fixture
 from tests.support.onboarding import workflow  # noqa: F401 - shared pytest fixture
 
+
 @pytest.fixture
 def test_database_url() -> str:
     value = os.environ.get("TEST_DATABASE_URL")

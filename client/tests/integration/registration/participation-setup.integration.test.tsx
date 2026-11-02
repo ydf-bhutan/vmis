@@ -195,7 +195,9 @@ describe("dashboard participation setup", () => {
     const second = renderWithProviders(<VolunteerRegistrationForm />)
     await user.click(await screen.findByRole("combobox", { name: /Country/ }))
     await user.click(await screen.findByRole("option", { name: "India" }))
-    await user.click(screen.getByRole("combobox", { name: "Organization" }))
+    await user.click(
+      screen.getByRole("combobox", { name: "Organization / Institution" })
+    )
     await user.click(
       await screen.findByRole("option", { name: "Approved School" })
     )

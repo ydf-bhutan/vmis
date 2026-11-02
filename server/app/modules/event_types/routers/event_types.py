@@ -5,15 +5,13 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.modules.permissions.services import require_permission
 from app.modules.event_types.models.event_type import EventType
-from app.shared.named_catalogs import list_records
 from app.modules.event_types.schemas.named_catalog import (
     CatalogStatusUpdate,
     EventTypeCreate,
     EventTypeRead,
 )
-from app.shared import named_catalog_service as service
+from app.modules.permissions.services import require_permission
 from app.modules.users.models import User
 from app.shared import (
     ApiResponse,
@@ -21,6 +19,8 @@ from app.shared import (
     PaginationParams,
     pagination_params,
 )
+from app.shared import named_catalog_service as service
+from app.shared.named_catalogs import list_records
 
 router = APIRouter(prefix="/api/v1/event-types", tags=["event types"])
 

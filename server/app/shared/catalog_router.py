@@ -14,14 +14,14 @@ from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
     PaginationParams,
+    catalog_service,
     pagination_params,
 )
-from app.shared import catalog_service
 
 ReadSchema = TypeVar("ReadSchema", bound=BaseModel)
 
 
-def make_catalog_router(
+def make_catalog_router[ReadSchema: BaseModel](
     model: type[Any],
     *,
     path: str,
@@ -32,7 +32,7 @@ def make_catalog_router(
 ) -> APIRouter:
     router = APIRouter(prefix=f"/api/v1/{path}", tags=[path.replace("-", " ")])
 
-    @router.get("", response_model=PaginatedApiResponse[read_schema])
+    @router.get("", response_model=PaginatedApiResponse[read_schema])  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.
     async def list_catalog(
         _: User = Depends(require_permission(f"{permission}.read")),
         session: AsyncSession = Depends(get_db),
@@ -57,7 +57,7 @@ def make_catalog_router(
             "meta": meta,
         }
 
-    @router.get("/{record_id}", response_model=ApiResponse[read_schema])
+    @router.get("/{record_id}", response_model=ApiResponse[read_schema])  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.
     async def get_catalog_record(
         record_id: uuid.UUID,
         _: User = Depends(require_permission(f"{permission}.read")),
@@ -72,10 +72,10 @@ def make_catalog_router(
     @router.post(
         "",
         status_code=status.HTTP_201_CREATED,
-        response_model=ApiResponse[read_schema],
+        response_model=ApiResponse[read_schema],  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.
     )
     async def create_catalog_record(
-        data: create_schema,
+        data: create_schema,  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.
         _: User = Depends(require_permission(f"{permission}.create")),
         session: AsyncSession = Depends(get_db),
     ):
@@ -85,10 +85,10 @@ def make_catalog_router(
             "data": read_schema.model_validate(row),
         }
 
-    @router.put("/{record_id}", response_model=ApiResponse[read_schema])
+    @router.put("/{record_id}", response_model=ApiResponse[read_schema])  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.
     async def update_catalog_record(
         record_id: uuid.UUID,
-        data: create_schema,
+        data: create_schema,  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.
         _: User = Depends(require_permission(f"{permission}.update")),
         session: AsyncSession = Depends(get_db),
     ):
@@ -100,7 +100,7 @@ def make_catalog_router(
             "data": read_schema.model_validate(row),
         }
 
-    @router.patch("/{record_id}/status", response_model=ApiResponse[read_schema])
+    @router.patch("/{record_id}/status", response_model=ApiResponse[read_schema])  # type: ignore[valid-type]  # Concrete schemas are bound by this factory.
     async def update_catalog_status(
         record_id: uuid.UUID,
         data: CatalogStatusUpdate,

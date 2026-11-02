@@ -96,10 +96,12 @@ async def test_public_qualifications_only_request_active_records(monkeypatch):
     listing = AsyncMock(return_value=(["row"], "metadata"))
     monkeypatch.setattr(public_catalogs, "list_qualifications", listing)
 
-    result = await public_catalogs.qualifications(pagination=pagination, db=db)
+    result = await public_catalogs.qualifications(
+        search=None, pagination=pagination, db=db
+    )
 
     assert result == {"data": ["row"], "meta": "metadata"}
-    listing.assert_awaited_once_with(db, pagination, active=True)
+    listing.assert_awaited_once_with(db, pagination, search=None, active=True)
 
 
 @pytest.mark.asyncio

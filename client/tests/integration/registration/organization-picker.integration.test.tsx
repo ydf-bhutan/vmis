@@ -83,15 +83,21 @@ describe("paginated organization combobox", () => {
     const user = userEvent.setup()
     renderWithProviders(<Harness />)
     expect(requests).toHaveLength(0)
-    await user.click(screen.getByRole("combobox", { name: "Organization" }))
+    await user.click(
+      screen.getByRole("combobox", { name: "Organization / Institution" })
+    )
     await screen.findByRole("option", { name: organizations[0].name })
     expect(screen.getAllByRole("option")).toHaveLength(20)
     expect(screen.getByText("1–20 of 45")).toBeVisible()
     expect(
-      screen.getByRole("button", { name: "Previous organization page" })
+      screen.getByRole("button", {
+        name: "Previous organization / institution page",
+      })
     ).toBeDisabled()
     await user.click(
-      screen.getByRole("button", { name: "Next organization page" })
+      screen.getByRole("button", {
+        name: "Next organization / institution page",
+      })
     )
     await screen.findByRole("option", { name: organizations[20].name })
     expect(screen.getByText("Page 2 of 3")).toBeVisible()
@@ -102,53 +108,71 @@ describe("paginated organization combobox", () => {
       expect(screen.queryByRole("option")).not.toBeInTheDocument()
     )
     expect(
-      screen.getByRole("combobox", { name: "Organization" })
-    ).toHaveTextContent(organizations[20].name)
-    await user.click(screen.getByRole("combobox", { name: "Organization" }))
-    await screen.findByRole("option", { name: organizations[0].name })
-    expect(
-      screen.getByRole("combobox", { name: "Organization" })
+      screen.getByRole("combobox", { name: "Organization / Institution" })
     ).toHaveTextContent(organizations[20].name)
     await user.click(
-      screen.getByRole("button", { name: "Next organization page" })
+      screen.getByRole("combobox", { name: "Organization / Institution" })
+    )
+    await screen.findByRole("option", { name: organizations[0].name })
+    expect(
+      screen.getByRole("combobox", { name: "Organization / Institution" })
+    ).toHaveTextContent(organizations[20].name)
+    await user.click(
+      screen.getByRole("button", {
+        name: "Next organization / institution page",
+      })
     )
     await screen.findByRole("option", { name: organizations[20].name })
     await user.click(
-      screen.getByRole("button", { name: "Next organization page" })
+      screen.getByRole("button", {
+        name: "Next organization / institution page",
+      })
     )
     await screen.findByRole("option", { name: organizations[40].name })
     expect(screen.getAllByRole("option")).toHaveLength(5)
     expect(screen.getByText("41–45 of 45")).toBeVisible()
     expect(
-      screen.getByRole("button", { name: "Next organization page" })
+      screen.getByRole("button", {
+        name: "Next organization / institution page",
+      })
     ).toBeDisabled()
   })
 
   it("resets the page on search, hides stale choices, handles empty/error and retries", async () => {
     const user = userEvent.setup()
     renderWithProviders(<Harness />)
-    await user.click(screen.getByRole("combobox", { name: "Organization" }))
+    await user.click(
+      screen.getByRole("combobox", { name: "Organization / Institution" })
+    )
     await screen.findByRole("option", { name: organizations[0].name })
     await user.click(
-      screen.getByRole("button", { name: "Next organization page" })
+      screen.getByRole("button", {
+        name: "Next organization / institution page",
+      })
     )
     await screen.findByRole("option", { name: organizations[20].name })
     failures = 1
     await user.type(
-      screen.getByRole("combobox", { name: "Search organizations" }),
+      screen.getByRole("combobox", {
+        name: "Search organizations / institutions",
+      }),
       "  absent  "
     )
     expect(screen.queryByRole("option")).not.toBeInTheDocument()
-    await screen.findByText("Organizations could not be loaded.")
+    await screen.findByText("Organizations / Institutions could not be loaded.")
     expect(requests.at(-1)?.searchParams.get("page")).toBe("1")
     expect(requests.at(-1)?.searchParams.get("search")).toBe("absent")
     await user.click(screen.getByRole("button", { name: "Try again" }))
     expect(await screen.findByText(/No matching organizations/)).toBeVisible()
     await user.clear(
-      screen.getByRole("combobox", { name: "Search organizations" })
+      screen.getByRole("combobox", {
+        name: "Search organizations / institutions",
+      })
     )
     await user.type(
-      screen.getByRole("combobox", { name: "Search organizations" }),
+      screen.getByRole("combobox", {
+        name: "Search organizations / institutions",
+      }),
       "03"
     )
     await screen.findByRole("option", { name: organizations[2].name })
@@ -156,7 +180,7 @@ describe("paginated organization combobox", () => {
     await user.keyboard("{ArrowDown}{Enter}")
     await waitFor(() =>
       expect(
-        screen.getByRole("combobox", { name: "Organization" })
+        screen.getByRole("combobox", { name: "Organization / Institution" })
       ).toHaveTextContent(organizations[2].name)
     )
   })
@@ -164,9 +188,11 @@ describe("paginated organization combobox", () => {
   it("ignores a late response for an older search", async () => {
     const user = userEvent.setup()
     renderWithProviders(<Harness />)
-    await user.click(screen.getByRole("combobox", { name: "Organization" }))
+    await user.click(
+      screen.getByRole("combobox", { name: "Organization / Institution" })
+    )
     const input = await screen.findByRole("combobox", {
-      name: "Search organizations",
+      name: "Search organizations / institutions",
     })
     await user.type(input, "slow")
     await waitFor(() =>

@@ -1,0 +1,270 @@
+"""Combined event workflows against migrated PostgreSQL and private storage fakes."""
+
+import base64
+import io
+import json
+import uuid
+import zipfile
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
+
+import pytest_asyncio
+from PIL import Image
+from sqlalchemy import select
+
+from app.modules.event_types.models import EventType
+from app.modules.events.models import (
+    Event,
+    EventCertificateTemplateAsset,
+    EventRegistration,
+)
+from app.modules.files.models import FileUploadSession
+from app.modules.roles.models import Role, UserRole
+from app.seeders.seed_bhutan_locations import seed as seed_geography
+from tests.support import onboarding as flows
+
+pytestmark = flows.pytestmark
+
+
+@pytest_asyncio.fixture
+async def events(files_api, monkeypatch):
+    await seed_geography(files_api[1])
+    async for workflow in flows.workflow.__wrapped__(files_api, monkeypatch):
+        db = workflow["db"]
+        admin = await db.scalar(select(Role).where(Role.code == "ADMIN"))
+        db.add(UserRole(user_id=workflow["users"]["admin"], role_id=admin.id))
+        event_type = EventType(
+            name=f"Community activity {uuid.uuid4()}", is_active=True
+        )
+        db.add(event_type)
+        await db.commit()
+        workflow["event_type"] = str(event_type.id)
+        yield workflow
+
+
+async def published_event(w):
+    now = datetime.now(ZoneInfo("Asia/Thimphu"))
+    draft = await flows.call(
+        w,
+        "POST",
+        "/events",
+        {
+            "title": "Community learning session",
+            "event_type_id": w["event_type"],
+            "description": "<p>Learn and contribute together.</p>",
+            "start_at": (now + timedelta(days=1)).isoformat(),
+            "end_at": (now + timedelta(days=1, hours=2)).isoformat(),
+            "registration_closes_at": (now + timedelta(hours=12)).isoformat(),
+            "participation_format": "VIRTUAL",
+            "capacity": 25,
+            "timezone_name": "Asia/Thimphu",
+        },
+        expected=201,
+    )
+    return await flows.call(w, "POST", f"/events/{draft['id']}/publish")
+
+
+async def test_publish_calendar_and_private_management(events):
+    w = events
+    event = await published_event(w)
+    assert event["status"] == "OPEN"
+    assert event["timezone_name"] == "Asia/Thimphu"
+    await flows.call(
+        w,
+        "GET",
+        f"/events/{event['id']}/participants",
+        as_user="volunteer",
+        expected=403,
+    )
+    now = datetime.now(UTC)
+    await flows.call(
+        w,
+        "GET",
+        "/events/calendar?"
+        + urlencode(
+            {
+                "range_start": (now - timedelta(days=1)).isoformat(),
+                "range_end": (now + timedelta(days=3)).isoformat(),
+            }
+        ),
+    )
+    await flows.call(
+        w,
+        "PUT",
+        f"/events/{event['id']}/report",
+        {"event_summary": "Not finished", "results_challenges": "Not finished"},
+        expected=409,
+    )
+
+
+async def test_attendance_feedback_report_and_certificate(events):
+    w = events
+    published = await published_event(w)
+    db = w["db"]
+    event = await db.get(Event, uuid.UUID(published["id"]))
+    now = datetime.now(UTC)
+    event.start_at = now - timedelta(hours=1)
+    event.end_at = now + timedelta(hours=1)
+    event.registration_closes_at = now - timedelta(hours=2)
+    registration = EventRegistration(
+        event_id=event.id, volunteer_user_id=w["users"]["volunteer"]
+    )
+    db.add(registration)
+    await db.commit()
+    for action in ["CHECK_IN", "CHECK_OUT"]:
+        scanned = await flows.call(
+            w,
+            "POST",
+            "/events/attendance/scan",
+            {
+                "qr_payload": json.dumps(
+                    {
+                        "type": "VMIS_EVENT_ATTENDANCE",
+                        "version": 1,
+                        "event_id": str(event.id),
+                        "action": action,
+                    }
+                )
+            },
+            as_user="volunteer",
+        )
+        assert scanned["attendance_status"] == "PRESENT"
+    event.end_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db.commit()
+    feedback = {
+        "overall_rating": 4,
+        "organization_rating": 4,
+        "relevance_rating": 5,
+        "safety_rating": 5,
+        "content": "Helpful session",
+    }
+    await flows.call(
+        w, "PUT", f"/events/{event.id}/feedback/me", feedback, as_user="volunteer"
+    )
+    await flows.call(
+        w,
+        "PUT",
+        f"/events/{event.id}/feedback/me",
+        feedback,
+        as_user="volunteer",
+        expected=409,
+    )
+    await flows.call(
+        w,
+        "PUT",
+        f"/events/{event.id}/feedback/me",
+        feedback,
+        as_user="other_volunteer",
+        expected=403,
+    )
+    summary = await flows.call(w, "GET", f"/events/{event.id}/feedback/summary")
+    assert summary["total_responses"] == 1 and summary["overall_rating"]["average"] == 4
+    await flows.call(
+        w,
+        "PUT",
+        f"/events/{event.id}/report",
+        {
+            "event_summary": "<p>Participants learned together.</p>",
+            "results_challenges": "<p>The activity met its objectives.</p>",
+            "funds_received": "100.00",
+            "expenditure": "75.00",
+        },
+    )
+    reports = await flows.call(w, "GET", "/events/reports")
+    assert any(row["event_id"] == str(event.id) for row in reports)
+    exported = await w["client"].get(
+        f"/api/v1/events/{event.id}/report/export", headers=w["headers"]["admin"]
+    )
+    assert exported.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(exported.content)) as document:
+        assert b"Participants learned together" in document.read("word/document.xml")
+    certificate = await flows.call(
+        w, "GET", f"/events/{event.id}/certificate/me", as_user="volunteer"
+    )
+    assert certificate["event_id"] == str(event.id) and certificate[
+        "certificate_number"
+    ].startswith("VMIS-")
+    await db.refresh(event)
+    assert event.certificate_template_version_id is not None
+
+
+async def test_certificate_image_references_are_retained_and_authorized(events):
+    w = events
+    image = io.BytesIO()
+    Image.new("RGB", (20, 20), "white").save(image, format="PNG")
+    content = image.getvalue()
+    upload = await flows.call(
+        w,
+        "POST",
+        "/files/uploads",
+        {
+            "filename": "certificate-mark.png",
+            "content_type": "image/png",
+            "size_bytes": len(content),
+            "purpose": "GENERAL_PRIVATE_IMAGE",
+        },
+        expected=201,
+    )
+    session = await w["db"].get(
+        FileUploadSession, uuid.UUID(upload["upload_session_id"])
+    )
+    w["storage"].put(
+        "vmis-private",
+        session.upload_object_key,
+        content,
+        "image/png",
+        {"file-id": upload["file_id"]},
+    )
+    await flows.call(
+        w, "POST", f"/files/uploads/{upload['upload_session_id']}/complete"
+    )
+    template = await flows.call(
+        w,
+        "POST",
+        "/events/certificate-templates",
+        {
+            "template_name": "Community template",
+            "brand_label": "VMIS",
+            "certificate_title": "Participation",
+            "intro_text": "This certifies that",
+            "participation_text": "participated in",
+            "accent_color": "#C2410C",
+            "orientation": "LANDSCAPE",
+            "text_color": "#29231F",
+            "font_family": "SERIF",
+            "signature_blocks": [
+                {
+                    "name": "Coordinator",
+                    "title": "Programme coordinator",
+                    "image_data": "data:image/png;base64,"
+                    + base64.b64encode(content).decode("ascii"),
+                }
+            ],
+            "layout_json": {
+                "orientation": "LANDSCAPE",
+                "elements": [
+                    {
+                        "id": "mark",
+                        "type": "image",
+                        "file_id": upload["file_id"],
+                        "x": 0.1,
+                        "y": 0.1,
+                        "width": 0.2,
+                        "height": 0.2,
+                    }
+                ],
+            },
+        },
+        expected=201,
+    )
+    asset = await w["db"].get(
+        EventCertificateTemplateAsset,
+        (uuid.UUID(template["id"]), uuid.UUID(upload["file_id"])),
+    )
+    assert asset is not None
+    path = f"/api/v1/events/certificate-templates/{template['id']}/assets/{upload['file_id']}"
+    response = await w["client"].get(path, headers=w["headers"]["admin"])
+    assert response.status_code == 200 and response.content == content
+    denied = await w["client"].get(path, headers=w["headers"]["volunteer"])
+    assert denied.status_code == 403

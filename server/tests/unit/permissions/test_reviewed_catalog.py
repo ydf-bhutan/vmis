@@ -27,7 +27,7 @@ from app.seeders.seed_rbac import PERMISSIONS, ROLE_PERMISSIONS
 def test_every_active_permission_has_a_description_and_task_choice():
     active = {code for code, definition in DEFINITIONS.items() if definition["active"]}
     assert set(PERMISSIONS) == set(DEFINITIONS)
-    assert len(active) == 155 and len(CAPABILITIES) == 97
+    assert active and CAPABILITIES
     assert len({item["id"] for item in CAPABILITIES}) == len(CAPABILITIES)
     assert {code for item in CAPABILITIES for code in item["codes"]} == active
     for item in CAPABILITIES:

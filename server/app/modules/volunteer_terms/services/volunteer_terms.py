@@ -13,7 +13,10 @@ from app.modules.volunteer_terms.repositories import (
 from app.modules.volunteer_terms.repositories import (
     get_volunteer_term as find_volunteer_term,
 )
-from app.modules.volunteer_terms.schemas.volunteer_term import VolunteerTermCreate, VolunteerTermUpdate
+from app.modules.volunteer_terms.schemas.volunteer_term import (
+    VolunteerTermCreate,
+    VolunteerTermUpdate,
+)
 from app.shared import PaginationMeta, PaginationParams
 
 

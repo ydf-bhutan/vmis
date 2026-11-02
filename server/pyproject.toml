@@ -27,6 +27,7 @@ dependencies = [
     "celery[redis]>=5.6,<6",
     "qrcode>=8.2",
     "phonenumbers>=9.0.41",
+    "playwright>=1.55,<2",
 ]
 
 [dependency-groups]
@@ -71,5 +72,5 @@ skip_empty = true
 directory = "htmlcov"
 
 [[tool.mypy.overrides]]
-module = ["filetype", "filetype.*", "defusedxml", "defusedxml.*", "celery", "celery.*", "kombu", "kombu.*"]
+module = ["qrcode", "qrcode.*", "filetype", "filetype.*", "defusedxml", "defusedxml.*", "celery", "celery.*", "kombu", "kombu.*"]
 ignore_missing_imports = true
