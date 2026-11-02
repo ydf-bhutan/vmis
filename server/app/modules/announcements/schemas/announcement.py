@@ -61,6 +61,14 @@ class AnnouncementCreate(AudienceInput):
 class AnnouncementUpdate(AudienceInput):
     title: TrimmedTitle
     content: str = Field(max_length=100_000)
+    expected_updated_at: datetime | None = None
+
+    @field_validator("expected_updated_at")
+    @classmethod
+    def aware_version(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("Updated time must include a timezone")
+        return value
 
 
 class ScheduleInput(BaseModel):
@@ -112,6 +120,7 @@ class AnnouncementRead(BaseModel):
     archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    edited_at: datetime | None
 
 
 class AnnouncementSummary(BaseModel):
@@ -122,6 +131,7 @@ class AnnouncementSummary(BaseModel):
     publish_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    edited_at: datetime | None
     excerpt: str
     attachment_count: int
 

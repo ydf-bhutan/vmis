@@ -8,12 +8,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.announcements.services.sanitizer import sanitize_html
+from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
 from app.modules.resource_categories.models import ResourceCategory
 from app.modules.resources import repositories as repo
 from app.modules.resources.models import Resource, ResourceAttachment, ResourceRole
 from app.modules.resources.schemas import (
+    PublicResourceAttachment,
+    PublicResourceDownload,
+    PublicResourceRead,
+    PublicResourceSummary,
     ReferenceRead,
     ResourceAttachmentRead,
     ResourceCreate,
@@ -141,6 +146,8 @@ async def create(service: FileService, actor: FileActor, data: ResourceCreate):
             resource_date=data.resource_date,
             description=sanitize_html(data.description),
             status=data.action,
+            access_all=data.access_all,
+            is_public=data.is_public,
             created_by_user_id=actor.user_id,
             updated_by_user_id=actor.user_id,
         )
@@ -171,6 +178,14 @@ async def update(
                 422, "A document resource cannot also contain a YouTube video"
             )
         await validate_category(service.db, data.resource_category_id)
+        is_public = (
+            data.is_public if "is_public" in data.model_fields_set else row.is_public
+        )
+        if is_public and not data.access_all:
+            raise HTTPException(
+                422, "Make the resource private before restricting its audience"
+            )
+        row.is_public = is_public
         row.name = data.name
         row.resource_category_id = data.resource_category_id
         row.resource_date = data.resource_date
@@ -235,6 +250,8 @@ async def references(db: AsyncSession, row: Resource):
 
 
 def access_label(row: Resource, roles: list[ReferenceRead]) -> str:
+    if row.is_public:
+        return "Public"
     if row.access_all:
         return "Everyone"
     if len(roles) == 1 and roles[0].code == "ADMIN":
@@ -253,6 +270,7 @@ async def read(db: AsyncSession, row: Resource) -> ResourceRead:
         youtube_video_id=row.youtube_video_id,
         status=ResourceStatus(row.status),
         access_all=row.access_all,
+        is_public=row.is_public,
         access_label=access_label(row, roles),
         roles=roles,
         attachments=[
@@ -273,9 +291,68 @@ async def summary(db: AsyncSession, row: Resource) -> ResourceSummary:
         category=category,
         resource_date=row.resource_date,
         status=ResourceStatus(row.status),
+        is_public=row.is_public,
         access_label=access_label(row, roles),
         attachment_count=len(row.attachments),
         youtube_video_id=row.youtube_video_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
+    )
+
+
+def public_summary(row: Resource) -> PublicResourceSummary:
+    return PublicResourceSummary(
+        id=row.id,
+        name=row.name,
+        category=ReferenceRead(id=row.category.id, name=row.category.name),
+        resource_date=row.resource_date,
+        attachment_count=row.public_attachment_count
+        if row.public_attachment_count is not None
+        else len(row.attachments),
+        youtube_video_id=row.youtube_video_id,
+    )
+
+
+async def public_read(db: AsyncSession, identifier: uuid.UUID) -> PublicResourceRead:
+    row = await repo.get_public(db, identifier)
+    if row is None:
+        raise HTTPException(404, "Resource not found")
+    return PublicResourceRead(
+        **public_summary(row).model_dump(),
+        description=row.description,
+        attachments=[
+            PublicResourceAttachment.model_validate(item, from_attributes=True)
+            for item in sorted(
+                row.attachments, key=lambda item: (item.created_at, item.id)
+            )
+        ],
+    )
+
+
+async def public_download(
+    files: FileService, resource_id: uuid.UUID, attachment_id: uuid.UUID
+) -> PublicResourceDownload:
+    # Serialize publication changes with authorization and URL issuance.
+    async with write(files.db):
+        row = await repo.get_public(files.db, resource_id, lock=True)
+        attachment = (
+            next((item for item in row.attachments if item.id == attachment_id), None)
+            if row
+            else None
+        )
+        if attachment is None:
+            raise HTTPException(404, "Attachment not found")
+
+        async def authorize(file: File) -> bool:
+            return (
+                file.id == attachment.file_id
+                and file.purpose == "RESOURCE_ATTACHMENT"
+                and not file.is_temporary
+            )
+
+        download = await files.create_domain_download_url(
+            attachment.file_id, actor=None, authorize=authorize
+        )
+    return PublicResourceDownload(
+        download_url=download.download_url, expires_at=download.expires_at
     )

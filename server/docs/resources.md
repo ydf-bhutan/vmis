@@ -1,10 +1,25 @@
 # Resource Library
 
-The managed Resource Library is an authenticated domain at `/api/v1/resources`. It stores metadata and an optional validated YouTube video ID in PostgreSQL, reuses active `resource_categories`, and attaches verified private documents from the shared Files service. The public `/resources` page remains a separate static public-information surface.
+The Resource Library has authenticated management at `/api/v1/resources` and an anonymous, explicitly published projection at `/api/v1/public/resources`. It stores metadata and an optional validated YouTube video ID in PostgreSQL, reuses active `resource_categories`, and attaches verified private documents from the shared Files service. The website `/resources` and `/resources/{resourceId}` use this public projection.
+
+## Public visibility
+
+Revision `20261102_0083` adds `is_public`, defaulting to false for both existing and new records, a database constraint requiring `access_all` for public resources, and an index for the Active public feed. Apply it with `uv run alembic upgrade head` before deploying the matching API. No reset or seed is needed. Public publishing requires the existing resource create/update permissions. `access_all` alone still means all authenticated VMIS users.
+
+Anonymous endpoints (all prefixed with `/api/v1`) are:
+
+- `GET /public/resources`: bounded `page`/`page_size` (1–100), escaped `search`, `category_id`, `material_type`, allowlisted `sort_by`/`sort_order`; filters run before pagination and default to newest first.
+- `GET /public/resources/categories`: paginated active categories represented in Active, public resources only.
+- `GET /public/resources/{id}`: public metadata, sanitized description and attachment display metadata.
+- `GET /public/resources/{id}/attachments/{attachment_id}`: an expiring download URL for an exact attachment of an Active, public resource.
+
+All anonymous list/detail/download queries require `is_public = true`, `access_all = true` and `status = ACTIVE`. Unknown or hidden records return the same 404. Responses omit roles, creators, storage keys and file IDs. Public metadata uses bounded eager queries rather than one query per resource. The public download locks the resource through authorization and URL issuance, then uses the shared Files service to check purpose, permanence, READY state and stored object identity. Buckets remain private; no general anonymous file API is added. Responses, including errors, are `no-store`. Changing visibility or archiving prevents new URLs immediately; an already issued URL remains valid until its configured expiry. Downloaded copies cannot be revoked.
+
+Management create/update accepts `is_public`. Public plus targeted roles is rejected. Omitting it during an update preserves existing visibility; restricting a public record to roles requires explicitly setting `is_public: false`. Management reads and summaries include `is_public`; their access label distinguishes Public from Everyone.
 
 ## API contract
 
-All responses are private/no-store. Successful single-record responses use `{success,message,data}`; the list also includes `meta`. Errors use `detail` and validation errors may be arrays.
+All responses use `Cache-Control: no-store`. Successful single-record responses use `{success,message,data}`; the list also includes `meta`. Errors use `detail` and validation errors may be arrays.
 
 | Method | Route                                         | Authorization                                                                              | Purpose                                                              |
 | ------ | --------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |

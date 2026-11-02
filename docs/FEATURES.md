@@ -34,7 +34,7 @@ Permission gates protect presentation, while domain services/routes enforce real
 
 The current source has event management, volunteer registration, attendance and event report workflows. It does not have a verified-hour ledger, public achievement portfolio, issued-certificate, award-grant, advanced reporting or GYA domain. Account registration and onboarding are implemented separately. Public copy, seeded legacy permission names, placeholder menu destinations and badge measurements refer to intended work. The [AI research](../VMIS_AI_FEATURE_RESEARCH_AND_RECOMMENDATIONS.md) proposes broader shortlisting/report/evidence/analytics capabilities; it is not an implementation contract.
 
-The dashboard overview and some menu links remain scaffolding. Supplied files on the public `/resources` page remain distinct from the authenticated managed Resource Library and resource-category management; static coordinator profiles are distinct from actual private appointments. Do not fill these boundaries with invented API data.
+The dashboard overview and some menu links remain scaffolding. The public `/resources` library uses the managed Resource Library's anonymous API, exposing only explicitly public Active records; Everyone in VMIS stays authenticated. Static coordinator profiles are distinct from actual private appointments. Do not fill these boundaries with invented API data.
 
 The private shared programme portfolio is implemented; see [account/profile/portfolio boundaries](PORTFOLIOS.md). This does not provide verified hours, public achievements or issued awards.
 

@@ -1,13 +1,20 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Download, Eye, FileText, Search, Video } from "lucide-react"
-
+import { useEffect, useRef, useState } from "react"
+import Image from "next/image"
+import Link from "next/link"
+import {
+  ArrowUpRight,
+  FileText,
+  LibraryBig,
+  Play,
+  RotateCcw,
+  Search,
+} from "lucide-react"
 import { ListEmptyState } from "@/components/empty-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -16,19 +23,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  resources,
-  type ResourceItem,
-  type ResourceKind,
-} from "@/features/resources/data/resources"
-
-const yearItems = [
-  { value: "all", label: "All years" },
-  ...[...new Set(resources.map((resource) => resource.year))]
-    .sort((a, b) => b - a)
-    .map((year) => ({ value: String(year), label: String(year) })),
-]
+import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
+import type { PublicResourceFilters } from "../api/public-resources-api"
+import { usePublicResources } from "../hooks/use-public-resources"
+import type { PublicResourceSummary } from "../types/resource"
+import { PublicResourceCategoryFilter } from "./resource-category-filter"
 
 const sortItems = [
   { value: "newest", label: "Newest first" },
@@ -36,58 +37,78 @@ const sortItems = [
   { value: "title", label: "Title A–Z" },
 ]
 
-function ResourceCard({ resource }: { resource: ResourceItem }) {
+function ResourceCard({ resource }: { resource: PublicResourceSummary }) {
+  const video = resource.youtube_video_id
   return (
-    <li>
-      <Card className="h-full gap-0 rounded-2xl border border-[#e3ddd5] bg-white py-0 shadow-none ring-0">
-        <CardContent className="flex h-full flex-col p-5 sm:p-7">
-          <div className="flex items-start gap-4">
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#fff1df] text-primary-text">
-              <FileText aria-hidden="true" className="size-5" />
+    <li className="min-w-0">
+      <Card className="h-full gap-0 overflow-hidden bg-card py-0 shadow-none ring-1 ring-border">
+        {video ? (
+          <Link
+            href={`/resources/${resource.id}`}
+            aria-label={`Watch ${resource.name}`}
+            className="group relative block aspect-video overflow-hidden bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <Image
+              src={`https://i.ytimg.com/vi/${video}/hqdefault.jpg`}
+              alt=""
+              width={480}
+              height={360}
+              unoptimized
+              className="size-full object-cover"
+            />
+            <span className="absolute inset-0 grid place-items-center bg-black/10 group-hover:bg-black/20">
+              <span className="grid size-12 place-items-center rounded-full bg-white text-foreground shadow-sm">
+                <Play className="size-5" aria-hidden="true" />
+              </span>
             </span>
-            <div className="min-w-0">
-              <h3 className="text-lg leading-6 font-semibold break-words text-[#29231d]">
-                {resource.title}
-              </h3>
-              <p className="mt-3 text-sm leading-6 text-[#625950]">
-                {resource.description}
-              </p>
-            </div>
+          </Link>
+        ) : (
+          <div className="grid aspect-video place-items-center bg-muted/40 text-muted-foreground">
+            <FileText className="size-12 stroke-1" aria-hidden="true" />
           </div>
-
-          <div className="mt-6 flex flex-wrap gap-2">
-            <Badge className="bg-[#fff1df] text-primary-text">
-              {resource.year}
+        )}
+        <CardContent className="flex flex-1 flex-col gap-4 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="max-w-full whitespace-normal">
+              {resource.category.name}
             </Badge>
-            <Badge variant="outline">{resource.format}</Badge>
-            <Badge variant="outline">{resource.size}</Badge>
-            <Badge variant="outline">{resource.date}</Badge>
+            <span className="text-xs text-muted-foreground">
+              {video
+                ? "Video"
+                : resource.attachment_count
+                  ? `${resource.attachment_count} document${resource.attachment_count === 1 ? "" : "s"}`
+                  : "Resource"}
+            </span>
           </div>
-
-          <div className="mt-auto flex flex-col gap-2 pt-7 sm:flex-row">
-            {resource.kind === "document" ? (
-              <Button
-                nativeButton={false}
-                render={<a href={resource.href} download />}
-              >
-                <Download aria-hidden="true" /> Download
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={
-                  <a
-                    href={resource.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  />
-                }
-                className="w-full border-[#ddd5ca] sm:w-auto"
-              >
-                <Eye aria-hidden="true" /> View
-              </Button>
-            )}
+          <h3 className="text-lg leading-snug font-semibold break-words">
+            <Link
+              className="hover:text-primary focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-primary"
+              href={`/resources/${resource.id}`}
+            >
+              {resource.name}
+            </Link>
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            <time dateTime={resource.resource_date}>
+              {new Date(
+                `${resource.resource_date}T00:00:00`
+              ).toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}
+            </time>
+          </p>
+          <div className="mt-auto pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              nativeButton={false}
+              render={<Link href={`/resources/${resource.id}`} />}
+            >
+              {video ? "Watch video" : "View resource"}{" "}
+              <ArrowUpRight aria-hidden="true" />
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -96,128 +117,130 @@ function ResourceCard({ resource }: { resource: ResourceItem }) {
 }
 
 export function ResourcesLibrary() {
-  const [kind, setKind] = useState<ResourceKind>("document")
   const [search, setSearch] = useState("")
-  const [year, setYear] = useState("all")
-  const [sort, setSort] = useState("newest")
-
-  const visibleResources = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase()
-    return resources
-      .filter(
-        (resource) =>
-          resource.kind === kind &&
-          (year === "all" || resource.year === Number(year)) &&
-          (!query ||
-            `${resource.title} ${resource.description} ${resource.format}`
-              .toLocaleLowerCase()
-              .includes(query))
-      )
-      .sort((a, b) => {
-        if (sort === "oldest") return a.timestamp - b.timestamp
-        if (sort === "title") return a.title.localeCompare(b.title)
-        return b.timestamp - a.timestamp
-      })
-  }, [kind, search, sort, year])
+  const debouncedSearch = useDebouncedValue(search.trim(), 350)
+  const [material, setMaterial] =
+    useState<PublicResourceFilters["material"]>("ALL")
+  const [category, setCategory] = useState("ALL")
+  const [categoryName, setCategoryName] = useState("")
+  const [sort, setSort] = useState<PublicResourceFilters["sort"]>("newest")
+  const query = usePublicResources({
+    search: debouncedSearch,
+    material,
+    category,
+    sort,
+  })
+  const sentinel = useRef<HTMLDivElement>(null)
+  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query
+  useEffect(() => {
+    const target = sentinel.current
+    if (!target || !hasNextPage || isFetching || isFetchNextPageError) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void fetchNextPage()
+      },
+      { rootMargin: "200px" }
+    )
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError])
+  const resources = Array.from(
+    new Map(
+      query.data?.pages
+        .flatMap((page) => page.data)
+        .map((item) => [item.id, item]) ?? []
+    ).values()
+  )
+  const filtered = Boolean(
+    debouncedSearch || material !== "ALL" || category !== "ALL"
+  )
 
   return (
     <section
+      id="resource-library"
       aria-labelledby="resource-library-title"
-      className="bg-[#fafaf9] px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
+      className="scroll-mt-28 bg-background px-5 py-12 sm:scroll-mt-32 sm:px-8 sm:py-16"
     >
-      <div className="mx-auto w-full max-w-7xl">
-        <div className="max-w-2xl">
-          <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
-            Resource library
-          </p>
+      <div className="mx-auto max-w-7xl space-y-8">
+        <div className="max-w-2xl space-y-3">
           <h2
             id="resource-library-title"
-            className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl"
+            className="text-2xl font-semibold tracking-tight sm:text-3xl"
           >
-            Find what you need to take part.
+            Explore the library
           </h2>
-          <p className="mt-4 text-sm leading-7 text-[#625950] sm:text-base">
-            Search Y-VIA guidance, programme information and safeguarding
-            documents. New learning materials will be added as they become
-            available.
+          <p className="text-muted-foreground">
+            Browse guidance, documents and videos shared by Y-VIA. These
+            resources are available to everyone.
           </p>
         </div>
-
-        <div className="mt-8 max-w-5xl">
-          <div>
-            <Tabs
-              value={kind}
-              onValueChange={(value) => {
-                if (value === "document" || value === "video") setKind(value)
-              }}
-              className="w-full sm:w-auto"
-            >
-              <TabsList className="w-full border border-[#ddd5ca] bg-white sm:w-fit">
-                <TabsTrigger value="document" className="px-4">
-                  <FileText aria-hidden="true" /> Documents
-                </TabsTrigger>
-                <TabsTrigger value="video" className="px-4">
-                  <Video aria-hidden="true" /> Videos
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-
-          <div
-            role="search"
-            aria-label="Filter resources"
-            className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-[minmax(16rem,24rem)_10rem_11rem]"
+        <div className="space-y-4">
+          <Tabs
+            value={material}
+            onValueChange={(value) => {
+              if (
+                value === "ALL" ||
+                value === "DOCUMENTS" ||
+                value === "VIDEOS"
+              )
+                setMaterial(value)
+            }}
           >
-            <Field className="md:col-span-2 lg:col-span-1">
-              <div className="relative">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
-                />
-                <Input
-                  id="resource-search"
-                  type="search"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search resources..."
-                  className="border bg-white pl-10"
-                />
-              </div>
-            </Field>
-            <Field>
+            <TabsList aria-label="Resource format">
+              <TabsTrigger value="ALL">All</TabsTrigger>
+              <TabsTrigger value="DOCUMENTS">
+                <FileText aria-hidden="true" /> Documents
+              </TabsTrigger>
+              <TabsTrigger value="VIDEOS">
+                <Play aria-hidden="true" /> Videos
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <div className="relative w-full sm:w-80 lg:w-96">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                aria-label="Search resources"
+                placeholder="Search resources"
+                value={search}
+                maxLength={200}
+                onChange={(event) => setSearch(event.target.value)}
+                className="bg-card pl-9"
+              />
+            </div>
+            <div className="min-w-0 flex-1 basis-48 sm:max-w-64">
+              <PublicResourceCategoryFilter
+                value={category}
+                selectedName={categoryName}
+                onChange={(value, name) => {
+                  setCategory(value)
+                  setCategoryName(name)
+                }}
+              />
+            </div>
+            <div className="min-w-0 flex-1 basis-40 sm:max-w-44">
               <Select
-                items={yearItems}
-                value={year}
-                onValueChange={(value) => setYear(value ?? "all")}
-              >
-                <SelectTrigger
-                  id="resource-year"
-                  className="border bg-white px-3.5"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  {yearItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <Select
-                items={sortItems}
                 value={sort}
-                onValueChange={(value) => setSort(value ?? "newest")}
+                items={sortItems}
+                onValueChange={(value) => {
+                  if (
+                    value === "newest" ||
+                    value === "oldest" ||
+                    value === "title"
+                  )
+                    setSort(value)
+                }}
               >
                 <SelectTrigger
-                  id="resource-sort"
-                  className="border bg-white px-3.5"
+                  className="w-full bg-card"
+                  aria-label="Sort resources"
                 >
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent align="start">
+                <SelectContent>
                   {sortItems.map((item) => (
                     <SelectItem key={item.value} value={item.value}>
                       {item.label}
@@ -225,34 +248,80 @@ export function ResourcesLibrary() {
                   ))}
                 </SelectContent>
               </Select>
-            </Field>
+            </div>
+            <Button
+              variant="outline"
+              size="icon"
+              className="ml-auto bg-card"
+              aria-label="Refresh resources"
+              title="Refresh resources"
+              aria-busy={query.isFetching}
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              <RotateCcw
+                aria-hidden="true"
+                className={
+                  query.isFetching
+                    ? "animate-spin motion-reduce:animate-none"
+                    : undefined
+                }
+              />
+            </Button>
           </div>
         </div>
-
-        {visibleResources.length > 0 ? (
-          <ul
-            aria-label="Available resources"
-            className="mt-8 grid gap-5 lg:grid-cols-2"
+        {query.isPending ? (
+          <div
+            role="status"
+            aria-label="Loading resources"
+            className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
           >
-            {visibleResources.map((resource) => (
+            {[0, 1, 2].map((item) => (
+              <Skeleton key={item} className="h-64 rounded-xl" />
+            ))}
+          </div>
+        ) : query.isError && !query.data ? (
+          <div role="alert" className="space-y-3 py-10 text-center">
+            <p>Resources could not be loaded. Please try again.</p>
+            <Button variant="outline" onClick={() => void query.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : resources.length ? (
+          <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {resources.map((resource) => (
               <ResourceCard key={resource.id} resource={resource} />
             ))}
           </ul>
         ) : (
           <ListEmptyState
-            className="mt-8"
-            icon={kind === "video" ? Video : FileText}
-            title={
-              kind === "video" ? "No video resources yet" : "No resources yet"
-            }
-            description="Resources will appear here when they are available."
-            filtered={Boolean(search.trim() || year !== "all")}
+            icon={LibraryBig}
+            title="Resources are on their way"
+            description="Public documents and videos will appear here when they are available."
+            filtered={filtered}
             onReset={() => {
               setSearch("")
-              setYear("all")
+              setMaterial("ALL")
+              setCategory("ALL")
+              setCategoryName("")
             }}
           />
         )}
+        <div ref={sentinel} className="flex justify-center" aria-live="polite">
+          {query.hasNextPage && (
+            <Button
+              variant="outline"
+              disabled={query.isFetchingNextPage}
+              onClick={() => void query.fetchNextPage()}
+            >
+              {query.isFetchingNextPage
+                ? "Loading more…"
+                : query.isFetchNextPageError
+                  ? "Try loading more again"
+                  : "Load more resources"}
+            </Button>
+          )}
+        </div>
       </div>
     </section>
   )

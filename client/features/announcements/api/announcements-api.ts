@@ -72,6 +72,9 @@ export async function announcementAction(
     )
   ).data
 }
+export async function deleteAnnouncement(id: string) {
+  await request<void>(`${base}/${encodeURIComponent(id)}`, { method: "DELETE" })
+}
 export async function scheduleAnnouncement(id: string, scheduledAt: string) {
   return (
     await request<ApiResponse<Announcement>>(

@@ -14,6 +14,7 @@ import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -219,6 +220,11 @@ export function AnnouncementsPage() {
                         >
                           {record.title || "Untitled draft"}
                         </Link>
+                        {record.edited_at && (
+                          <Badge variant="outline" className="ml-2">
+                            Edited
+                          </Badge>
+                        )}
                       </TableCell>
                       <TableCell
                         className="max-w-xs truncate"
@@ -276,6 +282,9 @@ export function AnnouncementsPage() {
                         <time dateTime={record.publish_at ?? undefined}>
                           Published {formatAnnouncementDate(record.publish_at)}
                         </time>
+                        {record.edited_at && (
+                          <Badge variant="outline">Edited</Badge>
+                        )}
                         {record.attachment_count > 0 && (
                           <span className="inline-flex items-center gap-1.5">
                             <Paperclip

@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowLeft,
@@ -13,10 +14,13 @@ import {
   Paperclip,
   Pencil,
   Send,
+  Trash2,
   Users,
 } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
+import { DescriptionEditor } from "@/components/description-editor"
+import { cleanDescription } from "@/lib/description"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -31,10 +35,10 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Textarea } from "@/components/ui/textarea"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   announcementAction,
+  deleteAnnouncement,
   attachmentDownload,
   openTrustedDownload,
   updateAnnouncement,
@@ -116,14 +120,18 @@ export function AnnouncementDetailPage({
   announcementId: string
 }) {
   const query = useAnnouncement(announcementId)
+  const router = useRouter()
   const queryClient = useQueryClient()
   const access = usePermissions()
   const manager = access.can("announcements.read")
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState("")
   const [content, setContent] = useState("")
+  const [editingVersion, setEditingVersion] = useState<string>()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [confirmPublish, setConfirmPublish] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleteError, setDeleteError] = useState("")
 
   const download = useMutation({
     mutationFn: async (attachmentId: string) =>
@@ -134,16 +142,17 @@ export function AnnouncementDetailPage({
   const save = useMutation({
     mutationFn: async () => {
       if (!query.data) throw new Error("Announcement is unavailable.")
-      if (query.data.status !== "DRAFT") {
-        throw new Error("Only draft announcements can be edited.")
-      }
       const nextErrors: Record<string, string> = {}
       const trimmedTitle = title.trim()
-      const hasContent = content.trim().length > 0
+      const hasContent = cleanDescription(content).text.trim().length > 0
+      if (content.length > 100000)
+        nextErrors.content = "Use a shorter description."
       if (!trimmedTitle && !hasContent) {
         nextErrors.form =
           "Enter a title or some content before saving this draft."
       }
+      if (query.data.status !== "DRAFT" && trimmedTitle.length < 3)
+        nextErrors.title = "Title must contain at least 3 characters."
       setErrors(nextErrors)
       if (Object.keys(nextErrors).length) {
         throw new Error("Please correct the highlighted fields.")
@@ -155,15 +164,39 @@ export function AnnouncementDetailPage({
         role_ids: query.data.roles.map((item) => item.id),
         location_ids: query.data.locations.map((item) => item.id),
         organization_ids: query.data.organizations.map((item) => item.id),
+        expected_updated_at: editingVersion,
       })
     },
     onSuccess: async () => {
       setEditing(false)
       setErrors({})
-      toast.success("Draft saved.")
+      toast.success("Announcement updated.")
       await queryClient.invalidateQueries({ queryKey: announcementKeys.all })
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => {
+      setErrors((current) => ({ ...current, form: error.message }))
+      toast.error(error.message)
+    },
+  })
+
+  const deletion = useMutation({
+    mutationFn: () => deleteAnnouncement(announcementId),
+    onSuccess: async () => {
+      await queryClient.cancelQueries({ queryKey: announcementKeys.all })
+      queryClient.removeQueries({
+        predicate: ({ queryKey }) =>
+          queryKey[0] === "announcements" &&
+          queryKey[2] === "detail" &&
+          queryKey[3] === announcementId,
+      })
+      router.replace("/dashboard/announcements")
+      await queryClient.invalidateQueries({ queryKey: announcementKeys.all })
+      toast.success("Announcement deleted.")
+    },
+    onError: (error) => {
+      setDeleteError(error.message)
+      toast.error(error.message)
+    },
   })
 
   const lifecycle = useMutation({
@@ -179,7 +212,7 @@ export function AnnouncementDetailPage({
 
   if (query.isPending)
     return (
-      <main className="mx-auto w-full max-w-5xl space-y-5 p-5 sm:p-7 lg:p-8">
+      <main className="mx-auto w-full max-w-6xl space-y-5 p-5 sm:p-7 lg:p-8">
         <Skeleton className="h-8 w-28" />
         <Skeleton className="h-16 w-full max-w-md" />
         <Skeleton className="h-[560px] w-full" />
@@ -187,7 +220,7 @@ export function AnnouncementDetailPage({
     )
   if (query.isError)
     return (
-      <main className="mx-auto w-full max-w-5xl p-5 sm:p-7 lg:p-8">
+      <main className="mx-auto w-full max-w-6xl p-5 sm:p-7 lg:p-8">
         <div role="alert" className="rounded-lg border bg-card p-5">
           <p>{query.error.message}</p>
           <Button
@@ -202,7 +235,12 @@ export function AnnouncementDetailPage({
     )
 
   const record = query.data
-  const busy = save.isPending || lifecycle.isPending
+  const busy = save.isPending || lifecycle.isPending || deletion.isPending
+  const canEdit =
+    manager &&
+    record.status !== "ARCHIVED" &&
+    access.can("announcements.update") &&
+    (record.status === "DRAFT" || access.can("announcements.publish"))
   const publishMethod =
     record.publish_method === "NOW"
       ? "Publish Now"
@@ -222,7 +260,7 @@ export function AnnouncementDetailPage({
   )
 
   return (
-    <main className="mx-auto w-full max-w-5xl p-5 sm:p-7 lg:p-8">
+    <main className="mx-auto w-full max-w-6xl p-5 sm:p-7 lg:p-8">
       <Button
         nativeButton={false}
         render={<Link href="/dashboard/announcements" />}
@@ -244,15 +282,17 @@ export function AnnouncementDetailPage({
               : "Read the announcement and view any attached files."}
           </p>
         </div>
-        {record.status === "DRAFT" && !editing && (
+        {!editing && manager && (
           <div className="flex flex-wrap gap-2">
-            {access.can("announcements.update") && (
+            {canEdit && (
               <Button
                 variant="outline"
                 size="sm"
+                disabled={busy}
                 onClick={() => {
                   setTitle(record.title)
                   setContent(record.content)
+                  setEditingVersion(record.updated_at)
                   setErrors({})
                   setEditing(true)
                 }}
@@ -260,13 +300,27 @@ export function AnnouncementDetailPage({
                 <Pencil className="size-4" /> Edit
               </Button>
             )}
-            {access.can("announcements.publish") && (
+            {record.status === "DRAFT" &&
+              access.can("announcements.publish") && (
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setConfirmPublish(true)}
+                >
+                  <Send className="size-4" /> Publish
+                </Button>
+              )}
+            {access.can("announcements.delete") && (
               <Button
+                variant="ghost"
                 size="sm"
                 disabled={busy}
-                onClick={() => setConfirmPublish(true)}
+                onClick={() => {
+                  setDeleteError("")
+                  setConfirmDelete(true)
+                }}
               >
-                <Send className="size-4" /> Publish
+                <Trash2 aria-hidden="true" /> Delete
               </Button>
             )}
           </div>
@@ -291,25 +345,47 @@ export function AnnouncementDetailPage({
                 Published {formatAnnouncementDate(record.published_at)}
               </time>
             )}
+            {record.edited_at && (
+              <Badge
+                variant="outline"
+                title={`Edited ${formatAnnouncementDate(record.edited_at, true)}`}
+              >
+                Edited
+              </Badge>
+            )}
           </div>
           {editing ? (
             <div className="mt-4 grid gap-2">
               <Label htmlFor="edit-announcement-title">
                 Announcement Title
+                {record.status !== "DRAFT" && (
+                  <span aria-hidden="true"> *</span>
+                )}
               </Label>
               <Input
                 id="edit-announcement-title"
                 value={title}
+                disabled={save.isPending}
                 maxLength={200}
                 onChange={(event) => {
                   setTitle(event.target.value)
                   setErrors((current) => ({ ...current, title: "", form: "" }))
                 }}
                 aria-invalid={Boolean(errors.title)}
+                aria-required={record.status !== "DRAFT"}
+                aria-describedby={
+                  errors.title ? "edit-announcement-title-error" : undefined
+                }
                 className="bg-background"
               />
               {errors.title && (
-                <p className="text-sm text-destructive">{errors.title}</p>
+                <p
+                  id="edit-announcement-title-error"
+                  role="alert"
+                  className="text-sm text-destructive"
+                >
+                  {errors.title}
+                </p>
               )}
             </div>
           ) : (
@@ -330,32 +406,51 @@ export function AnnouncementDetailPage({
             >
               Description
             </h3>
-            <div className="mt-3 max-w-3xl">
+            <div className="mt-3 w-full min-w-0">
               {editing ? (
                 <div className="grid gap-2">
                   <p className="text-xs text-muted-foreground">
-                    Enter at least a title or content to save this draft.
+                    {record.status === "PUBLISHED"
+                      ? "Changes will be visible to readers as soon as you save."
+                      : record.status === "SCHEDULED"
+                        ? "The announcement will keep its scheduled publication time."
+                        : "Enter at least a title or content to save this draft."}
                   </p>
                   <Label
+                    id="edit-announcement-content-label"
                     htmlFor="edit-announcement-content"
                     className="sr-only"
                   >
                     Announcement Description
                   </Label>
-                  <Textarea
+                  <DescriptionEditor
                     id="edit-announcement-content"
-                    value={content}
-                    maxLength={100000}
-                    rows={7}
-                    onChange={(event) => {
-                      setContent(event.target.value)
+                    labelId="edit-announcement-content-label"
+                    errorId="edit-announcement-content-error"
+                    initialHtml={content}
+                    invalid={Boolean(errors.content)}
+                    required={false}
+                    placeholder="Add a description…"
+                    disabled={save.isPending}
+                    onChange={(html) => {
+                      setContent(html)
                       setErrors((current) => ({
                         ...current,
                         form: "",
+                        content: "",
                       }))
                     }}
-                    className="resize-y bg-background"
+                    editorClassName="min-h-40"
                   />
+                  {errors.content && (
+                    <p
+                      id="edit-announcement-content-error"
+                      role="alert"
+                      className="text-sm text-destructive"
+                    >
+                      {errors.content}
+                    </p>
+                  )}
                   {errors.form && (
                     <p className="text-sm text-destructive" role="alert">
                       {errors.form}
@@ -378,7 +473,11 @@ export function AnnouncementDetailPage({
                       disabled={save.isPending}
                       onClick={() => save.mutate()}
                     >
-                      {save.isPending ? "Saving…" : "Save Draft"}
+                      {save.isPending
+                        ? "Saving…"
+                        : record.status === "DRAFT"
+                          ? "Save Draft"
+                          : "Save changes"}
                     </Button>
                   </div>
                 </div>
@@ -532,6 +631,44 @@ export function AnnouncementDetailPage({
               </Button>
               <Button disabled={busy} onClick={() => lifecycle.mutate()}>
                 {busy ? "Publishing…" : "Publish"}
+              </Button>
+            </div>
+          </AlertDialogPopup>
+        </AlertDialogPortal>
+      </AlertDialog>
+      <AlertDialog
+        open={confirmDelete}
+        onOpenChange={(open) => {
+          if (!deletion.isPending) setConfirmDelete(open)
+        }}
+      >
+        <AlertDialogPortal>
+          <AlertDialogBackdrop />
+          <AlertDialogPopup>
+            <AlertDialogTitle>Delete announcement?</AlertDialogTitle>
+            <AlertDialogDescription>
+              “{record.title || "Untitled draft"}” will be removed from the
+              announcement list and will no longer be available to readers.
+            </AlertDialogDescription>
+            {deleteError && (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                {deleteError}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                variant="outline"
+                disabled={deletion.isPending}
+                onClick={() => setConfirmDelete(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={deletion.isPending}
+                onClick={() => deletion.mutate()}
+              >
+                {deletion.isPending ? "Deleting…" : "Delete announcement"}
               </Button>
             </div>
           </AlertDialogPopup>

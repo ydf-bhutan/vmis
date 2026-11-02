@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     BigInteger,
@@ -14,9 +15,12 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.modules.resource_categories.models import ResourceCategory
 
 
 class Resource(Base):
@@ -35,6 +39,8 @@ class Resource(Base):
     )
     archived_from_status: Mapped[str | None] = mapped_column(String(20))
     access_all: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    is_public: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    public_attachment_count: Mapped[int | None] = query_expression()
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
@@ -52,11 +58,21 @@ class Resource(Base):
     roles: Mapped[list["ResourceRole"]] = relationship(
         cascade="all, delete-orphan", lazy="selectin"
     )
+    category: Mapped["ResourceCategory"] = relationship(lazy="raise")
     attachments: Mapped[list["ResourceAttachment"]] = relationship(
         cascade="all, delete-orphan", lazy="selectin"
     )
 
     __table_args__ = (
+        CheckConstraint(
+            "NOT is_public OR access_all", name="ck_resources_public_access"
+        ),
+        Index(
+            "ix_resources_public_created",
+            "created_at",
+            "id",
+            postgresql_where=text("is_public AND status = 'ACTIVE'"),
+        ),
         CheckConstraint(
             "status IN ('DRAFT','ACTIVE','ARCHIVED')",
             name="ck_resources_status",

@@ -35,6 +35,7 @@ class ResourceFields(BaseModel):
     description: str = Field(default="", max_length=100_000)
     youtube_url: str | None = Field(default=None, max_length=2048)
     access_all: bool = True
+    is_public: bool = False
     role_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
 
     @field_validator("youtube_url")
@@ -46,6 +47,8 @@ class ResourceFields(BaseModel):
 
     @model_validator(mode="after")
     def valid_access(self):
+        if self.is_public and not self.access_all:
+            raise ValueError("Public resources must be available to everyone")
         if self.access_all and self.role_ids:
             raise ValueError("Everyone cannot be combined with individual roles")
         if not self.access_all and not self.role_ids:
@@ -110,6 +113,7 @@ class ResourceRead(BaseModel):
     youtube_video_id: str | None
     status: ResourceStatus
     access_all: bool
+    is_public: bool
     access_label: str
     roles: list[ReferenceRead]
     attachments: list[ResourceAttachmentRead]
@@ -124,6 +128,7 @@ class ResourceSummary(BaseModel):
     category: ReferenceRead
     resource_date: date
     status: ResourceStatus
+    is_public: bool
     access_label: str
     attachment_count: int
     youtube_video_id: str | None
@@ -135,3 +140,29 @@ class ResourceOptions(BaseModel):
     categories: list[ReferenceRead]
     roles: list[ReferenceRead]
     attachment: dict[str, object]
+
+
+class PublicResourceSummary(BaseModel):
+    id: uuid.UUID
+    name: str
+    category: ReferenceRead
+    resource_date: date
+    attachment_count: int
+    youtube_video_id: str | None
+
+
+class PublicResourceAttachment(BaseModel):
+    id: uuid.UUID
+    file_name: str
+    file_size: int
+    mime_type: str
+
+
+class PublicResourceRead(PublicResourceSummary):
+    description: str
+    attachments: list[PublicResourceAttachment]
+
+
+class PublicResourceDownload(BaseModel):
+    download_url: str
+    expires_at: datetime

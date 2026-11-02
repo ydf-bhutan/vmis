@@ -25,7 +25,11 @@ def eager(statement):
 
 
 async def get(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = False):
-    statement = eager(select(Announcement).where(Announcement.id == identifier))
+    statement = eager(
+        select(Announcement).where(
+            Announcement.id == identifier, Announcement.deleted_at.is_(None)
+        )
+    )
     if lock:
         statement = statement.with_for_update()
     # Mutation services use bulk association deletes/inserts. Always repopulate
@@ -94,7 +98,7 @@ async def list_rows(
     audience: Literal["ALL", "TARGETED"] | None,
     sort_order: Literal["asc", "desc"],
 ) -> tuple[list[Announcement], PaginationMeta]:
-    statement = eager(select(Announcement))
+    statement = eager(select(Announcement).where(Announcement.deleted_at.is_(None)))
     if manage:
         if status:
             statement = statement.where(Announcement.status == status)

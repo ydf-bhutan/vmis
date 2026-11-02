@@ -102,6 +102,7 @@ export async function setResourceActive(id: string, active: boolean) {
       ? `https://www.youtube.com/watch?v=${resource.youtube_video_id}`
       : null,
     access_all: resource.access_all,
+    is_public: resource.is_public,
     role_ids: resource.roles.map((role) => role.id),
     status: active ? "ACTIVE" : "DRAFT",
     attachment_file_ids: [],

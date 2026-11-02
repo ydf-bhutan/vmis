@@ -47,6 +47,7 @@ import {
   uploadResourceFile,
 } from "../api/resources-api"
 import { ResourceStatusBadge } from "../components/resource-status-badge"
+import { publicResourceKeys } from "../hooks/use-public-resources"
 import { extractYouTubeVideoId } from "../lib/youtube"
 import {
   resourceKeys,
@@ -100,6 +101,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
   )
   const [dateInputError, setDateInputError] = useState("")
   const [accessAll, setAccessAll] = useState(true)
+  const [isPublic, setIsPublic] = useState(false)
   const [roleIds, setRoleIds] = useState<string[]>([])
   const [files, setFiles] = useState<File[]>([])
   const [progress, setProgress] = useState<Record<string, number>>({})
@@ -130,6 +132,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
         : "DOCUMENTS"
     )
     setAccessAll(resource.data.access_all)
+    setIsPublic(resource.data.is_public)
     setRoleIds(resource.data.roles.map((role) => role.id))
   }, [resource.data])
 
@@ -166,6 +169,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
         description,
         youtube_url: materialType === "VIDEO" ? youtubeUrl.trim() : null,
         access_all: accessAll,
+        is_public: isPublic,
         role_ids: accessAll ? [] : roleIds,
       }
       const attachmentFileIds: string[] = []
@@ -194,6 +198,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
     },
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: resourceKeys.all })
+      await queryClient.invalidateQueries({ queryKey: publicResourceKeys.all })
       toast.success(
         saved.status === "DRAFT"
           ? "Resource saved as draft."
@@ -212,6 +217,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
         youtube_url: "youtube",
         role_ids: "access",
         access_all: "access",
+        is_public: "access",
         attachment_file_ids: "materials",
       }
       const next: Record<string, string> = { form: error.message }
@@ -241,6 +247,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
           : "Resource restored."
       )
       await queryClient.invalidateQueries({ queryKey: resourceKeys.all })
+      await queryClient.invalidateQueries({ queryKey: publicResourceKeys.all })
     },
     onError: (error) => toast.error(error.message),
   })
@@ -671,18 +678,31 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
                 Who can view this resource?
               </h2>
               <p className="text-sm text-muted-foreground">
-                Choose everyone in VMIS or limit access to selected roles.
+                Public resources appear on the website and can be viewed and
+                downloaded without signing in.
               </p>
             </div>
             <RadioGroup
-              value={accessAll ? "EVERYONE" : "ROLES"}
+              value={isPublic ? "PUBLIC" : accessAll ? "EVERYONE" : "ROLES"}
               onValueChange={(value) => {
-                setAccessAll(value === "EVERYONE")
-                if (value === "EVERYONE") setRoleIds([])
+                setIsPublic(value === "PUBLIC")
+                setAccessAll(value !== "ROLES")
+                if (value !== "ROLES") setRoleIds([])
               }}
               aria-label="Resource audience"
               className="flex flex-wrap gap-x-8 gap-y-4"
             >
+              <Label
+                htmlFor="resource-access-public"
+                className="flex cursor-pointer items-center gap-2"
+              >
+                <RadioGroupItem
+                  id="resource-access-public"
+                  value="PUBLIC"
+                  disabled={busy || archived}
+                />
+                Public
+              </Label>
               <Label
                 htmlFor="resource-access-everyone"
                 className="flex cursor-pointer items-center gap-2"
@@ -706,6 +726,11 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
                 Selected roles
               </Label>
             </RadioGroup>
+            <p className="text-sm text-muted-foreground">
+              {isPublic
+                ? "Only active resources appear publicly. Check that your materials are suitable for anyone to access."
+                : "This resource stays inside VMIS and requires sign-in."}
+            </p>
             {!accessAll && (
               <div className="space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2">

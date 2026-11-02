@@ -20,6 +20,7 @@ def actor(*permissions):
 @pytest.fixture
 def context(monkeypatch):
     db = AsyncMock()
+    db.add = Mock()
     row = SimpleNamespace(
         id=uuid.uuid4(),
         title="Community update",
@@ -33,6 +34,9 @@ def context(monkeypatch):
         published_at=None,
         archived_at=None,
         publish_method=None,
+        edited_at=None,
+        deleted_at=None,
+        updated_at=datetime(2026, 11, 1, tzinfo=UTC),
     )
     monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
     files = SimpleNamespace(db=db)
@@ -41,6 +45,7 @@ def context(monkeypatch):
         "announcements.update",
         "announcements.publish",
         "announcements.archive",
+        "announcements.delete",
     )
     return db, row, files, reviewer
 
@@ -136,9 +141,9 @@ async def test_archive_requires_published_state(context):
 
 
 @pytest.mark.asyncio
-async def test_only_draft_can_be_updated(context, monkeypatch):
+async def test_archived_announcement_cannot_be_updated(context, monkeypatch):
     db, row, files, reviewer = context
-    row.status = "PUBLISHED"
+    row.status = "ARCHIVED"
     with pytest.raises(HTTPException) as error:
         await service.update(
             files,
@@ -157,6 +162,85 @@ async def test_only_draft_can_be_updated(context, monkeypatch):
     )
     assert row.title == "Updated"
     assert row.updated_by_user_id == reviewer.user_id
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["DRAFT", "SCHEDULED", "PUBLISHED"])
+async def test_edit_metadata_marks_only_changes_after_publication(
+    context, monkeypatch, state
+):
+    db, row, files, reviewer = context
+    row.status = state
+    row.published_at = (
+        datetime(2026, 11, 1, tzinfo=UTC) if state == "PUBLISHED" else None
+    )
+    monkeypatch.setattr(service, "replace_audience", AsyncMock())
+    await service.update(
+        files,
+        reviewer,
+        row.id,
+        AnnouncementUpdate(title="Updated title", content="Details"),
+    )
+    assert (row.edited_at is not None) == (state == "PUBLISHED")
+    assert row.status == state
+    assert db.add.call_args.args[0].changes == {"fields": ["title"]}
+    edited = row.edited_at
+    db.add.reset_mock()
+    await service.update(
+        files,
+        reviewer,
+        row.id,
+        AnnouncementUpdate(title="Updated title", content="Details"),
+    )
+    assert row.edited_at == edited
+    db.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["SCHEDULED", "PUBLISHED"])
+async def test_draft_editor_cannot_change_scheduled_or_published_content(
+    context, state
+):
+    db, row, files, _ = context
+    row.status = state
+    with pytest.raises(HTTPException) as error:
+        await service.update(
+            files,
+            actor("announcements.update"),
+            row.id,
+            AnnouncementUpdate(title="Updated", content="Details"),
+        )
+    assert error.value.status_code == 403
+    db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_stale_edit_does_not_overwrite_content(context):
+    db, row, files, reviewer = context
+    with pytest.raises(HTTPException) as error:
+        await service.update(
+            files,
+            reviewer,
+            row.id,
+            AnnouncementUpdate(
+                title="Updated",
+                content="Details",
+                expected_updated_at=row.updated_at - timedelta(seconds=1),
+            ),
+        )
+    assert error.value.status_code == 409
+    assert row.title == "Community update"
+    db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_delete_retains_record_and_audits_actor(context):
+    db, row, files, reviewer = context
+    await service.remove(files, reviewer, row.id)
+    assert row.deleted_at and row.deleted_by_user_id == reviewer.user_id
+    assert db.add.call_args.args[0].action == "announcement_deleted"
+    db.delete.assert_not_awaited()
     db.commit.assert_awaited_once()
 
 

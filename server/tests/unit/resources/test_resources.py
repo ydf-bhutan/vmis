@@ -38,6 +38,7 @@ def payload(**changes):
         {"unexpected": True},
         {"access_all": True, "role_ids": [uuid.uuid4()]},
         {"access_all": False, "role_ids": []},
+        {"is_public": True, "access_all": False, "role_ids": [uuid.uuid4()]},
         {
             "access_all": False,
             "role_ids": [uuid.UUID("b0c15ca9-0fd0-4e99-aa10-0ee202cd24e7")] * 2,
@@ -56,11 +57,15 @@ def test_invalid_resource_create_contract(changes):
 def test_resource_contract_trims_name_and_accepts_draft():
     value = ResourceCreate(**payload(name="  Handbook  ", action="DRAFT"))
     assert value.name == "Handbook" and value.action == "DRAFT"
+    assert value.is_public is False
 
 
 def test_access_labels_distinguish_everyone_admin_and_roles():
-    row = cast(Resource, SimpleNamespace(access_all=True))
+    row = cast(Resource, SimpleNamespace(access_all=True, is_public=False))
     assert access_label(row, []) == "Everyone"
+    row.is_public = True
+    assert access_label(row, []) == "Public"
+    row.is_public = False
     row.access_all = False
     admin = ReferenceRead(id=uuid.uuid4(), code="ADMIN", name="Administrator")
     volunteer = ReferenceRead(id=uuid.uuid4(), code="VOLUNTEER", name="Volunteer")

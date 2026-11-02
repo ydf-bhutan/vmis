@@ -8,7 +8,8 @@ Base path: `/api/v1/announcements`. All endpoints require an active bearer-authe
 | GET    | `/announcements/options`            | create or update                                                    | Active roles, Dzongkhags, institutions, upload policy |
 | GET    | `/announcements/{id}`               | Management read or matching published audience                      | Detail                                                |
 | POST   | `/announcements`                    | `announcements.create`                                              | Draft/publish/schedule                                |
-| PATCH  | `/announcements/{id}`               | `announcements.update`                                              | Edit a draft                                          |
+| PATCH  | `/announcements/{id}`               | `announcements.update`; also `announcements.publish` for non-drafts  | Edit Draft, Scheduled or Published content              |
+| DELETE | `/announcements/{id}`               | `announcements.delete`                                              | Retain record and remove from view; 204 without body    |
 | POST   | `/{id}/publish`                     | `announcements.publish`                                             | Publish draft/scheduled now                           |
 | POST   | `/{id}/schedule`                    | `announcements.publish`                                             | Schedule/reschedule                                   |
 | POST   | `/{id}/cancel-schedule`             | `announcements.publish`                                             | Return schedule to draft                              |
@@ -28,7 +29,7 @@ List summaries include a plain-text excerpt truncated to 240 characters and the 
 
 Title is trimmed and limited to 200 characters. Publication requires 3+ title characters; the description is optional. Rich HTML is server-sanitized to basic formatting, safe HTTP(S)/mailto links, and constrained alignment. Drafts may retain a partial title or partial description, but cannot be saved when both are empty. All request models reject extra fields.
 
-Status transitions are `DRAFT → PUBLISHED`, `DRAFT → SCHEDULED`, `SCHEDULED → DRAFT/PUBLISHED/SCHEDULED`, and `PUBLISHED → ARCHIVED`. Only drafts can be edited or receive new attachments. Published announcements are read-only and remain visible to their selected audience. Invalid transitions return 409.
+Status transitions are `DRAFT → PUBLISHED`, `DRAFT → SCHEDULED`, `SCHEDULED → DRAFT/PUBLISHED/SCHEDULED`, and `PUBLISHED → ARCHIVED`. Draft, Scheduled and Published content can be edited with the permissions above; only drafts receive new attachments. Edits preserve publication/scheduling times. The optional timezone-aware `expected_updated_at` rejects stale edits with 409. Read/list responses include nullable `edited_at`, set only by actual published edits. Deleted records are retained for audit but return 404 through normal APIs and are excluded from the due publisher. Invalid lifecycle transitions return 409. See [backend rules](../../docs/announcements.md).
 
 ## Scheduling and files
 

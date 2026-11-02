@@ -1,4 +1,8 @@
 ANNOUNCEMENT_PERMISSIONS = {
+    "announcements.delete": (
+        "Delete announcements",
+        "Remove announcements from view while retaining audit records.",
+    ),
     "announcements.read": (
         "View all announcements",
         "View announcement management history.",

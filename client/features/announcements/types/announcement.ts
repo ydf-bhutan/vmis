@@ -22,6 +22,7 @@ export type AnnouncementSummary = {
   publish_at: string | null
   created_at: string
   updated_at: string
+  edited_at: string | null
   excerpt: string
   attachment_count: number
 }
@@ -70,4 +71,5 @@ export type AnnouncementCreateInput = AudienceInput & {
 export type AnnouncementUpdateInput = AudienceInput & {
   title: string
   content: string
+  expected_updated_at?: string
 }

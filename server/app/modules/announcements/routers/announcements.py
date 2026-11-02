@@ -334,6 +334,16 @@ async def publish_announcement(
     )
 
 
+@router.delete("/{announcement_id}", status_code=204)
+async def delete_announcement(
+    announcement_id: uuid.UUID,
+    actor: FileActor = Depends(require_file_permission("announcements.delete")),
+    files: FileService = Depends(get_file_service),
+):
+    await service.remove(files, actor, announcement_id)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
 @router.post(
     "/{announcement_id}/schedule", response_model=ApiResponse[AnnouncementRead]
 )
@@ -427,15 +437,15 @@ async def download_attachment(
     files: FileService = Depends(get_file_service),
 ):
     private(response)
-    row = await service.retrieve(files.db, announcement_id)
-    if not await can_view(files, actor, row):
-        raise HTTPException(404, "Attachment not found")
-    attachment = next(
-        (item for item in row.attachments if item.id == attachment_id), None
-    )
-    if attachment is None:
-        raise HTTPException(404, "Attachment not found")
     async with service.write(files.db):
+        row = await service.retrieve(files.db, announcement_id, lock=True)
+        if not await can_view(files, actor, row):
+            raise HTTPException(404, "Attachment not found")
+        attachment = next(
+            (item for item in row.attachments if item.id == attachment_id), None
+        )
+        if attachment is None:
+            raise HTTPException(404, "Attachment not found")
 
         async def authorize(file: File) -> bool:
             return (

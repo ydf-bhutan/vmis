@@ -1119,6 +1119,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/announcements/{announcement_id}",
+    "authenticated": true,
+    "all": [
+      "announcements.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.delete_announcement",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/announcements/{announcement_id}",
     "authenticated": true,
@@ -3410,6 +3421,42 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.catalogs.routers.public.qualifications",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/resources",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.public.list_public_resources",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/resources/categories",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.public.list_public_categories",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/resources/{resource_id}",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.public.get_public_resource",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/resources/{resource_id}/attachments/{attachment_id}",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.public.download_public_attachment",
     "policy": "public-auth-or-reference"
   },
   {

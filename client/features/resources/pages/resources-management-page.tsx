@@ -57,6 +57,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { setResourceActive } from "../api/resources-api"
 import { ResourceStatusBadge } from "../components/resource-status-badge"
 import { ResourceCategoryFilter } from "../components/resource-category-filter"
+import { publicResourceKeys } from "../hooks/use-public-resources"
 import {
   resourceKeys,
   useInfiniteManagedResources,
@@ -221,6 +222,7 @@ export function ResourcesManagementPage() {
           : "Resource made inactive."
       )
       await queryClient.invalidateQueries({ queryKey: resourceKeys.all })
+      await queryClient.invalidateQueries({ queryKey: publicResourceKeys.all })
       setChangingStatus(null)
     },
     onError: (error) => {

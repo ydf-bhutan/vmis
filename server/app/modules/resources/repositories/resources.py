@@ -3,7 +3,7 @@ from typing import Literal
 
 from sqlalchemy import asc, desc, exists, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import load_only, raiseload, selectinload, with_expression
 
 from app.modules.resource_categories.models import ResourceCategory
 from app.modules.resources.models import Resource, ResourceAttachment, ResourceRole
@@ -17,13 +17,16 @@ async def list_visible_categories(
     manage: bool,
     role_ids: set[uuid.UUID],
     search: str | None = None,
+    public_only: bool = False,
 ) -> tuple[list[ResourceCategory], PaginationMeta]:
     statement = (
         select(ResourceCategory)
         .join(Resource, Resource.resource_category_id == ResourceCategory.id)
         .where(ResourceCategory.is_active.is_(True))
     )
-    if not manage:
+    if public_only:
+        statement = statement.where(*public_visibility())
+    elif not manage:
         role_match = (
             exists().where(
                 ResourceRole.resource_id == Resource.id,
@@ -50,10 +53,54 @@ async def list_visible_categories(
     )
 
 
-def eager(statement):
+def eager(statement, *, public_only: bool = False, summary_only: bool = False):
+    if public_only:
+        if summary_only:
+            return statement.options(
+                load_only(
+                    Resource.id,
+                    Resource.name,
+                    Resource.resource_category_id,
+                    Resource.resource_date,
+                    Resource.youtube_video_id,
+                ),
+                selectinload(Resource.category),
+                raiseload(Resource.roles),
+                raiseload(Resource.attachments),
+                with_expression(
+                    Resource.public_attachment_count,
+                    select(func.count(ResourceAttachment.id))
+                    .where(ResourceAttachment.resource_id == Resource.id)
+                    .correlate(Resource)
+                    .scalar_subquery(),
+                ),
+            )
+        return statement.options(
+            selectinload(Resource.category),
+            selectinload(Resource.attachments),
+            raiseload(Resource.roles),
+        )
     return statement.options(
         selectinload(Resource.roles), selectinload(Resource.attachments)
     )
+
+
+def public_visibility():
+    return (
+        Resource.status == "ACTIVE",
+        Resource.is_public.is_(True),
+        Resource.access_all.is_(True),
+    )
+
+
+async def get_public(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = False):
+    statement = eager(
+        select(Resource).where(Resource.id == identifier, *public_visibility()),
+        public_only=True,
+    )
+    if lock:
+        statement = statement.with_for_update()
+    return await db.scalar(statement.execution_options(populate_existing=True))
 
 
 async def get(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = False):
@@ -75,9 +122,16 @@ async def list_rows(
     sort_by: Literal["name", "resource_date", "created_at"],
     sort_order: Literal["asc", "desc"],
     material_type: Literal["DOCUMENTS", "VIDEOS", "ANY"] | None = None,
+    public_only: bool = False,
 ) -> tuple[list[Resource], PaginationMeta]:
-    statement = eager(select(Resource).join(ResourceCategory))
-    if manage:
+    statement = eager(
+        select(Resource).join(ResourceCategory),
+        public_only=public_only,
+        summary_only=public_only,
+    )
+    if public_only:
+        statement = statement.where(*public_visibility())
+    elif manage:
         if status:
             statement = statement.where(Resource.status == status)
     else:

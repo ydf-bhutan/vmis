@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useResourceFilterCategories } from "../hooks/use-resources"
+import { usePublicResourceCategories } from "../hooks/use-public-resources"
 
 export function ResourceCategoryFilter({
   value,
@@ -22,6 +23,50 @@ export function ResourceCategoryFilter({
 }) {
   const [open, setOpen] = useState(false)
   const query = useResourceFilterCategories("", open)
+  return (
+    <ResourceCategorySelect
+      value={value}
+      selectedName={selectedName}
+      onChange={onChange}
+      open={open}
+      setOpen={setOpen}
+      query={query}
+    />
+  )
+}
+
+export function PublicResourceCategoryFilter(props: {
+  value: string
+  selectedName: string
+  onChange: (value: string, name: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const query = usePublicResourceCategories(open)
+  return (
+    <ResourceCategorySelect
+      {...props}
+      open={open}
+      setOpen={setOpen}
+      query={query}
+    />
+  )
+}
+
+function ResourceCategorySelect({
+  value,
+  selectedName,
+  onChange,
+  open,
+  setOpen,
+  query,
+}: {
+  value: string
+  selectedName: string
+  onChange: (value: string, name: string) => void
+  open: boolean
+  setOpen: (open: boolean) => void
+  query: ReturnType<typeof useResourceFilterCategories>
+}) {
   const categories = query.data?.pages.flatMap((page) => page.data) ?? []
   const label =
     value === "ALL"

@@ -506,16 +506,16 @@ class FileService:
         self,
         file_id: uuid.UUID,
         *,
-        actor: FileActor,
+        actor: FileActor | None,
         authorize: Callable[[File], Awaitable[bool]],
         preview: bool = False,
     ) -> DownloadResponse:
-        """Internal only: the future domain must authorize this exact file record."""
+        """Internal only: the domain must authorize this exact file, even anonymously."""
         file = await repo.get_file(self.db, file_id, lock=True)
         if file is None or not await authorize(file):
             raise HTTPException(404, "File not found")
         result = await self._download(file, preview=preview)
-        audit("domain_download_authorized", file_id, actor.user_id)
+        audit("domain_download_authorized", file_id, actor.user_id if actor else None)
         return result
 
     async def require_attachable_file(

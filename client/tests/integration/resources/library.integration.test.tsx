@@ -33,6 +33,7 @@ const resource: ManagedResource = {
   category: { id: "category-1", name: "Guides" },
   resource_date: "2026-10-01",
   status: "DRAFT",
+  is_public: false,
   access_label: "Assigned roles",
   attachment_count: 0,
   youtube_video_id: null,

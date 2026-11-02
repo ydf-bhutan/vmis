@@ -29,6 +29,7 @@ from app.modules.announcements.services.sanitizer import sanitize_html, visible_
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
 from app.modules.locations.models import Location, LocationType
+from app.modules.onboarding.models import AuditLog
 from app.modules.organizations.models import Organization
 from app.modules.roles.models import Role
 
@@ -246,15 +247,86 @@ async def update(
     actor.require("announcements.update")
     async with write(service.db):
         row = await retrieve(service.db, identifier, lock=True)
+        if row.status == "ARCHIVED":
+            raise HTTPException(409, "Archived announcements cannot be edited")
         if row.status != "DRAFT":
-            raise HTTPException(409, "Only draft announcements can be edited")
+            actor.require("announcements.publish")
+        if (
+            data.expected_updated_at is not None
+            and data.expected_updated_at != row.updated_at
+        ):
+            raise HTTPException(
+                409, "This announcement has changed. Reload it before editing again."
+            )
+        content = sanitize_html(data.content)
+        changed = []
+        if row.title != data.title:
+            changed.append("title")
+        if row.content != content:
+            changed.append("content")
+        current_audience = (
+            row.target_all,
+            {item.role_id for item in row.roles},
+            {item.location_id for item in row.locations},
+            {item.organization_id for item in row.organizations},
+        )
+        next_audience = (
+            data.target_all,
+            set() if data.target_all else set(data.role_ids),
+            set() if data.target_all else set(data.location_ids),
+            set() if data.target_all else set(data.organization_ids),
+        )
+        if current_audience != next_audience:
+            changed.append("audience")
+        if not changed:
+            return row
         row.title = data.title
-        row.content = sanitize_html(data.content)
+        row.content = content
         row.updated_by_user_id = actor.user_id
-        await replace_audience(service.db, row, data)
+        if "audience" in changed:
+            await replace_audience(service.db, row, data)
         await service.db.flush()
-        validate_draft(row.title, row.content)
+        if row.status == "DRAFT":
+            validate_draft(row.title, row.content)
+        else:
+            validate_publish(
+                row,
+                has_audience=bool(
+                    data.role_ids or data.location_ids or data.organization_ids
+                ),
+            )
+        stamp = now()
+        if row.status == "PUBLISHED":
+            row.edited_at = stamp
+        row.updated_at = stamp
+        service.db.add(
+            AuditLog(
+                actor_user_id=actor.user_id,
+                action="announcement_updated",
+                entity_type="announcement",
+                entity_id=row.id,
+                changes={"fields": changed},
+            )
+        )
     return await retrieve(service.db, identifier)
+
+
+async def remove(service: FileService, actor: FileActor, identifier: uuid.UUID) -> None:
+    actor.require("announcements.delete")
+    async with write(service.db):
+        row = await retrieve(service.db, identifier, lock=True)
+        row.deleted_at = now()
+        row.deleted_by_user_id = actor.user_id
+        row.updated_by_user_id = actor.user_id
+        service.db.add(
+            AuditLog(
+                actor_user_id=actor.user_id,
+                action="announcement_deleted",
+                entity_type="announcement",
+                entity_id=row.id,
+                changes={"status": row.status},
+            )
+        )
 
 
 async def publish(service: FileService, actor: FileActor, identifier: uuid.UUID):
@@ -322,6 +394,7 @@ async def publish_due(db: AsyncSession, *, limit: int = 100) -> int:
                     select(Announcement)
                     .where(
                         Announcement.status == "SCHEDULED",
+                        Announcement.deleted_at.is_(None),
                         Announcement.scheduled_at <= now(),
                     )
                     .order_by(Announcement.scheduled_at, Announcement.id)
@@ -414,6 +487,7 @@ async def read(
         archived_at=row.archived_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        edited_at=row.edited_at,
     )
 
 
@@ -434,6 +508,7 @@ async def summary(
         publish_at=row.published_at or row.scheduled_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        edited_at=row.edited_at,
         excerpt=excerpt,
         attachment_count=len(row.attachments),
     )

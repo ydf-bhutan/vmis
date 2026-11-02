@@ -49,7 +49,7 @@ Event authoring, impact alignment, draft publication approval, volunteer registr
 - Proposal scope excludes payments/financial processing, peer-to-peer social messaging, offline-first attendance synchronization and institutional identity/admissions integrations in the capstone phase.
 - PostgreSQL is required for authenticated persisted workflows. Private S3-compatible storage, Redis/Celery and SMTP are configurable integrations with operator-managed availability.
 - GovTech hosting is an intended stakeholder direction in the proposal; no complete production deployment or running environment was verified here.
-- Public pages contain supplied/static content, map demo figures and local resources. Do not treat them as live national programme statistics.
+- Public pages combine supplied marketing content with connected API surfaces. The Resources page exposes only explicitly public Active library records. Do not treat supplied/demo figures as live national programme statistics.
 - A separate model provider, semantic index or OCR/ML service is not present. Vimo sends no AI requests and reads/uploads no attachment content.
 
 ## Product questions still requiring an owner

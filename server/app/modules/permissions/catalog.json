@@ -1172,6 +1172,16 @@
       "risk": "standard"
     },
     {
+      "code": "announcements.delete",
+      "name": "Delete announcements",
+      "description": "Remove announcements from view while retaining audit records.",
+      "module": "announcements",
+      "module_name": "Announcements",
+      "category": "Communication",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "resources.read",
       "name": "View all library records",
       "description": "View draft, active and archived library records, including content outside your normal reader audience.",
@@ -2836,6 +2846,16 @@
         "events.manage_all"
       ],
       "description": "View or manage events across owner and coordinator scopes.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "announcements.delete",
+      "name": "Delete announcements",
+      "codes": [
+        "announcements.read",
+        "announcements.delete"
+      ],
+      "description": "Remove announcements from view while retaining audit records.",
       "risk": "sensitive"
     }
   ]

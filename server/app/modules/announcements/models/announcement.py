@@ -32,6 +32,11 @@ class Announcement(Base):
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
@@ -59,6 +64,16 @@ class Announcement(Base):
     )
 
     __table_args__ = (
+        CheckConstraint(
+            "edited_at IS NULL OR published_at IS NOT NULL",
+            name="ck_announcements_edited_published",
+        ),
+        Index(
+            "ix_announcements_live_schedule",
+            "scheduled_at",
+            "id",
+            postgresql_where=text("deleted_at IS NULL AND status = 'SCHEDULED'"),
+        ),
         CheckConstraint(
             "status IN ('DRAFT','SCHEDULED','PUBLISHED','ARCHIVED')",
             name="ck_announcements_status",

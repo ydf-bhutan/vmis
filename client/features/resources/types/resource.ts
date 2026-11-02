@@ -21,6 +21,7 @@ export type ResourceSummary = {
   category: ResourceReference
   resource_date: string
   status: ResourceStatus
+  is_public: boolean
   access_label: string
   attachment_count: number
   youtube_video_id: string | null
@@ -65,6 +66,22 @@ export type ResourceInput = {
   youtube_url: string | null
   access_all: boolean
   role_ids: string[]
+  is_public: boolean
+}
+
+export type PublicResourceSummary = Pick<
+  ResourceSummary,
+  | "id"
+  | "name"
+  | "category"
+  | "resource_date"
+  | "attachment_count"
+  | "youtube_video_id"
+>
+
+export type PublicResource = PublicResourceSummary & {
+  description: string
+  attachments: Omit<ResourceAttachment, "file_id" | "created_at">[]
 }
 
 export type ResourceCreateInput = ResourceInput & {

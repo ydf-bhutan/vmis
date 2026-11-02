@@ -20,6 +20,7 @@ const record = {
   description: "",
   youtube_video_id: null,
   access_all: true,
+  is_public: false,
   access_label: "Everyone",
   roles: [],
   status: "ACTIVE",
@@ -59,6 +60,40 @@ beforeEach(() => {
 })
 
 describe("resource material selection", () => {
+  it("makes website visibility an explicit audience choice", async () => {
+    let body: Record<string, unknown> | undefined
+    server.use(
+      http.get(`${origin}/api/v1/resources/resource-1`, () =>
+        HttpResponse.json({ data: record })
+      ),
+      http.patch(
+        `${origin}/api/v1/resources/resource-1`,
+        async ({ request }) => {
+          body = (await request.json()) as Record<string, unknown>
+          return HttpResponse.json({ data: { ...record, ...body } })
+        }
+      )
+    )
+    const user = userEvent.setup()
+    const { unmount, queryClient } = renderWithProviders(
+      <ResourceFormPage resourceId="resource-1" />
+    )
+    expect(
+      await screen.findByRole("radio", { name: "Everyone in VMIS" })
+    ).toBeChecked()
+    expect(screen.getByRole("radio", { name: "Public" })).not.toBeChecked()
+    await user.click(screen.getByRole("radio", { name: "Public" }))
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() =>
+      expect(body).toMatchObject({
+        is_public: true,
+        access_all: true,
+        role_ids: [],
+      })
+    )
+    unmount()
+    queryClient.clear()
+  })
   it("switches from PDFs to video and never uploads hidden PDF selections", async () => {
     let body: Record<string, unknown> | undefined
     server.use(
