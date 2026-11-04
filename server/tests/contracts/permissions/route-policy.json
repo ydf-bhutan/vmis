@@ -231,6 +231,94 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/feedback/analytics",
+    "authenticated": true,
+    "all": [
+      "feedback.view"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.get_feedback_analytics",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/export",
+    "authenticated": true,
+    "all": [
+      "feedback.export"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.export_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/qualitative",
+    "authenticated": true,
+    "all": [
+      "feedback.view"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.list_qualitative_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/settings",
+    "authenticated": true,
+    "all": [
+      "feedback.settings.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.get_feedback_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/feedback/settings",
+    "authenticated": true,
+    "all": [
+      "feedback.settings.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.update_feedback_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/feedback/settings/publish",
+    "authenticated": true,
+    "all": [
+      "feedback.settings.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.publish_feedback_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/submissions",
+    "authenticated": true,
+    "all": [
+      "feedback.view"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.list_feedback_submissions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/submissions/{submission_id}",
+    "authenticated": true,
+    "all": [
+      "feedback.view"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.get_feedback_submission",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/locations",
     "authenticated": true,
     "all": [
@@ -2229,6 +2317,42 @@
     "any": [],
     "endpoint": "app.modules.events.routers.events.volunteer_event_detail",
     "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/feedback/form",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.get_feedback_form",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/feedback/submissions",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.submit_feedback",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/feedback/submissions/me",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.list_my_feedback_submissions",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/feedback/submissions/me/{submission_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.get_my_feedback_submission",
+    "policy": "authenticated-owner-or-role-workflow"
   },
   {
     "method": "GET",

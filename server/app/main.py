@@ -24,6 +24,7 @@ from app.modules.coordinators.routers import router as coordinators_router
 from app.modules.emails.routers import router as emails_router
 from app.modules.event_types.routers import router as event_types_router
 from app.modules.events.routers import router as events_router
+from app.modules.feedback.routers import router as feedback_router
 from app.modules.files.routers import router as files_router
 from app.modules.files.services.logging import configure_file_logging
 from app.modules.focus_areas.routers import router as focus_areas_router
@@ -107,6 +108,7 @@ app.include_router(portfolios_router)
 app.include_router(lookups_router)
 app.include_router(event_types_router)
 app.include_router(events_router)
+app.include_router(feedback_router)
 app.include_router(badge_rules_router)
 app.include_router(skills_router)
 app.include_router(portfolio_records_router)

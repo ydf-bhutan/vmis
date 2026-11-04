@@ -16,6 +16,7 @@ import {
   MapPinned,
   Megaphone,
   MessageSquareQuote,
+  MessageSquareText,
   Network,
   NotebookTabs,
   Settings2,
@@ -339,6 +340,12 @@ export const navigationGroups: NavigationGroup[] = [
         icon: MessageSquareQuote,
         permissions: ["testimonials.read_all", "testimonials.read_own"],
       },
+      {
+        label: "Feedback",
+        href: "/dashboard/feedback",
+        icon: MessageSquareText,
+        description: "Submit or analyze overall VMIS feedback.",
+      },
     ],
   },
   {
@@ -384,6 +391,13 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/audit-logs",
         icon: FileClock,
         permissions: ["audit_logs.read"],
+      },
+      {
+        label: "Feedback Settings",
+        href: "/dashboard/feedback-settings",
+        icon: MessageSquareText,
+        permissions: ["feedback.settings.manage"],
+        description: "Manage and publish overall feedback questions.",
       },
       {
         label: "Certificate Templates",

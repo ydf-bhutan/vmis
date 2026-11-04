@@ -41,6 +41,8 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "organization-memberships": ["", ":id"],
   "onboarding-settings": [""],
   "portfolio-review-settings": [""],
+  feedback: [""],
+  "feedback-settings": [""],
   events: [
     "",
     "new",
@@ -112,6 +114,10 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
   switch (section) {
     case "portfolio-review-settings":
       return { all: ["portfolio_records.settings.read"] }
+    case "feedback":
+      return { self: true }
+    case "feedback-settings":
+      return { all: ["feedback.settings.manage"] }
     case "my-skills-achievements":
       return {
         all:

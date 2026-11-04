@@ -1,5 +1,15 @@
 # Project status snapshot
 
+## Overall feedback update - 4 November 2026
+
+Dynamic product-level feedback is implemented independently of event feedback.
+The source includes authenticated submissions, owner-isolated history,
+immutable form versions, Unicode-aware written-answer validation, transactional
+spam throttling, administrator analytics and exports, settings publication,
+permission coverage, integration tests and migrations through `20261104_0087`.
+The new security migration has not yet been applied to or validated against a
+deployed database. See the [overall feedback guide](FEEDBACK.md).
+
 ## Development integration update - 2 November 2026
 
 Local development combines the current fix-issues base, selected Home/About Us updates, and the updated event feature. Event calendar/report pages, roster detail and bulk attendance, attendance review, configurable feedback, private event banners, versioned certificate design and participation certificate PDF rendering are implemented. Events use the shared user/profile/catalog/file models. Revisions `0070`-`0082` append the event schema without overwriting portfolio migrations. Automated database, API, frontend and build results are reported with the integration change; older assessment statements above remain historical. Verified service-hour accounting and programme award issuance remain separate planned features.

@@ -1,0 +1,91 @@
+# Overall feedback
+
+The overall feedback domain collects product-level VMIS feedback independently
+of event feedback. Any authenticated user can submit the currently published
+form and review their own submissions. Administrators can review submissions
+and analytics, export data and publish new immutable form versions.
+
+## Authorization
+
+- Authentication is sufficient to read the published form, submit feedback and
+  read the caller's own submission history and detail.
+- `feedback.view`: read submissions, written responses and aggregate analytics.
+- `feedback.export`: download filtered CSV or XLSX data.
+- `feedback.settings.manage`: edit a draft and publish a new form version.
+
+Administrative permissions are granted to `ADMIN`. Owner reads include the
+authenticated user's ID in the database predicate, so another user's UUID is
+returned as not found. No owner edit or delete route exists. Client gates are
+presentational; every route enforces authentication, ownership or its
+administrative permission on the server.
+
+## Form and submission rules
+
+`feedback_form_versions` owns an ordered set of `feedback_questions`. Only one
+version is published, and its questions are immutable. Editing settings creates
+or updates a draft; publishing archives the previous published version and
+promotes the draft transactionally. A stable `question_key` groups a logical
+question across versions while each submitted answer retains the exact versioned
+question and prompt.
+
+Rating answers accept integers from 1 through 5. Written answers are trimmed,
+may contain up to 1,000 characters, must contain a Unicode letter, and reject
+unsupported control characters. This supports English and Dzongkha without a
+minimum character count while rejecting blank, number-only and punctuation-only
+input. Numbers and punctuation remain valid when used with meaningful text. If
+a form contains written questions, at least one written response is required.
+
+Required active questions must be answered, inactive questions cannot be
+submitted, and the submitted form must still be current. Request models reject
+unknown fields so clients cannot set ownership, role, status or timestamps. The
+client supplies a request UUID and the database enforces one result per
+user/request pair so a retry does not create a duplicate. A transactional,
+per-user 60-second cooldown returns `429` with `Retry-After` for a different
+rapid submission.
+
+Written feedback is stored as plain text and rendered through React text nodes;
+HTML and JavaScript are never interpreted. SQLAlchemy binds database values
+rather than concatenating them into SQL, and search escapes wildcard input.
+CSV/XLSX exports neutralize spreadsheet-formula prefixes. Feedback attachments
+are not supported, so this domain has no upload surface or executable-file path.
+
+## API
+
+Submitter routes:
+
+- `GET /api/v1/feedback/form`
+- `POST /api/v1/feedback/submissions`
+- `GET /api/v1/feedback/submissions/me`
+- `GET /api/v1/feedback/submissions/me/{submission_id}`
+
+Administrator routes:
+
+- `GET /api/v1/admin/feedback/submissions`
+- `GET /api/v1/admin/feedback/submissions/{submission_id}`
+- `GET /api/v1/admin/feedback/analytics`
+- `GET /api/v1/admin/feedback/qualitative`
+- `GET /api/v1/admin/feedback/export?format=csv|xlsx`
+- `GET|PUT /api/v1/admin/feedback/settings`
+- `POST /api/v1/admin/feedback/settings/publish`
+
+List and written-response routes support bounded pagination and role/date/search
+filters. The submission list additionally supports controlled sorting. Export
+applies the same submission filters and writes one row per answer so historical
+form versions remain interpretable.
+
+## Migration and rollout
+
+Revision `20261103_0085` creates the form, question, submission and answer
+tables; seeds the four permissions and role grants; and publishes version 1 with
+five standard rating questions and four written questions. Revision
+`20261103_0086` safely replaces an untouched default form so only the overall
+experience rating is required; customized forms are not changed. Administrators
+can change the required state of every question. Revision `20261104_0087` adds
+the authenticated-user submission cohort and removes the former 50-character
+minimum for written-question configuration. Upgrade the database with the
+matching application release. Downgrade refuses to discard collected submissions
+or restore constraints that existing data violates.
+
+The revision and schema were validated from an empty disposable PostgreSQL
+database. This does not establish that any deployed or developer database has
+been upgraded; check `alembic current` before rollout.
