@@ -207,10 +207,7 @@ async def test_verification_outbox_delivery_and_stale_challenge_suppression(mail
     assert job.status == "SENT" and event.delivered_at is not None
     code = token_for(uuid.UUID(challenge["verification_id"]), w["settings"])
     assert code not in str(job.context)
-    assert (
-        code
-        in sender.messages[0].get_body(preferencelist=("plain",)).get_content()
-    )
+    assert code in sender.messages[0].get_body(preferencelist=("plain",)).get_content()
     await flows.call(
         w,
         "POST",

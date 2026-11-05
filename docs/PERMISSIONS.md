@@ -2,9 +2,11 @@
 
 Source review: 28 October 2026. This is a code and automated-test review, not a penetration test or a production security certification.
 
+Catalog counts and testimonial owner-removal choices updated on 6 November 2026.
+
 ## Choosing access for a role
 
-The role editor presents **97 task choices**, replacing the previous flat list of **165 actions**. Underneath, **155 implemented atomic permissions** remain enforceable. Existing permission IDs and implemented grants are preserved; a partial selection appears as **Custom access**. Opening an editor or switching between simple and individual modes never expands a role's grants. Explicitly selecting a task grants every action described by that task. Clearing a task removes those actions, including overlapping view rights; the other checkboxes update accordingly.
+The role editor presents **111 task choices**, replacing the previous flat list of **165 actions**. Underneath, **172 implemented atomic permissions** remain enforceable. Existing permission IDs and implemented grants are preserved; a partial selection appears as **Custom access**. Opening an editor or switching between simple and individual modes never expands a role's grants. Explicitly selecting a task grants every action described by that task. Clearing a task removes those actions, including overlapping view rights; the other checkboxes update accordingly.
 
 Descriptions appear beneath every choice. Search covers names, feature names, descriptions and machine codes. Section and search-result selection affects only the displayed actions. Individual-action mode supports unusual read-only or narrowly delegated roles. Approval, deletion, global visibility, scope overrides and access administration remain separate where combining them would cross a security boundary.
 
@@ -133,6 +135,8 @@ Migration data-update behavior is tested against an isolated in-memory SQLite sc
 | Resource Library | Manage library resources | View all library records, create and edit resources, and archive or restore them. | `resources.read`, `resources.create`, `resources.update`, `resources.archive` |
 | Testimonials | Moderate testimonials | View submitted testimonials and publish, reject or unpublish them. | `testimonials.read_all`, `testimonials.publish`, `testimonials.reject`, `testimonials.unpublish` |
 | Testimonials | Share my experience | View your own testimonial submissions and submit a new one. | `testimonials.read_own`, `testimonials.create_own` |
+| Testimonials | Withdraw my testimonials | Withdraw your own testimonials from review and public display; retain the submission and history. | `testimonials.withdraw_own` |
+| Testimonials | Delete my testimonials | Remove your own testimonials from My Testimonials and public display; retain administrator history. | `testimonials.delete_own` |
 | Attendance | Mark participant attendance | Mark participants present or absent within your event-management scope. Volunteer self-service QR attendance is part of personal event participation. | `checkins.record` |
 | Event discovery | Browse volunteer events | Discover eligible events, view event details, and use personal saved-event views. Registering requires Participate in events. | `activities.read` |
 | Event management | Approve or reject events | Review submitted events and approve or reject them with the required reason. | `events.approve` |

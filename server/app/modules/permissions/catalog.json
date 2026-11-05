@@ -1242,6 +1242,26 @@
       "risk": "standard"
     },
     {
+      "code": "testimonials.withdraw_own",
+      "name": "Withdraw own testimonials",
+      "description": "Withdraw your own testimonial from review and public display while retaining its history.",
+      "module": "testimonials",
+      "module_name": "Testimonials",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "testimonials.delete_own",
+      "name": "Delete own testimonials",
+      "description": "Remove your own testimonial from your list and public display while retaining administrator history.",
+      "module": "testimonials",
+      "module_name": "Testimonials",
+      "category": "Communication",
+      "active": true,
+      "risk": "destructive"
+    },
+    {
       "code": "testimonials.read_all",
       "name": "View all testimonials",
       "description": "View testimonials submitted by volunteers and coordinators.",
@@ -2278,6 +2298,24 @@
       ],
       "description": "View your own testimonial submissions and submit a new one.",
       "risk": "standard"
+    },
+    {
+      "id": "testimonials.withdraw",
+      "name": "Withdraw my testimonials",
+      "codes": [
+        "testimonials.withdraw_own"
+      ],
+      "description": "Withdraw your own testimonials from review and public display. Submissions and review history are retained.",
+      "risk": "standard"
+    },
+    {
+      "id": "testimonials.delete",
+      "name": "Delete my testimonials",
+      "codes": [
+        "testimonials.delete_own"
+      ],
+      "description": "Remove your own testimonials from My Testimonials and public display. Administrator history is retained.",
+      "risk": "destructive"
     },
     {
       "id": "testimonials.review",
