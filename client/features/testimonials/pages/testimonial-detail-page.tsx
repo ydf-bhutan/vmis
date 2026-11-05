@@ -1,18 +1,31 @@
 "use client"
 
 import { StatusBadge } from "@/components/ui/status-badge"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, MessageSquareQuote } from "lucide-react"
 import { toast } from "sonner"
 
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import { nextActions, testimonialAction } from "../api/testimonials-api"
+import { ReviewConfirmation } from "@/features/management/components/workflow-ui"
+import { ApiError } from "@/lib/api/http"
+import {
+  nextActions,
+  testimonialAction,
+  withdrawTestimonial,
+  deleteTestimonial,
+} from "../api/testimonials-api"
 import { testimonialKeys, useTestimonial } from "../hooks/use-testimonials"
 import type { TestimonialStatus } from "../types/testimonial"
 
@@ -46,6 +59,29 @@ function actionLabel(action: "publish" | "reject" | "unpublish") {
   return action.charAt(0).toUpperCase() + action.slice(1)
 }
 
+function publicationMessage(status: TestimonialStatus, mode: "admin" | "own") {
+  if (status === "WITHDRAWN") {
+    return mode === "admin"
+      ? "The author withdrew this testimonial. It is not public and cannot be published again."
+      : "You withdrew this testimonial. It is not public and cannot be published again. You can submit a new testimonial."
+  }
+  if (status === "PUBLISHED") {
+    return mode === "admin"
+      ? "Selected for the landing page. To remove it, choose Other actions, then Unpublish."
+      : "Your testimonial is published and selected for the landing page."
+  }
+  if (status === "REJECTED")
+    return "This testimonial was rejected and is not shown on the landing page."
+  if (status === "UNPUBLISHED") {
+    return mode === "admin"
+      ? "Removed from the landing page. Publish it again to show it."
+      : "Your testimonial has been removed from the landing page."
+  }
+  return mode === "admin"
+    ? "Awaiting review. Publish this testimonial to show the author's name, role and experience on the landing page. Email and lessons learned stay private."
+    : "Awaiting administrator review. Your testimonial is not public yet."
+}
+
 export function TestimonialDetailPage({
   id,
   view,
@@ -57,6 +93,9 @@ export function TestimonialDetailPage({
   const mode = view ?? (access.can("testimonials.read_all") ? "admin" : "own")
   const query = useTestimonial(mode, id)
   const queryClient = useQueryClient()
+  const router = useRouter()
+  const [confirmWithdrawal, setConfirmWithdrawal] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const mutation = useMutation({
     mutationFn: (action: "publish" | "reject" | "unpublish") =>
       testimonialAction(id, action),
@@ -64,12 +103,47 @@ export function TestimonialDetailPage({
       toast.success(`Testimonial ${record.status.toLowerCase()}.`)
       await queryClient.invalidateQueries({ queryKey: testimonialKeys.all })
     },
-    onError: (cause) => toast.error(cause.message),
+    onError: async (cause) => {
+      toast.error(cause.message)
+      if (cause instanceof ApiError && cause.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: testimonialKeys.all })
+      }
+    },
+  })
+  const withdrawal = useMutation({
+    mutationFn: () => withdrawTestimonial(id),
+    onSuccess: async () => {
+      toast.success("Testimonial withdrawn.")
+      setConfirmWithdrawal(false)
+      await queryClient.invalidateQueries({ queryKey: testimonialKeys.all })
+    },
+    onError: async (cause) => {
+      if (cause instanceof ApiError && cause.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: testimonialKeys.all })
+      }
+    },
+  })
+  const deletion = useMutation({
+    mutationFn: () => deleteTestimonial(id),
+    onSuccess: async () => {
+      setConfirmDelete(false)
+      await queryClient.cancelQueries({ queryKey: testimonialKeys.all })
+      queryClient.removeQueries({
+        predicate: ({ queryKey }) =>
+          queryKey[0] === "testimonials" &&
+          queryKey[2] === "own" &&
+          queryKey[3] === "detail" &&
+          queryKey[4] === id,
+      })
+      router.replace("/dashboard/testimonials/mine")
+      await queryClient.invalidateQueries({ queryKey: testimonialKeys.all })
+      toast.success("Testimonial deleted.")
+    },
   })
 
   if (query.isPending) {
     return (
-      <main className="mx-auto w-full max-w-5xl space-y-5 p-5 sm:p-7 lg:p-8">
+      <main className="mx-auto w-full max-w-[900px] space-y-5 p-5 sm:p-7 lg:p-8">
         <Skeleton className="h-8 w-28" />
         <Skeleton className="h-16 w-full max-w-md" />
         <Skeleton className="h-[420px] w-full" />
@@ -78,7 +152,7 @@ export function TestimonialDetailPage({
   }
   if (query.isError) {
     return (
-      <main className="mx-auto w-full max-w-5xl p-5 sm:p-7 lg:p-8">
+      <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
         <div role="alert" className="rounded-lg border bg-card p-5">
           <p>{query.error.message}</p>
           <Button
@@ -94,7 +168,13 @@ export function TestimonialDetailPage({
   }
 
   const record = query.data
-  const actions = mode === "admin" ? nextActions(record.status) : []
+  const canWithdraw =
+    mode === "own" &&
+    access.can("testimonials.withdraw_own") &&
+    record.status !== "WITHDRAWN"
+  const canDelete = mode === "own" && access.can("testimonials.delete_own")
+  const actions =
+    mode === "admin" && !record.deleted_at ? nextActions(record.status) : []
   const allowed = {
     publish: access.can("testimonials.publish"),
     reject: access.can("testimonials.reject"),
@@ -102,7 +182,7 @@ export function TestimonialDetailPage({
   }
 
   return (
-    <main className="mx-auto w-full max-w-5xl p-5 sm:p-7 lg:p-8">
+    <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
       <Button
         nativeButton={false}
         render={
@@ -115,13 +195,12 @@ export function TestimonialDetailPage({
           />
         }
         variant="outline"
-        size="sm"
       >
         <ArrowLeft className="size-4" />
         Back
       </Button>
 
-      <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <PageTitle icon={MessageSquareQuote}>Testimonial Details</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -129,25 +208,108 @@ export function TestimonialDetailPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {actions.map((action) =>
-            allowed[action] ? (
-              <Button
-                key={action}
-                variant={action === "reject" ? "destructive" : "default"}
-                disabled={mutation.isPending}
-                onClick={() => mutation.mutate(action)}
-              >
-                {mutation.isPending ? "Saving..." : actionLabel(action)}
-              </Button>
-            ) : null
+          {canWithdraw && (
+            <Button
+              variant="outline"
+              disabled={withdrawal.isPending || deletion.isPending}
+              onClick={() => {
+                withdrawal.reset()
+                setConfirmWithdrawal(true)
+              }}
+            >
+              Withdraw testimonial
+            </Button>
           )}
+          {canDelete && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    disabled={withdrawal.isPending || deletion.isPending}
+                  />
+                }
+              >
+                Other actions
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  Delete testimonial
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {record.status === "PUBLISHED" && !record.deleted_at && (
+            <Button
+              variant="outline"
+              role="link"
+              nativeButton={false}
+              render={<Link href="/#testimonials" />}
+            >
+              View landing page
+            </Button>
+          )}
+          {actions.some((action) => action === "publish") &&
+            allowed.publish && (
+              <Button
+                disabled={mutation.isPending}
+                onClick={() => mutation.mutate("publish")}
+              >
+                {mutation.isPending ? "Saving..." : "Publish"}
+              </Button>
+            )}
+          {actions.some(
+            (action) => action !== "publish" && allowed[action]
+          ) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="outline" disabled={mutation.isPending} />
+                }
+              >
+                Other actions
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {actions
+                  .filter((action) => action !== "publish" && allowed[action])
+                  .map((action) => (
+                    <DropdownMenuItem
+                      key={action}
+                      variant="destructive"
+                      onClick={() => mutation.mutate(action)}
+                    >
+                      {actionLabel(action)}
+                    </DropdownMenuItem>
+                  ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {mode === "admin" &&
+            record.status !== "WITHDRAWN" &&
+            !record.deleted_at &&
+            !actions.some((action) => allowed[action]) && (
+              <p className="text-sm text-muted-foreground">
+                You have view-only access to this testimonial.
+              </p>
+            )}
         </div>
       </div>
 
-      <Card className="mt-5 gap-0 py-0">
-        <header className="border-b px-5 py-5 sm:px-6">
+      {mutation.isError && (
+        <p role="alert" className="mt-4 text-sm text-destructive">
+          {mutation.error.message}
+        </p>
+      )}
+
+      <section aria-label="Testimonial" className="mt-8 space-y-6">
+        <header>
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge>{statusLabel(record.status)}</StatusBadge>
+            <StatusBadge>
+              {record.deleted_at ? "Deleted" : statusLabel(record.status)}
+            </StatusBadge>
             <span className="text-xs text-muted-foreground">
               {record.user_type}
             </span>
@@ -155,12 +317,29 @@ export function TestimonialDetailPage({
           <h2 className="mt-3 text-xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
             {record.title}
           </h2>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">
+            {record.deleted_at
+              ? "The author deleted this testimonial. It is retained here for review history and cannot be published again."
+              : publicationMessage(record.status, mode)}
+          </p>
         </header>
-        <CardContent className="space-y-6 p-5 sm:p-6">
-          <dl className="grid gap-x-6 gap-y-5 rounded-lg border bg-muted/10 p-4 sm:grid-cols-2">
+        <div className="space-y-6">
+          <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
             <Field label="Submitter" value={record.submitter_name} />
             <Field label="Email" value={record.submitter_email} />
             <Field label="Related Activity" value={record.related_activity} />
+            {record.deleted_at && (
+              <>
+                <Field
+                  label="Deleted by author"
+                  value={formatDateTime(record.deleted_at)}
+                />
+                <Field
+                  label="Status before deletion"
+                  value={statusLabel(record.status)}
+                />
+              </>
+            )}
             <Field
               label="Last Status Change"
               value={formatDateTime(record.status_changed_at)}
@@ -190,18 +369,22 @@ export function TestimonialDetailPage({
             <section>
               <h3 className="text-sm font-semibold">Status History</h3>
               {record.status_events.length ? (
-                <ol className="mt-4 ml-1 space-y-5 border-l border-border pl-5">
+                <ol className="mt-4 space-y-5">
                   {record.status_events.map((event) => (
-                    <li key={event.id} className="relative min-w-0 space-y-1">
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-1 left-[-1.55rem] size-2.5 rounded-full border-2 border-primary bg-background"
-                      />
-                      <p className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
-                        {(event.from_status as TestimonialStatus | null) ||
-                          "New"}{" "}
-                        to {event.to_status}
-                      </p>
+                    <li key={event.id} className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        {event.from_status && (
+                          <>
+                            <StatusBadge>
+                              {statusLabel(event.from_status)}
+                            </StatusBadge>
+                            <span>to</span>
+                          </>
+                        )}
+                        <StatusBadge>
+                          {statusLabel(event.to_status)}
+                        </StatusBadge>
+                      </div>
                       <time
                         dateTime={event.created_at}
                         className="block text-xs leading-5 text-muted-foreground"
@@ -223,8 +406,32 @@ export function TestimonialDetailPage({
               )}
             </section>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
+      {confirmWithdrawal && canWithdraw && (
+        <ReviewConfirmation
+          title="Withdraw this testimonial?"
+          description="Your testimonial will be removed from review and the public homepage, if published. Your submission and review history will be retained. This cannot be undone; you can submit a new testimonial."
+          confirmLabel="Withdraw testimonial"
+          withComment={false}
+          destructive
+          pending={withdrawal.isPending}
+          onCancel={() => setConfirmWithdrawal(false)}
+          onConfirm={() => withdrawal.mutateAsync()}
+        />
+      )}
+      {confirmDelete && canDelete && (
+        <ReviewConfirmation
+          title="Delete this testimonial?"
+          description="This removes the testimonial from My Testimonials and the public homepage, if published. Administrators will retain the submission and review history. This cannot be undone."
+          confirmLabel="Delete testimonial"
+          withComment={false}
+          destructive
+          pending={deletion.isPending}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => deletion.mutateAsync()}
+        />
+      )}
     </main>
   )
 }

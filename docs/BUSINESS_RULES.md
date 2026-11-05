@@ -146,6 +146,23 @@ Sources: [memberships](../server/app/modules/organizations/services/memberships.
 - [Recognition configuration](../server/app/modules/badge_rules/services/badge_rules.py): recipient/measurement compatibility, positive finite thresholds for hours/years, MANUAL/no threshold for achievements, timezone-aware effective/expiry order, private validated artwork. AUTOMATIC is metadata; no actual award engine exists.
 - Framework tags do not prove outcomes. SDG goal_number is internal identity metadata, not an enforced 1–17 collection or event relationship.
 
+## Testimonial withdrawal
+
+An author with `testimonials.withdraw_own` can withdraw their own testimonial
+from Pending, Published, Rejected or Unpublished. Withdrawal removes the story
+from public display, retains the submission and status history, and is terminal:
+administrators cannot publish or otherwise moderate a withdrawn record. Both
+operations lock the same row. Another user's record is outside the owner's scope;
+duplicate withdrawal returns a conflict without adding history. See the
+[testimonial workflow](../server/docs/testimonials.md#author-withdrawal).
+
+An author with `testimonials.delete_own` can delete their own testimonial in any
+state, including Withdrawn. Retained deletion removes personal and public access,
+preserves administrator access and the original submission/status history, and
+records deletion metadata plus an atomic audit entry. All further moderation and
+withdrawal are blocked. Deletion is idempotent and uses the same row lock as
+moderation. See [individual deletion](../server/docs/testimonials.md#individual-deletion).
+
 ## Future rules are not current invariants
 
 Event capacity/deadlines, schedule conflicts, QR attendance, hour approval, issued certificates and portfolio verification are planned requirements. There are no operational registered tables/routes for them. Obtain authoritative business decisions before implementing them; seeded permission names and Vimo examples are not a specification.

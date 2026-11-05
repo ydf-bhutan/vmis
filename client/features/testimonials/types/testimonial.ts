@@ -1,5 +1,5 @@
 export type TestimonialStatus =
-  "PENDING" | "PUBLISHED" | "REJECTED" | "UNPUBLISHED"
+  "PENDING" | "PUBLISHED" | "REJECTED" | "UNPUBLISHED" | "WITHDRAWN"
 
 export type TestimonialSummary = {
   id: string
@@ -13,6 +13,7 @@ export type TestimonialSummary = {
   created_at: string
   updated_at: string
   published_at: string | null
+  deleted_at?: string | null
 }
 
 export type TestimonialStatusEvent = {
@@ -47,4 +48,14 @@ export type TestimonialFilters = {
   user_type:
     "ALL" | "VOLUNTEER" | "CLUSTER_COORDINATOR" | "DZONGKHAG_COORDINATOR"
   sort_order: "asc" | "desc"
+  submitted_from?: string
+  submitted_to?: string
+  related_activity?: string
+}
+
+export type PublicTestimonial = {
+  id: string
+  quote: string
+  name: string
+  role: string
 }

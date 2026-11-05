@@ -30,6 +30,10 @@ class Testimonial(Base):
     )
     status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -51,7 +55,7 @@ class Testimonial(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('PENDING','PUBLISHED','REJECTED','UNPUBLISHED')",
+            "status IN ('PENDING','PUBLISHED','REJECTED','UNPUBLISHED','WITHDRAWN')",
             name="ck_testimonials_status",
         ),
         CheckConstraint(
@@ -95,11 +99,11 @@ class TestimonialStatusEvent(Base):
     __table_args__ = (
         CheckConstraint(
             "from_status IS NULL OR "
-            "from_status IN ('PENDING','PUBLISHED','REJECTED','UNPUBLISHED')",
+            "from_status IN ('PENDING','PUBLISHED','REJECTED','UNPUBLISHED','WITHDRAWN')",
             name="ck_testimonial_events_from_status",
         ),
         CheckConstraint(
-            "to_status IN ('PENDING','PUBLISHED','REJECTED','UNPUBLISHED')",
+            "to_status IN ('PENDING','PUBLISHED','REJECTED','UNPUBLISHED','WITHDRAWN')",
             name="ck_testimonial_events_to_status",
         ),
     )

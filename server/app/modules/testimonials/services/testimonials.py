@@ -6,10 +6,12 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.onboarding.models import AuditLog
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.testimonials import repositories as repo
 from app.modules.testimonials.models import Testimonial, TestimonialStatusEvent
 from app.modules.testimonials.schemas import (
+    PublicTestimonialRead,
     TestimonialCreate,
     TestimonialRead,
     TestimonialStatus,
@@ -100,7 +102,7 @@ async def retrieve(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = Fals
 async def retrieve_own(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID):
     require_permission(actor, "testimonials.read_own")
     row = await retrieve(db, identifier)
-    if row.submitter_user_id != actor.user_id:
+    if row.submitter_user_id != actor.user_id or row.deleted_at is not None:
         raise HTTPException(404, "Testimonial not found")
     return row
 
@@ -138,6 +140,50 @@ async def create(db: AsyncSession, actor: WorkflowActor, data: TestimonialCreate
     return await retrieve(db, identifier)
 
 
+async def remove(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID) -> None:
+    require_permission(actor, "testimonials.delete_own")
+    async with write(db):
+        row = await retrieve(db, identifier, lock=True)
+        if row.submitter_user_id != actor.user_id:
+            raise HTTPException(404, "Testimonial not found")
+        if row.deleted_at is not None:
+            return
+        row.deleted_at = datetime.now(UTC)
+        row.deleted_by_user_id = actor.user_id
+        db.add(
+            AuditLog(
+                actor_user_id=actor.user_id,
+                action="testimonial_deleted",
+                entity_type="testimonial",
+                entity_id=row.id,
+                changes={"status": row.status},
+            )
+        )
+
+
+async def withdraw(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID):
+    require_permission(actor, "testimonials.withdraw_own")
+    async with write(db):
+        row = await retrieve(db, identifier, lock=True)
+        if row.submitter_user_id != actor.user_id or row.deleted_at is not None:
+            raise HTTPException(404, "Testimonial not found")
+        if row.status == "WITHDRAWN":
+            raise HTTPException(409, "Testimonial is already withdrawn")
+        previous = row.status
+        row.status = "WITHDRAWN"
+        row.status_changed_by_user_id = actor.user_id
+        row.status_changed_at = datetime.now(UTC)
+        db.add(
+            TestimonialStatusEvent(
+                testimonial_id=row.id,
+                actor_user_id=actor.user_id,
+                from_status=previous,
+                to_status="WITHDRAWN",
+            )
+        )
+    return await retrieve(db, identifier)
+
+
 async def change_status(
     db: AsyncSession,
     actor: WorkflowActor,
@@ -153,10 +199,16 @@ async def change_status(
     async with write(db):
         row = await retrieve(db, identifier, lock=True)
         previous = row.status
+        if row.deleted_at is not None:
+            raise HTTPException(409, "Deleted testimonials cannot be moderated")
+        if previous == "WITHDRAWN":
+            raise HTTPException(409, "Withdrawn testimonials cannot be moderated")
         if previous == target.value:
             raise HTTPException(409, f"Testimonial is already {target.value.lower()}")
         if target is TestimonialStatus.UNPUBLISHED and previous != "PUBLISHED":
             raise HTTPException(409, "Only published testimonials can be unpublished")
+        if target is TestimonialStatus.REJECTED and previous == "PUBLISHED":
+            raise HTTPException(409, "Unpublish the testimonial before rejecting it")
         stamp = datetime.now(UTC)
         row.status = target.value
         row.status_changed_by_user_id = actor.user_id
@@ -198,6 +250,16 @@ def summary(row: Testimonial) -> TestimonialSummary:
         created_at=row.created_at,
         updated_at=row.updated_at,
         published_at=row.published_at,
+        deleted_at=row.deleted_at,
+    )
+
+
+def public_read(row: Testimonial) -> PublicTestimonialRead:
+    return PublicTestimonialRead(
+        id=row.id,
+        quote=row.experience_description,
+        name=display_name(row.submitter) or "Y-VIA volunteer",
+        role=user_type(row.submitter),
     )
 
 

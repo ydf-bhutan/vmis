@@ -12,6 +12,7 @@ from app.modules.onboarding.services.common import (
 )
 from app.modules.testimonials import repositories as repo
 from app.modules.testimonials.schemas import (
+    PublicTestimonialRead,
     TestimonialCreate,
     TestimonialRead,
     TestimonialStatus,
@@ -38,10 +39,29 @@ def private(response: Response) -> None:
     response.headers["X-Content-Type-Options"] = "nosniff"
 
 
+@router.get(
+    "/public/testimonials", response_model=PaginatedApiResponse[PublicTestimonialRead]
+)
+async def list_public_testimonials(
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    # Publication changes must be visible without a cached public response.
+    private(response)
+    rows, meta = await repo.list_public(db, pagination)
+    return PaginatedApiResponse(
+        data=[service.public_read(row) for row in rows],
+        meta=meta,
+        message="Published testimonials retrieved",
+    )
+
+
 @router.get("/testimonials", response_model=PaginatedApiResponse[TestimonialSummary])
 async def list_my_testimonials(
     response: Response,
     search: str | None = Query(default=None, max_length=200),
+    related_activity: str | None = Query(default=None, max_length=200),
     status: TestimonialStatus | None = None,
     actor: WorkflowActor = Depends(require_actor_permission("testimonials.read_own")),
     db: AsyncSession = Depends(get_db),
@@ -54,6 +74,7 @@ async def list_my_testimonials(
         pagination,
         submitter_user_id=actor.user_id,
         search=search,
+        related_activity=related_activity,
         status=status.value if status else None,
     )
     return PaginatedApiResponse(
@@ -92,12 +113,40 @@ async def get_my_testimonial(
     )
 
 
+@router.post(
+    "/testimonials/{testimonial_id}/withdraw",
+    response_model=ApiResponse[TestimonialRead],
+)
+async def withdraw_my_testimonial(
+    testimonial_id: uuid.UUID,
+    response: Response,
+    actor: WorkflowActor = Depends(
+        require_actor_permission("testimonials.withdraw_own")
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    row = await service.withdraw(db, actor, testimonial_id)
+    return ApiResponse(data=service.read(row), message="Testimonial withdrawn")
+
+
+@router.delete("/testimonials/{testimonial_id}", status_code=204)
+async def delete_my_testimonial(
+    testimonial_id: uuid.UUID,
+    actor: WorkflowActor = Depends(require_actor_permission("testimonials.delete_own")),
+    db: AsyncSession = Depends(get_db),
+):
+    await service.remove(db, actor, testimonial_id)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
 @router.get(
     "/admin/testimonials", response_model=PaginatedApiResponse[TestimonialSummary]
 )
 async def list_admin_testimonials(
     response: Response,
     search: str | None = Query(default=None, max_length=200),
+    related_activity: str | None = Query(default=None, max_length=200),
     status: TestimonialStatus | None = None,
     user_type: Literal["VOLUNTEER", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"]
     | None = None,
@@ -110,10 +159,13 @@ async def list_admin_testimonials(
 ):
     require_permission(actor, "testimonials.read_all")
     private(response)
+    if submitted_from and submitted_to and submitted_from > submitted_to:
+        raise HTTPException(422, "Submitted from must be on or before submitted to")
     rows, meta = await repo.list_admin(
         db,
         pagination,
         search=search,
+        related_activity=related_activity,
         status=status.value if status else None,
         user_type=user_type,
         sort_order=sort_order,

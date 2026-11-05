@@ -70,7 +70,7 @@ async def test_owner_cannot_read_another_users_testimonial(monkeypatch):
 @pytest.mark.asyncio
 async def test_unpublish_requires_a_published_testimonial(monkeypatch):
     current = actor(permissions={"testimonials.unpublish"})
-    row = SimpleNamespace(id=uuid.uuid4(), status="PENDING")
+    row = SimpleNamespace(id=uuid.uuid4(), status="PENDING", deleted_at=None)
     monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
     db = AsyncMock()
     with pytest.raises(HTTPException) as error:

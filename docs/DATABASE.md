@@ -302,6 +302,16 @@ Migration `20261102_0066` adds nullable `organization_memberships.application_me
 
 Migration `20261102_0067` seeds empty `user_profiles.bio` values from the former `user_portfolios.motivation` field. It does not overwrite an existing bio or remove the legacy programme column.
 
+Migration `20261106_0085` adds the `WITHDRAWN` testimonial state to record/history
+constraints and grants `testimonials.withdraw_own` to the default participant and
+admin roles. It retains existing records and refuses downgrade when withdrawal
+records or history exist. See [testimonial withdrawal](../server/docs/testimonials.md#author-withdrawal).
+
+Migration `20261106_0086` adds nullable testimonial deletion timestamp/actor metadata
+and `testimonials.delete_own` grants for default participant/admin roles. Retained
+deleted records remain available to administrators, and downgrade refuses to
+discard deletion metadata. See [individual deletion](../server/docs/testimonials.md#individual-deletion).
+
 ## Integrated event schema
 
 The profile/resource history ends at `20261102_0069`; selected event updates continue through `20261102_0082`. Original event-branch revision identifiers were renumbered on development because they collided with portfolio migrations. No migration history reset or application data wipe is required.

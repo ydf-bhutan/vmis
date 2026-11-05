@@ -191,6 +191,8 @@ ROLE_PERMISSIONS = {
         "hours.read",
         "testimonials.read_own",
         "testimonials.create_own",
+        "testimonials.withdraw_own",
+        "testimonials.delete_own",
     },
 }
 ROLE_PERMISSIONS.update(
@@ -204,6 +206,8 @@ ROLE_PERMISSIONS.update(
             "profile.update",
             "testimonials.read_own",
             "testimonials.create_own",
+            "testimonials.withdraw_own",
+            "testimonials.delete_own",
             "volunteers.read_scoped",
             "organizations.memberships.read_scoped",
             "organizations.memberships.review",
@@ -220,6 +224,8 @@ ROLE_PERMISSIONS.update(
             "profile.update",
             "testimonials.read_own",
             "testimonials.create_own",
+            "testimonials.withdraw_own",
+            "testimonials.delete_own",
             "volunteers.read_scoped",
             "organizations.requests.read_scoped",
             "organizations.requests.approve",

@@ -52,7 +52,12 @@ async function main() {
               "testimonials.reject",
               "testimonials.unpublish",
             ]
-          : ["testimonials.read_own", "testimonials.create_own"]),
+          : [
+              "testimonials.read_own",
+              "testimonials.create_own",
+              "testimonials.withdraw_own",
+              "testimonials.delete_own",
+            ]),
     }
     const records = statuses.map((status, index) => ({
       id: uid(10 + index),
@@ -148,10 +153,15 @@ async function main() {
         if (state.failList) return reply("Testimonials unavailable", 503)
         const search = url.searchParams.get("search") || ""
         const status = url.searchParams.get("status")
+        const activity = (url.searchParams.get("related_activity") || "")
+          .trim()
+          .toLowerCase()
         return list(
           records.filter(
             (record) =>
               record.title.includes(search) &&
+              (!activity ||
+                record.related_activity?.toLowerCase().includes(activity)) &&
               (!status || record.status === status)
           )
         )
@@ -160,6 +170,11 @@ async function main() {
         const [id, action] = pathname.slice(base.length + 1).split("/")
         const record = records.find((item) => item.id === id)
         if (!record) return reply("Not found", 404)
+        if (method === "DELETE") {
+          assert.ok(!admin)
+          records.splice(records.indexOf(record), 1)
+          return route.fulfill({ status: 204 })
+        }
         if (action) {
           assert.ok(admin)
           record.status = {
@@ -183,23 +198,25 @@ async function main() {
       "DZONGKHAG_COORDINATOR",
     ]) {
       const { context, page, state } = await session(role)
-      await page.goto(`${origin}/dashboard`)
-      await page
-        .getByRole("link", { name: "My Testimonials", exact: true })
-        .click()
+      await page.goto(`${origin}/dashboard/testimonials/mine`)
       await page.waitForURL("**/dashboard/testimonials/mine")
-      await page.getByRole("heading", { name: "My Submissions" }).waitFor()
+      await page
+        .getByRole("heading", { name: "My Testimonials", exact: true })
+        .waitFor()
       await page
         .getByRole("link", { name: "Experience PENDING", exact: true })
         .waitFor()
       await page
-        .getByLabel("Testimonial Title", { exact: true })
+        .getByRole("button", { name: "Submit testimonial", exact: true })
+        .click()
+      await page
+        .getByRole("textbox", { name: "Testimonial Title", exact: true })
         .fill(`My ${role} experience`)
       await page
-        .getByLabel("Experience / Description", { exact: true })
+        .getByRole("textbox", { name: "Experience / Description", exact: true })
         .fill("I helped my community.")
       await page
-        .getByLabel("Lessons Learned", { exact: true })
+        .getByRole("textbox", { name: "Lessons Learned", exact: true })
         .fill("Teamwork matters.")
       if (role === "VOLUNTEER") {
         state.failCreate = true
@@ -207,7 +224,7 @@ async function main() {
         await page.locator("form [role=alert]").waitFor()
         assert.equal(
           await page
-            .getByLabel("Testimonial Title", { exact: true })
+            .getByRole("textbox", { name: "Testimonial Title", exact: true })
             .inputValue(),
           `My ${role} experience`
         )
@@ -252,15 +269,60 @@ async function main() {
       await page
         .getByRole("link", { name: "Experience PUBLISHED", exact: true })
         .waitFor({ state: "hidden" })
+      await page
+        .getByLabel("Related activity", { exact: true })
+        .fill("No such activity")
+      await page
+        .getByRole("heading", { name: "No matching results", exact: true })
+        .waitFor()
+      await page
+        .getByRole("button", { name: "Clear filters", exact: true })
+        .click()
+      await submitted.waitFor()
+      assert.equal(
+        await page.getByLabel("Related activity", { exact: true }).inputValue(),
+        ""
+      )
       assert.equal(
         state.calls.filter((call) =>
           call.pathname.startsWith("/api/v1/admin/testimonials")
         ).length,
         0
       )
+      await submitted.click()
+      await page
+        .getByRole("button", { name: "Other actions", exact: true })
+        .click()
+      await page
+        .getByRole("menuitem", { name: "Delete testimonial", exact: true })
+        .click()
+      let deletionDialog = page.getByRole("alertdialog")
+      await deletionDialog
+        .getByRole("button", { name: "Cancel", exact: true })
+        .click()
+      assert.equal(
+        state.calls.filter((call) => call.method === "DELETE").length,
+        0
+      )
+      await page
+        .getByRole("button", { name: "Other actions", exact: true })
+        .click()
+      await page
+        .getByRole("menuitem", { name: "Delete testimonial", exact: true })
+        .click()
+      deletionDialog = page.getByRole("alertdialog")
+      await deletionDialog
+        .getByRole("button", { name: "Delete testimonial", exact: true })
+        .click()
+      await page.waitForURL("**/dashboard/testimonials/mine")
+      await submitted.waitFor({ state: "hidden" })
+      assert.equal(
+        state.calls.filter((call) => call.method === "DELETE").length,
+        1
+      )
       await context.close()
       console.log(
-        `${role}: submission, optional activity, status filter, personal detail passed`
+        `${role}: submission, filters, detail, delete confirmation/cancel and return to list passed`
       )
     }
     const mobile = await session("VOLUNTEER", 390)
@@ -277,6 +339,34 @@ async function main() {
       path: path.join(output, "volunteer-mobile.png"),
       fullPage: true,
     })
+    await mobile.page
+      .getByRole("link", { name: "Experience PENDING", exact: true })
+      .click()
+    await mobile.page
+      .getByRole("button", { name: "Other actions", exact: true })
+      .click()
+    await mobile.page
+      .getByRole("menuitem", { name: "Delete testimonial", exact: true })
+      .click()
+    const mobileDialog = mobile.page.getByRole("alertdialog")
+    await mobileDialog.waitFor()
+    const dialogBounds = await mobileDialog.boundingBox()
+    assert.ok(
+      dialogBounds &&
+        dialogBounds.x >= 0 &&
+        dialogBounds.x + dialogBounds.width <= 390
+    )
+    await mobile.page.screenshot({
+      path: path.join(output, "volunteer-delete-mobile.png"),
+      fullPage: true,
+    })
+    await mobileDialog
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click()
+    assert.equal(
+      mobile.state.calls.filter((call) => call.method === "DELETE").length,
+      0
+    )
     await mobile.context.close()
 
     const denied = await session("VOLUNTEER", 1440, [])
@@ -301,7 +391,10 @@ async function main() {
       .getByRole("button", { name: "Publish", exact: true })
       .click()
     await admin.page
-      .getByRole("button", { name: "Unpublish", exact: true })
+      .getByRole("button", { name: "Other actions", exact: true })
+      .click()
+    await admin.page
+      .getByRole("menuitem", { name: "Unpublish", exact: true })
       .click()
     await admin.page.getByText("Unpublished", { exact: true }).waitFor()
     await admin.context.close()
