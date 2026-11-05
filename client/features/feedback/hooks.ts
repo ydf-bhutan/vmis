@@ -9,6 +9,8 @@ import {
   getFeedbackSubmission,
   listFeedbackSubmissions,
   listQualitativeFeedback,
+  listMyFeedbackSubmissions,
+  getMyFeedbackSubmission,
 } from "./api"
 import type { FeedbackFilters, QualitativeFeedbackFilters } from "./types"
 
@@ -43,11 +45,30 @@ export function useFeedbackSubmission(id: string | null) {
   })
 }
 
-export function useFeedbackAnalytics() {
+export function useFeedbackAnalytics(
+  filters?: Parameters<typeof getFeedbackAnalytics>[0]
+) {
   const accountId = useAccountId()
   return useQuery({
-    queryKey: [...feedbackKeys, accountId, "analytics"],
-    queryFn: ({ signal }) => getFeedbackAnalytics(signal),
+    queryKey: [...feedbackKeys, accountId, "analytics", filters],
+    queryFn: ({ signal }) => getFeedbackAnalytics(filters, signal),
+  })
+}
+
+export function useMyFeedbackSubmissions(page: number) {
+  const accountId = useAccountId()
+  return useQuery({
+    queryKey: [...feedbackKeys, accountId, "mine", page],
+    queryFn: ({ signal }) => listMyFeedbackSubmissions(page, signal),
+  })
+}
+
+export function useMyFeedbackSubmission(id: string | null) {
+  const accountId = useAccountId()
+  return useQuery({
+    queryKey: [...feedbackKeys, accountId, "my-submission", id],
+    queryFn: ({ signal }) => getMyFeedbackSubmission(id!, signal),
+    enabled: Boolean(id),
   })
 }
 

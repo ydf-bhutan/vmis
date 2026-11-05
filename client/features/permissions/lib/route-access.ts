@@ -41,7 +41,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "organization-memberships": ["", ":id"],
   "onboarding-settings": [""],
   "portfolio-review-settings": [""],
-  feedback: [""],
+  feedback: ["", ":id"],
   "feedback-settings": [""],
   events: [
     "",

@@ -182,6 +182,7 @@ ROLE_PERMISSIONS = {
         "hours.read",
         "hours.verify",
         "reports.read",
+        "feedback.delete_own",
     },
     VOLUNTEER_ROLE: OWN_FILE_PERMISSIONS
     | {
@@ -194,11 +195,13 @@ ROLE_PERMISSIONS = {
         "testimonials.read_own",
         "testimonials.create_own",
         "feedback.submit",
+        "feedback.delete_own",
     },
 }
 ROLE_PERMISSIONS.update(
     {
-        "APPLICANT": OWN_FILE_PERMISSIONS | {"profile.read", "profile.update"},
+        "APPLICANT": OWN_FILE_PERMISSIONS
+        | {"profile.read", "profile.update", "feedback.delete_own"},
         "CLUSTER_COORDINATOR": OWN_FILE_PERMISSIONS
         | SCOPED_CONSENT_PERMISSIONS
         | EVENT_EDITOR_CATALOG_PERMISSIONS
@@ -208,6 +211,7 @@ ROLE_PERMISSIONS.update(
             "testimonials.read_own",
             "testimonials.create_own",
             "feedback.submit",
+            "feedback.delete_own",
             "volunteers.read_scoped",
             "organizations.memberships.read_scoped",
             "organizations.memberships.review",
@@ -247,6 +251,7 @@ ROLE_PERMISSIONS.update(
             "hours.verify",
             "reports.read",
             "feedback.submit",
+            "feedback.delete_own",
             "events.read",
             "events.create",
             "events.update",

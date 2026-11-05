@@ -307,6 +307,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/admin/feedback/submissions/{submission_id}",
+    "authenticated": true,
+    "all": [
+      "feedback.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.delete_feedback_submission",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/admin/feedback/submissions/{submission_id}",
     "authenticated": true,
@@ -2344,6 +2355,17 @@
     "any": [],
     "endpoint": "app.modules.feedback.routers.list_my_feedback_submissions",
     "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/feedback/submissions/me/{submission_id}",
+    "authenticated": true,
+    "all": [
+      "feedback.delete_own"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.delete_my_feedback_submission",
+    "policy": "permission-and-owner-scope"
   },
   {
     "method": "GET",

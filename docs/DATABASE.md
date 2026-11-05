@@ -205,13 +205,21 @@ new details to new official records. No reset/seed is required. Deploy migration
 backend and client together after backup; downgrade refuses data loss. See the
 [organization profile contract](../server/docs/organization-profiles.md).
 
-The source head is **20261104_0087**. An application's applied revision must be
+The source head is **20261104_0088**. An application's applied revision must be
 checked against its configured database.
 
 Revision `20261104_0087` permits the authenticated-user feedback cohort and
 lowers the configurable written-question minimum to 1 character. Application
 validation still caps new written-question limits at 1,000 characters while the
 database retains historical forms configured under the former upper bound.
+
+Revision `20261104_0088` adds `feedback.delete` and grants administrator
+deletion to ADMIN. Revision `20261105_0089` adds the independently configurable
+`feedback.delete_own` permission and initially grants it to the standard
+authenticated roles.
+Response deletion uses the existing `feedback_answers.submission_id ON DELETE
+CASCADE`; immutable question/form versions continue to preserve undeleted
+historical submissions.
 
 Revision `20261103_0086` publishes corrected required defaults only when the
 original feedback form remains untouched. Existing version-one responses remain

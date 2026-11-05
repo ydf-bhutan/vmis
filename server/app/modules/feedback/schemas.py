@@ -41,6 +41,7 @@ class FeedbackQuestionRead(BaseModel):
     position: int
     text_limit: int | None
     metric_key: MetricKey | None
+    has_answers: bool = False
 
 
 class FeedbackFormRead(BaseModel):
@@ -107,6 +108,7 @@ class FeedbackSubmissionSummary(BaseModel):
     role_label: str
     form_version: int
     overall_rating: float | None
+    written_excerpt: str | None
     submitted_at: datetime
     status: Literal["SUBMITTED"] = "SUBMITTED"
 
@@ -185,6 +187,7 @@ class FeedbackSettingsRead(BaseModel):
 class RatingDistribution(BaseModel):
     question_key: uuid.UUID
     prompt: str
+    position: int
     average: float | None
     responses: int
     distribution: dict[int, int]
@@ -205,11 +208,14 @@ class TrendPoint(BaseModel):
 class WrittenQuestionSummary(BaseModel):
     question_key: uuid.UUID
     prompt: str
+    position: int
     responses: int
 
 
 class FeedbackAnalytics(BaseModel):
     total_submissions: int
+    respondents: int
+    active_questions: int
     written_respondents: int
     average_overall: float | None
     average_usability: float | None

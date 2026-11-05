@@ -14,6 +14,7 @@ import type {
   FeedbackSubmissionSummary,
   QualitativeFeedback,
   QualitativeFeedbackFilters,
+  FeedbackView,
 } from "./types"
 
 function filterParams(filters: FeedbackFilters, includePage = true) {
@@ -46,6 +47,18 @@ function qualitativeFilterParams(filters: QualitativeFeedbackFilters) {
   })
   if (filters.search) params.set("search", filters.search)
   if (filters.question_key) params.set("question_key", filters.question_key)
+  if (filters.role_code) params.set("role_code", filters.role_code)
+  if (filters.submitted_from)
+    params.set(
+      "submitted_from",
+      new Date(`${filters.submitted_from}T00:00:00`).toISOString()
+    )
+  if (filters.submitted_to)
+    params.set(
+      "submitted_to",
+      new Date(`${filters.submitted_to}T23:59:59`).toISOString()
+    )
+  params.set("sort_order", filters.sort_order)
   return params
 }
 
@@ -89,10 +102,66 @@ export async function getFeedbackSubmission(id: string, signal?: AbortSignal) {
   ).data
 }
 
-export async function getFeedbackAnalytics(signal?: AbortSignal) {
+export async function deleteFeedbackSubmission(id: string) {
+  await request(
+    `/api/v1/admin/feedback/submissions/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    }
+  )
+}
+
+export function listMyFeedbackSubmissions(page: number, signal?: AbortSignal) {
+  return request<PaginatedApiResponse<FeedbackSubmissionSummary>>(
+    `/api/v1/feedback/submissions/me?page=${page}&page_size=10`,
+    { signal }
+  )
+}
+
+export async function getMyFeedbackSubmission(
+  id: string,
+  signal?: AbortSignal
+) {
+  return (
+    await request<ApiResponse<FeedbackSubmission>>(
+      `/api/v1/feedback/submissions/me/${encodeURIComponent(id)}`,
+      { signal }
+    )
+  ).data
+}
+
+export async function deleteMyFeedbackSubmission(id: string) {
+  await request(`/api/v1/feedback/submissions/me/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  })
+}
+
+export async function getFeedbackAnalytics(
+  filters?: Partial<
+    Pick<FeedbackFilters, "submitted_from" | "submitted_to" | "search">
+  > & {
+    analytics_sort?: "position" | "responses"
+    role_code?: string
+  },
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams()
+  if (filters?.search) params.set("question_search", filters.search)
+  if (filters?.role_code) params.set("role_code", filters.role_code)
+  if (filters?.submitted_from)
+    params.set(
+      "submitted_from",
+      new Date(`${filters.submitted_from}T00:00:00`).toISOString()
+    )
+  if (filters?.submitted_to)
+    params.set(
+      "submitted_to",
+      new Date(`${filters.submitted_to}T23:59:59`).toISOString()
+    )
+  params.set("sort_order", filters?.analytics_sort ?? "position")
   return (
     await request<ApiResponse<FeedbackAnalytics>>(
-      "/api/v1/admin/feedback/analytics",
+      `/api/v1/admin/feedback/analytics?${params}`,
       { signal }
     )
   ).data
@@ -110,10 +179,12 @@ export function listQualitativeFeedback(
 
 export async function exportFeedback(
   format: "csv" | "xlsx",
-  filters: FeedbackFilters
+  filters: FeedbackFilters,
+  view: FeedbackView
 ) {
   const params = filterParams(filters, false)
   params.set("format", format)
+  params.set("view", view)
   return authenticatedApiBlobRequest(`/api/v1/admin/feedback/export?${params}`)
 }
 

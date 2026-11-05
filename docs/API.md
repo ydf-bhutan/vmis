@@ -6,9 +6,11 @@ users sign in through `/api/v1/auth/login`. Email confirmation establishes a
 verified session and the client opens the combined private profile flow. Account APIs return identity and security fields; programme details use `/api/v1/me/portfolio` and its `/personal` and `/participation` PATCH endpoints. The personal profile includes an optional 2,000-character `bio`, editable by the owner and visible to authorized volunteer/coordinator portfolio readers. Affiliation and consent retain their existing owner endpoints. Staff portfolio reads use the volunteer/coordinator directories and their current authorization. See [the portfolio contracts](PORTFOLIOS.md).
 
 Overall product feedback is separate from event feedback. Authenticated users
-read the current dynamic form, submit version-bound answers and can retrieve
-only their own submission history and status. Administrators have
-permission-controlled analytics, submission review, export and versioned
+read the current dynamic form, submit version-bound answers and retrieve their
+own submissions. Deleting an owned submission additionally requires the
+independently configurable `feedback.delete_own` permission. Administrators
+have permission-controlled
+analytics, submission review/deletion, view-specific export and versioned
 settings endpoints. See [overall feedback](FEEDBACK.md) for the complete route,
 validation and consistency contract.
 

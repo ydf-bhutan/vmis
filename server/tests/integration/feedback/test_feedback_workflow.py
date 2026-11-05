@@ -27,13 +27,20 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     await db_session.flush()
     volunteer = WorkflowActor(
         user.id,
-        frozenset({"feedback.submit"}),
+        frozenset({"feedback.submit", "feedback.delete_own"}),
         frozenset({"VOLUNTEER"}),
         True,
     )
     admin = WorkflowActor(
         user.id,
-        frozenset({"feedback.view", "feedback.export", "feedback.settings.manage"}),
+        frozenset(
+            {
+                "feedback.view",
+                "feedback.export",
+                "feedback.delete",
+                "feedback.settings.manage",
+            }
+        ),
         frozenset({"ADMIN"}),
         True,
     )
@@ -145,7 +152,7 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     ).status_code == 405
     assert (
         await api_client.delete(f"/api/v1/feedback/submissions/me/{submission_id}")
-    ).status_code == 405
+    ).status_code == 403
 
     app.dependency_overrides[get_actor] = lambda: admin
     listing = await api_client.get("/api/v1/admin/feedback/submissions")
@@ -208,3 +215,29 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     )
     assert historical.status_code == 200
     assert historical.json()["data"]["form_version"] == form["version"]
+
+    deleted = await api_client.delete(
+        f"/api/v1/admin/feedback/submissions/{submission_id}"
+    )
+    assert deleted.status_code == 204
+    assert (
+        await api_client.delete(f"/api/v1/admin/feedback/submissions/{submission_id}")
+    ).status_code == 404
+    refreshed = await api_client.get("/api/v1/admin/feedback/analytics")
+    assert refreshed.json()["data"]["total_submissions"] == 1
+
+    app.dependency_overrides[get_actor] = lambda: authenticated_user
+    own_id = other_submit.json()["data"]["id"]
+    assert (
+        await api_client.delete(f"/api/v1/feedback/submissions/me/{own_id}")
+    ).status_code == 403
+    owner_with_delete = WorkflowActor(
+        other_user.id,
+        frozenset({"feedback.delete_own"}),
+        frozenset({"APPLICANT"}),
+        True,
+    )
+    app.dependency_overrides[get_actor] = lambda: owner_with_delete
+    assert (
+        await api_client.delete(f"/api/v1/feedback/submissions/me/{own_id}")
+    ).status_code == 204

@@ -12,6 +12,7 @@ export type FeedbackQuestion = {
   position: number
   text_limit: number | null
   metric_key: FeedbackMetric | null
+  has_answers: boolean
 }
 
 export type FeedbackForm = {
@@ -36,6 +37,7 @@ export type FeedbackSubmissionSummary = {
   role_label: string
   form_version: number
   overall_rating: number | null
+  written_excerpt: string | null
   submitted_at: string
   status: "SUBMITTED"
 }
@@ -66,6 +68,10 @@ export type QualitativeFeedbackFilters = {
   page: number
   search: string
   question_key: string
+  role_code: string
+  submitted_from: string
+  submitted_to: string
+  sort_order: "asc" | "desc"
 }
 
 export type QualitativeFeedback = {
@@ -81,6 +87,8 @@ export type QualitativeFeedback = {
 
 export type FeedbackAnalytics = {
   total_submissions: number
+  respondents: number
+  active_questions: number
   written_respondents: number
   average_overall: number | null
   average_usability: number | null
@@ -89,6 +97,7 @@ export type FeedbackAnalytics = {
   ratings: Array<{
     question_key: string
     prompt: string
+    position: number
     average: number | null
     responses: number
     distribution: Record<string, number>
@@ -96,6 +105,7 @@ export type FeedbackAnalytics = {
   written: Array<{
     question_key: string
     prompt: string
+    position: number
     responses: number
   }>
   roles: Array<{
@@ -106,6 +116,8 @@ export type FeedbackAnalytics = {
   }>
   trends: Array<{ date: string; submissions: number }>
 }
+
+export type FeedbackView = "summary" | "question" | "individual"
 
 export type FeedbackSettings = {
   published_version: number

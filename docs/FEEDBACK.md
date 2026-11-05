@@ -2,20 +2,27 @@
 
 The overall feedback domain collects product-level VMIS feedback independently
 of event feedback. Any authenticated user can submit the currently published
-form and review their own submissions. Administrators can review submissions
-and analytics, export data and publish new immutable form versions.
+form and review their own submissions. Users with `feedback.delete_own` can
+delete their own submissions. Administrators can review
+responses through Summary, Question and Individual views, export view-specific
+data, delete responses and publish new immutable form versions.
 
 ## Authorization
 
 - Authentication is sufficient to read the published form, submit feedback and
   read the caller's own submission history and detail.
+- `feedback.delete_own`: delete only the signed-in user's own submissions.
 - `feedback.view`: read submissions, written responses and aggregate analytics.
 - `feedback.export`: download filtered CSV or XLSX data.
+- `feedback.delete`: delete any feedback submission and its answers.
 - `feedback.settings.manage`: edit a draft and publish a new form version.
 
-Administrative permissions are granted to `ADMIN`. Owner reads include the
+`feedback.delete_own` is initially granted to the standard authenticated roles,
+including applicants, volunteers and coordinators, and can be changed through
+role permission administration later. Administrative permissions are granted to
+`ADMIN`. Owner reads and deletes include the
 authenticated user's ID in the database predicate, so another user's UUID is
-returned as not found. No owner edit or delete route exists. Client gates are
+returned as not found. No owner edit route exists. Client gates are
 presentational; every route enforces authentication, ownership or its
 administrative permission on the server.
 
@@ -32,8 +39,9 @@ Rating answers accept integers from 1 through 5. Written answers are trimmed,
 may contain up to 1,000 characters, must contain a Unicode letter, and reject
 unsupported control characters. This supports English and Dzongkha without a
 minimum character count while rejecting blank, number-only and punctuation-only
-input. Numbers and punctuation remain valid when used with meaningful text. If
-a form contains written questions, at least one written response is required.
+input. Numbers and punctuation remain valid when used with meaningful text.
+Optional written questions may be skipped; only questions marked required must
+be answered.
 
 Required active questions must be answered, inactive questions cannot be
 submitted, and the submitted form must still be current. Request models reject
@@ -57,21 +65,32 @@ Submitter routes:
 - `POST /api/v1/feedback/submissions`
 - `GET /api/v1/feedback/submissions/me`
 - `GET /api/v1/feedback/submissions/me/{submission_id}`
+- `DELETE /api/v1/feedback/submissions/me/{submission_id}`
 
 Administrator routes:
 
 - `GET /api/v1/admin/feedback/submissions`
 - `GET /api/v1/admin/feedback/submissions/{submission_id}`
+- `DELETE /api/v1/admin/feedback/submissions/{submission_id}`
 - `GET /api/v1/admin/feedback/analytics`
 - `GET /api/v1/admin/feedback/qualitative`
 - `GET /api/v1/admin/feedback/export?format=csv|xlsx`
 - `GET|PUT /api/v1/admin/feedback/settings`
 - `POST /api/v1/admin/feedback/settings/publish`
 
-List and written-response routes support bounded pagination and role/date/search
-filters. The submission list additionally supports controlled sorting. Export
-applies the same submission filters and writes one row per answer so historical
-form versions remain interpretable.
+List, analytics and written-response routes support bounded pagination and
+role/date/search filters with controlled sorting. Export applies matching
+filters and accepts `view=summary|question|individual`: summary produces rating
+counts and percentages, question produces written-answer rows, and individual
+produces one row per submission with question columns. Deletion transactionally
+cascades through the associated answers. Owner-list summaries include a bounded
+preview of the first written answer for the testimonial-style feedback history;
+the owner-detail route returns the complete answers.
+
+Removing a question publishes a new immutable form version. Answered questions
+remain attached to the archived version, so historical submissions preserve the
+original prompt, type and answer. Settings exposes `has_answers` so the client
+can explain this preservation behavior before removal.
 
 ## Migration and rollout
 
@@ -82,8 +101,11 @@ five standard rating questions and four written questions. Revision
 experience rating is required; customized forms are not changed. Administrators
 can change the required state of every question. Revision `20261104_0087` adds
 the authenticated-user submission cohort and removes the former 50-character
-minimum for written-question configuration. Upgrade the database with the
-matching application release. Downgrade refuses to discard collected submissions
+minimum for written-question configuration. Revision `20261104_0088` adds the
+administrator response-deletion permission. Revision `20261105_0089` adds the
+separately configurable owner-deletion permission and its initial role grants.
+Upgrade the database with
+the matching application release. Downgrade refuses to discard collected submissions
 or restore constraints that existing data violates.
 
 The revision and schema were validated from an empty disposable PostgreSQL

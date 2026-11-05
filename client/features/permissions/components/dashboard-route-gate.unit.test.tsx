@@ -58,4 +58,16 @@ describe("dashboard page mounting", () => {
     )
     expect(screen.getByText("Private page")).toBeVisible()
   })
+
+  it("mounts an owned feedback detail route without a management permission", () => {
+    state.path = "/dashboard/feedback/owned-submission"
+    state.permissions = []
+    render(
+      <DashboardRouteGate>
+        <p>Owned feedback</p>
+      </DashboardRouteGate>
+    )
+    expect(screen.getByText("Owned feedback")).toBeVisible()
+    state.path = "/dashboard/users"
+  })
 })

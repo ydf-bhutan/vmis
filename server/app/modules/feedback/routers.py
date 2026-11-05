@@ -103,6 +103,16 @@ async def get_my_feedback_submission(
     return ApiResponse(data=services.detail(row))
 
 
+@router.delete("/feedback/submissions/me/{submission_id}", status_code=204)
+async def delete_my_feedback_submission(
+    submission_id: uuid.UUID,
+    actor: WorkflowActor = Depends(require_actor_permission("feedback.delete_own")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    await services.delete_submission(db, actor, submission_id, owner_only=True)
+    return Response(status_code=204)
+
+
 @router.get(
     "/admin/feedback/submissions",
     response_model=PaginatedApiResponse[FeedbackSubmissionSummary],
@@ -162,15 +172,45 @@ async def get_feedback_submission(
     return ApiResponse(data=services.detail(row))
 
 
+@router.delete("/admin/feedback/submissions/{submission_id}", status_code=204)
+async def delete_feedback_submission(
+    submission_id: uuid.UUID,
+    actor: WorkflowActor = Depends(require_actor_permission("feedback.delete")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    await services.delete_submission(db, actor, submission_id, owner_only=False)
+    return Response(status_code=204)
+
+
 @router.get("/admin/feedback/analytics", response_model=ApiResponse[FeedbackAnalytics])
 async def get_feedback_analytics(
     response: Response,
+    submitted_from: datetime | None = None,
+    submitted_to: datetime | None = None,
+    question_search: str | None = Query(default=None, max_length=200),
+    sort_order: Literal["position", "responses"] = "position",
+    role_code: Literal[
+        "AUTHENTICATED_USER",
+        "VOLUNTEER",
+        "CLUSTER_COORDINATOR",
+        "DZONGKHAG_COORDINATOR",
+    ]
+    | None = None,
     actor: WorkflowActor = Depends(require_actor_permission("feedback.view")),
     db: AsyncSession = Depends(get_db),
 ):
     del actor
     private(response)
-    return ApiResponse(data=await services.analytics(db))
+    return ApiResponse(
+        data=await services.analytics(
+            db,
+            submitted_from=submitted_from,
+            submitted_to=submitted_to,
+            question_search=question_search,
+            sort_order=sort_order,
+            role_code=role_code,
+        )
+    )
 
 
 @router.get(
@@ -190,6 +230,7 @@ async def list_qualitative_feedback(
     question_key: uuid.UUID | None = None,
     submitted_from: datetime | None = None,
     submitted_to: datetime | None = None,
+    sort_order: Literal["asc", "desc"] = "desc",
     actor: WorkflowActor = Depends(require_actor_permission("feedback.view")),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
@@ -204,6 +245,7 @@ async def list_qualitative_feedback(
         question_key=question_key,
         submitted_from=submitted_from,
         submitted_to=submitted_to,
+        sort_order=sort_order,
     )
     return PaginatedApiResponse(
         data=[services.qualitative_read(row) for row in rows],
@@ -215,6 +257,7 @@ async def list_qualitative_feedback(
 @router.get("/admin/feedback/export")
 async def export_feedback(
     format: Literal["csv", "xlsx"] = "csv",
+    view: Literal["summary", "question", "individual"] = "individual",
     search: str | None = Query(default=None, max_length=200),
     role_code: Literal[
         "AUTHENTICATED_USER",
@@ -231,22 +274,25 @@ async def export_feedback(
     del actor
     rows = await repo.all_filtered_submissions(
         db,
-        search=search,
+        search=search if view == "individual" else None,
         role_code=role_code,
         submitted_from=submitted_from,
         submitted_to=submitted_to,
     )
+    headers, export_rows = services.export_table(rows, view, search=search)
     if format == "xlsx":
-        content = services.xlsx_export(rows)
+        content = services.tabular_xlsx(headers, export_rows, sheet_name=view.title())
         media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     else:
-        content = services.csv_export(rows)
+        content = services.tabular_csv(headers, export_rows)
         media_type = "text/csv; charset=utf-8"
     return Response(
         content=content,
         media_type=media_type,
         headers={
-            "Content-Disposition": f'attachment; filename="vmis-feedback.{format}"',
+            "Content-Disposition": (
+                f'attachment; filename="vmis-feedback-{view}.{format}"'
+            ),
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },

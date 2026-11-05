@@ -139,17 +139,16 @@ def test_meaningful_unicode_and_security_payloads_are_stored_as_text(value: str)
     assert answer.text_value == value
 
 
-def test_submission_requires_at_least_one_written_response():
+def test_submission_allows_optional_written_questions_to_be_skipped():
     rating = question("RATING")
     optional_text = question("TEXT", required=False, limit=100)
-    with pytest.raises(HTTPException, match="at least one written"):
-        validate_answers(
-            [rating, optional_text],
-            submission(
-                uuid.uuid4(),
-                [FeedbackAnswerInput(question_id=rating.id, rating_value=5)],
-            ),
-        )
+    assert validate_answers(
+        [rating, optional_text],
+        submission(
+            uuid.uuid4(),
+            [FeedbackAnswerInput(question_id=rating.id, rating_value=5)],
+        ),
+    ) == {rating.id: (5, None)}
 
 
 def test_submission_cooldown_returns_retry_after_seconds():

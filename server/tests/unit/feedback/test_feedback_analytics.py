@@ -8,7 +8,14 @@ import pytest
 from openpyxl import load_workbook  # type: ignore[import-untyped]
 
 from app.modules.feedback import repositories as repo
-from app.modules.feedback.services import analytics, csv_export, xlsx_export
+from app.modules.feedback.services import (
+    analytics,
+    csv_export,
+    export_table,
+    tabular_csv,
+    tabular_xlsx,
+    xlsx_export,
+)
 
 
 def answer(prompt: str, value: int, metric: str, key: uuid.UUID):
@@ -21,6 +28,7 @@ def answer(prompt: str, value: int, metric: str, key: uuid.UUID):
             metric_key=metric,
             position=1,
             question_type="RATING",
+            is_active=True,
         ),
     )
 
@@ -35,6 +43,7 @@ def written_answer(prompt: str, value: str, key: uuid.UUID):
             metric_key=None,
             position=2,
             question_type="TEXT",
+            is_active=True,
         ),
     )
 
@@ -64,9 +73,18 @@ async def test_analytics_uses_actual_answers(monkeypatch):
         submission("VOLUNTEER", [5], key),
         submission("CLUSTER_COORDINATOR", [3], key),
     ]
-    monkeypatch.setattr(repo, "all_submissions", AsyncMock(return_value=rows))
+    monkeypatch.setattr(repo, "all_filtered_submissions", AsyncMock(return_value=rows))
+    monkeypatch.setattr(
+        repo,
+        "current_form",
+        AsyncMock(
+            return_value=SimpleNamespace(questions=[rows[0].answers[0].question])
+        ),
+    )
     result = await analytics(AsyncMock())
     assert result.total_submissions == 2
+    assert result.respondents == 2
+    assert result.active_questions == 1
     assert result.average_overall == 4
     assert result.ratings[0].distribution[5] == 1
     assert result.trends[0].submissions == 2
@@ -78,7 +96,14 @@ async def test_analytics_summarizes_written_questions(monkeypatch):
     written_key = uuid.uuid4()
     row = submission("VOLUNTEER", [5], rating_key)
     row.answers.append(written_answer("What should improve?", "Search", written_key))
-    monkeypatch.setattr(repo, "all_submissions", AsyncMock(return_value=[row]))
+    monkeypatch.setattr(repo, "all_filtered_submissions", AsyncMock(return_value=[row]))
+    monkeypatch.setattr(
+        repo,
+        "current_form",
+        AsyncMock(
+            return_value=SimpleNamespace(questions=[a.question for a in row.answers])
+        ),
+    )
 
     result = await analytics(AsyncMock())
 
@@ -106,3 +131,26 @@ def test_csv_and_xlsx_exports_include_raw_question_answers():
     workbook = load_workbook(io.BytesIO(xlsx_bytes), read_only=True, data_only=False)
     rows = list(workbook["Feedback"].iter_rows(values_only=True))
     assert rows[-1][-1].startswith("'=HYPERLINK")
+
+
+def test_view_specific_exports_use_matching_shapes_and_safe_text():
+    row = submission("VOLUNTEER", [4], uuid.uuid4())
+    row.answers.append(
+        written_answer("What should improve?", "=Unsafe formula", uuid.uuid4())
+    )
+
+    summary_headers, summary_rows = export_table([row], "summary")
+    assert summary_headers[2:5] == ["rating", "response_count", "percentage"]
+    assert next(item for item in summary_rows if item[2] == 4)[3:5] == [1, 100.0]
+
+    question_headers, question_rows = export_table([row], "question")
+    assert "response" in question_headers
+    assert question_rows[0][3] == "'=Unsafe formula"
+
+    individual_headers, individual_rows = export_table([row], "individual")
+    assert "What should improve?" in individual_headers
+    assert individual_rows[0][-1] == "'=Unsafe formula"
+    assert tabular_csv(question_headers, question_rows).startswith(b"\xef\xbb\xbf")
+    assert tabular_xlsx(
+        individual_headers, individual_rows, sheet_name="Individual"
+    ).startswith(b"PK")

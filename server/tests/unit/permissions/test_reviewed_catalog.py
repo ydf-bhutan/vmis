@@ -39,6 +39,21 @@ def test_every_active_permission_has_a_description_and_task_choice():
         assert not set(grants) & RETIRED_CODES
 
 
+@pytest.mark.parametrize(
+    "role_code",
+    [
+        "ADMIN",
+        "APPLICANT",
+        "VOLUNTEER",
+        "COORDINATOR",
+        "CLUSTER_COORDINATOR",
+        "DZONGKHAG_COORDINATOR",
+    ],
+)
+def test_standard_roles_initially_allow_users_to_delete_own_feedback(role_code: str):
+    assert "feedback.delete_own" in ROLE_PERMISSIONS[role_code]
+
+
 def test_api_metadata_is_consistent_before_database_backfill():
     stamp = datetime.now(UTC)
     permission = PermissionRead(

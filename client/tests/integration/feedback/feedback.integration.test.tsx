@@ -1,21 +1,25 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { AdminFeedbackPage } from "@/features/feedback/pages/admin-feedback-page"
 import { FeedbackSettingsPage } from "@/features/feedback/pages/feedback-settings-page"
+import { MyFeedbackDetailPage } from "@/features/feedback/pages/my-feedback-detail-page"
 import { UserFeedbackPage } from "@/features/feedback/pages/user-feedback-page"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
 
 const origin = "https://api.vmis.test/api/v1"
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+}))
 const user = {
   id: "feedback-user",
   username: "feedback-user",
   email: "feedback@example.com",
   status: "ACTIVE",
-  permissions: ["feedback.submit"],
+  permissions: ["feedback.submit", "feedback.delete_own"],
 }
 const questions = [
   {
@@ -123,13 +127,58 @@ describe("overall feedback", () => {
     expect(await screen.findByText("Feedback submitted")).toBeVisible()
   })
 
+  it("allows optional written questions to be skipped", async () => {
+    let payload: { answers?: unknown[] } | undefined
+    server.use(
+      http.post(`${origin}/feedback/submissions`, async ({ request }) => {
+        payload = (await request.json()) as { answers?: unknown[] }
+        return HttpResponse.json({
+          data: {
+            id: "rating-only-submission",
+            user_id: user.id,
+            user_name: "Feedback User",
+            user_email: user.email,
+            role_code: "VOLUNTEER",
+            role_label: "Volunteer",
+            form_version: 1,
+            overall_rating: 5,
+            written_excerpt: null,
+            submitted_at: "2026-11-03T10:00:00Z",
+            answers: [],
+          },
+        })
+      })
+    )
+    renderWithProviders(<UserFeedbackPage />)
+    const rating = await screen.findByRole("radiogroup", {
+      name: "How would you rate VMIS?",
+    })
+    await userEvent.click(
+      within(rating).getByRole("radio", { name: "5 stars" })
+    )
+    await userEvent.click(
+      screen.getByRole("button", { name: "Submit feedback" })
+    )
+    await waitFor(() => expect(payload).toBeDefined())
+    expect(payload?.answers).toEqual([
+      { question_id: questions[0].id, rating_value: 5 },
+    ])
+    expect(
+      screen.queryByText(/Provide at least one written feedback response/i)
+    ).not.toBeInTheDocument()
+  })
+
   it("shows analytics, filtered submissions and complete submission details", async () => {
     server.use(
       http.get(`${origin}/auth/me`, () =>
         HttpResponse.json({
           data: {
             ...user,
-            permissions: ["feedback.view", "feedback.export"],
+            permissions: [
+              "feedback.view",
+              "feedback.export",
+              "feedback.delete",
+            ],
           },
         })
       ),
@@ -137,6 +186,8 @@ describe("overall feedback", () => {
         HttpResponse.json({
           data: {
             total_submissions: 2,
+            respondents: 2,
+            active_questions: 2,
             written_respondents: 1,
             average_overall: 4.5,
             average_usability: 4,
@@ -146,6 +197,7 @@ describe("overall feedback", () => {
               {
                 question_key: questions[0].question_key,
                 prompt: questions[0].prompt,
+                position: 1,
                 average: 4.5,
                 responses: 2,
                 distribution: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 1 },
@@ -155,6 +207,7 @@ describe("overall feedback", () => {
               {
                 question_key: questions[1].question_key,
                 prompt: questions[1].prompt,
+                position: 2,
                 responses: 1,
               },
             ],
@@ -182,6 +235,23 @@ describe("overall feedback", () => {
               role_label: "Volunteer",
               form_version: 1,
               overall_rating: 5,
+              submitted_at: "2026-11-03T10:00:00Z",
+            },
+          ],
+          meta: { page: 1, page_size: 10, total_items: 1, total_pages: 1 },
+        })
+      ),
+      http.get(`${origin}/admin/feedback/qualitative`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              submission_id: "44444444-4444-4444-8444-444444444444",
+              question_key: questions[1].question_key,
+              question_prompt: questions[1].prompt,
+              response: "Faster search would help",
+              user_name: "Feedback User",
+              role_code: "VOLUNTEER",
+              role_label: "Volunteer",
               submitted_at: "2026-11-03T10:00:00Z",
             },
           ],
@@ -225,32 +295,212 @@ describe("overall feedback", () => {
       )
     )
     renderWithProviders(<AdminFeedbackPage />)
-    expect(await screen.findByText("4.50 / 5")).toBeVisible()
-    expect(screen.getAllByText(/2 responses/).length).toBeGreaterThan(0)
-    expect(screen.getByText("Rating summary")).toBeVisible()
-    expect(screen.queryByText("Comments by question")).not.toBeInTheDocument()
-    expect(screen.queryByText("Overall experience")).not.toBeInTheDocument()
-    expect(screen.queryByText("Written participation")).not.toBeInTheDocument()
-    expect(screen.queryByText("Strongest signal")).not.toBeInTheDocument()
-    expect(screen.queryByText("Review first")).not.toBeInTheDocument()
-    expect(screen.queryByText("Feedback by user role")).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole("tab", { name: "All submissions" }))
+    expect(await screen.findByText("2 valid responses")).toBeVisible()
+    expect(screen.getByText("Respondents")).toBeVisible()
+    expect(screen.getByText("Active questions")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Bar" })).toBeVisible()
+    expect(screen.getByRole("button", { name: "Pie" })).toBeVisible()
+    await userEvent.click(screen.getByRole("tab", { name: "Question" }))
+    expect(await screen.findByText("Average rating")).toBeVisible()
+    await userEvent.click(screen.getByRole("combobox", { name: "Question" }))
+    await userEvent.click(
+      await screen.findByRole("option", { name: /What should improve/ })
+    )
+    expect(await screen.findByText("Faster search would help")).toBeVisible()
+    expect(screen.getByLabelText("Search questions or responses")).toBeVisible()
+    await userEvent.click(screen.getByRole("tab", { name: "Individual" }))
     expect(await screen.findByText("Feedback User")).toBeVisible()
-    expect(screen.getByLabelText("Search")).toBeVisible()
+    expect(screen.getByLabelText("Search respondents")).toBeVisible()
     expect(screen.getByRole("combobox", { name: "Role" })).toBeVisible()
     expect(screen.getByRole("combobox", { name: "Sort" })).toBeVisible()
     expect(screen.queryByLabelText("From")).not.toBeInTheDocument()
     expect(screen.queryByLabelText("To")).not.toBeInTheDocument()
-    expect(screen.queryByText(user.email)).not.toBeInTheDocument()
-    expect(screen.queryByText("Submission ID")).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole("button", { name: "View response" }))
-    const dialog = await screen.findByRole("dialog")
-    expect(within(dialog).getByText("How would you rate VMIS?")).toBeVisible()
-    expect(within(dialog).getByText("5 / 5")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Export" })).toBeVisible()
+    expect(await screen.findByText(user.email, { exact: false })).toBeVisible()
+    expect(screen.queryByText("Submission ID:")).not.toBeInTheDocument()
+    expect(screen.getByText("How would you rate VMIS?")).toBeVisible()
+    expect(screen.getByText("5 out of 5")).toBeVisible()
     expect(
-      within(dialog).getByText("<script>alert('xss')</script> stays plain text")
+      screen.getByText("<script>alert('xss')</script> stays plain text")
     ).toBeVisible()
-    expect(dialog.querySelector("script")).toBeNull()
+    expect(document.querySelector("script")).toBeNull()
+    await userEvent.click(
+      screen.getByRole("button", { name: "Delete response" })
+    )
+    const deleteDialog = await screen.findByRole("alertdialog")
+    expect(
+      within(deleteDialog).getByText(/Analytics, response counts, and exports/)
+    ).toBeVisible()
+    await userEvent.click(
+      within(deleteDialog).getByRole("button", { name: "Cancel" })
+    )
+  })
+
+  it("shows and deletes the signed-in user's own feedback", async () => {
+    let deleted = false
+    const submission = {
+      id: "44444444-4444-4444-8444-444444444444",
+      user_id: user.id,
+      user_name: "Feedback User",
+      user_email: user.email,
+      role_code: "VOLUNTEER",
+      role_label: "Volunteer",
+      form_version: 1,
+      overall_rating: 5,
+      written_excerpt: "Faster search would make VMIS easier to use.",
+      submitted_at: "2026-11-03T10:00:00Z",
+      status: "SUBMITTED",
+    }
+    server.use(
+      http.get(`${origin}/feedback/submissions/me`, () =>
+        HttpResponse.json({
+          data: [submission],
+          meta: { page: 1, page_size: 10, total_items: 1, total_pages: 1 },
+        })
+      ),
+      http.get(`${origin}/feedback/submissions/me/:id`, () =>
+        HttpResponse.json({
+          data: {
+            ...submission,
+            answers: [
+              {
+                question_id: questions[0].id,
+                question_key: questions[0].question_key,
+                question_type: "RATING",
+                question_prompt: questions[0].prompt,
+                position: 1,
+                rating_value: 5,
+                text_value: null,
+              },
+            ],
+          },
+        })
+      ),
+      http.delete(`${origin}/feedback/submissions/me/:id`, () => {
+        deleted = true
+        return new HttpResponse(null, { status: 204 })
+      })
+    )
+    renderWithProviders(<UserFeedbackPage />)
+    expect(await screen.findByText("Your feedback")).toBeVisible()
+    expect(
+      await screen.findByRole("columnheader", { name: "Sl. No." })
+    ).toBeVisible()
+    expect(
+      screen.getByRole("columnheader", { name: "Overall rating" })
+    ).toBeVisible()
+    expect(await screen.findByText(/03 Nov 2026/)).toBeVisible()
+    expect(screen.getByRole("cell", { name: "1" })).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: /View feedback shared/ })
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/feedback/44444444-4444-4444-8444-444444444444"
+    )
+    await userEvent.click(
+      screen.getByRole("button", { name: /Delete feedback shared/ })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Cancel" })
+    )
+    expect(deleted).toBe(false)
+    await userEvent.click(
+      screen.getByRole("button", { name: /Delete feedback shared/ })
+    )
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Delete feedback",
+      })
+    )
+    await waitFor(() => expect(deleted).toBe(true))
+  })
+
+  it("shows the owned feedback detail and confirms permitted deletion", async () => {
+    const id = "44444444-4444-4444-8444-444444444444"
+    server.use(
+      http.get(`${origin}/feedback/submissions/me/:id`, () =>
+        HttpResponse.json({
+          data: {
+            id,
+            user_id: user.id,
+            user_name: "Feedback User",
+            user_email: user.email,
+            role_code: "VOLUNTEER",
+            role_label: "Volunteer",
+            form_version: 1,
+            overall_rating: 5,
+            written_excerpt: null,
+            submitted_at: "2026-11-03T10:00:00Z",
+            status: "SUBMITTED",
+            answers: [
+              {
+                question_id: questions[0].id,
+                question_key: questions[0].question_key,
+                question_type: "RATING",
+                question_prompt: questions[0].prompt,
+                position: 1,
+                rating_value: 5,
+                text_value: null,
+              },
+            ],
+          },
+        })
+      )
+    )
+    renderWithProviders(<MyFeedbackDetailPage id={id} />)
+    expect(await screen.findByText("5 out of 5")).toBeVisible()
+    const deleteButton = screen.getByRole("button", {
+      name: "Delete feedback",
+    })
+    expect(deleteButton).toBeEnabled()
+    expect(deleteButton).toHaveClass("bg-destructive")
+    await userEvent.click(deleteButton)
+    expect(await screen.findByRole("alertdialog")).toBeVisible()
+  })
+
+  it("hides own-feedback deletion when the admin has removed permission", async () => {
+    const id = "55555555-5555-4555-8555-555555555555"
+    server.use(
+      http.get(`${origin}/auth/me`, () =>
+        HttpResponse.json({
+          data: { ...user, permissions: ["feedback.submit"] },
+        })
+      ),
+      http.get(`${origin}/feedback/submissions/me/:id`, () =>
+        HttpResponse.json({
+          data: {
+            id,
+            user_id: user.id,
+            user_name: "Feedback User",
+            user_email: user.email,
+            role_code: "VOLUNTEER",
+            role_label: "Volunteer",
+            form_version: 1,
+            overall_rating: 5,
+            written_excerpt: null,
+            submitted_at: "2026-11-03T10:00:00Z",
+            status: "SUBMITTED",
+            answers: [
+              {
+                question_id: questions[0].id,
+                question_key: questions[0].question_key,
+                question_type: "RATING",
+                question_prompt: questions[0].prompt,
+                position: 1,
+                rating_value: 5,
+                text_value: null,
+              },
+            ],
+          },
+        })
+      )
+    )
+    renderWithProviders(<MyFeedbackDetailPage id={id} />)
+    expect(await screen.findByText("5 out of 5")).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "Delete feedback" })
+    ).not.toBeInTheDocument()
   })
 
   it("adds a settings question and saves the updated form", async () => {

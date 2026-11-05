@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import asc, desc, func, or_, select
+from sqlalchemy import String, asc, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -119,6 +119,7 @@ def filtered_submissions(
                 UserProfile.full_name.ilike(pattern, escape="\\"),
                 UserProfile.first_name.ilike(pattern, escape="\\"),
                 UserProfile.last_name.ilike(pattern, escape="\\"),
+                func.cast(FeedbackSubmission.id, String).ilike(pattern, escape="\\"),
             )
         )
     if role_code:
@@ -195,6 +196,27 @@ async def all_submissions(db: AsyncSession):
     )
 
 
+async def answered_question_keys(db: AsyncSession) -> set[uuid.UUID]:
+    rows = await db.scalars(
+        select(FeedbackQuestion.question_key)
+        .join(FeedbackAnswer, FeedbackAnswer.question_id == FeedbackQuestion.id)
+        .distinct()
+    )
+    return set(rows.all())
+
+
+async def get_submission_for_delete(
+    db: AsyncSession,
+    identifier: uuid.UUID,
+    *,
+    user_id: uuid.UUID | None = None,
+):
+    statement = select(FeedbackSubmission).where(FeedbackSubmission.id == identifier)
+    if user_id is not None:
+        statement = statement.where(FeedbackSubmission.user_id == user_id)
+    return await db.scalar(statement.with_for_update())
+
+
 async def list_qualitative(
     db: AsyncSession,
     pagination: PaginationParams,
@@ -204,6 +226,7 @@ async def list_qualitative(
     question_key: uuid.UUID | None,
     submitted_from: datetime | None,
     submitted_to: datetime | None,
+    sort_order: Literal["asc", "desc"],
 ):
     statement = (
         select(FeedbackAnswer)
@@ -219,8 +242,12 @@ async def list_qualitative(
     )
     if search:
         escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
         statement = statement.where(
-            FeedbackAnswer.text_value.ilike(f"%{escaped}%", escape="\\")
+            or_(
+                FeedbackAnswer.text_value.ilike(pattern, escape="\\"),
+                FeedbackQuestion.prompt.ilike(pattern, escape="\\"),
+            )
         )
     if role_code:
         statement = statement.where(FeedbackSubmission.role_code == role_code)
@@ -230,7 +257,8 @@ async def list_qualitative(
         statement = statement.where(FeedbackSubmission.submitted_at >= submitted_from)
     if submitted_to:
         statement = statement.where(FeedbackSubmission.submitted_at <= submitted_to)
+    direction = asc if sort_order == "asc" else desc
     statement = statement.order_by(
-        desc(FeedbackSubmission.submitted_at), desc(FeedbackAnswer.id)
+        direction(FeedbackSubmission.submitted_at), direction(FeedbackAnswer.id)
     )
     return await paginate_statement(db, statement, pagination)

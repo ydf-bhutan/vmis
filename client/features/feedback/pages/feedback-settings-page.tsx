@@ -53,6 +53,7 @@ const emptyQuestion: FeedbackQuestionDraft = {
   position: 1,
   text_limit: null,
   metric_key: null,
+  has_answers: false,
 }
 
 function QuestionDialog({
@@ -410,7 +411,9 @@ export function FeedbackSettingsPage() {
             <AlertDialogDescription>
               {deleting === null
                 ? "This question will be removed from the feedback form."
-                : `“${questions[deleting]?.prompt}” will be removed from the feedback form when you save your changes.`}
+                : questions[deleting]?.has_answers
+                  ? `“${questions[deleting]?.prompt}” already has responses. It will be removed from the active form, while its historical question text and answers remain available in past submissions.`
+                  : `“${questions[deleting]?.prompt}” has no responses and will be removed from the next form version.`}
             </AlertDialogDescription>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setDeleting(null)}>

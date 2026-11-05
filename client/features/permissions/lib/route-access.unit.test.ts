@@ -76,6 +76,9 @@ describe("dashboard route policy", () => {
       )
     ).toBeNull()
     expect(dashboardRouteAccess("/dashboard/resources")).toEqual({ self: true })
+    expect(
+      dashboardRouteAccess("/dashboard/feedback/owned-submission")
+    ).toEqual({ self: true })
     expect(dashboardRouteAccess("/dashboard/announcements/id")).toEqual({
       self: true,
     })

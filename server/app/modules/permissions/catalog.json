@@ -1762,6 +1762,26 @@
       "risk": "sensitive"
     },
     {
+      "code": "feedback.delete",
+      "name": "Delete overall feedback",
+      "description": "Delete feedback submissions and their answers.",
+      "module": "feedback",
+      "module_name": "Overall feedback",
+      "category": "Communication",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "feedback.delete_own",
+      "name": "Delete own overall feedback",
+      "description": "Delete feedback submissions created by the signed-in user.",
+      "module": "feedback",
+      "module_name": "Overall feedback",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
       "code": "feedback.settings.manage",
       "name": "Manage overall feedback settings",
       "description": "Edit and publish versioned overall feedback questions.",
@@ -2859,13 +2879,23 @@
       "risk": "standard"
     },
     {
+      "id": "feedback.delete_own",
+      "name": "Delete own overall feedback",
+      "codes": [
+        "feedback.delete_own"
+      ],
+      "description": "Delete feedback submissions created by the signed-in user.",
+      "risk": "standard"
+    },
+    {
       "id": "feedback.analysis",
       "name": "Analyze overall feedback",
       "codes": [
         "feedback.view",
-        "feedback.export"
+        "feedback.export",
+        "feedback.delete"
       ],
-      "description": "View, analyze and export overall feedback submissions.",
+      "description": "View, analyze, export and delete overall feedback submissions.",
       "risk": "sensitive"
     },
     {

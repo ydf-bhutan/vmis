@@ -3,6 +3,7 @@ import io
 import uuid
 from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
+from copy import copy
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
@@ -64,7 +65,9 @@ async def write(db: AsyncSession):
         raise
 
 
-def question_read(question: FeedbackQuestion) -> FeedbackQuestionRead:
+def question_read(
+    question: FeedbackQuestion, *, answered_keys: set[uuid.UUID] | None = None
+) -> FeedbackQuestionRead:
     return FeedbackQuestionRead(
         id=question.id,
         question_key=question.question_key,
@@ -79,6 +82,11 @@ def question_read(question: FeedbackQuestion) -> FeedbackQuestionRead:
             else None
         ),
         metric_key=MetricKey(question.metric_key) if question.metric_key else None,
+        has_answers=(
+            question.question_key in answered_keys
+            if answered_keys is not None
+            else False
+        ),
     )
 
 
@@ -152,10 +160,6 @@ def validate_answers(
     ]
     if missing:
         raise HTTPException(422, f"Required feedback is missing: {', '.join(missing)}")
-    if any(
-        question.question_type == "TEXT" for question in question_map.values()
-    ) and not any(text is not None for _, text in answers.values()):
-        raise HTTPException(422, "Provide at least one written feedback response")
     return answers
 
 
@@ -255,6 +259,21 @@ def overall_rating(submission: FeedbackSubmission) -> float | None:
 
 
 def summary(submission: FeedbackSubmission) -> FeedbackSubmissionSummary:
+    written_answer = next(
+        (
+            answer.text_value
+            for answer in sorted(
+                submission.answers, key=lambda item: item.question.position
+            )
+            if answer.text_value
+        ),
+        None,
+    )
+    written_excerpt = (
+        written_answer
+        if written_answer is None or len(written_answer) <= 240
+        else f"{written_answer[:237].rstrip()}…"
+    )
     return FeedbackSubmissionSummary(
         id=submission.id,
         user_id=submission.user_id,
@@ -264,6 +283,7 @@ def summary(submission: FeedbackSubmission) -> FeedbackSubmissionSummary:
         role_label=ROLE_LABELS[submission.role_code],
         form_version=submission.form_version.version,
         overall_rating=overall_rating(submission),
+        written_excerpt=written_excerpt,
         submitted_at=submission.submitted_at,
     )
 
@@ -283,12 +303,15 @@ async def settings(db: AsyncSession) -> FeedbackSettingsRead:
         raise HTTPException(503, "No feedback form has been published")
     draft = await repo.draft_form(db)
     editable = draft or published
+    answered_keys = await repo.answered_question_keys(db)
     return FeedbackSettingsRead(
         published_version=published.version,
         editable_version=editable.version,
         has_unpublished_changes=draft is not None,
         published_at=published.published_at,
-        questions=[question_read(q) for q in editable.questions],
+        questions=[
+            question_read(q, answered_keys=answered_keys) for q in editable.questions
+        ],
     )
 
 
@@ -336,7 +359,26 @@ async def save_settings(
                 )
             )
             await db.flush()
+        answered_keys = await repo.answered_question_keys(db)
+        published_by_key = {
+            question.question_key: question for question in published.questions
+        }
         for item in data.questions:
+            previous = (
+                published_by_key.get(item.question_key) if item.question_key else None
+            )
+            semantic_change = previous is not None and (
+                previous.prompt != item.prompt
+                or previous.question_type != item.question_type.value
+                or previous.metric_key
+                != (item.metric_key.value if item.metric_key else None)
+            )
+            if (
+                previous is not None
+                and previous.question_key in answered_keys
+                and semantic_change
+            ):
+                item = item.model_copy(update={"question_key": uuid.uuid4()})
             db.add(new_question(draft.id, item))
         await emit(
             db,
@@ -387,11 +429,47 @@ def average(values: list[int]) -> float | None:
     return round(sum(values) / len(values), 2) if values else None
 
 
-async def analytics(db: AsyncSession) -> FeedbackAnalytics:
-    submissions = await repo.all_submissions(db)
+async def analytics(
+    db: AsyncSession,
+    *,
+    submitted_from: datetime | None = None,
+    submitted_to: datetime | None = None,
+    question_search: str | None = None,
+    sort_order: str = "position",
+    role_code: str | None = None,
+) -> FeedbackAnalytics:
+    submissions = await repo.all_filtered_submissions(
+        db,
+        search=None,
+        role_code=role_code,
+        submitted_from=submitted_from,
+        submitted_to=submitted_to,
+    )
+    published = await repo.current_form(db)
+    active_questions = [
+        question
+        for question in (published.questions if published else [])
+        if question.is_active
+    ]
     metric_values: dict[str, list[int]] = defaultdict(list)
-    rating_groups: dict[uuid.UUID, dict] = {}
-    written_groups: dict[uuid.UUID, dict] = {}
+    rating_groups: dict[uuid.UUID, dict] = {
+        question.question_key: {
+            "prompt": question.prompt,
+            "values": [],
+            "position": question.position,
+        }
+        for question in active_questions
+        if question.question_type == "RATING"
+    }
+    written_groups: dict[uuid.UUID, dict] = {
+        question.question_key: {
+            "prompt": question.prompt,
+            "responses": 0,
+            "position": question.position,
+        }
+        for question in active_questions
+        if question.question_type == "TEXT"
+    }
     role_values: dict[str, list[int]] = defaultdict(list)
     role_counts: Counter[str] = Counter()
     trends: Counter[str] = Counter()
@@ -405,12 +483,11 @@ async def analytics(db: AsyncSession) -> FeedbackAnalytics:
             if answer.text_value is not None:
                 has_written_answer = True
                 question = answer.question
-                group = written_groups.setdefault(
+                group = written_groups.get(
                     question.question_key,
-                    {"prompt": question.prompt, "responses": 0},
                 )
-                group["prompt"] = question.prompt
-                group["responses"] += 1
+                if group is not None:
+                    group["responses"] += 1
                 continue
             if answer.rating_value is None:
                 continue
@@ -418,12 +495,11 @@ async def analytics(db: AsyncSession) -> FeedbackAnalytics:
             all_ratings.append(answer.rating_value)
             if question.metric_key:
                 metric_values[question.metric_key].append(answer.rating_value)
-            group = rating_groups.setdefault(
+            group = rating_groups.get(
                 question.question_key,
-                {"prompt": question.prompt, "values": []},
             )
-            group["prompt"] = question.prompt
-            group["values"].append(answer.rating_value)
+            if group is not None:
+                group["values"].append(answer.rating_value)
         if has_written_answer:
             written_respondents += 1
         role_values[submission.role_code].extend(all_ratings)
@@ -431,32 +507,45 @@ async def analytics(db: AsyncSession) -> FeedbackAnalytics:
         RatingDistribution(
             question_key=key,
             prompt=value["prompt"],
+            position=value["position"],
             average=average(value["values"]),
             responses=len(value["values"]),
             distribution={score: value["values"].count(score) for score in range(1, 6)},
         )
         for key, value in rating_groups.items()
     ]
-    ratings.sort(key=lambda row: row.prompt)
+    if question_search:
+        needle = question_search.casefold()
+        ratings = [row for row in ratings if needle in row.prompt.casefold()]
+    ratings.sort(
+        key=(
+            (lambda row: row.responses)
+            if sort_order == "responses"
+            else (lambda row: rating_groups[row.question_key]["position"])
+        ),
+        reverse=sort_order == "responses",
+    )
+    written = [
+        WrittenQuestionSummary(
+            question_key=key,
+            prompt=value["prompt"],
+            position=value["position"],
+            responses=value["responses"],
+        )
+        for key, value in written_groups.items()
+    ]
+    written.sort(key=lambda row: written_groups[row.question_key]["position"])
     return FeedbackAnalytics(
         total_submissions=len(submissions),
+        respondents=len({submission.user_id for submission in submissions}),
+        active_questions=len(active_questions),
         written_respondents=written_respondents,
         average_overall=average(metric_values["OVERALL"]),
         average_usability=average(metric_values["USABILITY"]),
         average_features=average(metric_values["FEATURES"]),
         average_performance=average(metric_values["PERFORMANCE"]),
         ratings=ratings,
-        written=sorted(
-            [
-                WrittenQuestionSummary(
-                    question_key=key,
-                    prompt=value["prompt"],
-                    responses=value["responses"],
-                )
-                for key, value in written_groups.items()
-            ],
-            key=lambda row: row.prompt,
-        ),
+        written=written,
         roles=[
             RoleComparison(
                 role_code=role,
@@ -472,6 +561,31 @@ async def analytics(db: AsyncSession) -> FeedbackAnalytics:
             for date, count in sorted(trends.items())
         ],
     )
+
+
+async def delete_submission(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    identifier: uuid.UUID,
+    *,
+    owner_only: bool,
+) -> None:
+    if not owner_only:
+        actor.require("feedback.delete")
+    async with write(db):
+        row = await repo.get_submission_for_delete(
+            db, identifier, user_id=actor.user_id if owner_only else None
+        )
+        if row is None:
+            raise HTTPException(404, "Feedback submission not found")
+        await emit(
+            db,
+            actor,
+            "feedback_submission",
+            identifier,
+            "deleted_by_owner" if owner_only else "deleted_by_administrator",
+        )
+        await db.delete(row)
 
 
 def qualitative_read(answer: FeedbackAnswer) -> QualitativeAnswerRead:
@@ -533,6 +647,164 @@ def spreadsheet_safe(value: str) -> str:
     if value.startswith(("=", "+", "-", "@", "\t", "\r")):
         return f"'{value}"
     return value
+
+
+def export_table(
+    submissions: list[FeedbackSubmission],
+    view: str,
+    *,
+    search: str | None = None,
+) -> tuple[list[str], list[list[object]]]:
+    needle = search.casefold() if search else None
+    if view == "summary":
+        groups: dict[tuple[uuid.UUID, str], list[int]] = defaultdict(list)
+        for submission in submissions:
+            for answer in submission.answers:
+                if answer.rating_value is None:
+                    continue
+                prompt = answer.question.prompt
+                if needle and needle not in prompt.casefold():
+                    continue
+                groups[(answer.question.question_key, prompt)].append(
+                    answer.rating_value
+                )
+        headers = [
+            "question_key",
+            "question_text",
+            "rating",
+            "response_count",
+            "percentage",
+            "total_valid_responses",
+        ]
+        rows: list[list[object]] = []
+        for (key, prompt), values in sorted(
+            groups.items(), key=lambda item: item[0][1]
+        ):
+            total = len(values)
+            for rating in range(1, 6):
+                count = values.count(rating)
+                rows.append(
+                    [
+                        str(key),
+                        spreadsheet_safe(prompt),
+                        rating,
+                        count,
+                        round(count * 100 / total, 2),
+                        total,
+                    ]
+                )
+        return headers, rows
+    if view == "question":
+        headers = [
+            "submission_id",
+            "question_key",
+            "question_text",
+            "response",
+            "respondent_name",
+            "respondent_email",
+            "role",
+            "submitted_at",
+        ]
+        rows = []
+        for submission in submissions:
+            for answer in sorted(
+                submission.answers, key=lambda item: item.question.position
+            ):
+                if answer.text_value is None:
+                    continue
+                if needle and needle not in (
+                    f"{answer.question.prompt} {answer.text_value}".casefold()
+                ):
+                    continue
+                rows.append(
+                    [
+                        str(submission.id),
+                        str(answer.question.question_key),
+                        spreadsheet_safe(answer.question.prompt),
+                        spreadsheet_safe(answer.text_value),
+                        spreadsheet_safe(user_name(submission)),
+                        spreadsheet_safe(submission.user.email),
+                        ROLE_LABELS[submission.role_code],
+                        submission.submitted_at.isoformat(),
+                    ]
+                )
+        return headers, rows
+
+    questions: list[tuple[uuid.UUID, str]] = []
+    seen: set[uuid.UUID] = set()
+    for submission in submissions:
+        for answer in sorted(
+            submission.answers, key=lambda item: item.question.position
+        ):
+            key = answer.question.question_key
+            if key not in seen:
+                seen.add(key)
+                questions.append((key, answer.question.prompt))
+    headers = [
+        "submission_id",
+        "respondent_id",
+        "respondent_name",
+        "respondent_email",
+        "role",
+        "form_version",
+        "submitted_at",
+        *[prompt for _, prompt in questions],
+    ]
+    rows = []
+    for submission in submissions:
+        answers = {
+            answer.question.question_key: (
+                answer.rating_value
+                if answer.rating_value is not None
+                else spreadsheet_safe(answer.text_value or "")
+            )
+            for answer in submission.answers
+        }
+        rows.append(
+            [
+                str(submission.id),
+                str(submission.user_id),
+                spreadsheet_safe(user_name(submission)),
+                spreadsheet_safe(submission.user.email),
+                ROLE_LABELS[submission.role_code],
+                submission.form_version.version,
+                submission.submitted_at.isoformat(),
+                *[answers.get(key, "") for key, _ in questions],
+            ]
+        )
+    return [spreadsheet_safe(header) for header in headers], rows
+
+
+def tabular_csv(headers: list[str], rows: list[list[object]]) -> bytes:
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream)
+    writer.writerow(headers)
+    writer.writerows(rows)
+    return stream.getvalue().encode("utf-8-sig")
+
+
+def tabular_xlsx(
+    headers: list[str], rows: list[list[object]], *, sheet_name: str
+) -> bytes:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = sheet_name
+    sheet.freeze_panes = "A2"
+    sheet.append(headers)
+    for cell in sheet[1]:
+        font = copy(cell.font)
+        font.bold = True
+        cell.font = font
+    for row in rows:
+        sheet.append(row)
+    for column in sheet.columns:
+        letter = column[0].column_letter
+        sheet.column_dimensions[letter].width = min(
+            48, max(12, max(len(str(cell.value or "")) for cell in column) + 2)
+        )
+    stream = io.BytesIO()
+    workbook.save(stream)
+    return stream.getvalue()
 
 
 def csv_export(submissions: list[FeedbackSubmission]) -> bytes:
