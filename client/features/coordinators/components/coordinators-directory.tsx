@@ -1,11 +1,9 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import Image from "next/image"
+import { useState } from "react"
 import { Search } from "lucide-react"
 
 import { ListEmptyState } from "@/components/empty-state"
-import { Card, CardContent } from "@/components/ui/card"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
@@ -15,96 +13,55 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useQuery } from "@tanstack/react-query"
+import { Button } from "@/components/ui/button"
+import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import {
-  coordinators,
-  type Coordinator,
-} from "@/features/coordinators/data/coordinators"
-
-const dzongkhags = [
-  ...new Set(coordinators.map((person) => person.dzongkhag)),
-].sort()
-const organizations = [
-  ...new Set(
-    coordinators.flatMap((person) =>
-      person.organization ? [person.organization] : []
-    )
-  ),
-].sort()
-
-const dzongkhagItems = [
-  { value: "all", label: "All dzongkhags" },
-  ...dzongkhags.map((name) => ({ value: name, label: name })),
-]
-const organizationItems = [
-  { value: "all", label: "All organizations / institutions" },
-  ...organizations.map((name) => ({ value: name, label: name })),
-]
-
-function CoordinatorCard({ person }: { person: Coordinator }) {
-  return (
-    <li>
-      <article aria-labelledby={`coordinator-${person.id}`} className="h-full">
-        <Card className="h-full gap-0 overflow-hidden rounded-2xl border border-[#e8e0d6] bg-white py-0 text-[#29231d] shadow-none ring-0">
-          <div className="relative aspect-[4/3] w-full overflow-hidden">
-            <Image
-              src={person.image}
-              alt={`Portrait of ${person.name}`}
-              fill
-              sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-              className="object-cover object-center"
-            />
-          </div>
-          <CardContent className="flex flex-1 flex-col px-5 pt-5 pb-6">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h3
-                id={`coordinator-${person.id}`}
-                className="text-lg font-semibold"
-              >
-                {person.name}
-              </h3>
-              <span className="rounded-full border border-[#e8e0d6] px-2.5 py-0.5 text-xs">
-                {person.role}
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-[#625950]">{person.location}</p>
-            <blockquote className="mt-6 border-t border-[#e8e0d6] pt-5 text-sm leading-6">
-              <span
-                aria-hidden="true"
-                className="block font-serif text-4xl leading-none text-primary-text"
-              >
-                “
-              </span>
-              <p className="mt-1">{person.quote}</p>
-            </blockquote>
-          </CardContent>
-        </Card>
-      </article>
-    </li>
-  )
-}
+  listPublicCoordinators,
+  directoryOptions,
+} from "@/features/public-coordinators/api/directory-api"
+import { CoordinatorCard } from "@/features/public-coordinators/components/coordinator-card"
 
 export function CoordinatorsDirectory() {
   const [search, setSearch] = useState("")
   const [dzongkhag, setDzongkhag] = useState("all")
   const [organization, setOrganization] = useState("all")
 
-  const visible = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase()
-    return coordinators.filter((person) => {
-      const matchesSearch =
-        !query ||
-        [person.name, person.organization ?? "", person.location].some(
-          (value) => value.toLocaleLowerCase().includes(query)
-        )
-      return (
-        matchesSearch &&
-        (dzongkhag === "all" || person.dzongkhag === dzongkhag) &&
-        (organization === "all" || person.organization === organization)
-      )
-    })
-  }, [search, dzongkhag, organization])
+  const [page, setPage] = useState(1)
+  const term = useDebouncedValue(search.trim())
+  const params = new URLSearchParams({ page: String(page), page_size: "12" })
+  if (term) params.set("search", term)
+  if (dzongkhag !== "all") params.set("dzongkhag", dzongkhag)
+  if (organization !== "all") params.set("organization", organization)
+  const query = useQuery({
+    queryKey: ["public-coordinator-directory", params.toString()],
+    queryFn: ({ signal }) => listPublicCoordinators(params, signal),
+    staleTime: 0,
+    refetchInterval: 30000,
+  })
+  const options = useQuery({
+    queryKey: ["public-coordinator-directory", "options"],
+    queryFn: ({ signal }) => directoryOptions(signal),
+    staleTime: 0,
+  })
+  const dzongkhagItems = [
+    { value: "all", label: "All dzongkhags" },
+    ...(options.data?.dzongkhags ?? []).map((name) => ({
+      value: name,
+      label: name,
+    })),
+  ]
+  const organizationItems = [
+    { value: "all", label: "All organizations / institutions" },
+    ...(options.data?.organizations ?? []).map((name) => ({
+      value: name,
+      label: name,
+    })),
+  ]
+  const visible = query.data?.data ?? []
 
   function clearFilters() {
+    setPage(1)
     setSearch("")
     setDzongkhag("all")
     setOrganization("all")
@@ -147,7 +104,10 @@ export function CoordinatorsDirectory() {
                   id="coordinator-search"
                   type="search"
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    setSearch(event.target.value)
+                    setPage(1)
+                  }}
                   placeholder="Search by name or organization / institution"
                   aria-label="Search by name or organization / institution"
                   className="border bg-white pl-10"
@@ -158,7 +118,10 @@ export function CoordinatorsDirectory() {
               <Select
                 items={dzongkhagItems}
                 value={dzongkhag}
-                onValueChange={(value) => setDzongkhag(value ?? "all")}
+                onValueChange={(value) => {
+                  setDzongkhag(value ?? "all")
+                  setPage(1)
+                }}
               >
                 <SelectTrigger
                   id="coordinator-dzongkhag"
@@ -180,7 +143,10 @@ export function CoordinatorsDirectory() {
               <Select
                 items={organizationItems}
                 value={organization}
-                onValueChange={(value) => setOrganization(value ?? "all")}
+                onValueChange={(value) => {
+                  setOrganization(value ?? "all")
+                  setPage(1)
+                }}
               >
                 <SelectTrigger
                   id="coordinator-organization"
@@ -205,10 +171,31 @@ export function CoordinatorsDirectory() {
           {visible.length}{" "}
           {visible.length === 1 ? "coordinator" : "coordinators"} found
         </p>
-        {visible.length > 0 ? (
+        {options.isError && (
+          <div role="alert" className="mt-4 text-sm">
+            <p>Filter options could not be loaded.</p>
+            <Button variant="outline" onClick={() => void options.refetch()}>
+              Retry filters
+            </Button>
+          </div>
+        )}
+        {query.isPending ? (
+          <p role="status" className="mt-6">
+            Loading coordinators…
+          </p>
+        ) : query.isError ? (
+          <div role="alert" className="mt-6 space-y-3">
+            <p>Coordinator profiles could not be loaded.</p>
+            <Button variant="outline" onClick={() => void query.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : visible.length > 0 ? (
           <ul className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
             {visible.map((person) => (
-              <CoordinatorCard key={person.id} person={person} />
+              <li key={person.id}>
+                <CoordinatorCard person={person} />
+              </li>
             ))}
           </ul>
         ) : (
@@ -221,6 +208,27 @@ export function CoordinatorsDirectory() {
             )}
             onReset={clearFilters}
           />
+        )}
+        {query.isSuccess && (query.data.meta.total_pages > 1 || page > 1) && (
+          <div className="mt-6 flex items-center justify-center gap-4">
+            <Button
+              variant="outline"
+              disabled={page <= 1 || query.isFetching}
+              onClick={() => setPage((p) => p - 1)}
+            >
+              Previous
+            </Button>
+            <p className="text-sm">
+              Page {page} of {Math.max(page, query.data.meta.total_pages)}
+            </p>
+            <Button
+              variant="outline"
+              disabled={!query.data.meta.has_next || query.isFetching}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </Button>
+          </div>
         )}
       </div>
     </section>

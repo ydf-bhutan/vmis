@@ -40,6 +40,7 @@ from app.modules.organizations.routers import router as organizations_router
 from app.modules.permissions.routers import router as permissions_router
 from app.modules.portfolio_records.routers import router as portfolio_records_router
 from app.modules.portfolios.routers import router as portfolios_router
+from app.modules.public_coordinators.routers import router as public_coordinators_router
 from app.modules.qualifications.routers import router as qualifications_router
 from app.modules.resource_categories.routers import router as resource_categories_router
 from app.modules.resources.routers.public import router as public_resources_router
@@ -100,6 +101,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+
 app.include_router(users_router)
 app.include_router(announcements_router)
 app.include_router(account_router)
@@ -126,6 +128,7 @@ app.include_router(files_router)
 app.include_router(organizations_router)
 app.include_router(volunteer_onboarding_router)
 app.include_router(coordinators_router)
+app.include_router(public_coordinators_router)
 app.include_router(emails_router)
 app.include_router(notifications_router)
 app.include_router(onboarding_router)

@@ -39,6 +39,15 @@ type DashboardPage = {
 
 const dashboardPages: DashboardPage[] = [
   {
+    route: "/dashboard/public-coordinators",
+    title: "Public Coordinator Directory",
+    details: "Public profile",
+  },
+  {
+    route: "/dashboard/my-public-coordinator-profile",
+    title: "My public coordinator profile",
+  },
+  {
     route: "/dashboard/portfolio-review-settings",
     title: "Skills & Achievement Verification",
   },

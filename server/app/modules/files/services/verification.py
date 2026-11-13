@@ -61,7 +61,11 @@ async def verify_object(
     )
     if detected != mime or detected not in policy.allowed_mime_types:
         raise HTTPException(422, "Declared and detected file types do not match")
-    if file.purpose in {"USER_AVATAR", "ORGANIZATION_LOGO"}:
+    if file.purpose in {
+        "USER_AVATAR",
+        "ORGANIZATION_LOGO",
+        "COORDINATOR_PUBLIC_PORTRAIT",
+    }:
         content = await storage.get_object_range(
             file.bucket, key, info.size_bytes, etag=info.etag
         )

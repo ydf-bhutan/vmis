@@ -20,6 +20,7 @@ def register_models() -> None:
         "portfolio_records",
         "volunteer_terms",
         "coordinators",
+        "public_coordinators",
         "onboarding",
         "emails",
         "notifications",

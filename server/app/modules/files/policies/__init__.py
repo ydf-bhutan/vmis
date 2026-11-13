@@ -46,6 +46,18 @@ class UploadPolicyRegistry:
                 allow_multipart=False,
                 download_disposition="inline",
             ),
+            "COORDINATOR_PUBLIC_PORTRAIT": UploadPolicy(
+                "COORDINATOR_PUBLIC_PORTRAIT",
+                min(
+                    5 * 1024**2,
+                    settings.file_image_max_size_bytes,
+                    settings.file_max_upload_size_bytes,
+                ),
+                images,
+                extensions,
+                allow_multipart=False,
+                download_disposition="inline",
+            ),
             "USER_AVATAR": UploadPolicy(
                 "USER_AVATAR",
                 min(

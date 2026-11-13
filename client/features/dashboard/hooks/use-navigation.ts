@@ -1,5 +1,7 @@
 "use client"
 
+import { useQuery } from "@tanstack/react-query"
+import { publicCoordinatorEligibility } from "@/features/public-coordinators/api/directory-api"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
@@ -21,7 +23,15 @@ export function useNavigation() {
   const permissions = new Set(access.isError ? [] : access.permissions)
   const membershipReview =
     directory.data?.policies.membership_requires_verification === true
+  const eligibility = useQuery({
+    queryKey: ["public-coordinators", "eligibility", user.data?.id],
+    queryFn: ({ signal }) => publicCoordinatorEligibility(signal),
+    enabled: !!user.data?.id,
+    retry: false,
+    staleTime: 0,
+  })
   const visible = (item: Parameters<typeof navigationItemVisible>[0]) =>
+    (!item.publicCoordinatorOwner || eligibility.data === true) &&
     navigationItemVisible(item, permissions, membershipReview)
   const groups = navigationGroups
     .map((group) => ({
