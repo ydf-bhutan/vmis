@@ -106,7 +106,7 @@ Existing `/admin/emails` retry/cancel remains authoritative for email jobs. Insp
 
 ## Verification
 
-The plan is recorded in [notification-migration-plan.md](notification-migration-plan.md). Native API contracts/examples are in [Notifications API](../vmis-api-docs/notifications/README.md).
+Native API contracts/examples are in [Notifications API](../vmis-api-docs/notifications/README.md).
 
 Regression tests run against a migrated disposable local PostgreSQL database with Countries/Bhutan fixtures. Coverage includes channel combinations, idempotency/rollback, owner-only APIs, preferences, late suppression, broker claims, workflow fanout, existing invitation/recovery/verification, email concurrency/quota, managed lifecycle, and actual local TLS SMTP.
 

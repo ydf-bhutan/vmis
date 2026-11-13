@@ -40,6 +40,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "volunteer-consents": ["", ":id"],
   "organization-memberships": ["", ":id"],
   "onboarding-settings": [""],
+  "assistant-settings": [""],
   "portfolio-review-settings": [""],
   events: [
     "",
@@ -110,6 +111,8 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
           : [`${catalog}.read`],
     }
   switch (section) {
+    case "assistant-settings":
+      return { all: ["assistant.settings.read"] }
     case "portfolio-review-settings":
       return { all: ["portfolio_records.settings.read"] }
     case "my-skills-achievements":

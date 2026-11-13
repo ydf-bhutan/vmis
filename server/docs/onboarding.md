@@ -43,20 +43,20 @@ The full operation list is in [onboarding-api-reference.md](onboarding-api-refer
 These are provisional operational defaults, not a claim about an approved YDF policy.
 Confirm them with the responsible business owner before production rollout.
 
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| ONBOARDING_CONSENT_POLICY | ALL | ALL, UNDER_AGE or NONE; ALL requires verified consent for every Volunteer. |
-| ONBOARDING_CONSENT_AGE_THRESHOLD | 18 | UNDER_AGE threshold; age uses birthday month/day and Asia/Thimphu calendar date. Unknown age requires consent. |
-| ORGANIZATION_MEMBERSHIP_REQUIRES_VERIFICATION | true | Affiliation starts PENDING; authorized review activates it. false activates on submission. |
-| ONBOARDING_ALLOW_INDEPENDENT_VOLUNTEERS | false | Participation normally requires a primary ACTIVE affiliation to an ACTIVE canonical organization. |
-| ONBOARDING_CONSENT_FALLBACK | ADMIN | ADMIN or ADMIN_AND_AREA. Area fallback applies only without an eligible Cluster Coordinator and within the assigned area. |
-| ONBOARDING_AREA_CAN_REVIEW_ORGANIZATIONS | false | Optional area-scoped organization proposal approval; Admin review remains default. |
-| ONBOARDING_ALLOW_MULTIPLE_COORDINATORS | false | One active coordinator per organization/area by default; enabling allows secondary coordinators, with one active primary. |
-| ONBOARDING_REQUIRE_COORDINATOR_DOCUMENTS | false | Supporting coordinator document optional by default. |
-| ONBOARDING_REQUIRE_VERIFIED_EMAIL_FOR_APPLICATIONS | true | Coordinator submission and approval require verified email by default. |
-| ONBOARDING_ALLOW_MANUAL_COORDINATOR_ASSIGNMENT | false | Controlled Admin exception to application-based appointment. |
-| EMAIL_VERIFICATION_TTL_SECONDS | 3600 | Expiry of the one-time email challenge; request cooldown is 60 seconds. |
-| EMAIL_VERIFICATION_DEBUG_TOKENS | false | Token returned only with explicit opt-in and APP_ENV=development; rejected outside development. |
+| Setting                                            | Default | Meaning                                                                                                                   |
+| -------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
+| ONBOARDING_CONSENT_POLICY                          | ALL     | ALL, UNDER_AGE or NONE; ALL requires verified consent for every Volunteer.                                                |
+| ONBOARDING_CONSENT_AGE_THRESHOLD                   | 18      | UNDER_AGE threshold; age uses birthday month/day and Asia/Thimphu calendar date. Unknown age requires consent.            |
+| ORGANIZATION_MEMBERSHIP_REQUIRES_VERIFICATION      | true    | Affiliation starts PENDING; authorized review activates it. false activates on submission.                                |
+| ONBOARDING_ALLOW_INDEPENDENT_VOLUNTEERS            | false   | Participation normally requires a primary ACTIVE affiliation to an ACTIVE canonical organization.                         |
+| ONBOARDING_CONSENT_FALLBACK                        | ADMIN   | ADMIN or ADMIN_AND_AREA. Area fallback applies only without an eligible Cluster Coordinator and within the assigned area. |
+| ONBOARDING_AREA_CAN_REVIEW_ORGANIZATIONS           | false   | Optional area-scoped organization proposal approval; Admin review remains default.                                        |
+| ONBOARDING_ALLOW_MULTIPLE_COORDINATORS             | false   | One active coordinator per organization/area by default; enabling allows secondary coordinators, with one active primary. |
+| ONBOARDING_REQUIRE_COORDINATOR_DOCUMENTS           | false   | Supporting coordinator document optional by default.                                                                      |
+| ONBOARDING_REQUIRE_VERIFIED_EMAIL_FOR_APPLICATIONS | true    | Coordinator submission and approval require verified email by default.                                                    |
+| ONBOARDING_ALLOW_MANUAL_COORDINATOR_ASSIGNMENT     | false   | Controlled Admin exception to application-based appointment.                                                              |
+| EMAIL_VERIFICATION_TTL_SECONDS                     | 3600    | Expiry of the one-time email challenge; request cooldown is 60 seconds.                                                   |
+| EMAIL_VERIFICATION_DEBUG_TOKENS                    | false   | Token returned only with explicit opt-in and APP_ENV=development; rejected outside development.                           |
 
 ## Accounts and email verification
 
@@ -299,7 +299,6 @@ approval. Rollback injection checks role/assignment/status/audit and file promot
 atomicity. These tests do not validate the configured production/application database,
 live RustFS, real Google account delivery or Bruno/Postman GUI interaction.
 
-See [onboarding-implementation-report.md](onboarding-implementation-report.md) for
-the final verification results and 25-item implementation inventory. Exact YDF age,
-independent affiliation, reviewer delegation and staffing rules remain settings;
-events and other activity/reporting modules shown in Flow.pdf belong to later work.
+Exact YDF age, independent affiliation, reviewer delegation and staffing policies
+remain configurable; confirm approved requirements before changing defaults.
+Events and reporting use their own [domain contract](events-api.md).

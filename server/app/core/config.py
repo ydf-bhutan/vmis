@@ -47,6 +47,24 @@ class Settings(BaseSettings):
     libreoffice_path: str | None = None
     account_action_token_hours: int = Field(default=24, ge=1, le=168)
 
+    # Provider credentials and custom endpoints are deployment configuration,
+    # never returned by the assistant settings API.
+    vimo_openai_api_key: SecretStr | None = Field(default=None, repr=False)
+    vimo_credential_encryption_key: SecretStr | None = Field(
+        default=None, repr=False, min_length=32
+    )
+    vimo_anthropic_api_key: SecretStr | None = Field(default=None, repr=False)
+    vimo_gemini_api_key: SecretStr | None = Field(default=None, repr=False)
+    vimo_compatible_api_key: SecretStr | None = Field(default=None, repr=False)
+    vimo_compatible_base_url: str | None = None
+    vimo_ollama_base_url: str = "http://127.0.0.1:11434"
+    vimo_chat_requests_per_minute: int = Field(default=20, ge=1, le=500)
+    vimo_max_active_streams: int = Field(default=50, ge=1, le=10000)
+    vimo_redis_max_connections: int = Field(default=50, ge=1, le=10000)
+    vimo_stream_namespace: str = Field(default="vmis", pattern=r"^[a-zA-Z0-9_-]{1,40}$")
+    vimo_http_max_connections: int = Field(default=100, ge=1, le=10000)
+    vimo_http_max_keepalive_connections: int = Field(default=20, ge=0, le=10000)
+
     onboarding_consent_policy: Literal["ALL", "UNDER_AGE", "NONE"] = "ALL"
     onboarding_consent_age_threshold: int = Field(default=18, ge=1, le=100)
     organization_membership_requires_verification: bool = True

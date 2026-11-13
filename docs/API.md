@@ -1,5 +1,13 @@
 # API architecture and integration
 
+## Vimo general chat
+
+`POST /api/v1/assistant/chat/stream` requires a current bearer token and accepts a bounded list of user/assistant text messages. It streams SSE events `start`, `thinking`, `delta`, `name_proposal`, `done` and sanitized `error`; comments are keep-alives. Thinking events contain provider-supplied text when available. User tools can search permitted accounts and prepare a name proposal; names and usernames in search results are sent to the selected provider. The client sends conversation history; it is not stored by this API.
+
+`POST /api/v1/assistant/name-proposals/{id}/approve` requires `users.update` and `roles.assign`, proposal ownership, current target scope and an unexpired, unchanged proposal. It applies the name through the existing audited update service. `POST /api/v1/assistant/name-proposals/{id}/reject` requires the originating authenticated user. Decisions are idempotent for the same outcome; proposals expire after ten minutes. Apply migration `20261105_0089`.
+
+`GET` and `PUT /api/v1/admin/assistant-settings` require `assistant.settings.read` and `assistant.settings.update`, respectively. The singleton uses optimistic versioning; updates accept `version`, `provider`, `model`, `enabled`, and an optional write-only `api_key` or `clear_api_key`. `edit_provider` and `edit_model` can save another provider's configuration; `activate` chooses whether to make it active. The response lists saved provider models and credential status, never secrets. Generic custom endpoints remain server environment configuration. See [Vimo setup](../client/features/assistant/README.md). Apply migrations through `20261104_0088`; configured provider availability must be verified separately.
+
 Public account-registration requests create new accounts only and reject unknown
 fields, including account-mode flags. Duplicate identifiers return 409; existing
 users sign in through `/api/v1/auth/login`. Email confirmation establishes a
@@ -51,7 +59,7 @@ The website uses the anonymous `/api/v1/public/resources` list, `/categories`, `
 | Files                                           | [file routes](../server/app/modules/files/routers); registration/avatar/artwork and domain document controls                                                |
 | Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [onboarding audit](../server/app/modules/onboarding/routers/audit.py); notifications/audit UI |
 
-Paths are principally under `/api/v1`. Owner, admin and coordinator variants have distinct contracts. Event management, registration, attendance and post-completion event-report endpoints are implemented; service-hour endpoints are not. There is no server Vimo endpoint.
+Paths are principally under `/api/v1`. Owner, admin and coordinator variants have distinct contracts. Event management, registration, attendance and post-completion event-report endpoints are implemented; service-hour endpoints are not. Vimo's chat and user tools are described above.
 
 ## Client transport
 

@@ -1,0 +1,136 @@
+import { refreshAccessToken } from "@/features/auth/api/auth-api"
+import {
+  clearAccessToken,
+  getAccessToken,
+} from "@/features/auth/lib/access-token"
+import { getApiBaseUrl } from "@/lib/api/http"
+
+export type ChatTurn = { role: "user" | "assistant"; content: string }
+export type NameProposal = {
+  proposal_id: string
+  username: string
+  current_name: string
+  proposed_name: string
+  expires_at: string
+}
+
+export async function streamChat(
+  messages: ChatTurn[],
+  signal: AbortSignal,
+  onText: (text: string) => void,
+  onThinking?: (text: string) => void,
+  onProposal?: (proposal: NameProposal) => void
+): Promise<void> {
+  async function send(token: string) {
+    return fetch(`${getApiBaseUrl()}/api/v1/assistant/chat/stream`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ messages }),
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    })
+  }
+  let token = getAccessToken() ?? (await refreshAccessToken())
+  let response = await send(token)
+  if (response.status === 401 && !signal.aborted) {
+    if (getAccessToken() !== token)
+      throw new Error("Your session changed. Please try again.")
+    clearAccessToken()
+    token = await refreshAccessToken()
+    response = await send(token)
+    if (response.status === 401 && getAccessToken() === token)
+      clearAccessToken()
+  }
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null)
+    const detail =
+      body && typeof body === "object" && "detail" in body ? body.detail : null
+    throw new Error(
+      typeof detail === "string"
+        ? detail
+        : "Could not start the conversation. Please try again."
+    )
+  }
+  if (
+    !response.body ||
+    !response.headers.get("content-type")?.includes("text/event-stream")
+  )
+    throw new Error("The response stream is unavailable.")
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  let completed = false
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      buffer = buffer.replace(/\r\n/g, "\n")
+      if (buffer.length > 262144)
+        throw new Error("The response stream is invalid.")
+      let end: number
+      while ((end = buffer.indexOf("\n\n")) >= 0) {
+        const frame = buffer.slice(0, end)
+        buffer = buffer.slice(end + 2)
+        const kind = frame
+          .split("\n")
+          .find((line) => line.startsWith("event:"))
+          ?.slice(6)
+          .trim()
+        const data = frame
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n")
+        if (!data) continue
+        let payload: {
+          text?: unknown
+          message?: unknown
+          proposal_id?: unknown
+          username?: unknown
+          current_name?: unknown
+          proposed_name?: unknown
+          expires_at?: unknown
+        }
+        try {
+          payload = JSON.parse(data) as typeof payload
+        } catch {
+          throw new Error("The response stream is invalid.")
+        }
+        if (kind === "delta" && typeof payload.text === "string")
+          onText(payload.text)
+        if (kind === "thinking" && typeof payload.text === "string")
+          onThinking?.(payload.text)
+        if (
+          kind === "name_proposal" &&
+          typeof payload.proposal_id === "string" &&
+          typeof payload.username === "string" &&
+          typeof payload.current_name === "string" &&
+          typeof payload.proposed_name === "string" &&
+          typeof payload.expires_at === "string"
+        )
+          onProposal?.(payload as NameProposal)
+        if (kind === "error")
+          throw new Error(
+            typeof payload.message === "string"
+              ? payload.message
+              : "The response failed."
+          )
+        if (kind === "done") {
+          completed = true
+          return
+        }
+      }
+    }
+    if (!completed)
+      throw new Error("The response was interrupted. Please try again.")
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+}

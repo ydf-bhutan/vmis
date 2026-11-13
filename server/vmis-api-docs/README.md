@@ -32,8 +32,7 @@ the checked-in runnable collection is Bruno/OpenCollection YAML.
 The **GNH Pillars**, **SDGs**, and **Focus Areas** folders contain authenticated
 catalog CRUD requests. Lists support search, active-state filtering, pagination,
 and catalog ordering; these APIs do not expose internal codes or SDG goal numbers. See the [shared API contract](../docs/gnh-sdg-api.md)
-and [implementation report](../docs/gnh-sdg-implementation-report.md) for ERD
-fields, permissions, payloads, lifecycle, errors, and migration setup.
+for fields, permissions, payloads, lifecycle, errors and migration setup.
 Each folder documents the Login/Me workflow and points to **auth** and **roles and permissions** for granting the required catalog permission codes. The `Focus
 Areas` API backs the existing Focus Areas screen; the ERD does not define a
 separate focus-area-type lookup.
@@ -346,7 +345,6 @@ throughout the mutation workflow.
 ## Further reading
 
 - [Backend location documentation](../docs/locations.md)
-- [Implementation report](../docs/locations-implementation-report.md)
 - [Seed data sources and gaps](../app/seeders/data/README.md)
 - [Bruno YAML and scripting reference](https://github.com/bruno-collections/ai-assistant-prompts/blob/main/prompts/general/bruno-ai-context.md)
 

@@ -44,6 +44,9 @@ describe("dashboard route policy", () => {
   })
 
   it("requires all API prerequisites for privileged editors", () => {
+    expect(dashboardRouteAccess("/dashboard/assistant-settings")).toEqual({
+      all: ["assistant.settings.read"],
+    })
     expect(dashboardRouteAccess("/dashboard/users/new")?.all).toEqual([
       "users.create",
       "roles.assign",

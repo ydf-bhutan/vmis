@@ -2,24 +2,24 @@
 
 Notifications supports **in-app only**, **email only**, or **both**, including separate email subject/body. PostgreSQL records shared content once, unique recipient receipts, preferences, workflow progress and email delivery state. Celery executes work through Redis. API transactions never send SMTP; existing invitations/recovery, email verification and scoped workflow emails remain supported.
 
-Read [notification architecture and setup](../../docs/notifications.md) and [migration plan](../../docs/notification-migration-plan.md). Apply migrations `20261008_0021` and `20261008_0022`, install updated Python dependencies and start local Redis before workers.
+Read [notification architecture and setup](../../docs/notifications.md) for current dependencies, migrations and worker configuration. Follow the database target precautions before applying migrations.
 
 ## Endpoints
 
 All URLs below have prefix `/api/v1`. Authentication is `Authorization: Bearer <access_token>` and requires an active user. Own inbox/preferences do not require an admin role.
 
-| Method | Path | Permission / result |
-| --- | --- | --- |
-| GET | `/me/notifications` | Own cursor-paginated inbox |
-| GET | `/me/notifications/unread-count` | Own `{ count }` |
-| PATCH | `/me/notifications/{id}/read` | Own receipt; `{ is_read: true/false }` |
-| POST | `/me/notifications/read-all` | Own `{ updated }` |
-| DELETE | `/me/notifications/{id}` | Soft-dismiss owned receipt, data=null |
-| GET | `/me/notification-preferences` | Own category/channel defaults |
-| PUT | `/me/notification-preferences/{category}` | Replace own category preferences |
-| GET | `/me/notifications/stream` | Authenticated SSE hints |
-| POST | `/admin/notifications` | `notifications.send`; record notification, 201 |
-| GET | `/admin/notifications/stats` | `notifications.manage`; queue metadata |
+| Method | Path                                      | Permission / result                            |
+| ------ | ----------------------------------------- | ---------------------------------------------- |
+| GET    | `/me/notifications`                       | Own cursor-paginated inbox                     |
+| GET    | `/me/notifications/unread-count`          | Own `{ count }`                                |
+| PATCH  | `/me/notifications/{id}/read`             | Own receipt; `{ is_read: true/false }`         |
+| POST   | `/me/notifications/read-all`              | Own `{ updated }`                              |
+| DELETE | `/me/notifications/{id}`                  | Soft-dismiss owned receipt, data=null          |
+| GET    | `/me/notification-preferences`            | Own category/channel defaults                  |
+| PUT    | `/me/notification-preferences/{category}` | Replace own category preferences               |
+| GET    | `/me/notifications/stream`                | Authenticated SSE hints                        |
+| POST   | `/admin/notifications`                    | `notifications.send`; record notification, 201 |
+| GET    | `/admin/notifications/stats`              | `notifications.manage`; queue metadata         |
 
 Existing `/admin/emails`, `/admin/emails/stats`, `/admin/emails/{id}/retry` and `/admin/emails/{id}/cancel` remain compatible and retain their `emails.read`/`emails.manage` permissions. The Notifications module owns fanout and Celery execution; the email subsystem remains the transport/job compatibility adapter.
 
@@ -41,19 +41,19 @@ Existing `/admin/emails`, `/admin/emails/stats`, `/admin/emails/{id}/retry` and 
 }
 ```
 
-| Field | Validation |
-| --- | --- |
-| type | Required 1–100 characters, starts with a letter, remaining letters/digits/underscore/dot/hyphen; module-defined logical type |
-| category | SYSTEM (default), WORKFLOW, EVENT or RECOGNITION |
-| title | Required trimmed plain text, 1–200 characters, no header control characters |
-| body | Required trimmed plain text, 1–10,000 characters |
-| recipient_ids | Required 1–500 distinct system UUIDs; inactive/deleted/missing recipients are skipped; no external addresses |
-| channels | One or two distinct IN_APP/EMAIL values; default both; empty or duplicate values rejected |
-| action_path | Optional/null relative application path, max 1000; external/encoded network paths, backslashes and token/password/secret query parameters rejected |
-| email_subject | Optional/null 1–200 plain-text characters; no header controls; otherwise title is used |
-| email_body | Optional/null 1–10,000 plain-text characters; otherwise body is used |
-| expires_at | Optional/null timezone-aware datetime; expired messages are hidden and unsent generic email is suppressed |
-| idempotency_key | Required 1–200 characters; stable logical-event key, unique among retained message records |
+| Field           | Validation                                                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| type            | Required 1–100 characters, starts with a letter, remaining letters/digits/underscore/dot/hyphen; module-defined logical type                       |
+| category        | SYSTEM (default), WORKFLOW, EVENT or RECOGNITION                                                                                                   |
+| title           | Required trimmed plain text, 1–200 characters, no header control characters                                                                        |
+| body            | Required trimmed plain text, 1–10,000 characters                                                                                                   |
+| recipient_ids   | Required 1–500 distinct system UUIDs; inactive/deleted/missing recipients are skipped; no external addresses                                       |
+| channels        | One or two distinct IN_APP/EMAIL values; default both; empty or duplicate values rejected                                                          |
+| action_path     | Optional/null relative application path, max 1000; external/encoded network paths, backslashes and token/password/secret query parameters rejected |
+| email_subject   | Optional/null 1–200 plain-text characters; no header controls; otherwise title is used                                                             |
+| email_body      | Optional/null 1–10,000 plain-text characters; otherwise body is used                                                                               |
+| expires_at      | Optional/null timezone-aware datetime; expired messages are hidden and unsent generic email is suppressed                                          |
+| idempotency_key | Required 1–200 characters; stable logical-event key, unique among retained message records                                                         |
 
 Unknown fields and raw HTML are rejected. Sender authorization is checked before fanout. SYSTEM notifications and account/security emails are mandatory; optional category preferences control other channels. Metadata/payloads in Celery contain only job UUID and publication-token UUID, never message text, email addresses, tokens or credentials.
 

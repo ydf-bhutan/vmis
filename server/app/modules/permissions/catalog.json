@@ -1752,6 +1752,26 @@
       "risk": "sensitive"
     },
     {
+      "code": "assistant.settings.read",
+      "name": "View Vimo settings",
+      "description": "View the configured Vimo provider and model.",
+      "module": "assistant",
+      "module_name": "Vimo settings",
+      "category": "Organization & Administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "assistant.settings.update",
+      "name": "Manage Vimo settings",
+      "description": "Configure the provider and model available to Vimo users.",
+      "module": "assistant",
+      "module_name": "Vimo settings",
+      "category": "Organization & Administration",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "events.manage_all",
       "name": "Manage all events",
       "description": "View or manage events across owner and coordinator scopes.",
@@ -2825,6 +2845,25 @@
         "portfolio_records.settings.update"
       ],
       "description": "Control verification requirements and reviewer routing for future skill and achievement submissions.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "assistant.settings.read",
+      "name": "View Vimo settings",
+      "codes": [
+        "assistant.settings.read"
+      ],
+      "description": "View the configured Vimo provider and model.",
+      "risk": "standard"
+    },
+    {
+      "id": "assistant.settings.update",
+      "name": "Manage Vimo settings",
+      "codes": [
+        "assistant.settings.read",
+        "assistant.settings.update"
+      ],
+      "description": "Configure the provider and model available to Vimo users.",
       "risk": "sensitive"
     },
     {
