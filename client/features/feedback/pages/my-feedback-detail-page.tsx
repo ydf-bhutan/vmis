@@ -17,6 +17,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { QueryState } from "@/features/management/components/workflow-ui"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -106,43 +107,60 @@ export function MyFeedbackDetailPage({ id }: { id: string }) {
         )}
       </div>
 
-      <section className="mt-7 rounded-lg border bg-card px-5 sm:px-6">
+      <section className="mt-7 space-y-4" aria-label="Feedback answers">
         {feedback.answers.map((answer, index) => (
-          <article
-            key={answer.question_id}
-            className="border-b py-6 last:border-b-0"
-          >
-            <h2 className="text-sm leading-6 font-semibold">
-              {index + 1}. {answer.question_prompt}
-            </h2>
-            {answer.rating_value !== null ? (
-              <div className="mt-3 flex items-center gap-2">
-                <div
-                  className="flex gap-0.5"
-                  aria-label={`${answer.rating_value} out of 5`}
-                >
-                  {[1, 2, 3, 4, 5].map((value) => (
-                    <Star
-                      key={value}
-                      className={`size-5 ${
-                        value <= answer.rating_value!
-                          ? "fill-primary-button text-primary-button"
-                          : "text-muted-foreground/30"
-                      }`}
-                      aria-hidden="true"
-                    />
-                  ))}
-                </div>
-                <span className="text-sm font-medium">
-                  {answer.rating_value} out of 5
-                </span>
-              </div>
-            ) : (
-              <p className="mt-3 text-sm leading-6 whitespace-pre-wrap text-foreground">
-                {answer.text_value || "Not answered"}
-              </p>
-            )}
-          </article>
+          <Card key={answer.question_id}>
+            <CardContent className="px-5 sm:px-6">
+              <article>
+                <p className="text-xs text-muted-foreground">
+                  Question {index + 1}
+                </p>
+                <h2 className="mt-2 text-sm leading-6 font-semibold [overflow-wrap:anywhere]">
+                  {answer.question_prompt}
+                </h2>
+                {answer.rating_value !== null &&
+                answer.question_type === "LINEAR_SCALE" ? (
+                  <p className="mt-3 text-sm">
+                    {answer.rating_value} / {answer.scale_max}
+                  </p>
+                ) : answer.rating_value !== null ? (
+                  <div className="mt-3 flex items-center gap-2">
+                    <div
+                      className="flex gap-0.5"
+                      aria-label={`${answer.rating_value} out of 5`}
+                    >
+                      {[1, 2, 3, 4, 5].map((value) => (
+                        <Star
+                          key={value}
+                          className={`size-5 ${
+                            value <= answer.rating_value!
+                              ? "fill-primary-button text-primary-button"
+                              : "text-muted-foreground/30"
+                          }`}
+                          aria-hidden="true"
+                        />
+                      ))}
+                    </div>
+                    <span className="text-sm font-medium">
+                      {answer.rating_value} out of 5
+                    </span>
+                  </div>
+                ) : answer.selected_options?.length ? (
+                  <ul className="mt-3 space-y-1 text-sm leading-6">
+                    {answer.selected_options.map((option) => (
+                      <li key={option} className="[overflow-wrap:anywhere]">
+                        {option}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-3 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">
+                    {answer.text_value || "Not answered"}
+                  </p>
+                )}
+              </article>
+            </CardContent>
+          </Card>
         ))}
       </section>
 

@@ -16,6 +16,11 @@ from pydantic import (
 class QuestionType(StrEnum):
     RATING = "RATING"
     TEXT = "TEXT"
+    LINEAR_SCALE = "LINEAR_SCALE"
+    MULTIPLE_CHOICE = "MULTIPLE_CHOICE"
+    CHECKBOX = "CHECKBOX"
+    SHORT_ANSWER = "SHORT_ANSWER"
+    PARAGRAPH = "PARAGRAPH"
 
 
 class MetricKey(StrEnum):
@@ -41,6 +46,11 @@ class FeedbackQuestionRead(BaseModel):
     position: int
     text_limit: int | None
     metric_key: MetricKey | None
+    options: list[str] = []
+    scale_min: int | None = None
+    scale_max: int | None = None
+    scale_min_label: str | None = None
+    scale_max_label: str | None = None
     has_answers: bool = False
 
 
@@ -55,12 +65,21 @@ class FeedbackAnswerInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question_id: uuid.UUID
-    rating_value: int | None = Field(default=None, ge=1, le=5)
+    rating_value: int | None = Field(default=None, ge=0, le=10)
     text_value: str | None = None
+    selected_options: list[str] | None = Field(
+        default=None, min_length=1, max_length=50
+    )
 
     @model_validator(mode="after")
     def one_value(self):
-        if (self.rating_value is None) == (self.text_value is None):
+        if (
+            sum(
+                value is not None
+                for value in (self.rating_value, self.text_value, self.selected_options)
+            )
+            != 1
+        ):
             raise ValueError("Provide exactly one answer value")
         if self.text_value is not None:
             self.text_value = self.text_value.strip()
@@ -68,10 +87,6 @@ class FeedbackAnswerInput(BaseModel):
                 raise ValueError("Written feedback is required")
             if len(self.text_value) > 1000:
                 raise ValueError("Written feedback must be 1,000 characters or fewer")
-            if not any(character.isalpha() for character in self.text_value):
-                raise ValueError(
-                    "Written feedback must include words, not only numbers or symbols"
-                )
             if any(
                 (ord(character) < 32 and character not in "\n\r\t")
                 or ord(character) == 127
@@ -86,7 +101,7 @@ class FeedbackSubmissionCreate(BaseModel):
 
     form_version_id: uuid.UUID
     request_id: uuid.UUID
-    answers: list[FeedbackAnswerInput] = Field(min_length=1, max_length=100)
+    answers: list[FeedbackAnswerInput] = Field(max_length=100)
 
 
 class FeedbackAnswerRead(BaseModel):
@@ -97,6 +112,8 @@ class FeedbackAnswerRead(BaseModel):
     position: int
     rating_value: int | None
     text_value: str | None
+    selected_options: list[str] | None = None
+    scale_max: int | None = None
 
 
 class FeedbackSubmissionSummary(BaseModel):
@@ -128,6 +145,11 @@ class FeedbackQuestionInput(BaseModel):
     position: int = Field(ge=1, le=100)
     text_limit: int | None = Field(default=None, ge=1, le=1000)
     metric_key: MetricKey | None = None
+    options: list[str] = Field(default_factory=list, max_length=50)
+    scale_min: int | None = Field(default=None, ge=0, le=1)
+    scale_max: int | None = Field(default=None, ge=2, le=10)
+    scale_min_label: str | None = Field(default=None, max_length=100)
+    scale_max_label: str | None = Field(default=None, max_length=100)
 
     @field_validator("prompt")
     @classmethod
@@ -138,13 +160,44 @@ class FeedbackQuestionInput(BaseModel):
 
     @model_validator(mode="after")
     def valid_configuration(self):
-        if self.question_type is QuestionType.TEXT:
+        if self.question_type in (
+            QuestionType.TEXT,
+            QuestionType.SHORT_ANSWER,
+            QuestionType.PARAGRAPH,
+        ):
             if self.text_limit is None:
                 raise ValueError("Text questions require a character limit")
             if self.metric_key is not None:
                 raise ValueError("Text questions cannot be analytics metrics")
         elif self.text_limit is not None:
-            raise ValueError("Rating questions cannot have a text limit")
+            raise ValueError("Only text questions can have a character limit")
+        if self.question_type != QuestionType.RATING and self.metric_key is not None:
+            raise ValueError("Only rating questions can be analytics metrics")
+        if self.question_type in (QuestionType.MULTIPLE_CHOICE, QuestionType.CHECKBOX):
+            self.options = [option.strip() for option in self.options]
+            if (
+                len(self.options) < 2
+                or any(not option or len(option) > 200 for option in self.options)
+                or len(set(self.options)) != len(self.options)
+            ):
+                raise ValueError(
+                    "Provide at least two distinct options of at most 200 characters"
+                )
+        elif self.options:
+            raise ValueError("Options are only allowed for choice questions")
+        if self.question_type == QuestionType.LINEAR_SCALE:
+            if self.scale_min is None or self.scale_max is None:
+                raise ValueError("Linear scale requires a minimum and maximum")
+        elif any(
+            value is not None
+            for value in (
+                self.scale_min,
+                self.scale_max,
+                self.scale_min_label,
+                self.scale_max_label,
+            )
+        ):
+            raise ValueError("Scale settings are only allowed for linear scales")
         return self
 
 
@@ -212,6 +265,15 @@ class WrittenQuestionSummary(BaseModel):
     responses: int
 
 
+class ChoiceDistribution(BaseModel):
+    question_key: uuid.UUID
+    prompt: str
+    position: int
+    question_type: QuestionType
+    responses: int
+    distribution: dict[str, int]
+
+
 class FeedbackAnalytics(BaseModel):
     total_submissions: int
     respondents: int
@@ -223,6 +285,7 @@ class FeedbackAnalytics(BaseModel):
     average_performance: float | None
     ratings: list[RatingDistribution]
     written: list[WrittenQuestionSummary]
+    choices: list[ChoiceDistribution] = []
     roles: list[RoleComparison]
     trends: list[TrendPoint]
 

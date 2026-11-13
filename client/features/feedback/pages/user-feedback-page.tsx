@@ -12,8 +12,12 @@ import {
   Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
+import { EmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -49,14 +53,13 @@ import type {
   FeedbackQuestion,
 } from "../types"
 
-type AnswerState = Record<string, number | string | undefined>
+type AnswerState = Record<string, number | string | string[] | undefined>
 
 function writtenFeedbackError(value: string): string | null {
   const trimmed = value.trim()
   if (!trimmed) return "Written feedback is required."
   if (trimmed.length > 1000)
     return "Written feedback must be 1,000 characters or fewer."
-  if (!/\p{L}/u.test(trimmed)) return "Use words, not only numbers or symbols."
   if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(trimmed))
     return "Remove unsupported control characters."
   return null
@@ -86,46 +89,70 @@ function RatingQuestion({
   disabled: boolean
   onChange: (value: number) => void
 }) {
+  const min =
+    question.question_type === "LINEAR_SCALE" ? (question.scale_min ?? 1) : 1
+  const max =
+    question.question_type === "LINEAR_SCALE" ? (question.scale_max ?? 5) : 5
+  const isRating = question.question_type === "RATING"
   return (
-    <RadioGroup
-      value={value ? String(value) : ""}
-      onValueChange={(next) => onChange(Number(next))}
-      className="flex w-fit max-w-full gap-1 sm:gap-2"
-      aria-label={question.prompt}
-      disabled={disabled}
-    >
-      {[1, 2, 3, 4, 5].map((rating) => {
-        const active = rating <= (value ?? 0)
-        return (
-          <Label
-            key={rating}
-            className="group flex size-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg transition-colors hover:bg-muted/40 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 sm:size-14"
-          >
-            <RadioGroupItem
-              value={String(rating)}
-              className="sr-only"
-              aria-label={`${rating} ${rating === 1 ? "star" : "stars"}`}
-            />
-            <Star
-              className={`size-7 transition-all duration-150 sm:size-8 ${
-                active
-                  ? "scale-105 fill-primary-button text-primary-button drop-shadow-[0_0_6px_currentColor]"
-                  : "text-muted-foreground/45"
-              }`}
-              aria-hidden="true"
-            />
-            <span
-              aria-hidden="true"
-              className={`text-[11px] font-medium ${
-                active ? "text-primary-button" : "text-muted-foreground"
-              }`}
+    <div className={isRating ? "w-full" : "w-full max-w-xl"}>
+      <RadioGroup
+        value={value !== undefined ? String(value) : ""}
+        onValueChange={(next) => onChange(Number(next))}
+        className={
+          isRating
+            ? "flex w-fit max-w-full flex-wrap gap-1 sm:gap-2"
+            : "grid w-full grid-cols-[repeat(auto-fit,minmax(2.5rem,1fr))] gap-2"
+        }
+        aria-label={question.prompt}
+        disabled={disabled}
+      >
+        {Array.from({ length: max - min + 1 }, (_, index) => index + min).map(
+          (rating) => (
+            <Label
+              key={rating}
+              className={
+                isRating
+                  ? "flex size-11 cursor-pointer items-center justify-center rounded-md has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-50"
+                  : "flex min-h-12 min-w-0 cursor-pointer flex-col items-center justify-center gap-2 text-sm font-normal text-muted-foreground has-[[data-checked]]:font-medium has-[[data-checked]]:text-foreground has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-50"
+              }
             >
-              {rating}
-            </span>
-          </Label>
-        )
-      })}
-    </RadioGroup>
+              {isRating ? (
+                <>
+                  <RadioGroupItem
+                    value={String(rating)}
+                    aria-label={`${rating} out of ${max}`}
+                    className="peer sr-only"
+                  />
+                  <Star
+                    aria-hidden="true"
+                    className={`size-7 rounded-sm peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 ${rating <= (value ?? 0) ? "fill-primary-button text-primary-button" : "text-muted-foreground"}`}
+                  />
+                </>
+              ) : (
+                <>
+                  <span aria-hidden="true">{rating}</span>
+                  <RadioGroupItem
+                    value={String(rating)}
+                    aria-label={`${rating} out of ${max}`}
+                  />
+                </>
+              )}
+            </Label>
+          )
+        )}
+      </RadioGroup>
+      {!isRating && (question.scale_min_label || question.scale_max_label) && (
+        <div className="mt-2 flex justify-between gap-4 text-xs text-muted-foreground">
+          <span className="min-w-0 break-words">
+            {question.scale_min_label}
+          </span>
+          <span className="min-w-0 text-right break-words">
+            {question.scale_max_label}
+          </span>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -163,13 +190,16 @@ function FeedbackFormContent({ form }: { form: FeedbackForm }) {
       const missing =
         value === undefined ||
         value === "" ||
+        (Array.isArray(value) && value.length === 0) ||
         (typeof value === "string" && !value.trim())
       if (question.is_required && missing) {
         nextErrors[question.id] = "This question is required."
         continue
       }
       if (missing) continue
-      if (question.question_type === "TEXT") {
+      if (
+        ["TEXT", "SHORT_ANSWER", "PARAGRAPH"].includes(question.question_type)
+      ) {
         const validationError = writtenFeedbackError(String(value))
         if (validationError) {
           nextErrors[question.id] = validationError
@@ -177,9 +207,16 @@ function FeedbackFormContent({ form }: { form: FeedbackForm }) {
         }
       }
       payload.push(
-        question.question_type === "RATING"
+        ["RATING", "LINEAR_SCALE"].includes(question.question_type)
           ? { question_id: question.id, rating_value: Number(value) }
-          : { question_id: question.id, text_value: String(value).trim() }
+          : ["MULTIPLE_CHOICE", "CHECKBOX"].includes(question.question_type)
+            ? {
+                question_id: question.id,
+                selected_options: Array.isArray(value)
+                  ? value
+                  : [String(value)],
+              }
+            : { question_id: question.id, text_value: String(value).trim() }
       )
     }
     setErrors(nextErrors)
@@ -188,33 +225,36 @@ function FeedbackFormContent({ form }: { form: FeedbackForm }) {
 
   if (submitted)
     return (
-      <section className="mt-8 space-y-4 border-y py-10 text-center">
-        <CheckCircle2
-          className="mx-auto size-10 text-primary-button"
-          aria-hidden="true"
-        />
-        <div>
-          <h2 className="text-lg font-semibold">Feedback submitted</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Thank you for helping improve VMIS. Your feedback now appears below.
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          onClick={() => {
-            setAnswers({})
-            setSubmitted(false)
-            setRequestId(crypto.randomUUID())
-          }}
-        >
-          Submit more feedback
-        </Button>
-      </section>
+      <Card className="mt-8">
+        <CardContent className="space-y-4 px-5 py-6 text-center sm:px-6">
+          <CheckCircle2
+            className="mx-auto size-10 text-primary-button"
+            aria-hidden="true"
+          />
+          <div>
+            <h2 className="text-lg font-semibold">Feedback submitted</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Thank you for helping improve VMIS. Your feedback now appears
+              below.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setAnswers({})
+              setSubmitted(false)
+              setRequestId(crypto.randomUUID())
+            }}
+          >
+            Submit more feedback
+          </Button>
+        </CardContent>
+      </Card>
     )
 
   return (
     <form
-      className="mt-7 space-y-8"
+      className="mt-7 space-y-4 sm:space-y-5"
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
@@ -223,63 +263,169 @@ function FeedbackFormContent({ form }: { form: FeedbackForm }) {
       }}
     >
       {questions.map((question, index) => (
-        <fieldset key={question.id} className="space-y-3">
-          <legend className="text-sm leading-6 font-semibold">
-            {index + 1}. {question.prompt}
-            {question.is_required && <span aria-hidden="true"> *</span>}
-          </legend>
-          {question.question_type === "RATING" ? (
-            <RatingQuestion
-              question={question}
-              value={answers[question.id] as number | undefined}
-              disabled={mutation.isPending}
-              onChange={(value) => {
-                setAnswers((current) => ({
-                  ...current,
-                  [question.id]: value,
-                }))
-                setErrors((current) => ({ ...current, [question.id]: "" }))
-              }}
-            />
-          ) : (
-            <div className="space-y-1.5">
-              <Textarea
-                value={(answers[question.id] as string | undefined) ?? ""}
-                maxLength={Math.min(question.text_limit ?? 1000, 1000)}
-                rows={4}
-                disabled={mutation.isPending}
-                aria-label={question.prompt}
-                aria-invalid={Boolean(errors[question.id])}
-                onChange={(event) => {
-                  setAnswers((current) => ({
-                    ...current,
-                    [question.id]: event.target.value,
-                  }))
-                  setErrors((current) => ({
-                    ...current,
-                    [question.id]: "",
-                  }))
-                }}
-              />
-              <p className="text-right text-xs text-muted-foreground">
-                {String(answers[question.id] ?? "").length}/
-                {Math.min(question.text_limit ?? 1000, 1000)} characters
-              </p>
-            </div>
-          )}
-          {errors[question.id] && (
-            <p role="alert" className="text-sm text-destructive">
-              {errors[question.id]}
-            </p>
-          )}
-        </fieldset>
+        <Card key={question.id}>
+          <CardContent className="px-5 py-1 sm:px-6 sm:py-2">
+            <fieldset className="w-full min-w-0">
+              <legend className="w-full max-w-full [overflow-wrap:anywhere]">
+                <span className="block text-xs text-muted-foreground">
+                  Question {index + 1}
+                  {question.is_required && <span> · Required</span>}
+                </span>
+                <span className="mt-2 block text-sm leading-6 font-semibold">
+                  {question.prompt}
+                </span>
+              </legend>
+              <div className="mt-4">
+                {["RATING", "LINEAR_SCALE"].includes(question.question_type) ? (
+                  <RatingQuestion
+                    question={question}
+                    value={answers[question.id] as number | undefined}
+                    disabled={mutation.isPending}
+                    onChange={(value) => {
+                      setAnswers((current) => ({
+                        ...current,
+                        [question.id]: value,
+                      }))
+                      setErrors((current) => ({
+                        ...current,
+                        [question.id]: "",
+                      }))
+                    }}
+                  />
+                ) : question.question_type === "MULTIPLE_CHOICE" ? (
+                  <RadioGroup
+                    aria-label={question.prompt}
+                    value={
+                      typeof answers[question.id] === "string"
+                        ? (answers[question.id] as string)
+                        : ""
+                    }
+                    disabled={mutation.isPending}
+                    onValueChange={(value) => {
+                      setAnswers((current) => ({
+                        ...current,
+                        [question.id]: value,
+                      }))
+                      setErrors((current) => ({
+                        ...current,
+                        [question.id]: "",
+                      }))
+                    }}
+                  >
+                    {(question.options ?? []).map((option) => (
+                      <Label
+                        key={option}
+                        className="flex min-h-9 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-2 font-normal whitespace-normal hover:bg-muted/50"
+                      >
+                        <RadioGroupItem value={option} />
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          {option}
+                        </span>
+                      </Label>
+                    ))}
+                  </RadioGroup>
+                ) : question.question_type === "CHECKBOX" ? (
+                  <div className="space-y-3">
+                    {(question.options ?? []).map((option) => (
+                      <Label
+                        key={option}
+                        className="flex min-h-9 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-2 font-normal whitespace-normal hover:bg-muted/50"
+                      >
+                        <Checkbox
+                          disabled={mutation.isPending}
+                          checked={
+                            Array.isArray(answers[question.id]) &&
+                            (answers[question.id] as string[]).includes(option)
+                          }
+                          onCheckedChange={(checked) => {
+                            setAnswers((current) => {
+                              const selected = Array.isArray(
+                                current[question.id]
+                              )
+                                ? (current[question.id] as string[])
+                                : []
+                              return {
+                                ...current,
+                                [question.id]: checked
+                                  ? [...selected, option]
+                                  : selected.filter((item) => item !== option),
+                              }
+                            })
+                            setErrors((current) => ({
+                              ...current,
+                              [question.id]: "",
+                            }))
+                          }}
+                        />
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          {option}
+                        </span>
+                      </Label>
+                    ))}
+                  </div>
+                ) : question.question_type === "SHORT_ANSWER" ? (
+                  <Input
+                    value={(answers[question.id] as string | undefined) ?? ""}
+                    maxLength={question.text_limit ?? 1000}
+                    disabled={mutation.isPending}
+                    aria-label={question.prompt}
+                    aria-invalid={Boolean(errors[question.id])}
+                    placeholder="Your answer"
+                    onChange={(event) => {
+                      setAnswers((current) => ({
+                        ...current,
+                        [question.id]: event.target.value,
+                      }))
+                      setErrors((current) => ({
+                        ...current,
+                        [question.id]: "",
+                      }))
+                    }}
+                  />
+                ) : (
+                  <div className="space-y-1.5">
+                    <Textarea
+                      value={(answers[question.id] as string | undefined) ?? ""}
+                      maxLength={Math.min(question.text_limit ?? 1000, 1000)}
+                      rows={4}
+                      placeholder="Write your response"
+                      className="bg-background"
+                      disabled={mutation.isPending}
+                      aria-label={question.prompt}
+                      aria-invalid={Boolean(errors[question.id])}
+                      onChange={(event) => {
+                        setAnswers((current) => ({
+                          ...current,
+                          [question.id]: event.target.value,
+                        }))
+                        setErrors((current) => ({
+                          ...current,
+                          [question.id]: "",
+                        }))
+                      }}
+                    />
+                    <p className="text-right text-xs text-muted-foreground">
+                      {String(answers[question.id] ?? "").length}/
+                      {Math.min(question.text_limit ?? 1000, 1000)} characters
+                    </p>
+                  </div>
+                )}
+              </div>
+              {errors[question.id] && (
+                <p role="alert" className="mt-3 text-sm text-destructive">
+                  {errors[question.id]}
+                </p>
+              )}
+            </fieldset>
+          </CardContent>
+        </Card>
       ))}
       {mutation.isError && (
         <p role="alert" className="text-sm text-destructive">
           {mutation.error.message}
         </p>
       )}
-      <div className="flex justify-end">
+      <div className="flex justify-end pt-2">
         <Button type="submit" disabled={mutation.isPending}>
           <Send className="size-4" />
           {mutation.isPending ? "Submitting..." : "Submit feedback"}
@@ -318,7 +464,7 @@ function FeedbackHistory() {
     onError: (error) => toast.error(error.message),
   })
   return (
-    <section className="mt-12" aria-labelledby="my-feedback-title">
+    <section className="mt-14" aria-labelledby="my-feedback-title">
       <div>
         <h2 id="my-feedback-title" className="text-lg font-semibold">
           Your feedback
@@ -337,69 +483,67 @@ function FeedbackHistory() {
           <QueryState error={list.error} retry={() => void list.refetch()} />
         </div>
       ) : list.data.data.length ? (
-        <div className="mt-7">
-          <div className="overflow-x-auto rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-24">Sl. No.</TableHead>
-                  <TableHead>Overall rating</TableHead>
-                  <TableHead>Shared</TableHead>
-                  <TableHead className="w-20 text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.data.data.map((item, itemIndex) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="font-medium tabular-nums">
-                      {(list.data.meta.page - 1) * list.data.meta.page_size +
-                        itemIndex +
-                        1}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {item.overall_rating !== null
-                        ? `${item.overall_rating} out of 5`
-                        : "—"}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {formatDate(item.submitted_at)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
+        <div className="mt-6 overflow-hidden rounded-lg border bg-card">
+          <Table className="min-w-[34rem]">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-24">Sl. No.</TableHead>
+                <TableHead>Overall rating</TableHead>
+                <TableHead>Shared</TableHead>
+                <TableHead className="w-20 text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.data.data.map((item, itemIndex) => (
+                <TableRow key={item.id}>
+                  <TableCell className="font-medium tabular-nums">
+                    {(list.data.meta.page - 1) * list.data.meta.page_size +
+                      itemIndex +
+                      1}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {item.overall_rating !== null
+                      ? `${item.overall_rating} out of 5`
+                      : "—"}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {formatDate(item.submitted_at)}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        nativeButton={false}
+                        render={
+                          <Link href={`/dashboard/feedback/${item.id}`} />
+                        }
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`View feedback shared ${formatDate(item.submitted_at)}`}
+                        title="View feedback"
+                      >
+                        <Eye className="size-4" />
+                      </Button>
+                      {canDelete && (
                         <Button
-                          nativeButton={false}
-                          render={
-                            <Link href={`/dashboard/feedback/${item.id}`} />
-                          }
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`View feedback shared ${formatDate(item.submitted_at)}`}
-                          title="View feedback"
+                          className="text-destructive"
+                          aria-label={`Delete feedback shared ${formatDate(item.submitted_at)}`}
+                          title="Delete feedback"
+                          onClick={() => {
+                            setDeletingId(item.id)
+                            setDeleting(true)
+                          }}
                         >
-                          <Eye className="size-4" />
+                          <Trash2 className="size-4" />
                         </Button>
-                        {canDelete && (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="text-destructive"
-                            aria-label={`Delete feedback shared ${formatDate(item.submitted_at)}`}
-                            title="Delete feedback"
-                            onClick={() => {
-                              setDeletingId(item.id)
-                              setDeleting(true)
-                            }}
-                          >
-                            <Trash2 className="size-4" />
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
           <DataTablePagination
             page={list.data.meta.page}
             pageSize={list.data.meta.page_size}
@@ -408,10 +552,12 @@ function FeedbackHistory() {
           />
         </div>
       ) : (
-        <div className="mt-7">
-          <p className="py-12 text-center text-sm text-muted-foreground">
-            You have not submitted feedback yet.
-          </p>
+        <div className="mt-6">
+          <EmptyState
+            icon={MessageSquareText}
+            title="No feedback yet"
+            description="You have not submitted feedback yet."
+          />
         </div>
       )}
       <AlertDialog open={canDelete && deleting} onOpenChange={setDeleting}>
@@ -446,19 +592,32 @@ function FeedbackHistory() {
   )
 }
 
-export function UserFeedbackPage() {
+export function UserFeedbackPage({ embedded = false }: { embedded?: boolean }) {
+  const Container = embedded ? "div" : "main"
   const formQuery = useFeedbackForm()
   if (formQuery.isPending)
     return (
-      <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
+      <Container
+        className={
+          embedded
+            ? "w-full max-w-[900px]"
+            : "mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8"
+        }
+      >
         <PageTitle icon={MessageSquareText}>Feedback</PageTitle>
         <Skeleton className="mt-2 h-4 w-2/3" />
         <FormSkeleton />
-      </main>
+      </Container>
     )
   if (formQuery.isError)
     return (
-      <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
+      <Container
+        className={
+          embedded
+            ? "w-full max-w-[900px]"
+            : "mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8"
+        }
+      >
         <PageTitle icon={MessageSquareText}>Feedback</PageTitle>
         <div className="mt-6">
           <QueryState
@@ -466,16 +625,22 @@ export function UserFeedbackPage() {
             retry={() => void formQuery.refetch()}
           />
         </div>
-      </main>
+      </Container>
     )
   return (
-    <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
+    <Container
+      className={
+        embedded
+          ? "w-full max-w-[900px]"
+          : "mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8"
+      }
+    >
       <PageTitle icon={MessageSquareText}>Feedback</PageTitle>
       <p className="mt-1 text-sm text-muted-foreground">
         Tell us about your overall VMIS experience.
       </p>
       <FeedbackFormContent key={formQuery.data.id} form={formQuery.data} />
       <FeedbackHistory />
-    </main>
+    </Container>
   )
 }

@@ -1,4 +1,11 @@
-export type FeedbackQuestionType = "RATING" | "TEXT"
+export type FeedbackQuestionType =
+  | "RATING"
+  | "TEXT"
+  | "LINEAR_SCALE"
+  | "MULTIPLE_CHOICE"
+  | "CHECKBOX"
+  | "SHORT_ANSWER"
+  | "PARAGRAPH"
 export type FeedbackMetric =
   "OVERALL" | "USABILITY" | "FEATURES" | "PERFORMANCE" | "USEFULNESS"
 
@@ -12,6 +19,11 @@ export type FeedbackQuestion = {
   position: number
   text_limit: number | null
   metric_key: FeedbackMetric | null
+  options: string[]
+  scale_min: number | null
+  scale_max: number | null
+  scale_min_label: string | null
+  scale_max_label: string | null
   has_answers: boolean
 }
 
@@ -26,6 +38,7 @@ export type FeedbackAnswerInput = {
   question_id: string
   rating_value?: number
   text_value?: string
+  selected_options?: string[]
 }
 
 export type FeedbackSubmissionSummary = {
@@ -51,6 +64,8 @@ export type FeedbackSubmission = FeedbackSubmissionSummary & {
     position: number
     rating_value: number | null
     text_value: string | null
+    selected_options: string[] | null
+    scale_max: number | null
   }>
 }
 
@@ -107,6 +122,14 @@ export type FeedbackAnalytics = {
     prompt: string
     position: number
     responses: number
+  }>
+  choices: Array<{
+    question_key: string
+    prompt: string
+    position: number
+    question_type: FeedbackQuestionType
+    responses: number
+    distribution: Record<string, number>
   }>
   roles: Array<{
     role_code: string

@@ -72,7 +72,7 @@ def test_required_optional_and_answer_type_validation():
             ],
         ),
     )
-    assert values[rating.id] == (5, None)
+    assert values[rating.id] == (5, None, None)
 
     with pytest.raises(HTTPException, match="Required feedback is missing"):
         validate_answers(
@@ -88,7 +88,7 @@ def test_required_optional_and_answer_type_validation():
         )
 
 
-@pytest.mark.parametrize("value", ["", "   ", ".", ",", "123", "!!!"])
+@pytest.mark.parametrize("value", ["", "   "])
 def test_meaningless_written_feedback_is_rejected(value: str):
     with pytest.raises(ValidationError):
         FeedbackAnswerInput(question_id=uuid.uuid4(), text_value=value)
@@ -96,12 +96,16 @@ def test_meaningless_written_feedback_is_rejected(value: str):
 
 def test_rating_and_text_bounds_are_enforced():
     with pytest.raises(ValidationError):
-        FeedbackAnswerInput(question_id=uuid.uuid4(), rating_value=6)
+        FeedbackAnswerInput(question_id=uuid.uuid4(), rating_value=11)
     assert (
         FeedbackAnswerInput(question_id=uuid.uuid4(), text_value="a").text_value == "a"
     )
-    with pytest.raises(ValidationError, match="not only numbers or symbols"):
-        FeedbackAnswerInput(question_id=uuid.uuid4(), text_value="1234567890")
+    assert (
+        FeedbackAnswerInput(
+            question_id=uuid.uuid4(), text_value="1234567890"
+        ).text_value
+        == "1234567890"
+    )
     with pytest.raises(ValidationError, match="1,000 characters or fewer"):
         FeedbackAnswerInput(question_id=uuid.uuid4(), text_value="a" * 1001)
     assert (
@@ -148,7 +152,52 @@ def test_submission_allows_optional_written_questions_to_be_skipped():
             uuid.uuid4(),
             [FeedbackAnswerInput(question_id=rating.id, rating_value=5)],
         ),
-    ) == {rating.id: (5, None)}
+    ) == {rating.id: (5, None, None)}
+
+
+def test_new_question_types_validate_config_and_answers():
+    with pytest.raises(ValidationError):
+        FeedbackQuestionInput(
+            question_type="CHECKBOX", prompt="Choose", position=1, options=["A", "A"]
+        )
+    q = question("CHECKBOX")
+    q.config = {"options": ["A", "B"]}
+    valid = FeedbackAnswerInput(question_id=q.id, selected_options=["A", "B"])
+    assert validate_answers([q], submission(uuid.uuid4(), [valid]))[q.id][2] == [
+        "A",
+        "B",
+    ]
+    for selected in (["A", "A"], ["C"]):
+        with pytest.raises(HTTPException):
+            validate_answers(
+                [q],
+                submission(
+                    uuid.uuid4(),
+                    [FeedbackAnswerInput(question_id=q.id, selected_options=selected)],
+                ),
+            )
+    q.question_type = "MULTIPLE_CHOICE"
+    with pytest.raises(HTTPException):
+        validate_answers([q], submission(uuid.uuid4(), [valid]))
+    q.question_type = "LINEAR_SCALE"
+    q.config = {"scale_min": 0, "scale_max": 10}
+    assert (
+        validate_answers(
+            [q],
+            submission(
+                uuid.uuid4(), [FeedbackAnswerInput(question_id=q.id, rating_value=0)]
+            ),
+        )[q.id][0]
+        == 0
+    )
+    q.question_type = "RATING"
+    with pytest.raises(HTTPException):
+        validate_answers(
+            [q],
+            submission(
+                uuid.uuid4(), [FeedbackAnswerInput(question_id=q.id, rating_value=0)]
+            ),
+        )
 
 
 def test_submission_cooldown_returns_retry_after_seconds():

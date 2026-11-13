@@ -167,7 +167,11 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
 
     settings = (await api_client.get("/api/v1/admin/feedback/settings")).json()["data"]
     questions = [
-        {key: value for key, value in question.items() if key != "id"}
+        {
+            key: value
+            for key, value in question.items()
+            if key not in ("id", "has_answers")
+        }
         for question in settings["questions"]
     ] + [
         {
@@ -179,7 +183,16 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
             "position": len(settings["questions"]) + 1,
             "text_limit": 500,
             "metric_key": None,
-        }
+        },
+        {
+            "question_key": str(uuid.uuid4()),
+            "question_type": "CHECKBOX",
+            "prompt": "Which areas?",
+            "is_required": False,
+            "is_active": True,
+            "position": len(settings["questions"]) + 2,
+            "options": ["Search", "Navigation"],
+        },
     ]
     saved = await api_client.put(
         "/api/v1/admin/feedback/settings",
@@ -208,6 +221,12 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
         question["prompt"] == "What should we improve next?"
         for question in current.json()["data"]["questions"]
     )
+    checkbox = next(
+        question
+        for question in current.json()["data"]["questions"]
+        if question["question_type"] == "CHECKBOX"
+    )
+    assert checkbox["options"] == ["Search", "Navigation"]
 
     app.dependency_overrides[get_actor] = lambda: admin
     historical = await api_client.get(

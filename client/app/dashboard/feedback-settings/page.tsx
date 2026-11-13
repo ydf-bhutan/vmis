@@ -1,10 +1,5 @@
-import { FeedbackSettingsPage } from "@/features/feedback/pages/feedback-settings-page"
-import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { redirect } from "next/navigation"
 
 export default function Page() {
-  return (
-    <PermissionGate permissions={["feedback.settings.manage"]}>
-      <FeedbackSettingsPage />
-    </PermissionGate>
-  )
+  redirect("/dashboard/feedback")
 }

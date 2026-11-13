@@ -20,6 +20,7 @@ from app.modules.feedback.models import (
     FeedbackSubmission,
 )
 from app.modules.feedback.schemas import (
+    ChoiceDistribution,
     FeedbackAnalytics,
     FeedbackAnswerRead,
     FeedbackFormRead,
@@ -78,10 +79,11 @@ def question_read(
         position=question.position,
         text_limit=(
             min(question.text_limit or 1000, 1000)
-            if question.question_type == "TEXT"
+            if question.question_type in ("TEXT", "SHORT_ANSWER", "PARAGRAPH")
             else None
         ),
         metric_key=MetricKey(question.metric_key) if question.metric_key else None,
+        **(question.config or {}),
         has_answers=(
             question.question_key in answered_keys
             if answered_keys is not None
@@ -127,22 +129,38 @@ def submission_retry_after(
 
 def validate_answers(
     questions: list[FeedbackQuestion], data: FeedbackSubmissionCreate
-) -> dict[uuid.UUID, tuple[int | None, str | None]]:
+) -> dict[uuid.UUID, tuple[int | None, str | None, list[str] | None]]:
     question_map = {
         question.id: question for question in questions if question.is_active
     }
-    answers: dict[uuid.UUID, tuple[int | None, str | None]] = {}
+    answers: dict[uuid.UUID, tuple[int | None, str | None, list[str] | None]] = {}
     for item in data.answers:
         if item.question_id in answers:
             raise HTTPException(422, "Each feedback question may be answered only once")
         question = question_map.get(item.question_id)
         if question is None:
             raise HTTPException(422, "An answer references an unavailable question")
-        if question.question_type == "RATING":
-            if item.rating_value is None or item.text_value is not None:
+        if question.question_type in ("RATING", "LINEAR_SCALE"):
+            config = getattr(question, "config", None) or {}
+            low, high = (
+                (1, 5)
+                if question.question_type == "RATING"
+                else (config["scale_min"], config["scale_max"])
+            )
+            if item.rating_value is None or not low <= item.rating_value <= high:
                 raise HTTPException(
-                    422, f"{question.prompt} requires a rating from 1 to 5"
+                    422, f"{question.prompt} requires a value from {low} to {high}"
                 )
+        elif question.question_type in ("MULTIPLE_CHOICE", "CHECKBOX"):
+            options = (question.config or {}).get("options", [])
+            selected = item.selected_options
+            if (
+                not selected
+                or len(selected) != len(set(selected))
+                or any(option not in options for option in selected)
+                or (question.question_type == "MULTIPLE_CHOICE" and len(selected) != 1)
+            ):
+                raise HTTPException(422, f"{question.prompt} requires valid choices")
         else:
             if item.text_value is None or item.rating_value is not None:
                 raise HTTPException(422, f"{question.prompt} requires a written answer")
@@ -152,7 +170,11 @@ def validate_answers(
                     422,
                     f"{question.prompt} must be at most {limit} characters",
                 )
-        answers[question.id] = (item.rating_value, item.text_value)
+        answers[question.id] = (
+            item.rating_value,
+            item.text_value,
+            item.selected_options,
+        )
     missing = [
         question.prompt
         for question in question_map.values()
@@ -201,13 +223,14 @@ async def submit(
         )
         db.add(submission)
         await db.flush()
-        for question_id, (rating, text) in values.items():
+        for question_id, (rating, text, selected_options) in values.items():
             db.add(
                 FeedbackAnswer(
                     submission_id=submission.id,
                     question_id=question_id,
                     rating_value=rating,
                     text_value=text,
+                    selected_options=selected_options,
                 )
             )
         await emit(
@@ -246,6 +269,8 @@ def answer_read(answer: FeedbackAnswer) -> FeedbackAnswerRead:
         position=question.position,
         rating_value=answer.rating_value,
         text_value=answer.text_value,
+        selected_options=answer.selected_options,
+        scale_max=(question.config or {}).get("scale_max"),
     )
 
 
@@ -326,6 +351,17 @@ def new_question(form_id: uuid.UUID, item: FeedbackQuestionInput) -> FeedbackQue
         position=item.position,
         text_limit=item.text_limit,
         metric_key=item.metric_key.value if item.metric_key else None,
+        config={
+            key: value
+            for key, value in {
+                "options": item.options,
+                "scale_min": item.scale_min,
+                "scale_max": item.scale_max,
+                "scale_min_label": item.scale_min_label,
+                "scale_max_label": item.scale_max_label,
+            }.items()
+            if value is not None and value != []
+        },
     )
 
 
@@ -372,6 +408,8 @@ async def save_settings(
                 or previous.question_type != item.question_type.value
                 or previous.metric_key
                 != (item.metric_key.value if item.metric_key else None)
+                or (previous.config or {})
+                != (new_question(draft.id, item).config or {})
             )
             if (
                 previous is not None
@@ -468,8 +506,27 @@ async def analytics(
             "position": question.position,
         }
         for question in active_questions
-        if question.question_type == "TEXT"
+        if question.question_type in ("TEXT", "SHORT_ANSWER", "PARAGRAPH")
     }
+    choice_groups: dict[uuid.UUID, dict] = {}
+    for question in active_questions:
+        if question.question_type in ("MULTIPLE_CHOICE", "CHECKBOX", "LINEAR_SCALE"):
+            config = question.config or {}
+            labels = (
+                [
+                    str(value)
+                    for value in range(config["scale_min"], config["scale_max"] + 1)
+                ]
+                if question.question_type == "LINEAR_SCALE"
+                else config.get("options", [])
+            )
+            choice_groups[question.question_key] = {
+                "prompt": question.prompt,
+                "position": question.position,
+                "question_type": question.question_type,
+                "responses": 0,
+                "distribution": dict.fromkeys(labels, 0),
+            }
     role_values: dict[str, list[int]] = defaultdict(list)
     role_counts: Counter[str] = Counter()
     trends: Counter[str] = Counter()
@@ -480,6 +537,23 @@ async def analytics(
         all_ratings: list[int] = []
         has_written_answer = False
         for answer in submission.answers:
+            choice_group = choice_groups.get(answer.question.question_key)
+            if choice_group is not None:
+                selected = (
+                    (answer.selected_options or [])
+                    if answer.question.question_type != "LINEAR_SCALE"
+                    else (
+                        [str(answer.rating_value)]
+                        if answer.rating_value is not None
+                        else []
+                    )
+                )
+                if selected:
+                    choice_group["responses"] += 1
+                    for option in selected:
+                        if option in choice_group["distribution"]:
+                            choice_group["distribution"][option] += 1
+                continue
             if answer.text_value is not None:
                 has_written_answer = True
                 question = answer.question
@@ -533,6 +607,8 @@ async def analytics(
             responses=value["responses"],
         )
         for key, value in written_groups.items()
+        if not question_search
+        or question_search.casefold() in value["prompt"].casefold()
     ]
     written.sort(key=lambda row: written_groups[row.question_key]["position"])
     return FeedbackAnalytics(
@@ -546,6 +622,12 @@ async def analytics(
         average_performance=average(metric_values["PERFORMANCE"]),
         ratings=ratings,
         written=written,
+        choices=[
+            ChoiceDistribution(question_key=key, **value)
+            for key, value in choice_groups.items()
+            if not question_search
+            or question_search.casefold() in value["prompt"].casefold()
+        ],
         roles=[
             RoleComparison(
                 role_code=role,
@@ -634,8 +716,8 @@ def export_rows(submissions: list[FeedbackSubmission]):
                 str(answer.question.question_key),
                 answer.question.prompt,
                 answer.question.question_type,
-                answer.rating_value or "",
-                answer.text_value or "",
+                answer.rating_value if answer.rating_value is not None else "",
+                answer.text_value or ", ".join(answer.selected_options or []),
             ]
             yield [
                 spreadsheet_safe(value) if isinstance(value, str) else value
@@ -657,16 +739,19 @@ def export_table(
 ) -> tuple[list[str], list[list[object]]]:
     needle = search.casefold() if search else None
     if view == "summary":
-        groups: dict[tuple[uuid.UUID, str], list[int]] = defaultdict(list)
+        groups: dict[tuple[uuid.UUID, str], list[str]] = defaultdict(list)
+        totals: Counter[tuple[uuid.UUID, str]] = Counter()
         for submission in submissions:
             for answer in submission.answers:
-                if answer.rating_value is None:
+                if answer.rating_value is None and not answer.selected_options:
                     continue
                 prompt = answer.question.prompt
                 if needle and needle not in prompt.casefold():
                     continue
-                groups[(answer.question.question_key, prompt)].append(
-                    answer.rating_value
+                group_key = (answer.question.question_key, prompt)
+                totals[group_key] += 1
+                groups[group_key].extend(
+                    answer.selected_options or [str(answer.rating_value)]
                 )
         headers = [
             "question_key",
@@ -680,14 +765,14 @@ def export_table(
         for (key, prompt), values in sorted(
             groups.items(), key=lambda item: item[0][1]
         ):
-            total = len(values)
-            for rating in range(1, 6):
+            total = totals[(key, prompt)]
+            for rating in sorted(set(values)):
                 count = values.count(rating)
                 rows.append(
                     [
                         str(key),
                         spreadsheet_safe(prompt),
-                        rating,
+                        spreadsheet_safe(rating),
                         count,
                         round(count * 100 / total, 2),
                         total,
@@ -710,10 +795,11 @@ def export_table(
             for answer in sorted(
                 submission.answers, key=lambda item: item.question.position
             ):
-                if answer.text_value is None:
-                    continue
+                response = answer.text_value or ", ".join(answer.selected_options or [])
+                if answer.rating_value is not None:
+                    response = str(answer.rating_value)
                 if needle and needle not in (
-                    f"{answer.question.prompt} {answer.text_value}".casefold()
+                    f"{answer.question.prompt} {response}".casefold()
                 ):
                     continue
                 rows.append(
@@ -721,7 +807,7 @@ def export_table(
                         str(submission.id),
                         str(answer.question.question_key),
                         spreadsheet_safe(answer.question.prompt),
-                        spreadsheet_safe(answer.text_value),
+                        spreadsheet_safe(response),
                         spreadsheet_safe(user_name(submission)),
                         spreadsheet_safe(submission.user.email),
                         ROLE_LABELS[submission.role_code],
@@ -756,7 +842,9 @@ def export_table(
             answer.question.question_key: (
                 answer.rating_value
                 if answer.rating_value is not None
-                else spreadsheet_safe(answer.text_value or "")
+                else spreadsheet_safe(
+                    answer.text_value or ", ".join(answer.selected_options or [])
+                )
             )
             for answer in submission.answers
         }

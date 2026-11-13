@@ -22,6 +22,7 @@ def answer(prompt: str, value: int, metric: str, key: uuid.UUID):
     return SimpleNamespace(
         rating_value=value,
         text_value=None,
+        selected_options=None,
         question=SimpleNamespace(
             question_key=key,
             prompt=prompt,
@@ -37,6 +38,7 @@ def written_answer(prompt: str, value: str, key: uuid.UUID):
     return SimpleNamespace(
         rating_value=None,
         text_value=value,
+        selected_options=None,
         question=SimpleNamespace(
             question_key=key,
             prompt=prompt,
@@ -113,6 +115,35 @@ async def test_analytics_summarizes_written_questions(monkeypatch):
     assert result.written_respondents == 1
 
 
+@pytest.mark.asyncio
+async def test_checkbox_analytics_counts_each_selection_once_per_respondent(
+    monkeypatch,
+):
+    row = submission("VOLUNTEER", [], uuid.uuid4())
+    q = SimpleNamespace(
+        question_key=uuid.uuid4(),
+        prompt="Pick",
+        position=1,
+        question_type="CHECKBOX",
+        is_active=True,
+        config={"options": ["A", "B"]},
+    )
+    row.answers = [
+        SimpleNamespace(
+            question=q, rating_value=None, text_value=None, selected_options=["A", "B"]
+        )
+    ]
+    monkeypatch.setattr(repo, "all_filtered_submissions", AsyncMock(return_value=[row]))
+    monkeypatch.setattr(
+        repo, "current_form", AsyncMock(return_value=SimpleNamespace(questions=[q]))
+    )
+    result = await analytics(AsyncMock())
+    assert result.choices[0].responses == 1
+    assert result.choices[0].distribution == {"A": 1, "B": 1}
+    _, rows = export_table([row], "summary")
+    assert all(item[3:6] == [1, 100.0, 1] for item in rows)
+
+
 def test_csv_and_xlsx_exports_include_raw_question_answers():
     row = submission("VOLUNTEER", [4], uuid.uuid4())
     row.answers.append(
@@ -141,11 +172,11 @@ def test_view_specific_exports_use_matching_shapes_and_safe_text():
 
     summary_headers, summary_rows = export_table([row], "summary")
     assert summary_headers[2:5] == ["rating", "response_count", "percentage"]
-    assert next(item for item in summary_rows if item[2] == 4)[3:5] == [1, 100.0]
+    assert next(item for item in summary_rows if item[2] == "4")[3:5] == [1, 100.0]
 
     question_headers, question_rows = export_table([row], "question")
     assert "response" in question_headers
-    assert question_rows[0][3] == "'=Unsafe formula"
+    assert any(item[3] == "'=Unsafe formula" for item in question_rows)
 
     individual_headers, individual_rows = export_table([row], "individual")
     assert "What should improve?" in individual_headers

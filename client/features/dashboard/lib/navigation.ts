@@ -400,13 +400,6 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["audit_logs.read"],
       },
       {
-        label: "Feedback Settings",
-        href: "/dashboard/feedback-settings",
-        icon: MessageSquareText,
-        permissions: ["feedback.settings.manage"],
-        description: "Manage and publish overall feedback questions.",
-      },
-      {
         label: "Certificate Templates",
         href: "/dashboard/certificate-templates",
         icon: Award,

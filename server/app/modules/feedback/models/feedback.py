@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -85,6 +86,7 @@ class FeedbackQuestion(Base):
     position: Mapped[int] = mapped_column(Integer)
     text_limit: Mapped[int | None] = mapped_column(Integer)
     metric_key: Mapped[str | None] = mapped_column(String(30))
+    config: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -97,7 +99,8 @@ class FeedbackQuestion(Base):
             "form_version_id", "position", name="uq_feedback_questions_position"
         ),
         CheckConstraint(
-            "question_type IN ('RATING','TEXT')", name="ck_feedback_questions_type"
+            "question_type IN ('RATING','TEXT','LINEAR_SCALE','MULTIPLE_CHOICE','CHECKBOX','SHORT_ANSWER','PARAGRAPH')",
+            name="ck_feedback_questions_type",
         ),
         CheckConstraint(
             "length(btrim(prompt)) BETWEEN 1 AND 500",
@@ -105,8 +108,9 @@ class FeedbackQuestion(Base):
         ),
         CheckConstraint("position > 0", name="ck_feedback_questions_position"),
         CheckConstraint(
-            "(question_type = 'TEXT' AND text_limit BETWEEN 1 AND 5000 AND metric_key IS NULL) "
-            "OR (question_type = 'RATING' AND text_limit IS NULL)",
+            "(question_type IN ('TEXT','SHORT_ANSWER','PARAGRAPH') AND text_limit BETWEEN 1 AND 5000 AND metric_key IS NULL) "
+            "OR (question_type = 'RATING' AND text_limit IS NULL) "
+            "OR (question_type IN ('LINEAR_SCALE','MULTIPLE_CHOICE','CHECKBOX') AND text_limit IS NULL AND metric_key IS NULL)",
             name="ck_feedback_questions_configuration",
         ),
         CheckConstraint(
@@ -164,6 +168,7 @@ class FeedbackAnswer(Base):
     )
     rating_value: Mapped[int | None] = mapped_column(Integer)
     text_value: Mapped[str | None] = mapped_column(Text)
+    selected_options: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -178,8 +183,9 @@ class FeedbackAnswer(Base):
             "submission_id", "question_id", name="uq_feedback_answers_question"
         ),
         CheckConstraint(
-            "(rating_value BETWEEN 1 AND 5 AND text_value IS NULL) OR "
-            "(rating_value IS NULL AND text_value IS NOT NULL AND length(btrim(text_value)) > 0)",
+            "(rating_value IS NOT NULL AND rating_value BETWEEN 0 AND 10 AND text_value IS NULL AND selected_options IS NULL) OR "
+            "(rating_value IS NULL AND text_value IS NOT NULL AND length(btrim(text_value)) > 0 AND selected_options IS NULL) OR "
+            "(rating_value IS NULL AND text_value IS NULL AND selected_options IS NOT NULL)",
             name="ck_feedback_answers_value",
         ),
     )

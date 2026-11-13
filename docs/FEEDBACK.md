@@ -1,4 +1,4 @@
-# Overall feedback
+﻿# Overall feedback
 
 The overall feedback domain collects product-level VMIS feedback independently
 of event feedback. Any authenticated user can submit the currently published
@@ -35,13 +35,19 @@ promotes the draft transactionally. A stable `question_key` groups a logical
 question across versions while each submitted answer retains the exact versioned
 question and prompt.
 
-Rating answers accept integers from 1 through 5. Written answers are trimmed,
-may contain up to 1,000 characters, must contain a Unicode letter, and reject
-unsupported control characters. This supports English and Dzongkha without a
-minimum character count while rejecting blank, number-only and punctuation-only
-input. Numbers and punctuation remain valid when used with meaningful text.
-Optional written questions may be skipped; only questions marked required must
-be answered.
+In the question manager, completing an add, edit, reorder or removal saves the
+form and publishes it automatically. The client blocks overlapping changes and
+retains a failed change for retry. If saving succeeds but publishing fails, retry
+publishes the saved draft; a previously saved unpublished draft can also be
+published from the manager.
+
+Questions support ratings (1â€“5), linear scales (starting at 0 or 1 and ending
+from 2 to 10, with optional endpoint labels), multiple choice, checkboxes, short
+answers and paragraphs. Existing TEXT questions remain readable as paragraphs.
+Choice questions have 2â€“50 distinct options; the server validates selections
+against the published question and enforces a single selection for multiple
+choice. Written answers are trimmed, limited to 1,000 characters, and reject
+unsupported control characters. Optional questions may be skipped.
 
 Required active questions must be answered, inactive questions cannot be
 submitted, and the submitted form must still be current. Request models reject
@@ -80,8 +86,8 @@ Administrator routes:
 
 List, analytics and written-response routes support bounded pagination and
 role/date/search filters with controlled sorting. Export applies matching
-filters and accepts `view=summary|question|individual`: summary produces rating
-counts and percentages, question produces written-answer rows, and individual
+filters and accepts `view=summary|question|individual`: summary produces numeric
+and choice counts and percentages, question produces answer rows, and individual
 produces one row per submission with question columns. Deletion transactionally
 cascades through the associated answers. Owner-list summaries include a bounded
 preview of the first written answer for the testimonial-style feedback history;
@@ -104,10 +110,13 @@ the authenticated-user submission cohort and removes the former 50-character
 minimum for written-question configuration. Revision `20261104_0088_feedback` adds the
 administrator response-deletion permission. Revision `20261105_0089_feedback` adds the
 separately configurable owner-deletion permission and its initial role grants.
+Revision `20261113_0091` adds question configuration and choice answers while
+retaining old questions and responses. It refuses downgrade while new question
+formats or incompatible answers exist.
 Upgrade the database with
 the matching application release. Downgrade refuses to discard collected submissions
 or restore constraints that existing data violates.
 
-The revision and schema were validated from an empty disposable PostgreSQL
-database. This does not establish that any deployed or developer database has
-been upgraded; check `alembic current` before rollout.
+Earlier feedback revisions were validated from an empty disposable PostgreSQL database.
+Revision 20261113_0091 still needs a disposable-database migration check. Verify
+the applied revision before rollout.

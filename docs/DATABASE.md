@@ -205,7 +205,7 @@ new details to new official records. No reset/seed is required. Deploy migration
 backend and client together after backup; downgrade refuses data loss. See the
 [organization profile contract](../server/docs/organization-profiles.md).
 
-The source head is **20261113_0090**, which joins the assistant and feedback migration branches. Feedback revisions 0087?0089 were renamed during integration because their original IDs collided with assistant revisions; databases previously migrated on the standalone feedback branch need a separately planned reconciliation before upgrading. An application's applied revision must be
+The source head is **20261113_0091**; revision 0090 joins the assistant and feedback migration branches, and 0091 adds configurable feedback formats. Feedback revisions 0087?0089 were renamed during integration because their original IDs collided with assistant revisions; databases previously migrated on the standalone feedback branch need a separately planned reconciliation before upgrading. An application's applied revision must be
 checked against its configured database.
 
 Revision `20261104_0087_feedback` permits the authenticated-user feedback cohort and

@@ -120,7 +120,7 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
     case "feedback":
       return { self: true }
     case "feedback-settings":
-      return { all: ["feedback.settings.manage"] }
+      return { self: true }
     case "my-skills-achievements":
       return {
         all:

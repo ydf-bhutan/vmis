@@ -217,6 +217,11 @@ export async function saveFeedbackSettings(
             position: index + 1,
             text_limit: question.text_limit,
             metric_key: question.metric_key,
+            options: question.options ?? [],
+            scale_min: question.scale_min ?? null,
+            scale_max: question.scale_max ?? null,
+            scale_min_label: question.scale_min_label ?? null,
+            scale_max_label: question.scale_max_label ?? null,
           })),
         }),
       }
