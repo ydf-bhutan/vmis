@@ -1,8 +1,8 @@
 # VMIS — Volunteer Management Information System
 
-VMIS is being developed for the Bhutan Youth Development Fund (YDF) and Young Volunteers in Action (Y-VIA). It brings account, affiliation, consent, coordinator, reference-data and programme-administration workflows into a responsive web application. Future programme scope includes operational events, verified participation/hours, portfolios, recognition and reporting.
+VMIS is being developed for the Bhutan Youth Development Fund (YDF) and Young Volunteers in Action (Y-VIA). It supports account, affiliation, consent, coordinator, profile/portfolio, event and programme-administration workflows.
 
-**Current source:** substantial administrative/onboarding APIs and frontend integration exist. Vimo is a scripted assistant UI demo. Operational events, attendance, verified-hour ledgers, portfolios and issued awards/certificates are not implemented. Live integration/deployment/acceptance status must be verified separately. See the dated [project status](docs/PROJECT_STATUS.md).
+See [current implementation status](docs/PROJECT_STATUS.md) for delivered features and remaining boundaries. Vimo supports configurable streamed general chat; VMIS record tools, verified-hour accounting and automatic programme award issuance remain separate work. Deployment and acceptance require independent verification.
 
 ## Documentation and agent entry points
 
@@ -20,7 +20,7 @@ VMIS is being developed for the Bhutan Youth Development Fund (YDF) and Young Vo
 | `client/`            | Next.js 16.2.6 / React 19.2.4 / TypeScript, Tailwind, shadcn/Base UI, TanStack Query, Zod         |
 | `server/`            | Python 3.12+, FastAPI/Pydantic, async SQLAlchemy/PostgreSQL, Alembic, private storage and workers |
 | `docs/`              | Cross-cutting product/architecture/rules/status and coding-agent navigation                       |
-| `.github/workflows/` | Existing partial CI configuration; current limitations below                                      |
+| `.github/workflows/` | Client and backend test/check workflows                                                           |
 
 Dependency declarations and locks, not this overview, govern exact versions. Use **pnpm** for the client and **uv** for the server. Current server catalogs have separate domain packages; old resources-package references in historical documents are not current imports.
 

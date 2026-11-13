@@ -1,6 +1,6 @@
 # VMIS Server
 
-FastAPI backend for VMIS / YDF / Y-VIA. Current source implements accounts/auth/RBAC, geography, private files, organizations and proposals, affiliations, volunteer consent/eligibility, coordinator applications/assignments, reference/framework catalogs, recognition-rule configuration, audit access, and durable notifications/email. Operational events, attendance, verified-hour ledgers, portfolios and issued certificates/awards are planned; Vimo is a frontend demo.
+FastAPI backend for VMIS / YDF / Y-VIA. See [current status](../docs/PROJECT_STATUS.md) for implemented domains and remaining programme boundaries; [codebase map](../docs/CODEBASE_MAP.md) locates source. Vimo provides configurable general chat without VMIS record tools.
 
 [Repository overview](../README.md) · [Client documentation](../client/README.md)
 
@@ -278,7 +278,7 @@ The registration password in this example is only for local testing. PowerShell 
 - `app/seeders/`, `app/scripts/`: bootstrap/reference writes, workers and cleanup.
 - `alembic/`, `tests/`, `scripts/`, `docs/`, `vmis-api-docs/`: migrations, verification and focused contracts.
 
-Own avatar has a Files FK/workflow and email verification is implemented. Profiles and approvals do not imply implemented event/attendance/portfolio services. Read the [codebase map](../docs/CODEBASE_MAP.md), [database guide](../docs/DATABASE.md), and dated [status snapshot](../docs/PROJECT_STATUS.md) for current boundaries.
+Domain functionality and verification limits are summarized in [current status](../docs/PROJECT_STATUS.md); schema operations follow the [database guide](../docs/DATABASE.md).
 
 ## Development checks
 

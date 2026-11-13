@@ -8,6 +8,8 @@ The repository provides Next build/start commands, a FastAPI/Uvicorn entry point
 
 ## Configuration and process responsibilities
 
+Vimo stores settings-page credentials encrypted server-side; retain the stable encryption secret separately from database backups and use the same secret on every server instance. Generic endpoints remain operator-configured; see [Vimo setup](../client/features/assistant/README.md). All API workers must share the same private Redis URL, Vimo stream namespace and maximum active-stream limit for consistent shared admission. Redis is required for chat and admission fails closed when unavailable. Use appropriate no-eviction and availability configuration; Redis state loss can briefly weaken admission guarantees until live streams detect lost leases. HTTP connection pool limits are per worker. Size provider quotas, concurrency and PostgreSQL for the deployment, then validate with load tests. Apply migrations only to the confirmed target, and configure provider data-handling terms before enabling chat.
+
 | Component       | Actual repository mechanism                                | Operator responsibility                                                                                |
 | --------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Client          | `pnpm build`, then `pnpm start`                            | Approved hosting, frontend origin, network/font build needs; public API origin set before build        |
@@ -46,7 +48,7 @@ No automatic cleanup deployment was found: file-cleanup CLI needs an operator sc
 
 ## CI state
 
-[Client workflow](../.github/workflows/client-ci.yml) uses Node22 with npm cache, `client/package-lock.json` and npm ci, while the repository declares pnpm and has no tracked npm lockfile. It targets `develop`/`main`, not the current `development` branch convention. [Server workflow](../.github/workflows/server-ci.yml) is empty. Do not describe continuous validation/deployment as working based only on these files. This review documents the mismatch and changes neither workflow.
+[Client workflow](../.github/workflows/client-ci.yml) defines frozen pnpm installs, tests, lint, typecheck and build. [Server workflow](../.github/workflows/server-ci.yml) defines unit tests and selected PostgreSQL integration tests. Both include `development`; workflow files do not establish successful hosted runs or deployment. See [testing](TESTING.md) for scope.
 
 ## Unknown production facts
 

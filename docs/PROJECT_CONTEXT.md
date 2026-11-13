@@ -4,7 +4,7 @@
 
 VMIS is a web application for the **Bhutan Youth Development Fund (YDF)** and **Young Volunteers in Action (Y-VIA)**. It aims to replace fragmented registration, programme records and coordinator administration with a secure shared system. Volunteers should eventually discover opportunities, record verified participation and develop credible service portfolios; coordinators and administrators need scoped review, monitoring and reporting.
 
-The current repository is VMIS, not an implemented Golden Youth Award/GYA platform. A source/model/route search found no GYA application or evaluation subsystem. Names of Bhutanese places containing similar letters do not establish a GYA feature.
+The current repository is VMIS, not an implemented Golden Youth Award/GYA platform. No GYA application/evaluation domain is identified in this checkout.
 
 Evidence: [root overview](../README.md), [application entry point](../server/app/main.py), [model registry](../server/app/db/models.py), [frontend route tree](../client/app), and the dated [AI research](../VMIS_AI_FEATURE_RESEARCH_AND_RECOMMENDATIONS.md). The latter summarizes the supplied CA2 proposal; treat its roadmap as intended behaviour, not code already delivered.
 
@@ -24,7 +24,7 @@ Evidence: [root overview](../README.md), [application entry point](../server/app
 | Location                 | Generic country/type/parent hierarchy; Bhutan config uses DZONGKHAG, GEWOG, CHIWOG                              |
 | Verified file            | Bytes/metadata validated under a Files policy; not proof that a certificate's issuer/content is authentic       |
 | Recognition rule         | Configuration of recipients, thresholds, methods and dates; not an issued badge or an award engine              |
-| Vimo                     | Frontend assistant preview with sample data and scripted responses                                              |
+| Vimo                     | Configurable general-chat assistant; VMIS record access and agent tools are not yet implemented                |
 
 For actual grant/scope distinctions and provisional settings, read [business rules](BUSINESS_RULES.md).
 
@@ -39,9 +39,9 @@ For actual grant/scope distinctions and provisional settings, read [business rul
 
 The actors, preconditions, transitions, failure cases and invariants are described in [BUSINESS_RULES.md](BUSINESS_RULES.md); source entry points are in [CODEBASE_MAP.md](CODEBASE_MAP.md).
 
-## Intended future programme journey
+## Programme journey and boundaries
 
-Event authoring, impact alignment, draft publication approval, volunteer registration, QR/manual attendance and post-completion event reports are implemented in the staged Events integration. Verified service-hour ledger, public achievement portfolios, recognition and broader programme reporting remain planned. Event-type/skill catalogs, eligibility calculation and recognition configuration do not implement those follow-on workflows.
+Event authoring, impact alignment, draft publication approval, volunteer registration, QR/manual attendance and post-completion event reports are implemented in the current Events domain. Verified service-hour ledger, public achievement portfolios, recognition and broader programme reporting remain planned. Event-type/skill catalogs, eligibility calculation and recognition configuration do not implement those follow-on workflows.
 
 ## Boundaries and external dependencies
 
@@ -50,10 +50,10 @@ Event authoring, impact alignment, draft publication approval, volunteer registr
 - PostgreSQL is required for authenticated persisted workflows. Private S3-compatible storage, Redis/Celery and SMTP are configurable integrations with operator-managed availability.
 - GovTech hosting is an intended stakeholder direction in the proposal; no complete production deployment or running environment was verified here.
 - Public pages combine supplied marketing content with connected API surfaces. The Resources page exposes only explicitly public Active library records. Do not treat supplied/demo figures as live national programme statistics.
-- A separate model provider, semantic index or OCR/ML service is not present. Vimo sends no AI requests and reads/uploads no attachment content.
+- Vimo can call a configured model provider and use permission-scoped user lookup and reviewed name-change tools. It has no semantic index, OCR integration or attachment processing.
 
 ## Product questions still requiring an owner
 
-The current Settings defaults are provisional: consent policy, independent participation, membership verification, multiple coordinators, manual appointments and area review must be confirmed with YDF before production use. Future event eligibility, hours calculation, recognition issuance, retention/erasure, official report templates and AI data-processing decisions need approved requirements. Do not invent deadlines or use sample Vimo figures to answer them.
+The current Settings defaults are provisional: consent policy, independent participation, membership verification, multiple coordinators, manual appointments and area review must be confirmed with YDF before production use. Future hours calculation, recognition issuance, retention/erasure, official report templates and AI data-processing decisions need approved requirements. Do not invent deadlines or use sample Vimo figures to answer them.
 
 Private shared volunteer/coordinator portfolios and account/profile separation were implemented on 30 October 2026. See [the current portfolio guide](PORTFOLIOS.md) for scope, migrations and validation.

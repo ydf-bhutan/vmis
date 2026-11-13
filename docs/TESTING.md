@@ -45,7 +45,7 @@ node scripts/verify-management.cjs
 node scripts/verify-assistant.cjs
 ```
 
-The location and management commands above run contract/static checks by default; management's optional `--browser` mode adds a browser scenario with its own prerequisites. The Vimo script uses controlled account/API fixtures and verifies UI/motion/navigation, not a model or live backend. It depends on ignored local Playwright installation at `server/tmp/registration-browser/node_modules/playwright` and Windows Chrome. Other scripts have their own paths/overrides; there is no universal portable browser-test setup declared by the package manifest.
+The location and management commands above run contract/static checks by default; management's optional `--browser` mode adds a browser scenario with its own prerequisites. The Vimo script uses controlled account/API fixtures to verify chat, failure recovery, settings access and responsive layout; it does not contact a real model or live backend. It depends on ignored local Playwright installation at `server/tmp/registration-browser/node_modules/playwright` and Windows Chrome. Other scripts have their own paths/overrides; there is no universal portable browser-test setup declared by the package manifest.
 
 For registration country-code scrolling, pagination and phone validation, run `node scripts/verify-registration-countries.cjs` from `client/` with a frontend dev server running. This script uses the project's Playwright dependency, installed Chrome and synthetic HTTP fixtures; it needs no backend. It checks scroll containment, search, manual/keyboard incremental pages, selection/focus, responsive popup bounds and country-specific validation/step blocking. Phone unit cases are in `features/registration/lib/phone.unit.test.ts`; backend schema tests are in `tests/unit/onboarding/test_registration_phones.py`, and HTTP/database checks are in `tests/integration/onboarding/test_registration_phones.py`. See [registration control conventions](../client/features/registration/README.md).
 
@@ -94,7 +94,7 @@ Frontend fixtures, backend mocked integration and real provider tests are distin
 - `test_storage_live.py` requires RUN_STORAGE_INTEGRATION_TESTS=true and a dedicated configured private integration prefix; it writes/deletes real objects.
 - `scripts/prepare_location_test_db.py` creates a local validation DB and writes an ignored credential-bearing file.
 - `scripts/verify_*_migrations.py` execute upgrade/downgrade/check operations; inspect target guards and current downgrade refusal conditions.
-- `scripts/validate_merge_migrations.py` assumes the historical 0012 head and creates test databases/Git archives; not current turnkey validation at 0025.
+- `scripts/validate_merge_migrations.py` assumes the historical 0012 head and creates test databases/Git archives; not a current turnkey verifier; inspect its revision assumptions before use.
 - `scripts/verify_notification_celery.py` uses isolated real API/worker/broker activity and synthetic data; not a read-only lint check.
 - Live registration/management scripts need their isolated validation API and test database, unlike ordinary controlled browser fixtures.
 

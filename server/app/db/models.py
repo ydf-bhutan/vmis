@@ -7,6 +7,7 @@ from importlib import import_module
 @lru_cache
 def register_models() -> None:
     for domain in (
+        "assistant",
         "announcements",
         "users",
         "roles",

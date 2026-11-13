@@ -30,24 +30,25 @@ Use this map to find authoritative code; avoid reading generated output, depende
 
 Each name below is a real directory under [client/features](../client/features). Thin route wrappers normally import its page/component.
 
-| Features                                                                       | Main responsibility / relevant backend                                                                   |
-| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| `auth`, `permissions`, `dashboard`                                             | Session/guest gates, permission presentation, shell/navigation; auth/users/RBAC                          |
-| `users`, `account`, `audit-logs`                                               | Account administration, own profile/security/avatar and audit access                                     |
-| `registration`                                                                 | Multi-step volunteer/coordinator flows, catalogs, owner-aware recovery and private upload                |
-| `management`                                                                   | Shared list/detail/editor/workflow presentation, query/mutation helpers and file actions                 |
-| `organizations`, `organization-types`, `organization-requests`                 | Canonical organizations, type management and review proposals                                            |
-| `coordinators`, `organization-memberships`, `volunteer-consents`, `volunteers` | Appointments, scoped review and directory                                                                |
-| `locations`                                                                    | Generic geography administration, lazy tree and reusable selectors                                       |
-| `catalog-management`                                                           | Configurable event-type/skill/occupation pages                                                           |
-| `opportunity-catalogs`, `gnh-pillars`, `sdgs`, `focus-areas`                   | Shared API adapter plus framework catalog pages                                                          |
-| `qualifications`, `volunteer-terms`, `resource-categories`                     | Other reference catalogs with existing distinct contracts                                                |
-| `badges`                                                                       | Recognition rule configuration and private artwork; no awarding engine                                   |
-| `notifications`                                                                | Own inbox/preferences, mutations and SSE reconciliation                                                  |
-| `assistant`                                                                    | Vimo scripted UI, fixtures, motion and local draft export                                                |
-| `landing`, `about`, `gallery`, `resources`, `dzongkhags`                       | Public content plus authenticated resource management, local downloads, district map and mock statistics |
-| `coordinators` public data/components                                          | Static supplied public profiles, separate from its administrative API consumers                          |
-| `not-found`                                                                    | Shared global 404 presentation                                                                           |
+| Features                                                                       | Main responsibility / relevant backend                                                                                |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `auth`, `permissions`, `dashboard`                                             | Session/guest gates, permission presentation, shell/navigation; auth/users/RBAC                                       |
+| `users`, `account`, `audit-logs`                                               | Account administration, own profile/security/avatar and audit access                                                  |
+| `registration`                                                                 | Multi-step volunteer/coordinator flows, catalogs, owner-aware recovery and private upload                             |
+| `management`                                                                   | Shared list/detail/editor/workflow presentation, query/mutation helpers and file actions                              |
+| `organizations`, `organization-types`, `organization-requests`                 | Canonical organizations, type management and review proposals                                                         |
+| `coordinators`, `organization-memberships`, `volunteer-consents`, `volunteers` | Appointments, scoped review and directory                                                                             |
+| `locations`                                                                    | Generic geography administration, lazy tree and reusable selectors                                                    |
+| `catalog-management`                                                           | Configurable event-type/skill/occupation pages                                                                        |
+| `opportunity-catalogs`, `gnh-pillars`, `sdgs`, `focus-areas`                   | Shared API adapter plus framework catalog pages                                                                       |
+| `qualifications`, `volunteer-terms`, `resource-categories`                     | Other reference catalogs with existing distinct contracts                                                             |
+| `badges`                                                                       | Recognition rule configuration and private artwork; no awarding engine                                                |
+| `portfolios`, `portfolio-records`                                              | Private programme profiles and evidence-backed skills/achievements                                                    |
+| `notifications`                                                                | Own inbox/preferences, mutations and SSE reconciliation                                                               |
+| `assistant`                                                                    | Vimo chat UI, streamed transport, model settings and companion animation                                             |
+| `landing`, `about`, `gallery`, `resources`, `dzongkhags`                       | Public content plus authenticated resource management, local downloads, district map and aggregate network statistics |
+| `coordinators` public data/components                                          | Static supplied public profiles, separate from its administrative API consumers                                       |
+| `not-found`                                                                    | Shared global 404 presentation                                                                                        |
 
 Existing READMEs in account, management, locations, badges, notifications, catalog-management and assistant should be read for changes to those families. Public map provenance is in [dzongkhags/data](../client/features/dzongkhags/data/README.md).
 
@@ -68,9 +69,11 @@ All names refer to directories under [server/app/modules](../server/app/modules)
 | `catalogs`                                                 | Public catalog routing/aggregation; not a second full catalog persistence system                        |
 | `event_types`, `skills`, `occupations`                     | Domain-owned named reference catalogs using shared helpers                                              |
 | `qualifications`, `volunteer_terms`, `resource_categories` | Existing reference catalog contracts and persistence                                                    |
-| `gnh_pillars`, `sdgs`, `focus_areas`                       | Framework reference catalogs linked to events through event-owned association tables                   |
-| `events`                                                    | Event drafting, impact alignment, approval, and event management API/UI                                 |
+| `gnh_pillars`, `sdgs`, `focus_areas`                       | Framework reference catalogs linked to events through event-owned association tables                    |
+| `events`                                                   | Event lifecycle, registration, attendance/review, feedback, certificates and report exports             |
+| `portfolios`, `portfolio_records`                          | Private programme profiles, evidence submissions and review policies                                    |
 | `badge_rules`                                              | Recognition levels/rules and artwork                                                                    |
+| `assistant`                                                | Authenticated streamed model chat and provider settings                                                 |
 
 `app/db/models.py` and `alembic/env.py` register the mapped schema. New tables need both registrations where applicable, migration evidence and appropriate domain permissions.
 
@@ -78,10 +81,10 @@ All names refer to directories under [server/app/modules](../server/app/modules)
 
 - [Backend tests](../server/tests): authentication/schema, database/API integration, concurrency, object-adapter and opt-in live-storage suites.
 - [Client scripts](../client/scripts): Node contract checks and fixture/live browser scenarios; inspect their environment/path dependencies.
-- [Existing backend docs](../server/docs): focused setup and implementation guides; dated reports are historical snapshots.
+- [Existing backend docs](../server/docs): focused domain contracts, setup and operating guides.
 - [API collection](../server/vmis-api-docs): runnable Bruno requests. Older guides mention Postman exports, but no `server/postman/` directory is present in this checkout.
 - [Local Redis compose](../server/compose.notifications.yml): notification support only, not a full app deployment.
-- [.github/workflows](../.github/workflows): client npm/pnpm mismatch and empty server workflow; see [status](PROJECT_STATUS.md).
+- [.github/workflows](../.github/workflows): client pnpm checks/build and backend unit/selected database integration jobs; execution status requires separate verification.
 - [AI research](../VMIS_AI_FEATURE_RESEARCH_AND_RECOMMENDATIONS.md): proposal source for future work, not actual service contracts.
 
 ## Where to extend
@@ -95,6 +98,6 @@ All names refer to directories under [server/app/modules](../server/app/modules)
 | New attachment                 | Register Files purpose/policy and validate/promote through owning domain transaction                                      |
 | New workflow notification      | Domain outbox/message insertion and dispatcher/template routing, not direct request-thread SMTP                           |
 | New reference catalog          | Nearest appropriate catalog family, permissions/migration, API consumer and CRUD tests                                    |
-| AI integration                 | Vimo is a prototype; define real authorized contracts first, using the research as design input                           |
+| AI integration                 | Inspect `server/app/modules/assistant` and `client/features/assistant`; define authorized domain-tool contracts before accessing VMIS records |
 
 Generated `.next`, virtual environments, caches, node_modules and ignored `server/tmp` artifacts are not source-of-truth implementation. The installed Next documentation is the explicit scoped-instruction exception.

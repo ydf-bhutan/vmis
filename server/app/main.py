@@ -17,6 +17,8 @@ from app.integrations.object_storage.exceptions import (
     ObjectStorageError,
 )
 from app.modules.announcements.routers import router as announcements_router
+from app.modules.assistant.router import router as assistant_router
+from app.modules.assistant.services.runtime import AssistantRuntime
 from app.modules.auth.routers.auth import router as auth_router
 from app.modules.badge_rules.routers import router as badge_rules_router
 from app.modules.catalogs.routers import router as public_catalogs_router
@@ -75,14 +77,19 @@ async def lifespan(application: FastAPI):
                 await storage.create_development_bucket(
                     configured.s3_private_bucket or ""
                 )
+    assistant_runtime = AssistantRuntime(configured)
+    application.state.assistant_runtime = assistant_runtime
     try:
         async with app_notification_workers(configured):
             yield
     finally:
-        await close_database_connection()
-        if storage:
-            await storage.close()
-            get_object_storage.cache_clear()
+        try:
+            await assistant_runtime.close()
+        finally:
+            await close_database_connection()
+            if storage:
+                await storage.close()
+                get_object_storage.cache_clear()
 
 
 app = FastAPI(
@@ -102,6 +109,7 @@ app.add_middleware(
 
 app.include_router(users_router)
 app.include_router(announcements_router)
+app.include_router(assistant_router)
 app.include_router(account_router)
 app.include_router(portfolios_router)
 app.include_router(lookups_router)
@@ -145,6 +153,8 @@ async def credential_validation_error(request: Request, exc: RequestValidationEr
         request.url.path.startswith(
             (
                 "/api/v1/auth",
+                "/api/v1/assistant",
+                "/api/v1/admin/assistant-settings",
                 "/api/v1/admin/notifications",
                 "/api/v1/announcements",
                 "/api/v1/resources",
@@ -174,6 +184,7 @@ async def file_cache_control(request: Request, call_next):
             "/api/v1/files",
             "/api/v1/users",
             "/api/v1/auth",
+            "/api/v1/assistant",
             "/api/v1/event-types",
             "/api/v1/events",
             "/api/v1/badge-rules",

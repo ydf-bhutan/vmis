@@ -79,6 +79,28 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/assistant-settings",
+    "authenticated": true,
+    "all": [
+      "assistant.settings.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.read_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/assistant-settings",
+    "authenticated": true,
+    "all": [
+      "assistant.settings.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.update_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/audit-logs",
     "authenticated": true,
     "all": [
@@ -1212,6 +1234,36 @@
     "any": [],
     "endpoint": "app.modules.announcements.routers.announcements.schedule_announcement",
     "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/assistant/chat/stream",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.chat",
+    "policy": "bearer-stream"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/assistant/name-proposals/{proposal_id}/approve",
+    "authenticated": true,
+    "all": [
+      "roles.assign",
+      "users.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.approve_name_proposal",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/assistant/name-proposals/{proposal_id}/reject",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.reject_name_proposal",
+    "policy": "authenticated-owner-or-role-workflow"
   },
   {
     "method": "POST",

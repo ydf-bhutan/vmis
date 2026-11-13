@@ -359,6 +359,13 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["roles.read"],
       },
       {
+        label: "Vimo Settings",
+        href: "/dashboard/assistant-settings",
+        icon: Settings2,
+        permissions: ["assistant.settings.read"],
+        description: "Configure the Vimo provider and model.",
+      },
+      {
         label: "Membership & Consent Settings",
         href: "/dashboard/onboarding-settings",
         icon: Settings2,

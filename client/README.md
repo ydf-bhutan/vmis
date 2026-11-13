@@ -12,9 +12,9 @@ The public frontend for the Volunteer Management Information System (VMIS), supp
 - Administrative users/RBAC, organizations/proposals/appointments, memberships/consents, scoped volunteer directory and audit access.
 - Geography, reference/framework catalogs and recognition-rule configuration with actual API consumers.
 - Own profile/security/avatar and in-app notifications/preferences/SSE.
-- Vimo assistant preview with scripted samples, metadata-only attachments and memory-only drafts.
+- Vimo assistant with streamed model responses and memory-only conversations.
 
-The dashboard overview and several menu destinations remain placeholders. Operational events, attendance, hours ledgers, portfolios and issued awards/certificates are not implemented. Recognition rule configuration is not an award engine; public static data is not a live programme API. See the dated [status snapshot](../docs/PROJECT_STATUS.md) and [feature inventory](../docs/FEATURES.md).
+Use [current status](../docs/PROJECT_STATUS.md) for implemented features and remaining boundaries, and [feature navigation](../docs/FEATURES.md) for source locations. Recognition rules are distinct from automatic programme award issuance.
 
 ## Technology
 
@@ -122,4 +122,4 @@ Successful backend payload types live in `lib/api/types.ts`: `ApiResponse<T>` ma
 - **Font download failures:** `app/layout.tsx` uses `next/font/google` for Inter and Geist Mono. Development or builds may need network access to download these fonts.
 - **Links do not open a feature:** many anchors represent planned sections or workflows; those destinations are not implemented yet.
 - **Frozen install fails:** check that `package.json` and `pnpm-lock.yaml` agree. After intentional dependency changes, update and commit the lockfile.
-- **CI install fails:** [client-ci.yml](../.github/workflows/client-ci.yml) expects an npm lockfile and runs `npm ci`. The project uses pnpm; the workflow still needs alignment. It also targets develop/main rather than the current development convention. No CI files were changed in this documentation review.
+- **CI:** [client-ci.yml](../.github/workflows/client-ci.yml) uses frozen pnpm installs, tests, lint, typecheck and build. Inspect the failing job/log before changing dependencies.

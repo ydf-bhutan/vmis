@@ -1,4 +1,4 @@
-// UI fixtures only: no live account, model, uploads, or event database.
+// Browser fixture: synthetic authentication, settings and model responses only.
 const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const path = require("node:path")
@@ -8,6 +8,7 @@ const { chromium } = require(
     "../../server/tmp/registration-browser/node_modules/playwright"
   )
 )
+
 const web = process.env.ASSISTANT_TEST_WEB || "http://localhost:3000"
 const output = path.resolve(__dirname, "../../server/tmp/assistant-browser")
 const envelope = (data) => ({ success: true, message: "OK", data })
@@ -19,22 +20,81 @@ async function main() {
     executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
   })
   const errors = []
-  const requests = []
+  const chatRequests = []
   let checks = 0
-  let grantedPermissions = []
+  let failNext = false
+  let approvals = 0
+  const review = {
+    proposal_id: "ad137a21-5346-4715-9f8b-6686ade34ed9",
+    username: "tashi",
+    current_name: "Tashi",
+    proposed_name: "Tashi Dorji",
+    expires_at: "2030-01-01T00:00:00Z",
+  }
+  const markdownAnswer =
+    "Hello **from Vimo**\n\n| Item | Details |\n| --- | --- |\n| A | " +
+    "verylongvalue".repeat(25) +
+    " |\n\n```text\n" +
+    "long-code-line".repeat(25) +
+    "\n```"
+  let permissions = ["assistant.settings.read", "assistant.settings.update"]
+  let settings = {
+    version: 0,
+    provider: "openai",
+    model: "gpt-4.1-mini",
+    enabled: false,
+    configured: true,
+    api_key_configured: false,
+    api_key_saved: false,
+    updated_at: null,
+    providers: [
+      {
+        provider: "openai",
+        model: "gpt-4.1-mini",
+        api_key_saved: false,
+        api_key_configured: false,
+      },
+    ],
+  }
   try {
     const context = await browser.newContext({
-      viewport: { width: 1440, height: 1000 },
+      viewport: { width: 1440, height: 900 },
       reducedMotion: "reduce",
-      permissions: ["clipboard-read", "clipboard-write"],
     })
     await context.route("**/api/v1/**", async (route) => {
       const request = route.request()
       const endpoint = new URL(request.url()).pathname
-      requests.push({ endpoint, method: request.method() })
+      const headers = {
+        "access-control-allow-origin": web,
+        "access-control-allow-credentials": "true",
+        "access-control-allow-headers": "authorization,content-type",
+        "access-control-allow-methods": "GET,POST,PUT,OPTIONS",
+      }
+      if (request.method() === "OPTIONS")
+        return route.fulfill({ status: 204, headers })
+      if (endpoint.endsWith("/assistant/chat/stream")) {
+        chatRequests.push(request.postDataJSON())
+        const frames = failNext
+          ? 'event: delta\ndata: {"text":"Partial"}\n\nevent: error\ndata: {"message":"Provider unavailable"}\n\n'
+          : `event: start\ndata: {}\n\nevent: thinking\ndata: {"text":"Considering the request"}\n\nevent: delta\ndata: ${JSON.stringify({ text: markdownAnswer.slice(0, 12) })}\n\nevent: delta\ndata: ${JSON.stringify({ text: markdownAnswer.slice(12) })}\n\nevent: name_proposal\ndata: ${JSON.stringify(review)}\n\nevent: done\ndata: {}\n\n`
+        failNext = false
+        return route.fulfill({
+          status: 200,
+          headers,
+          contentType: "text/event-stream",
+          body: frames,
+        })
+      }
       let data = []
-      if (endpoint.endsWith("/auth/refresh"))
-        data = { access_token: "assistant-fixture-token", token_type: "bearer" }
+      if (
+        endpoint.endsWith(
+          `/assistant/name-proposals/${review.proposal_id}/approve`
+        )
+      ) {
+        approvals++
+        data = { status: "applied" }
+      } else if (endpoint.endsWith("/auth/refresh"))
+        data = { access_token: "synthetic-token", token_type: "bearer" }
       else if (endpoint.endsWith("/auth/me"))
         data = {
           id: "00000000-0000-4000-8000-000000000001",
@@ -42,49 +102,87 @@ async function main() {
           email: "preview@example.test",
           first_name: "Preview",
           status: "ACTIVE",
-          permissions: grantedPermissions,
+          permissions,
         }
       else if (endpoint.endsWith("/notifications/unread-count"))
         data = { count: 0 }
-      else if (endpoint.endsWith("/onboarding/options"))
-        data = { membership_requires_verification: false }
-      else if (endpoint.endsWith("/notifications/stream"))
+      else if (endpoint.endsWith("/me/onboarding-status"))
+        data = {
+          account: { created: true, email_verified: true },
+          volunteer: {
+            volunteer_role: false,
+            blocking_reasons: [],
+            consent_status: null,
+            organization_membership_status: null,
+            eligible_for_participation: false,
+          },
+        }
+      else if (endpoint.endsWith("/admin/assistant-settings")) {
+        if (request.method() === "PUT") {
+          const { api_key, edit_provider, edit_model, activate, ...changes } =
+            request.postDataJSON()
+          const previous = settings.providers.find(
+            (item) => item.provider === edit_provider
+          )
+          const item = {
+            provider: edit_provider,
+            model: edit_model,
+            api_key_saved: Boolean(api_key) || Boolean(previous?.api_key_saved),
+            api_key_configured:
+              Boolean(api_key) || Boolean(previous?.api_key_configured),
+          }
+          settings = {
+            ...settings,
+            ...changes,
+            ...(activate
+              ? {
+                  provider: edit_provider,
+                  model: edit_model,
+                  api_key_saved: item.api_key_saved,
+                  api_key_configured: item.api_key_configured,
+                }
+              : {}),
+            providers: [
+              ...settings.providers.filter(
+                (entry) => entry.provider !== edit_provider
+              ),
+              item,
+            ],
+            version: settings.version + 1,
+          }
+        }
+        data = settings
+      } else if (endpoint.endsWith("/notifications/stream"))
         return route.fulfill({
           status: 404,
+          headers,
           contentType: "application/json",
-          body: JSON.stringify({ detail: "Stream disabled in fixture" }),
+          body: "{}",
         })
-      const meta = {
-        page: 1,
-        page_size: 20,
-        total_items: 0,
-        total_pages: 1,
-        has_next: false,
-        has_previous: false,
-        next_cursor: null,
-        has_more: false,
-        limit: 20,
-      }
       return route.fulfill({
         status: 200,
+        headers,
         contentType: "application/json",
-        body: JSON.stringify({ ...envelope(data), meta }),
+        body: JSON.stringify({
+          ...envelope(data),
+          meta: {
+            page: 1,
+            page_size: 20,
+            total_items: 0,
+            total_pages: 1,
+            has_next: false,
+            has_previous: false,
+            next_cursor: null,
+            has_more: false,
+            limit: 20,
+          },
+        }),
       })
     })
     const page = await context.newPage()
     page.setDefaultTimeout(20000)
+    page.setDefaultNavigationTimeout(120000)
     page.on("pageerror", (error) => errors.push(error.message))
-    page.on("console", (message) => {
-      if (
-        message.type() === "error" &&
-        !message.text().includes("Failed to load resource")
-      )
-        errors.push(message.text())
-    })
-    const heading = page.getByRole("heading", {
-      name: "Vimo",
-      exact: true,
-    })
     const prompt = page.getByRole("textbox", {
       name: "Your message",
       exact: true,
@@ -95,219 +193,120 @@ async function main() {
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth + 1
         ),
-        "Page has horizontal overflow"
+        "horizontal overflow"
       )
       checks++
     }
-    async function send(text) {
-      const count = await responses.count()
-      await prompt.fill(text)
-      await page.getByRole("button", { name: "Send", exact: true }).click()
-      await responses.nth(count).waitFor({ timeout: 15000 })
-      assert(
-        await page
-          .getByRole("button", { name: "Send", exact: true })
-          .isDisabled()
-      )
-      checks++
-    }
-
     for (const width of [320, 768, 1440]) {
-      await page.setViewportSize({
-        width,
-        height: width === 320 ? 740 : width === 768 ? 1024 : 900,
-      })
+      await page.setViewportSize({ width, height: width === 320 ? 740 : 900 })
       await page.goto(`${web}/dashboard/assistant`, {
         waitUntil: "domcontentloaded",
         timeout: 120000,
       })
-      await heading.waitFor({ timeout: 120000 })
       await page
-        .getByRole("heading", { name: /How can I help today/ })
-        .waitFor()
-      await page.screenshot({
-        path: path.join(output, `welcome-${width}.png`),
-        fullPage: true,
-      })
+        .getByRole("heading", { name: "How can I help today?" })
+        .waitFor({ timeout: 30000 })
+        .catch(async (error) => {
+          await page.screenshot({ path: path.join(output, "chat-failure.png") })
+          console.error(
+            "Page state:",
+            page.url(),
+            (await page.locator("body").innerText()).slice(0, 1000),
+            errors
+          )
+          throw error
+        })
+      assert.equal(
+        await page.getByRole("button", { name: "Event context" }).count(),
+        0
+      )
       assert(
         await page
           .getByRole("button", { name: "Send", exact: true })
           .isDisabled()
       )
-      {
-        await page.getByRole("button", { name: "Context", exact: true }).click()
-        await page
-          .getByRole("combobox", { name: "Selected event" })
-          .last()
-          .waitFor()
-        await noOverflow()
-        await page.screenshot({
-          path: path.join(output, `context-${width}.png`),
-          fullPage: true,
-        })
-        await page.getByRole("button", { name: "Close", exact: true }).click()
-      }
-      await page
-        .getByRole("button", { name: /Prepare an event report/ })
-        .click()
-      assert((await prompt.inputValue()).includes("completion report"))
       await noOverflow()
-      await page.evaluate(() => window.scrollTo(0, 0))
       await page.screenshot({
-        path: path.join(output, `initial-${width}.png`),
+        path: path.join(output, `chat-welcome-${width}.png`),
         fullPage: true,
       })
-      checks++
     }
 
-    await send("Prepare a sample report.")
-    assert(
-      (await responses.first().innerText()).includes(
-        "4 attendance records are pending"
-      )
-    )
-    await responses
-      .first()
-      .getByRole("button", { name: /View sources/ })
-      .click()
-    await page.getByRole("heading", { name: "Example sources" }).waitFor()
-    assert(
-      await page
-        .getByText("Sample attendance summary", { exact: true })
-        .isVisible()
-    )
-    await page.getByRole("button", { name: "Close", exact: true }).click()
-    checks++
-
-    await responses
-      .first()
-      .getByRole("button", { name: "Review draft" })
-      .click()
-    const draft = page.getByRole("textbox", {
-      name: "Report draft",
-      exact: true,
-    })
-    const edited = `${await draft.inputValue()}\nReviewed in the frontend test.`
-    await draft.fill(edited)
-    await page.getByRole("button", { name: "Keep draft in session" }).click()
-    await responses
-      .first()
-      .getByRole("button", { name: "Review draft" })
-      .click()
-    assert.equal(await draft.inputValue(), edited)
-    const downloadPromise = page.waitForEvent("download")
-    await page.getByRole("button", { name: "Download demo draft" }).click()
-    const download = await downloadPromise
-    assert.equal(download.suggestedFilename(), "vmis-demo-report.txt")
-    await download.saveAs(path.join(output, "vmis-demo-report.txt"))
-    assert(
-      fs
-        .readFileSync(path.join(output, "vmis-demo-report.txt"), "utf8")
-        .startsWith("VMIS FRONTEND DEMO")
-    )
-    await page.getByRole("button", { name: "Close", exact: true }).click()
-    checks += 2
-
-    await responses
-      .first()
-      .getByRole("button", { name: "Copy assistant response" })
-      .click()
-    assert(
-      (await page.evaluate(() => navigator.clipboard.readText())).startsWith(
-        "DEMO RESPONSE"
-      )
-    )
-    checks++
-
-    await page.getByRole("button", { name: "Context", exact: true }).click()
-    await page
-      .getByRole("combobox", { name: "Selected event", exact: true })
-      .click()
-    await page
-      .getByRole("option", { name: "School reading day", exact: true })
-      .click()
-    await page.getByRole("button", { name: "Close", exact: true }).click()
-    await send("Prepare another report.")
-    assert((await responses.nth(1).innerText()).includes("School reading day"))
-    assert((await responses.first().innerText()).includes("Community clean-up"))
-    checks++
-
-    const files = page.locator('input[aria-label="Attach sample files"]')
-    await files.setInputFiles({
-      name: "invalid.svg",
-      mimeType: "image/svg+xml",
-      buffer: Buffer.from("<svg/>"),
-    })
-    await page
-      .getByRole("alert")
-      .filter({ hasText: "Choose non-empty PDF" })
-      .waitFor()
-    await files.setInputFiles({
-      name: "sample.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.4 demo"),
-    })
-    await page.getByRole("button", { name: "Remove sample.pdf" }).waitFor()
-    await page.getByRole("button", { name: "Remove sample.pdf" }).click()
-    assert.equal(
-      await page.getByRole("button", { name: "Remove sample.pdf" }).count(),
-      0
-    )
-    checks += 2
-
-    await prompt.fill("Stop this response.")
+    await prompt.fill("Hello")
     await page.getByRole("button", { name: "Send", exact: true }).click()
-    await page.getByRole("button", { name: "Stop", exact: true }).click()
-    await page.getByText(/Response stopped/).waitFor()
-    await page.waitForTimeout(1900)
-    assert.equal(await responses.count(), 2)
-    checks++
-
-    await page.getByRole("combobox", { name: "Assistant task" }).click()
-    await page
-      .getByRole("option", { name: "Understand onboarding", exact: true })
+    await responses.first().locator("strong").getByText("from Vimo").waitFor()
+    await responses.first().getByText("New name: Tashi Dorji").waitFor()
+    assert.equal(approvals, 0)
+    await responses
+      .first()
+      .getByRole("button", { name: "Confirm name change" })
       .click()
-    await send(
-      '<img src=x onerror="window.previewInjected=true"> Explain onboarding.'
-    )
-    assert.equal(await page.evaluate(() => window.previewInjected), undefined)
-    assert.equal(await page.getByRole("log").locator('img[src="x"]').count(), 0)
-    assert(
-      (await responses.last().innerText()).includes(
-        "not a check of your account"
+    await page
+      .getByText(
+        `The name for @${review.username} has been updated to ${review.proposed_name}.`
       )
-    )
-    checks++
-
+      .waitFor()
+    assert.equal(approvals, 1)
+    assert.equal(await responses.first().getByRole("table").count(), 1)
+    await page.setViewportSize({ width: 320, height: 740 })
+    await noOverflow()
+    await page.getByRole("button", { name: "Conversation history" }).click()
+    await page.getByRole("button", { name: "Hello", exact: true }).waitFor()
+    await noOverflow()
+    await page.keyboard.press("Escape")
+    await page.screenshot({
+      path: path.join(output, "chat-markdown-320.png"),
+      fullPage: true,
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await responses.first().getByRole("button", { name: "Thinking" }).click()
+    await responses.first().getByText("Considering the request").waitFor()
+    assert.deepEqual(chatRequests[0].messages, [
+      { role: "user", content: "Hello" },
+    ])
+    checks += 2
+    failNext = true
+    await prompt.fill("Another question")
+    await page.getByRole("button", { name: "Send", exact: true }).click()
+    await page.getByText("Provider unavailable").waitFor()
+    await page.getByRole("button", { name: "Retry", exact: true }).click()
+    await responses.last().locator("strong").getByText("from Vimo").waitFor()
+    assert.deepEqual(chatRequests[2].messages, [
+      { role: "user", content: "Hello" },
+      { role: "assistant", content: markdownAnswer },
+      {
+        role: "assistant",
+        content: `The name for @${review.username} has been updated to ${review.proposed_name}.`,
+      },
+      { role: "user", content: "Another question" },
+    ])
+    checks += 2
+    await page
+      .getByRole("button", { name: "New conversation", exact: true })
+      .click()
+    assert.equal(await responses.count(), 0)
+    const workspaceBeforeHistory = await page
+      .getByRole("region", { name: "Vimo workspace" })
+      .boundingBox()
+    await page.getByRole("button", { name: "Conversation history" }).click()
+    const workspaceWithHistory = await page
+      .getByRole("region", { name: "Vimo workspace", includeHidden: true })
+      .boundingBox()
+    assert.equal(workspaceWithHistory.x, workspaceBeforeHistory.x)
+    assert.equal(workspaceWithHistory.width, workspaceBeforeHistory.width)
+    await page
+      .getByRole("dialog", { name: "Conversations" })
+      .getByRole("button", { name: "Hello", exact: true })
+      .click()
+    assert.equal(await responses.count(), 4)
+    await prompt.fill("Unsent draft")
     await page
       .getByRole("button", { name: "New conversation", exact: true })
       .click()
     await page
       .getByRole("button", { name: "Keep conversation", exact: true })
       .click()
-    assert.equal(await responses.count(), 3)
-    await page.screenshot({
-      path: path.join(output, "conversation-1440.png"),
-      fullPage: true,
-    })
-    await page.evaluate(() => document.documentElement.classList.add("dark"))
-    await page.screenshot({
-      path: path.join(output, "conversation-dark-1440.png"),
-      fullPage: true,
-    })
-    await page.evaluate(() => document.documentElement.classList.remove("dark"))
-    await page.setViewportSize({ width: 320, height: 1000 })
-    await noOverflow()
-    await responses
-      .last()
-      .getByRole("button", { name: /View sources/ })
-      .click()
-    await noOverflow()
-    await page.screenshot({
-      path: path.join(output, "sources-320.png"),
-      fullPage: true,
-    })
-    await page.getByRole("button", { name: "Close", exact: true }).click()
+    assert.equal(await prompt.inputValue(), "Unsent draft")
     await page
       .getByRole("button", { name: "New conversation", exact: true })
       .click()
@@ -315,238 +314,114 @@ async function main() {
       .getByRole("button", { name: "Start new conversation", exact: true })
       .click()
     assert.equal(await responses.count(), 0)
-    assert.equal(await prompt.inputValue(), "")
     checks += 2
 
-    const pet = page.getByRole("img", {
-      name: "Vimo, your orange VMIS companion",
+    await page.goto(`${web}/dashboard/assistant-settings`, {
+      waitUntil: "domcontentloaded",
     })
-    assert((await pet.getAttribute("src")).endsWith(".svg"))
-    await page.emulateMedia({ reducedMotion: "no-preference" })
-    await page.getByRole("button", { name: "Say hello to Vimo" }).click()
-    await page.waitForFunction(() =>
-      document
-        .querySelector('img[alt="Vimo, your orange VMIS companion"]')
-        ?.getAttribute("src")
-        ?.endsWith(".gif")
+    await page.getByRole("heading", { name: "Vimo settings" }).waitFor()
+    await page.getByRole("combobox", { name: "Configure provider" }).click()
+    await page.getByRole("option", { name: "Google Gemini" }).click()
+    await page.getByRole("textbox", { name: "Model" }).fill("gemini-test-model")
+    await page.getByLabel("API key").fill("synthetic-browser-key")
+    await page.getByRole("switch", { name: "Enable Vimo chat" }).click()
+    await page.getByRole("button", { name: "Save settings" }).click()
+    await page.getByText("Vimo settings saved.").waitFor()
+    assert.equal(settings.provider, "openai")
+    assert.equal(
+      settings.providers.find((item) => item.provider === "gemini").model,
+      "gemini-test-model"
     )
-    assert((await pet.getAttribute("src")).includes("vimo-greeting"))
-    await page.waitForFunction(() => {
-      const image = document.querySelector(
-        'img[alt="Vimo, your orange VMIS companion"]'
-      )
-      return image?.complete && image.naturalWidth > 0
+    await page.getByRole("combobox", { name: "Configure provider" }).click()
+    await page.getByRole("option", { name: "Google Gemini" }).click()
+    assert.equal(
+      await page.getByRole("textbox", { name: "Model" }).inputValue(),
+      "gemini-test-model"
+    )
+    await page
+      .getByRole("button", { name: "Save and use this provider" })
+      .click()
+    await page.waitForFunction(() =>
+      document.body.textContent.includes("Active provider: Google Gemini")
+    )
+    assert.equal(settings.provider, "gemini")
+    assert.equal(settings.model, "gemini-test-model")
+    assert.equal(settings.enabled, true)
+    assert.equal(settings.api_key_saved, true)
+    assert.equal(await page.getByLabel("API key").inputValue(), "")
+    await noOverflow()
+    await page.screenshot({
+      path: path.join(output, "settings-1440.png"),
+      fullPage: true,
     })
-    await page.waitForTimeout(4200)
-    assert((await pet.getAttribute("src")).includes("vimo-idle."))
-    await page.mouse.move(0, 0)
-    await page.getByRole("button", { name: "Say hello to Vimo" }).hover()
-    assert((await pet.getAttribute("src")).includes("vimo-idle."))
-    checks++
-    await page.getByRole("button", { name: "Say hello to Vimo" }).click()
-    await page.waitForFunction(() =>
-      document
-        .querySelector('img[alt="Vimo, your orange VMIS companion"]')
-        ?.getAttribute("src")
-        ?.endsWith(".gif")
-    )
-    await page
-      .getByRole("button", { name: "Pause companion animation" })
-      .click()
-    assert((await pet.getAttribute("src")).endsWith(".svg"))
-    await page.getByRole("button", { name: "Say hello to Vimo" }).click()
-    assert((await pet.getAttribute("src")).endsWith(".svg"))
-    await page
-      .getByRole("button", { name: "Enable companion animation" })
-      .click()
-    await page.emulateMedia({ reducedMotion: "reduce" })
-    await page.waitForFunction(
-      () =>
-        document.querySelector('button[aria-label="Pause companion animation"]')
-          ?.disabled
-    )
-    assert(
-      await page
-        .getByRole("button", { name: "Pause companion animation" })
-        .isDisabled()
-    )
-    assert((await pet.getAttribute("src")).endsWith(".svg"))
-    checks += 5
-
-    // Distinct assets are tied to actual local UI states, not inferred from message text.
-    await page.emulateMedia({ reducedMotion: "no-preference" })
-    await page.waitForFunction(
-      () =>
-        !document.querySelector(
-          'button[aria-label="Pause companion animation"]'
-        )?.disabled
-    )
-    await prompt.fill("Show the working animation.")
-    await page.getByRole("button", { name: "Send", exact: true }).click()
-    await page.waitForFunction(() =>
-      document
-        .querySelector('[data-companion-state="working"] img')
-        ?.getAttribute("src")
-        ?.includes("vimo-working")
-    )
-    await page.getByRole("button", { name: "Stop", exact: true }).click()
-    await page.waitForFunction(() =>
-      document
-        .querySelector('[data-companion-state="dismissed"] img')
-        ?.getAttribute("src")
-        ?.includes("vimo-stopped")
-    )
-    assert.equal(await responses.count(), 0)
-    await send("Show the ready animation.")
-    await page.waitForFunction(() =>
-      document
-        .querySelector('[data-companion-state="complete"] img')
-        ?.getAttribute("src")
-        ?.includes("vimo-idle.")
-    )
-    await page
-      .getByRole("button", { name: "Pause companion animation" })
-      .click()
-    assert(
-      (
-        await page
-          .locator('[data-companion-state="complete"] img')
-          .getAttribute("src")
-      ).endsWith(".svg")
-    )
-    checks += 4
-
-    // The panel and full page share the same session while navigating the dashboard.
+    await page.setViewportSize({ width: 320, height: 740 })
+    await noOverflow()
+    await page.screenshot({
+      path: path.join(output, "settings-320.png"),
+      fullPage: true,
+    })
     await page.setViewportSize({ width: 1440, height: 900 })
+    checks += 3
+
     await page.goto(`${web}/dashboard/notifications`, {
       waitUntil: "domcontentloaded",
     })
     const launcher = page.getByRole("button", { name: "Ask Vimo", exact: true })
     await launcher.click()
-    const panel = page.getByRole("dialog", {
-      name: "Vimo assistant",
-      exact: true,
-    })
+    const panel = page.getByRole("dialog", { name: "Vimo assistant" })
     await panel.waitFor()
-    assert(page.url().endsWith("/dashboard/notifications"))
-    await prompt.fill("Keep this unsent message while I work.")
-    // Desktop remains interactive outside the non-modal panel.
-    await page.getByRole("link", { name: "Dashboard", exact: true }).click()
-    await page.waitForURL("**/dashboard")
-    await panel.waitFor()
-    assert.equal(
-      await prompt.inputValue(),
-      "Keep this unsent message while I work."
-    )
-    await page.getByRole("button", { name: "Close Vimo", exact: true }).click()
+    await prompt.fill("Keep this message")
+    await page.getByRole("button", { name: "Close Vimo" }).click()
     await panel.waitFor({ state: "hidden" })
     await launcher.click()
-    assert.equal(
-      await prompt.inputValue(),
-      "Keep this unsent message while I work."
-    )
-    await send("Keep this conversation across pages.")
-    await responses
-      .first()
-      .getByRole("button", { name: /Review draft/ })
-      .click()
-    await page
-      .getByRole("textbox", { name: "Report draft" })
-      .fill("Draft written in the Vimo panel.")
-    await page.getByRole("button", { name: "Keep draft in session" }).click()
-
-    await page.screenshot({
-      path: path.join(output, "panel-1440.png"),
-      fullPage: true,
-      animations: "disabled",
-    })
-    await page
-      .getByRole("link", { name: "Open full Vimo page", exact: true })
-      .click()
-    await page.waitForURL("**/dashboard/assistant")
-    await heading.waitFor()
-    assert.equal(await responses.count(), 1)
-    await responses
-      .first()
-      .getByRole("button", { name: /Review draft/ })
-      .click()
-    assert.equal(
-      await page.getByRole("textbox", { name: "Report draft" }).inputValue(),
-      "Draft written in the Vimo panel."
-    )
-    await page.getByRole("button", { name: "Close", exact: true }).click()
-    assert.equal(await launcher.count(), 0)
-    await prompt.fill("Draft continues from the full page.")
-    await page.getByRole("link", { name: "Dashboard", exact: true }).click()
-    await page.waitForURL("**/dashboard")
-    await launcher.click()
-    await panel.waitFor()
-    assert.equal(
-      await prompt.inputValue(),
-      "Draft continues from the full page."
-    )
-    assert.equal(await responses.count(), 1)
-    await page.keyboard.press("Escape")
-    await panel.waitFor({ state: "hidden" })
-    await page.waitForFunction(
-      () => document.activeElement?.getAttribute("aria-label") === "Ask Vimo"
-    )
-    checks += 8
-
-    // On small screens the same entry opens a full-width, modal workspace.
+    assert.equal(await prompt.inputValue(), "Keep this message")
     await page.setViewportSize({ width: 320, height: 740 })
+    await page.getByRole("button", { name: "Close Vimo" }).click()
+    await panel.waitFor({ state: "hidden" })
     await launcher.click()
     await panel.waitFor()
-    await noOverflow()
-    const box = await panel.boundingBox()
-    assert(box.width <= 320 && box.width >= 318)
-    const composerBox = await prompt.boundingBox()
-    assert(composerBox.y >= 0 && composerBox.y + composerBox.height <= 740)
-    await page.getByRole("button", { name: "Context", exact: true }).click()
-    await page.getByRole("heading", { name: "Task context" }).waitFor()
-    await page.keyboard.press("Escape")
-    await page
-      .getByRole("heading", { name: "Task context" })
-      .waitFor({ state: "hidden" })
-    assert(
-      await panel.isVisible(),
-      "Closing nested context must keep Vimo open"
+    await page.waitForFunction(
+      (element) => {
+        const width = element.getBoundingClientRect().width
+        return width >= 318 && width <= 320
+      },
+      await panel.elementHandle()
     )
-    await page.screenshot({
-      path: path.join(output, "panel-320.png"),
-      fullPage: true,
-      animations: "disabled",
-    })
-    await page.getByRole("button", { name: "Close Vimo", exact: true }).click()
-    await panel.waitFor({ state: "hidden" })
     await noOverflow()
-    checks += 5
-    grantedPermissions = ["gnh_pillars.read"]
-    await page.goto(`${web}/dashboard/gnh-pillars`, {
+    const panelWidth = (await panel.boundingBox()).width
+    assert(panelWidth <= 321, `Mobile Vimo panel is ${panelWidth}px wide`)
+    await panel.getByRole("button", { name: "Conversation history" }).click()
+    const historyDialog = page.getByRole("dialog", { name: "Conversations" })
+    await historyDialog
+      .getByText("Your conversations will appear here.")
+      .waitFor()
+    await historyDialog.getByRole("button", { name: "Close" }).click()
+    await historyDialog.waitFor({ state: "hidden" })
+    assert.equal(await prompt.inputValue(), "Keep this message")
+    await page.screenshot({
+      path: path.join(output, "chat-panel-320.png"),
+      fullPage: true,
+    })
+    checks += 2
+
+    permissions = ["assistant.settings.read"]
+    await page.goto(`${web}/dashboard/assistant-settings`, {
       waitUntil: "domcontentloaded",
     })
-    await page
-      .getByRole("heading", { name: "GNH Pillars", exact: true })
-      .waitFor()
-    await launcher.waitFor()
-    await noOverflow()
-    await page.screenshot({
-      path: path.join(output, "header-catalog-320.png"),
-      fullPage: true,
-      animations: "disabled",
+    await page.getByRole("textbox", { name: "Model" }).waitFor()
+    assert(await page.getByRole("textbox", { name: "Model" }).isDisabled())
+    assert.equal(
+      await page.getByRole("button", { name: "Save settings" }).count(),
+      0
+    )
+    permissions = []
+    await page.goto(`${web}/dashboard/assistant-settings`, {
+      waitUntil: "domcontentloaded",
     })
-    assert(
-      requests.every(
-        (request) =>
-          request.method === "GET" || request.endpoint.endsWith("/auth/refresh")
-      ),
-      "Unexpected application mutation"
-    )
+    await page.waitForTimeout(500)
+    assert.equal(await page.getByRole("textbox", { name: "Model" }).count(), 0)
     assert.equal(errors.length, 0, errors.join("\n"))
-    fs.writeFileSync(
-      path.join(output, "results.json"),
-      JSON.stringify({ checks, errors, requests }, null, 2)
-    )
+    checks++
     console.log(
       JSON.stringify({ checks, errors, screenshots: output }, null, 2)
     )

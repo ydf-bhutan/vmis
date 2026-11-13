@@ -2,7 +2,7 @@
 
 ## System and verified stack
 
-The current application is a Next.js client and modular FastAPI server with PostgreSQL as the source of truth. The UI integrates existing administrative/onboarding APIs. Vimo is a local demo; no server agent/ML service exists.
+The current application is a Next.js client and modular FastAPI server with PostgreSQL as the source of truth. Vimo supports model chat and permission-scoped user search and name-change proposals, with explicit confirmation and server-side reauthorization for updates.
 
 | Layer                  | Committed configuration / resolved version                                                                 |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -29,7 +29,8 @@ flowchart LR
     Workers --> Redis[(Redis broker and hints)]
     Workers --> SMTP[Configured SMTP]
     API -->|bearer SSE changed hints| Browser
-    Browser --> Demo[Vimo scripted local preview]
+    Browser -->|authenticated chat SSE| API
+    API --> Model[Configured model provider]
 ```
 
 Redis/SMTP/storage availability is not established by this diagram. It depicts implemented integration boundaries; deployment topology is separate.
