@@ -2,6 +2,8 @@
 
 Source review: **4 November 2026**. This is an implementation map, not proof of deployment, passing tests or business acceptance. Check the relevant code before changes; do not infer live grants, configuration or applied migrations from source.
 
+Overall feedback is implemented in source; see the [feedback guide](FEEDBACK.md). The merged migrations and deployment require verification.
+
 | Area                              | Present in source                                                                                                                                  | Boundary / detail                                                                                                   |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Accounts and authorization        | Authentication, session refresh/logout, invitations/recovery, verification, account administration, roles and permissions                          | Backend scope/ownership/state checks remain authoritative; [security](SECURITY.md)                                  |

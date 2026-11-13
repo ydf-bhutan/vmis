@@ -21,6 +21,7 @@ from app.seeders.badge_permissions import BADGE_PERMISSIONS
 from app.seeders.email_permissions import EMAIL_PERMISSIONS
 from app.seeders.event_permissions import EVENT_PERMISSIONS
 from app.seeders.event_skill_permissions import EVENT_SKILL_PERMISSIONS
+from app.seeders.feedback_permissions import FEEDBACK_PERMISSIONS
 from app.seeders.file_permissions import FILE_PERMISSIONS, OWN_FILE_PERMISSIONS
 from app.seeders.location_permissions import LOCATION_PERMISSIONS
 from app.seeders.notification_permissions import NOTIFICATION_PERMISSIONS
@@ -150,6 +151,7 @@ PERMISSIONS.update(RESOURCE_PERMISSIONS)
 PERMISSIONS.update(TESTIMONIAL_PERMISSIONS)
 PERMISSIONS.update(PORTFOLIO_RECORD_PERMISSIONS)
 PERMISSIONS.update(FILE_PERMISSIONS)
+PERMISSIONS.update(FEEDBACK_PERMISSIONS)
 PERMISSIONS.update(ONBOARDING_PERMISSIONS)
 PERMISSIONS.update(EMAIL_PERMISSIONS)
 PERMISSIONS.update(
@@ -180,6 +182,7 @@ ROLE_PERMISSIONS = {
         "hours.read",
         "hours.verify",
         "reports.read",
+        "feedback.delete_own",
     },
     VOLUNTEER_ROLE: OWN_FILE_PERMISSIONS
     | {
@@ -191,11 +194,14 @@ ROLE_PERMISSIONS = {
         "hours.read",
         "testimonials.read_own",
         "testimonials.create_own",
+        "feedback.submit",
+        "feedback.delete_own",
     },
 }
 ROLE_PERMISSIONS.update(
     {
-        "APPLICANT": OWN_FILE_PERMISSIONS | {"profile.read", "profile.update"},
+        "APPLICANT": OWN_FILE_PERMISSIONS
+        | {"profile.read", "profile.update", "feedback.delete_own"},
         "CLUSTER_COORDINATOR": OWN_FILE_PERMISSIONS
         | SCOPED_CONSENT_PERMISSIONS
         | EVENT_EDITOR_CATALOG_PERMISSIONS
@@ -204,6 +210,8 @@ ROLE_PERMISSIONS.update(
             "profile.update",
             "testimonials.read_own",
             "testimonials.create_own",
+            "feedback.submit",
+            "feedback.delete_own",
             "volunteers.read_scoped",
             "organizations.memberships.read_scoped",
             "organizations.memberships.review",
@@ -242,6 +250,8 @@ ROLE_PERMISSIONS.update(
             "hours.read",
             "hours.verify",
             "reports.read",
+            "feedback.submit",
+            "feedback.delete_own",
             "events.read",
             "events.create",
             "events.update",
@@ -299,6 +309,7 @@ PERMISSION_CATEGORIES = {
     "permissions": "User Management",
     "settings": "Organization & Administration",
     "reports": "Organization & Administration",
+    "feedback": "Communication",
     "volunteer_terms": "Categories & Frameworks",
     "resource_categories": "Categories & Frameworks",
     "sdgs": "Categories & Frameworks",

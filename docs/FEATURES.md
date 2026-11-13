@@ -24,6 +24,8 @@ Read [status](PROJECT_STATUS.md) for assessment classifications and verification
 | Public site / visitors                                                          | Landing/about/gallery, supplied coordinator profiles, local documents and district map                                                                               | [public features](../client/features), [map](../client/features/dzongkhags/components/bhutan-map.tsx); aggregate network API plus supplied static public profiles                                                                                           |
 | Vimo / authenticated users                                                       | Streamed chat, provider settings, permission-scoped user search and confirmed name changes                                                                           | [assistant guide](../client/features/assistant/README.md), [backend](../server/app/modules/assistant); no attachment processing                                                                                                |
 
+| Overall feedback / authenticated users and permitted administrators | Versioned forms, submissions, history, analytics and export | [feedback guide](FEEDBACK.md), [backend](../server/app/modules/feedback) |
+
 ## Dependencies and boundaries
 
 Authenticated data needs FastAPI/PostgreSQL and correct schema/grants. Document flows additionally need enabled authorized private storage. Queued communications need workers/broker and enabled SMTP for email transport. Public static pages do not establish those services are configured.

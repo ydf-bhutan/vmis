@@ -1732,6 +1732,66 @@
       "risk": "standard"
     },
     {
+      "code": "feedback.submit",
+      "name": "Submit overall feedback",
+      "description": "View the published VMIS feedback form and submit own responses.",
+      "module": "feedback",
+      "module_name": "Overall feedback",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "feedback.view",
+      "name": "View overall feedback",
+      "description": "View feedback submissions, written responses and analytics.",
+      "module": "feedback",
+      "module_name": "Overall feedback",
+      "category": "Communication",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "feedback.export",
+      "name": "Export overall feedback",
+      "description": "Export raw overall feedback and user details.",
+      "module": "feedback",
+      "module_name": "Overall feedback",
+      "category": "Communication",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "feedback.delete",
+      "name": "Delete overall feedback",
+      "description": "Delete feedback submissions and their answers.",
+      "module": "feedback",
+      "module_name": "Overall feedback",
+      "category": "Communication",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "feedback.delete_own",
+      "name": "Delete own overall feedback",
+      "description": "Delete feedback submissions created by the signed-in user.",
+      "module": "feedback",
+      "module_name": "Overall feedback",
+      "category": "Communication",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "feedback.settings.manage",
+      "name": "Manage overall feedback settings",
+      "description": "Edit and publish versioned overall feedback questions.",
+      "module": "feedback",
+      "module_name": "Overall feedback",
+      "category": "Communication",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "portfolio_records.settings.read",
       "name": "View skill and achievement verification settings",
       "description": "Control verification requirements and reviewer routing for future skill and achievement submissions.",
@@ -2828,6 +2888,44 @@
       ],
       "description": "Manage categories, availability and per-user entry limits.",
       "risk": "standard"
+    },
+    {
+      "id": "feedback.submit",
+      "name": "Submit overall feedback",
+      "codes": [
+        "feedback.submit"
+      ],
+      "description": "View the published VMIS feedback form and submit own responses.",
+      "risk": "standard"
+    },
+    {
+      "id": "feedback.delete_own",
+      "name": "Delete own overall feedback",
+      "codes": [
+        "feedback.delete_own"
+      ],
+      "description": "Delete feedback submissions created by the signed-in user.",
+      "risk": "standard"
+    },
+    {
+      "id": "feedback.analysis",
+      "name": "Analyze overall feedback",
+      "codes": [
+        "feedback.view",
+        "feedback.export",
+        "feedback.delete"
+      ],
+      "description": "View, analyze, export and delete overall feedback submissions.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "feedback.settings.manage",
+      "name": "Manage overall feedback settings",
+      "codes": [
+        "feedback.settings.manage"
+      ],
+      "description": "Edit and publish versioned overall feedback questions.",
+      "risk": "sensitive"
     },
     {
       "id": "portfolio_records.settings.read",

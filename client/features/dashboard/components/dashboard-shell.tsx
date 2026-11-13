@@ -39,6 +39,8 @@ type DashboardPage = {
 
 const dashboardPages: DashboardPage[] = [
   { route: "/dashboard/assistant-settings", title: "Vimo Settings" },
+  { route: "/dashboard/feedback-settings", title: "Feedback Settings" },
+  { route: "/dashboard/feedback", title: "Feedback" },
   {
     route: "/dashboard/portfolio-review-settings",
     title: "Skills & Achievement Verification",

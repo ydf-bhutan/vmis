@@ -30,6 +30,7 @@ PostgreSQL/asyncpg is required. Setup documentation recommends PostgreSQL 17; id
 | event_types, skills, occupations, qualifications, resource_categories, volunteer_terms                                                                                                                                                    | Reference catalogs; qualification/term profiles use IDs, declared skill strings are not verified Skill FKs                                | [event types](../server/app/modules/event_types/models), [skills](../server/app/modules/skills/models), [occupations](../server/app/modules/occupations/models), [qualifications](../server/app/modules/qualifications/models), [categories](../server/app/modules/resource_categories/models), [terms](../server/app/modules/volunteer_terms/models) |
 | gnh_pillars, sdgs, focus_areas                                                                                                                                                                                                            | Framework reference catalogs, not implemented event join tables                                                                           | [GNH](../server/app/modules/gnh_pillars/models), [SDGs](../server/app/modules/sdgs/models), [focus](../server/app/modules/focus_areas/models)                                                                                                                                                                                                         |
 | events, event_required_skills, event_focus_areas, event_sdgs, event_gnh_pillars, event_files, event_approval_requests, event_approval_actions, event_registrations, event_reports, event_report_files, event_feedback, event_saved_events, event_certificate_template_versions, event_certificate_template_assets | Event lifecycle, audience targeting, registrations, attendance, post-completion reports and feedback, and volunteer saved-event bookmarks | [event models](../server/app/modules/events/models), [Events API](../server/docs/events-api.md)                                                                                                                                                                                                                                                       |
+| feedback_form_versions, feedback_questions, feedback_submissions, feedback_answers                                                                                                                                                         | Versioned overall-feedback forms, immutable submitted question wording, repeat user submissions and typed answers                         | [feedback models](../server/app/modules/feedback/models), [overall feedback](FEEDBACK.md)                                                                                                                                                                                                                                                             |
 | recognition_levels, recognition_rules                                                                                                                                                                                                     | Level/rule configuration, compatible recipients/thresholds/dates and artwork                                                              | [badge_rules/models](../server/app/modules/badge_rules/models)                                                                                                                                                                                                                                                                                        |
 
 Historical `legacy_*` tables may remain in migrated databases; Alembic excludes them from automatic schema-diff removal. Event management, registration, and attendance tables are implemented; verified-hour ledger, issued award and GYA tables are not. Participation certificates use pinned immutable event template versions.
@@ -204,8 +205,30 @@ new details to new official records. No reset/seed is required. Deploy migration
 backend and client together after backup; downgrade refuses data loss. See the
 [organization profile contract](../server/docs/organization-profiles.md).
 
-The source head is **20261101_0063**. An application's applied revision must be
+The source head is **20261113_0090**, which joins the assistant and feedback migration branches. Feedback revisions 0087?0089 were renamed during integration because their original IDs collided with assistant revisions; databases previously migrated on the standalone feedback branch need a separately planned reconciliation before upgrading. An application's applied revision must be
 checked against its configured database.
+
+Revision `20261104_0087_feedback` permits the authenticated-user feedback cohort and
+lowers the configurable written-question minimum to 1 character. Application
+validation still caps new written-question limits at 1,000 characters while the
+database retains historical forms configured under the former upper bound.
+
+Revision `20261104_0088_feedback` adds `feedback.delete` and grants administrator
+deletion to ADMIN. Revision `20261105_0089_feedback` adds the independently configurable
+`feedback.delete_own` permission and initially grants it to the standard
+authenticated roles.
+Response deletion uses the existing `feedback_answers.submission_id ON DELETE
+CASCADE`; immutable question/form versions continue to preserve undeleted
+historical submissions.
+
+Revision `20261103_0086` publishes corrected required defaults only when the
+original feedback form remains untouched. Existing version-one responses remain
+linked to their historical form; customized or draft forms are skipped.
+
+Revision `20261103_0085` adds the independent overall-feedback domain and its
+permission grants. Published versions are immutable, answers retain their exact
+question version, and downgrade refuses when submissions exist. See the
+[overall-feedback rollout guide](FEEDBACK.md).
 
 Revision `20261101_0061` adds versioned membership decisions, REVISION_REQUIRED/REJECTED states, retained review actions, bounded rich feedback and runtime onboarding settings with permissions. It migrates never-joined REMOVED reviews to REJECTED and imports previously retained feedback; it cannot recover discarded reasons. Current-pair uniqueness includes revision requests. Downgrade refuses to discard new workflow data. See [membership review and rollout](MEMBERSHIP_REVIEW.md); the migration was checked on a disposable database, not the application database.
 
