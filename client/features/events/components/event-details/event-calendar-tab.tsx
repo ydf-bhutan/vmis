@@ -57,7 +57,6 @@ export function EventCalendarTab({
     <section aria-label="Event calendar" className="space-y-4">
       <div>
         <div>
-          <h2 className="text-lg font-semibold">Event Calendar</h2>
           <p className="text-sm text-muted-foreground">
             {canCreateEvent
               ? "Select a date to start creating an event, or browse its schedule."

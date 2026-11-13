@@ -17,6 +17,7 @@ import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { FieldError } from "@/components/ui/field"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   EventFormAudienceStep,
   EventFormBasicsStep,
@@ -29,6 +30,10 @@ import type {
   EventField,
   FormValues,
 } from "@/features/events/components/event-form/event-form-types"
+import {
+  EVENT_FEEDBACK_WORD_LIMITS,
+  feedbackWordCount,
+} from "@/features/events/lib/event-feedback"
 import {
   cleanDescription,
   countWords,
@@ -76,8 +81,7 @@ const steps = [
   },
   {
     title: "Schedule & location",
-    description:
-      "Set the start and end times and specify where it will take place.",
+    description: "Set the event times, volunteer hours and meeting point.",
   },
   {
     title: "Volunteer requirements",
@@ -101,6 +105,7 @@ const blank: FormValues = {
   description: "",
   startAt: "",
   endAt: "",
+  serviceHours: "",
   registrationClosesAt: "",
   participationFormat: "IN_PERSON",
   venueName: "",
@@ -145,6 +150,16 @@ function firstAllowedEventDate(timeZone: string) {
   date.setDate(date.getDate() + 1)
   return date
 }
+function publishedEventIsEditable(record: EventRecord, now?: number) {
+  return (
+    record.status === "OPEN" &&
+    record.start_at !== null &&
+    (now === undefined || new Date(record.start_at).getTime() > now) &&
+    record.registration_closes_at !== null &&
+    (now === undefined ||
+      new Date(record.registration_closes_at).getTime() > now)
+  )
+}
 function formFromRecord(record: EventRecord): FormValues {
   const timezoneName = record.timezone_name || DEFAULT_EVENT_TIME_ZONE
   return {
@@ -153,6 +168,7 @@ function formFromRecord(record: EventRecord): FormValues {
     description: record.description ?? "",
     startAt: dateTimeInputInZone(record.start_at, timezoneName),
     endAt: dateTimeInputInZone(record.end_at, timezoneName),
+    serviceHours: record.service_hours?.toString() ?? "",
     registrationClosesAt: dateTimeInputInZone(
       record.registration_closes_at,
       timezoneName
@@ -196,6 +212,7 @@ function toInput(
     end_at: values.endAt
       ? localDateTimeToIso(values.endAt, values.timezoneName)
       : null,
+    service_hours: values.serviceHours ? Number(values.serviceHours) : null,
     registration_closes_at: values.registrationClosesAt
       ? localDateTimeToIso(values.registrationClosesAt, values.timezoneName)
       : null,
@@ -255,11 +272,41 @@ function EventFormContent({
     queryFn: ({ signal }) => getEvent(initialId!, signal),
     enabled: Boolean(initialId),
   })
+  const [clientNow, setClientNow] = useState<number>()
+  useEffect(() => {
+    const timer = window.setTimeout(() => setClientNow(Date.now()), 0)
+    return () => window.clearTimeout(timer)
+  }, [initialId])
+  const publishedEditable = Boolean(
+    eventQuery.data && publishedEventIsEditable(eventQuery.data, clientNow)
+  )
 
   if (initialId && eventQuery.isPending)
     return (
-      <main className="mx-auto max-w-[1050px] p-5 text-sm text-muted-foreground">
-        Loading event draft…
+      <main
+        aria-busy="true"
+        aria-label="Loading event form"
+        className="mx-auto w-full max-w-[1050px] space-y-6 p-5"
+      >
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-4 w-96 max-w-full" />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {Array.from({ length: 5 }, (_, index) => (
+            <Skeleton key={index} className="h-9 w-28" />
+          ))}
+        </div>
+        <div className="space-y-5 rounded-xl border p-5 sm:p-6">
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-20 w-full" />
+        </div>
+        <div className="flex justify-between gap-3">
+          <Skeleton className="h-10 w-28" />
+          <Skeleton className="h-10 w-32" />
+        </div>
       </main>
     )
   if (initialId && eventQuery.isError)
@@ -278,7 +325,8 @@ function EventFormContent({
   if (
     initialId &&
     eventQuery.data &&
-    !new Set(["DRAFT", "REJECTED"]).has(eventQuery.data.status)
+    !new Set(["DRAFT", "REJECTED"]).has(eventQuery.data.status) &&
+    !publishedEditable
   )
     return (
       <main className="mx-auto max-w-[1050px] p-5">
@@ -297,8 +345,14 @@ function EventFormContent({
   if (initialId && eventQuery.data?.status === "REJECTED") {
     if (currentUser.isPending)
       return (
-        <main className="mx-auto max-w-[1050px] p-5 text-sm text-muted-foreground">
-          Checking event access…
+        <main
+          aria-busy="true"
+          aria-label="Checking event access"
+          className="mx-auto w-full max-w-[1050px] space-y-4 p-5"
+        >
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-4 w-80 max-w-full" />
+          <Skeleton className="h-24 w-full" />
         </main>
       )
     if (currentUser.data?.id !== eventQuery.data.created_by_user_id)
@@ -345,6 +399,9 @@ function EventFormEditor({
     access.can("events.publish")
   )
   const options = useEventOptions()
+  const liveEdit = Boolean(
+    initialRecord && publishedEventIsEditable(initialRecord)
+  )
   const countriesQuery = useCountryOptions(true)
   const [eventId, setEventId] = useState(initialId)
   const [values, setValues] = useState(() => {
@@ -452,7 +509,17 @@ function EventFormEditor({
         queryClient.invalidateQueries({ queryKey: eventKeys.all }),
         queryClient.setQueryData(eventKeys.detail(record.id), record),
       ])
-      if (!initialId) router.replace(`/dashboard/events/${record.id}/edit`)
+      if (liveEdit) {
+        toast.success(
+          record.change_request_pending
+            ? "Routine details saved. Changes affecting volunteer plans were sent for approval."
+            : "Event details updated."
+        )
+        if (record.change_request_pending)
+          router.push(`/dashboard/events/${record.id}`)
+      } else if (!initialId) {
+        router.replace(`/dashboard/events/${record.id}/edit`)
+      }
     },
   })
   const publishMutation = useMutation({
@@ -581,6 +648,22 @@ function EventFormEditor({
         endInstant <= startInstant
       )
         errors.endAt = "End time must be after start time."
+      const serviceHours = Number(values.serviceHours)
+      if (
+        !values.serviceHours ||
+        !Number.isFinite(serviceHours) ||
+        serviceHours <= 0
+      ) {
+        errors.serviceHours =
+          "Enter the volunteer hours credited to each volunteer for this event."
+      } else if (
+        startInstant !== undefined &&
+        endInstant !== undefined &&
+        serviceHours > (endInstant - startInstant) / 3_600_000
+      ) {
+        errors.serviceHours =
+          "Volunteer hours cannot exceed the scheduled event duration."
+      }
       const venueText = cleanDescription(values.venueName).text
       if (values.participationFormat !== "VIRTUAL" && !venueText)
         errors.location = "Enter a venue or meeting point."
@@ -658,6 +741,13 @@ function EventFormEditor({
           break
         }
         if (
+          feedbackWordCount(question.prompt) >
+          EVENT_FEEDBACK_WORD_LIMITS.questionPrompt
+        ) {
+          errors.feedbackQuestions = `Keep question ${index + 1} within 30 words.`
+          break
+        }
+        if (
           (question.response_type === "SINGLE_CHOICE" ||
             question.response_type === "MULTIPLE_CHOICE") &&
           new Set(
@@ -667,8 +757,14 @@ function EventFormEditor({
           errors.feedbackQuestions = `Add at least two unique options to question ${index + 1}.`
           break
         }
-        if (question.options.some((option) => option.trim().length > 120)) {
-          errors.feedbackQuestions = `Keep each answer choice to 120 characters or fewer in question ${index + 1}.`
+        if (
+          question.options.some(
+            (option) =>
+              feedbackWordCount(option) >
+              EVENT_FEEDBACK_WORD_LIMITS.choiceOption
+          )
+        ) {
+          errors.feedbackQuestions = `Keep each answer choice to 20 words or fewer in question ${index + 1}.`
           break
         }
       }
@@ -784,6 +880,18 @@ function EventFormEditor({
     const saved = await saveDraft()
     if (saved) publishMutation.mutate(saved.id)
   }
+  async function savePublishedChanges() {
+    for (const invalidStep of [0, 1, 2, 4]) {
+      const errors = validateStep(invalidStep)
+      if (Object.keys(errors).length > 0) {
+        setFieldErrors(errors)
+        setError("")
+        setStep(invalidStep)
+        return
+      }
+    }
+    await saveDraft()
+  }
   function addFiles(files: FileList | null) {
     if (!files?.length) return
     const next = [...attachments]
@@ -863,7 +971,9 @@ function EventFormEditor({
         <p className="mt-1 text-sm text-muted-foreground">
           {initialRecord?.status === "REJECTED"
             ? "Review the rejection reason, update the event, and resubmit it for approval."
-            : "Enter the event details below. Save your progress as a draft and return later."}
+            : liveEdit
+              ? "Update routine details directly. Changes affecting volunteer plans will be sent for approval."
+              : "Enter the event details below. Save your progress as a draft and return later."}
         </p>
       </div>
       {initialRecord?.status === "REJECTED" && (
@@ -965,21 +1075,37 @@ function EventFormEditor({
           </FieldError>
         )}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t pt-5">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={
-              saving || draftMutation.isPending || publishMutation.isPending
-            }
-            onClick={() => void saveDraft()}
-            className="gap-2"
-          >
-            <Save className="size-4" />
-            {initialRecord?.status === "REJECTED"
-              ? "Save changes"
-              : "Save as draft"}
-          </Button>
-          <div className="flex gap-2">
+          {liveEdit ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={
+                saving || draftMutation.isPending || publishMutation.isPending
+              }
+              onClick={() => void savePublishedChanges()}
+              loading={draftMutation.isPending}
+              className="gap-2"
+            >
+              <Save className="size-4" />
+              Save changes
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={
+                saving || draftMutation.isPending || publishMutation.isPending
+              }
+              onClick={() => void saveDraft()}
+              className="gap-2"
+            >
+              <Save className="size-4" />
+              {initialRecord?.status === "REJECTED"
+                ? "Save changes"
+                : "Save as draft"}
+            </Button>
+          )}
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
             <Button
               type="button"
               variant="outline"
@@ -1007,16 +1133,16 @@ function EventFormEditor({
                 Continue
                 <ArrowRight className="size-4" />
               </Button>
-            ) : (
+            ) : !liveEdit ? (
               <Button
                 type="button"
                 disabled={
-                  !access.can("events.publish") ||
+                  (!liveEdit && !access.can("events.publish")) ||
                   saving ||
                   draftMutation.isPending ||
                   publishMutation.isPending ||
-                  submissionPolicy.isPending ||
-                  submissionPolicy.isError
+                  (!liveEdit && submissionPolicy.isPending) ||
+                  (!liveEdit && submissionPolicy.isError)
                 }
                 onClick={() => void publish()}
                 loading={publishMutation.isPending}
@@ -1027,21 +1153,18 @@ function EventFormEditor({
                   : "Publish event"}
                 <ArrowRight className="size-4" />
               </Button>
-            )}
+            ) : null}
           </div>
         </div>
-        {!access.can("events.publish") && step === steps.length - 1 && (
-          <p className="mt-2 text-right text-xs text-muted-foreground">
-            You can save this event, but need events.publish permission to
-            submit it.
-          </p>
-        )}
+        {!liveEdit &&
+          !access.can("events.publish") &&
+          step === steps.length - 1 && (
+            <p className="mt-2 text-right text-xs text-muted-foreground">
+              You can save this event, but need events.publish permission to
+              submit it.
+            </p>
+          )}
       </section>
-      {eventId && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          Draft ID: {eventId}
-        </p>
-      )}
     </main>
   )
 }

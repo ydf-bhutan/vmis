@@ -12,10 +12,24 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { DescriptionEditor } from "@/components/description-editor"
+import { Input } from "@/components/ui/input"
 import { countWords, richTextToPlainText } from "@/lib/description"
 import { EVENT_VENUE_WORD_LIMIT } from "@/features/events/lib/event-rich-text-limits"
+import { localDateTimeToIso } from "@/features/events/lib/event-time"
 import type { FormValues } from "./event-form-types"
 import type { EventFormStepContext } from "./event-form-step-context"
+
+function scheduledHours(startAt: string, endAt: string, timeZone: string) {
+  if (!startAt || !endAt) return ""
+  try {
+    const start = new Date(localDateTimeToIso(startAt, timeZone)).getTime()
+    const end = new Date(localDateTimeToIso(endAt, timeZone)).getTime()
+    const hours = (end - start) / 3_600_000
+    return hours > 0 ? String(Math.round(hours * 100) / 100) : ""
+  } catch {
+    return ""
+  }
+}
 
 export function EventFormScheduleStep({
   context,
@@ -30,15 +44,28 @@ export function EventFormScheduleStep({
     localTimePart,
     firstAllowedEventDate,
   } = context
+
+  function updateSchedule(field: "startAt" | "endAt", value: string) {
+    const startAt = field === "startAt" ? value : values.startAt
+    const endAt = field === "endAt" ? value : values.endAt
+    update(field, value)
+    update("serviceHours", scheduledHours(startAt, endAt, values.timezoneName))
+  }
+
   return (
     <div className="grid gap-5 sm:grid-cols-2">
       <div className="space-y-2 sm:col-span-2">
         <Label htmlFor="event-time-zone">Event time zone</Label>
         <Select
           value={values.timezoneName}
-          onValueChange={(value) =>
-            update("timezoneName", value ?? "Asia/Thimphu")
-          }
+          onValueChange={(value) => {
+            const timeZone = value ?? "Asia/Thimphu"
+            update("timezoneName", timeZone)
+            update(
+              "serviceHours",
+              scheduledHours(values.startAt, values.endAt, timeZone)
+            )
+          }}
           items={EVENT_TIME_ZONES.map((timeZone) => ({
             value: timeZone,
             label: timeZone,
@@ -73,13 +100,13 @@ export function EventFormScheduleStep({
           timeValue={localTimePart(values.startAt, "")}
           timeLabel="Start time"
           onValueChange={(date) =>
-            update(
+            updateSchedule(
               "startAt",
               date ? `${date}T${localTimePart(values.startAt, "09:00")}` : ""
             )
           }
           onTimeChange={(time) =>
-            update(
+            updateSchedule(
               "startAt",
               values.startAt ? `${localDatePart(values.startAt)}T${time}` : ""
             )
@@ -107,13 +134,13 @@ export function EventFormScheduleStep({
           timeValue={localTimePart(values.endAt, "")}
           timeLabel="End time"
           onValueChange={(date) =>
-            update(
+            updateSchedule(
               "endAt",
               date ? `${date}T${localTimePart(values.endAt, "10:00")}` : ""
             )
           }
           onTimeChange={(time) =>
-            update(
+            updateSchedule(
               "endAt",
               values.endAt ? `${localDatePart(values.endAt)}T${time}` : ""
             )
@@ -134,6 +161,38 @@ export function EventFormScheduleStep({
         />
         {fieldErrors.endAt && (
           <FieldError id="event-end-error">{fieldErrors.endAt}</FieldError>
+        )}
+      </div>
+      <div className="space-y-2 sm:col-span-2">
+        <Label htmlFor="event-service-hours">
+          Volunteer hours{" "}
+          <span className="text-destructive" aria-hidden="true">
+            *
+          </span>
+        </Label>
+        <Input
+          id="event-service-hours"
+          type="number"
+          min="0.01"
+          step="0.01"
+          inputMode="decimal"
+          className="bg-card"
+          value={values.serviceHours}
+          onChange={(event) => update("serviceHours", event.target.value)}
+          aria-invalid={Boolean(fieldErrors.serviceHours)}
+          aria-describedby={
+            fieldErrors.serviceHours ? "event-service-hours-error" : undefined
+          }
+        />
+        <p className="text-xs text-muted-foreground">
+          Defaults to the time between start and end. Adjust it to the hours
+          credited to each volunteer confirmed Present; an 8-hour event can
+          count as 7 volunteer hours.
+        </p>
+        {fieldErrors.serviceHours && (
+          <FieldError id="event-service-hours-error">
+            {fieldErrors.serviceHours}
+          </FieldError>
         )}
       </div>
       <div className="space-y-2 sm:col-span-2">

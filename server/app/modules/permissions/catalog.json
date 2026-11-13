@@ -307,8 +307,8 @@
       "description": "View verified service hours.",
       "module": "hours",
       "module_name": "Service hours",
-      "category": "Unavailable features",
-      "active": false,
+      "category": "Events",
+      "active": true,
       "risk": "standard"
     },
     {
@@ -317,8 +317,8 @@
       "description": "Verify submitted service hours.",
       "module": "hours",
       "module_name": "Service hours",
-      "category": "Unavailable features",
-      "active": false,
+      "category": "Events",
+      "active": true,
       "risk": "sensitive"
     },
     {
@@ -3031,6 +3031,24 @@
         "announcements.delete"
       ],
       "description": "Remove announcements from view while retaining audit records.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "hours.progress",
+      "name": "View my service hours and progress",
+      "codes": [
+        "hours.read"
+      ],
+      "description": "View your verified hours and awarded badges.",
+      "risk": "standard"
+    },
+    {
+      "id": "hours.review",
+      "name": "Review service hours",
+      "codes": [
+        "hours.verify"
+      ],
+      "description": "Review service hours within your authorized event scope.",
       "risk": "sensitive"
     }
   ]

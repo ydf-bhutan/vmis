@@ -248,6 +248,12 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["activities.read"],
       },
       {
+        label: "Volunteer Progress",
+        href: "/dashboard/volunteer-progress",
+        icon: Trophy,
+        permissions: ["hours.read"],
+      },
+      {
         label: "Manage Events",
         href: "/dashboard/events",
         icon: CalendarDays,

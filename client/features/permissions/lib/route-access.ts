@@ -56,6 +56,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "event-calendar": [""],
   "volunteer-events": ["", ":id"],
   "my-participation": [""],
+  "volunteer-progress": [""],
   announcements: ["", "new", ":id"],
   resources: ["", "new", ":id", ":id/edit"],
   testimonials: ["", ":id", "mine", "mine/:id"],
@@ -212,6 +213,8 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
     case "volunteer-events":
     case "my-participation":
       return { all: ["activities.read"] }
+    case "volunteer-progress":
+      return { all: ["hours.read"] }
     case "announcements":
       return create ? { all: ["announcements.create"] } : { self: true }
     case "resources":

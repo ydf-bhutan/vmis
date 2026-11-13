@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Dialog,
   DialogContent,
@@ -218,7 +219,7 @@ function CertificateTemplatesContent() {
         intro_text: active.intro_text,
         participation_text: active.participation_text.replaceAll(
           "{{cid}}",
-          "volunteer_cid"
+          "{{volunteer_cid}}"
         ),
         accent_color: active.accent_color,
         orientation: active.orientation,
@@ -267,6 +268,10 @@ function CertificateTemplatesContent() {
   const canCreate = permissions.can("certificate_templates.create")
   const canActivate = permissions.can("certificate_templates.activate")
   const canDelete = permissions.can("certificate_templates.delete")
+  const hasIncompleteSigner = form.signature_blocks.some(
+    (signer) =>
+      !signer.image_data || !signer.name.trim() || !signer.title.trim()
+  )
   const previewState = previewForm ?? form
   const previewSigners = previewState.signature_blocks
     .filter((signer) => signer.image_data || signer.name || signer.title)
@@ -413,8 +418,9 @@ function CertificateTemplatesContent() {
         </p>
         <p className="mt-[1%] text-[2.1cqw]">
           {previewState.participation_text
-            .replaceAll("{{cid}}", "12345678901")
-            .replace(/\bvolunteer_cid\b/g, "12345678901")}
+            .replaceAll("{{volunteer_cid}}", "123****8901")
+            .replaceAll("{{cid}}", "123****8901")
+            .replace(/\bvolunteer_cid\b/g, "123****8901")}
         </p>
         <p className="mt-[1%] max-w-full text-[3.2cqw] font-semibold">
           Event name
@@ -555,12 +561,12 @@ function CertificateTemplatesContent() {
               This phrase is reused on every certificate, so don’t enter a
               volunteer’s personal CID here. Insert{" "}
               <code className="font-semibold text-foreground">
-                volunteer_cid
+                {"{{volunteer_cid}}"}
               </code>{" "}
-              where it belongs; VMIS replaces it with the recipient’s saved CID
+              where it belongs; VMIS replaces it with the recipient’s masked CID
               when issuing the certificate. For example: “Bearing CID No.
               <code className="font-semibold text-foreground">
-                volunteer_cid
+                {"{{volunteer_cid}}"}
               </code>
               .” The preview shows a sample value. If a recipient has no CID
               recorded, their certificate displays “CID unavailable.”
@@ -940,18 +946,20 @@ function CertificateTemplatesContent() {
               {message}
             </p>
           )}
+          {!canCreate ? (
+            <p className="text-sm text-muted-foreground">
+              You need certificate template create permission to save a new
+              version.
+            </p>
+          ) : hasIncompleteSigner ? (
+            <p className="text-sm text-muted-foreground">
+              Add each signer’s name, title, and e-signature image to enable
+              saving.
+            </p>
+          ) : null}
           <Button
             type="submit"
-            disabled={
-              !canCreate ||
-              save.isPending ||
-              form.signature_blocks.some(
-                (signer) =>
-                  !signer.image_data ||
-                  !signer.name.trim() ||
-                  !signer.title.trim()
-              )
-            }
+            disabled={!canCreate || save.isPending || hasIncompleteSigner}
           >
             {save.isPending ? (
               <LoaderCircle className="animate-spin" />
@@ -1002,7 +1010,24 @@ function CertificateTemplatesContent() {
         </CardHeader>
         <CardContent className="space-y-3">
           {query.isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading templates…</p>
+            <div
+              aria-busy="true"
+              aria-label="Loading certificate templates"
+              className="space-y-3"
+            >
+              {Array.from({ length: 3 }, (_, index) => (
+                <div
+                  key={index}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                >
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-44" />
+                    <Skeleton className="h-3 w-32" />
+                  </div>
+                  <Skeleton className="h-9 w-24" />
+                </div>
+              ))}
+            </div>
           ) : (
             templates.map((template) => (
               <div
@@ -1032,7 +1057,7 @@ function CertificateTemplatesContent() {
                         participation_text:
                           template.participation_text.replaceAll(
                             "{{cid}}",
-                            "volunteer_cid"
+                            "{{volunteer_cid}}"
                           ),
                         accent_color: template.accent_color,
                         orientation: template.orientation,

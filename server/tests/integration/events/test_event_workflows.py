@@ -9,9 +9,11 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
+import pytest
 import pytest_asyncio
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from app.modules.event_types.models import EventType
 from app.modules.events.models import (
@@ -58,6 +60,7 @@ async def published_event(w):
             "registration_closes_at": (now + timedelta(hours=12)).isoformat(),
             "participation_format": "VIRTUAL",
             "capacity": 25,
+            "service_hours": 2,
             "timezone_name": "Asia/Thimphu",
         },
         expected=201,
@@ -98,7 +101,7 @@ async def test_publish_calendar_and_private_management(events):
     )
 
 
-async def test_attendance_feedback_report_and_certificate(events):
+async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     w = events
     published = await published_event(w)
     db = w["db"]
@@ -132,6 +135,37 @@ async def test_attendance_feedback_report_and_certificate(events):
         assert scanned["attendance_status"] == "PRESENT"
     event.end_at = datetime.now(UTC) - timedelta(seconds=1)
     await db.commit()
+    from app.modules.service_hours.models import ServiceHourRecord
+
+    hours_record = await db.scalar(
+        select(ServiceHourRecord).where(
+            ServiceHourRecord.registration_id == registration.id
+        )
+    )
+    assert hours_record.status == "VERIFIED" and hours_record.hours == 2
+    progress = await flows.call(w, "GET", "/me/service-hours", as_user="volunteer")
+    assert float(progress["verified_hours"]) == 2
+    with pytest.raises(IntegrityError, match="fk_service_hour_registration_identity"):
+        async with db.begin_nested():
+            await db.execute(
+                update(ServiceHourRecord)
+                .where(ServiceHourRecord.id == hours_record.id)
+                .values(volunteer_user_id=w["users"]["other_volunteer"])
+            )
+    event.feedback_questions = [
+        {
+            "id": f"00000000-0000-4000-8000-00000000000{i}",
+            "prompt": prompt,
+            "response_type": "RATING",
+            "required": True,
+            "options": [],
+            "rating_max": 5,
+        }
+        for i, prompt in enumerate(
+            ["Overall", "Organization", "Relevance", "Safety"], 1
+        )
+    ]
+    await db.commit()
     feedback = {
         "overall_rating": 4,
         "organization_rating": 4,
@@ -159,7 +193,10 @@ async def test_attendance_feedback_report_and_certificate(events):
         expected=403,
     )
     summary = await flows.call(w, "GET", f"/events/{event.id}/feedback/summary")
-    assert summary["total_responses"] == 1 and summary["overall_rating"]["average"] == 4
+    assert (
+        summary["total_responses"] == 1
+        and summary["ratings"]["00000000-0000-4000-8000-000000000001"]["average"] == 4
+    )
     await flows.call(
         w,
         "PUT",
@@ -179,14 +216,75 @@ async def test_attendance_feedback_report_and_certificate(events):
     assert exported.status_code == 200
     with zipfile.ZipFile(io.BytesIO(exported.content)) as document:
         assert b"Participants learned together" in document.read("word/document.xml")
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from pydantic import SecretStr
+
+    w["settings"].certificate_signing_private_key_pem = SecretStr(
+        Ed25519PrivateKey.generate()
+        .private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        .decode()
+    )
+    from app.modules.events.services import certificate_issuance, certificate_signing
+
+    monkeypatch.setattr(certificate_issuance, "get_settings", lambda: w["settings"])
+    monkeypatch.setattr(certificate_signing, "get_settings", lambda: w["settings"])
+    await flows.call(w, "POST", f"/events/{event.id}/certificates/issue")
     certificate = await flows.call(
         w, "GET", f"/events/{event.id}/certificate/me", as_user="volunteer"
     )
     assert certificate["event_id"] == str(event.id) and certificate[
         "certificate_number"
-    ].startswith("VMIS-")
+    ].startswith("VOL-")
     await db.refresh(event)
     assert event.certificate_template_version_id is not None
+    from app.modules.events.models import EventCertificate
+
+    issued = await db.scalar(
+        select(EventCertificate).where(
+            EventCertificate.registration_id == registration.id
+        )
+    )
+    with pytest.raises(IntegrityError, match="fk_certificate_registration_identity"):
+        async with db.begin_nested():
+            await db.execute(
+                update(EventCertificate)
+                .where(EventCertificate.id == issued.id)
+                .values(volunteer_user_id=w["users"]["other_volunteer"])
+            )
+    verification = await w["client"].get(
+        f"/api/v1/events/certificates/{issued.id}/verify"
+    )
+    assert verification.status_code == 200
+    assert verification.json()["data"]["status"] == "VALID"
+    assert "cid_hash" not in verification.json()["data"]
+    identity = await w["client"].post(
+        f"/api/v1/events/certificates/{issued.id}/verify-cid",
+        json={"cid": "12345678901"},
+    )
+    assert identity.status_code == 401
+    await flows.call(
+        w,
+        "POST",
+        f"/events/certificates/{issued.id}/revoke",
+        {"reason": "Correcting the issued certificate"},
+        as_user="volunteer",
+        expected=403,
+    )
+    await flows.call(
+        w,
+        "POST",
+        f"/events/certificates/{issued.id}/revoke",
+        {"reason": "Correcting the issued certificate"},
+    )
+    verification = await w["client"].get(
+        f"/api/v1/events/certificates/{issued.id}/verify"
+    )
+    assert verification.json()["data"]["status"] == "REVOKED"
 
 
 async def test_certificate_image_references_are_retained_and_authorized(events):

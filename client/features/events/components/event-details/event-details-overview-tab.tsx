@@ -100,6 +100,14 @@ export function EventDetailsOverviewTab({
               <p className="mt-1">{formatDate(event.end_at)}</p>
             </div>
             <div>
+              <p className="text-xs text-muted-foreground">Volunteer hours</p>
+              <p className="mt-1">
+                {event.service_hours !== null
+                  ? `${event.service_hours} hours`
+                  : "Not set"}
+              </p>
+            </div>
+            <div>
               <p className="text-xs text-muted-foreground">
                 Registration deadline
               </p>

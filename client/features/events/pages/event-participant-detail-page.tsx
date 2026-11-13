@@ -4,7 +4,7 @@ import { StatusBadge } from "@/components/ui/status-badge"
 
 import { useState } from "react"
 import Link from "next/link"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowLeft,
   CalendarDays,
@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Textarea } from "@/components/ui/textarea"
 import {
   eventKeys,
   updateParticipantAttendance,
@@ -49,6 +50,11 @@ import {
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { userInitials } from "@/features/users/lib/user-identity"
+import {
+  getParticipantServiceHours,
+  reviewServiceHours,
+  serviceHourKeys,
+} from "@/features/service-hours/api"
 
 function dateLabel(value: string | null) {
   return value
@@ -104,18 +110,59 @@ function ParticipantDetailContent({
   const [pendingReviewAction, setPendingReviewAction] = useState<
     "PRESENT" | "ABSENT" | null
   >(null)
+  const [rejectionNote, setRejectionNote] = useState("")
   const eventQuery = useEvent(eventId)
   const participantQuery = useEventParticipant(eventId, registrationId)
   const queryClient = useQueryClient()
   const access = usePermissions()
   const participant = participantQuery.data
   const event = eventQuery.data
+  const serviceHoursQuery = useQuery({
+    queryKey: serviceHourKeys.participant(eventId, registrationId),
+    queryFn: ({ signal }) =>
+      getParticipantServiceHours(eventId, registrationId, signal),
+    enabled: Boolean(
+      eventId && registrationId && access.can("registrations.read")
+    ),
+  })
   const canRecord = access.can("checkins.record")
   const eventAllowsAttendance =
     event?.status === "OPEN" || event?.status === "FULL"
   const canResolveReview =
     event?.status === "COMPLETED" &&
     Boolean(participant?.attendance_review_required)
+  const canVerifyHours = access.can("hours.verify")
+  const serviceHourRecord = serviceHoursQuery.data
+  const eventHasEnded =
+    event?.status === "COMPLETED" || event?.status === "ARCHIVED"
+  const refreshHours = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: serviceHourKeys.participant(eventId, registrationId),
+      }),
+      queryClient.invalidateQueries({ queryKey: ["service-hours", "my"] }),
+    ])
+  }
+  const serviceHoursReviewMutation = useMutation({
+    mutationFn: ({
+      decision,
+      note,
+    }: {
+      decision: "VERIFIED" | "REJECTED"
+      note?: string
+    }) => reviewServiceHours(eventId, registrationId, decision, note),
+    onSuccess: async (_row, variables) => {
+      await refreshHours()
+      setRejectionNote("")
+      toast.success(
+        variables.decision === "VERIFIED"
+          ? "Volunteer hours verified."
+          : "Volunteer hours returned for follow-up."
+      )
+    },
+    onError: (error: Error) =>
+      toast.error(error.message || "Could not review volunteer hours."),
+  })
 
   const attendanceMutation = useMutation({
     mutationFn: (
@@ -123,7 +170,13 @@ function ParticipantDetailContent({
     ) => updateParticipantAttendance(eventId, registrationId, action),
     onSuccess: async (_updated, action) => {
       setPendingReviewAction(null)
-      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: eventKeys.all }),
+        queryClient.invalidateQueries({
+          queryKey: serviceHourKeys.participant(eventId, registrationId),
+        }),
+        queryClient.invalidateQueries({ queryKey: ["service-hours", "my"] }),
+      ])
       toast.success(
         action === "CHECK_IN"
           ? "Volunteer checked in."
@@ -461,6 +514,99 @@ function ParticipantDetailContent({
                       both been recorded.
                     </p>
                   )}
+              </CardContent>
+            </Card>
+            <Card className="border border-border shadow-none ring-0">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Clock3 className="size-4" />
+                  Volunteer hours
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {serviceHoursQuery.isPending ? (
+                  <Skeleton className="h-14 w-full" />
+                ) : serviceHoursQuery.isError ? (
+                  <p className="text-sm text-muted-foreground">
+                    Volunteer-hour details could not be loaded.
+                  </p>
+                ) : serviceHourRecord ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/50 p-3">
+                    <div>
+                      <p className="font-medium">
+                        {serviceHourRecord.hours} hours
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {serviceHourRecord.source === "MANUAL"
+                          ? "Entered manually"
+                          : "Calculated from check-in and check-out"}
+                      </p>
+                    </div>
+                    <StatusBadge>
+                      {serviceHourRecord.status === "PENDING"
+                        ? "Awaiting verification"
+                        : serviceHourRecord.status === "VERIFIED"
+                          ? "Verified"
+                          : "Rejected"}
+                    </StatusBadge>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No volunteer hours have been submitted for this event yet.
+                  </p>
+                )}
+                {serviceHourRecord?.review_note && (
+                  <p className="text-sm text-muted-foreground">
+                    Review note: {serviceHourRecord.review_note}
+                  </p>
+                )}
+                {eventHasEnded &&
+                  participant.attendance_status === "PRESENT" &&
+                  (!participant.check_in_at || !participant.check_out_at) &&
+                  !serviceHourRecord && (
+                    <p className="border-t pt-4 text-sm text-muted-foreground">
+                      Once attendance is confirmed as Present, the full
+                      scheduled event hours will be verified automatically.
+                    </p>
+                  )}
+                {canVerifyHours && serviceHourRecord?.status === "PENDING" && (
+                  <div className="space-y-3 border-t pt-4">
+                    <h3 className="font-medium">Review submitted hours</h3>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        disabled={serviceHoursReviewMutation.isPending}
+                        onClick={() =>
+                          serviceHoursReviewMutation.mutate({
+                            decision: "VERIFIED",
+                          })
+                        }
+                      >
+                        Verify {serviceHourRecord.hours} hours
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={
+                          serviceHoursReviewMutation.isPending ||
+                          rejectionNote.trim().length < 3
+                        }
+                        onClick={() =>
+                          serviceHoursReviewMutation.mutate({
+                            decision: "REJECTED",
+                            note: rejectionNote,
+                          })
+                        }
+                      >
+                        Return for correction
+                      </Button>
+                    </div>
+                    <Textarea
+                      value={rejectionNote}
+                      onChange={(e) => setRejectionNote(e.target.value)}
+                      placeholder="Add a reason before returning hours for correction"
+                      aria-label="Reason for rejecting volunteer hours"
+                    />
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>

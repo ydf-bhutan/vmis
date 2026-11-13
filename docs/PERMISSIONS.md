@@ -4,7 +4,7 @@ Source review: 28 October 2026. This is a code and automated-test review, not a 
 
 ## Choosing access for a role
 
-The role editor presents **117 task choices**. Underneath, **180 active atomic permissions** are defined in the source catalog. Existing permission IDs and implemented grants are preserved; a partial selection appears as **Custom access**. Opening an editor or switching between simple and individual modes never expands a role's grants. Explicitly selecting a task grants every action described by that task. Clearing a task removes those actions, including overlapping view rights; the other checkboxes update accordingly.
+The role editor presents **119 task choices**. Underneath, **182 active atomic permissions** are defined in the source catalog. Existing permission IDs and implemented grants are preserved; a partial selection appears as **Custom access**. Opening an editor or switching between simple and individual modes never expands a role's grants. Explicitly selecting a task grants every action described by that task. Clearing a task removes those actions, including overlapping view rights; the other checkboxes update accordingly.
 
 Descriptions appear beneath every choice. Search covers names, feature names, descriptions and machine codes. Section and search-result selection affects only the displayed actions. Individual-action mode supports unusual read-only or narrowly delegated roles. Approval, deletion, global visibility, scope overrides and access administration remain separate where combining them would cross a security boundary.
 
@@ -14,15 +14,15 @@ Ten unavailable choices are retired: `activities.create`, `activities.update`, `
 
 ## API coverage and intentional exceptions
 
-The reviewed [route policy](../server/tests/contracts/permissions/route-policy.json) covers **413 method/path operations**:
+The reviewed [route policy](../server/tests/contracts/permissions/route-policy.json) covers **426 method/path operations**:
 
 | Policy | Operations | Meaning |
 | --- | ---: | --- |
-| Declared permission plus domain or owner scope | 314 | Route dependencies declare required rights; services still enforce exact record access, ownership and state. |
+| Declared permission plus domain or owner scope | 326 | Route dependencies declare required rights; services still enforce exact record access, ownership and state. |
 | Authenticated owner or role workflow | 44 | The current account owns the action; volunteer-only actions additionally check a live role. No arbitrary target account or role can be submitted. |
 | Authenticated domain authorization | 19 | File ownership, exact attachment membership, or published content audience determines access. |
 | Bearer streams | 2 | Streaming handlers validate their bearer independently and enforce their domain access. |
-| Public reference/auth/health routes | 34 | Active public choices, aggregate geography, login/refresh/account creation, password-link redemption, and health. Authentication endpoints retain their origin/token/rate rules. |
+| Public reference/auth/health routes | 35 | Active public choices, aggregate geography, login/refresh/account creation, password-link redemption, and health. Authentication endpoints retain their origin/token/rate rules. |
 
 Resource and announcement readers can access published records addressed to them without management rights. Their administrative read permissions reveal management history. Private attachment links authorize the exact domain record; they do not give blanket access to someone else's files. Missing/out-of-scope objects may return 404 to avoid disclosing their existence.
 
@@ -185,3 +185,8 @@ Migration data-update behavior is tested against an isolated in-memory SQLite sc
 | Private files | View all files | Access any user's private files with an audit event. | `files.view_all` |
 | System notifications | Manage system notifications | Inspect notification outbox and channel delivery health. | `notifications.manage` |
 | System notifications | Send notifications | Send in-app/email notifications to authorized system users. | `notifications.send` |
+
+Service-hour progress uses `hours.read`; verification uses `hours.verify` plus
+live event-management scope. Certificate identity matching is authenticated and
+restricted to event managers; public verification only returns allowlisted
+certificate details and signature/revocation status.

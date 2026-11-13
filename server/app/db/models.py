@@ -36,6 +36,7 @@ def register_models() -> None:
         "sdgs",
         "testimonials",
         "events",
+        "service_hours",
         "feedback",
     ):
         import_module(f"app.modules.{domain}.models")

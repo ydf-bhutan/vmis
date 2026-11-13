@@ -94,6 +94,7 @@ def test_event_cannot_be_submitted_without_publish_requirements(change):
         "start_at": START,
         "end_at": START + timedelta(hours=2),
         "capacity": 10,
+        "service_hours": 2,
         "registration_closes_at": START,
         "allowance_provided": False,
         "allowance_amount": None,
@@ -116,6 +117,7 @@ def test_virtual_event_can_be_submitted_without_a_venue():
         start_at=START,
         end_at=START + timedelta(hours=2),
         capacity=10,
+        service_hours=2,
         registration_closes_at=START,
         allowance_provided=False,
         visibility_scope="ALL_VOLUNTEERS",
@@ -138,14 +140,18 @@ def test_volunteer_cannot_view_unpublished_or_cancelled_event(status):
 def test_reviewer_can_view_pending_event_but_not_unrelated_draft():
     actor_id, owner_id = uuid.uuid4(), uuid.uuid4()
     require_event_visible(
-        SimpleNamespace(created_by_user_id=owner_id, status="PENDING_APPROVAL"),
+        SimpleNamespace(
+            created_by_user_id=owner_id, status="PENDING_APPROVAL", approval_requests=[]
+        ),
         actor_id,
         is_admin=False,
         can_review=True,
     )
     with pytest.raises(HTTPException) as error:
         require_event_visible(
-            SimpleNamespace(created_by_user_id=owner_id, status="DRAFT"),
+            SimpleNamespace(
+                created_by_user_id=owner_id, status="DRAFT", approval_requests=[]
+            ),
             actor_id,
             is_admin=False,
             can_review=True,

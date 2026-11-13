@@ -32,3 +32,9 @@ Production deployment, real provider delivery, current database revision and acc
 ## Verification
 
 This refresh inspected source paths, relevant routers/services, CI definitions and documentation. No application tests/builds, database operations, provider calls or production checks ran. Dated test reports retain their original evidence only; use [testing](TESTING.md) for current execution instructions.
+
+Event-work integration adds attendance-backed service-hour credits, automatic
+hour-threshold badges, volunteer progress, staged event changes, and persisted
+signed certificates with public verification and revocation. Issuance requires
+an organization signing key; DOCX-to-PDF conversion requires LibreOffice. See
+[certificate signing](../server/docs/certificate-signing.md) and the database guide.

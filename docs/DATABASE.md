@@ -205,7 +205,7 @@ new details to new official records. No reset/seed is required. Deploy migration
 backend and client together after backup; downgrade refuses data loss. See the
 [organization profile contract](../server/docs/organization-profiles.md).
 
-The source head is **20261113_0092**; revision 0090 joins the assistant and feedback migration branches, 0091 adds configurable feedback formats, and 0092 joins the testimonial workflow branch. Feedback revisions 0087?0089 were renamed during integration because their original IDs collided with assistant revisions; databases previously migrated on the standalone feedback branch need a separately planned reconciliation before upgrading. An application's applied revision must be
+The source head is **20261113_0095**; revision 0090 joins the assistant and feedback migration branches, 0091 adds configurable feedback formats, and 0092 joins the testimonial workflow branch. Feedback revisions 0087?0089 were renamed during integration because their original IDs collided with assistant revisions; databases previously migrated on the standalone feedback branch need a separately planned reconciliation before upgrading. An application's applied revision must be
 checked against its configured database.
 
 Revisions `20261106_0085` and `20261106_0086` add testimonial withdrawal,
@@ -338,3 +338,17 @@ Migration `20261102_0067` seeds empty `user_profiles.bio` values from the former
 The profile/resource history ends at `20261102_0069`; selected event updates continue through `20261102_0082`. Original event-branch revision identifiers were renumbered on development because they collided with portfolio migrations. No migration history reset or application data wipe is required.
 
 Events reference immutable `event_certificate_template_versions`. `event_certificate_template_assets` retains each template's private image references with foreign keys, while feedback references the matching `(event_id, volunteer_user_id)` registration. Attendance checkout cannot precede check-in. Event audience/catalog/file reverse indexes and the pending-review partial index support scoped queries and retained references; unique composite indexes replace redundant single event-ID indexes. See [Events API](../server/docs/events-api.md) for lifecycle and certificate rules.
+
+## Event-work integration (13 November 2026)
+
+The incoming event branch reused testimonial and feedback revision IDs. Its nine
+incoming revisions use an `_event` suffix on development; existing development
+revisions are unchanged. Revision `20261113_0094` joins the event chain with
+`20261113_0092`. Revision `20261113_0095` enforces composite registration identities
+for credited hours and issued certificates. Fresh upgrades and upgrades from
+`20261113_0092` were checked on disposable PostgreSQL 17, without application data.
+
+Databases already migrated on the standalone event-work branch need explicit
+revision reconciliation before upgrading: its unsuffixed IDs refer to different
+DDL from development. Do not stamp or rerun those revisions blindly. Existing
+development databases can follow the normal backed-up upgrade to head.

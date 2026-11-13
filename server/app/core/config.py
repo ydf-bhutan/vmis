@@ -44,6 +44,15 @@ class Settings(BaseSettings):
         default="http://localhost:3000",
         validation_alias=AliasChoices("FRONTEND_URL", "ACCOUNT_SETUP_URL"),
     )
+    certificate_signing_private_key_pem: SecretStr | None = Field(
+        default=None, repr=False
+    )
+    certificate_signing_private_key_passphrase: SecretStr | None = Field(
+        default=None, repr=False
+    )
+    certificate_signing_trusted_public_keys_pem: list[str] = Field(
+        default_factory=list, repr=False
+    )
     libreoffice_path: str | None = None
     account_action_token_hours: int = Field(default=24, ge=1, le=168)
 

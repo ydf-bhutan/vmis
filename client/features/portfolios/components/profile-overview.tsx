@@ -36,6 +36,7 @@ import { currentAddress } from "../lib/current-address"
 import { profileHref, type ProfileApplication } from "../lib/profile-paths"
 import type { Portfolio } from "../types"
 import { ProfileRecords } from "@/features/portfolio-records/components/profile-records"
+import { ProfileServiceHours } from "@/features/service-hours/components/profile-service-hours"
 
 function LinkButton({
   href,
@@ -244,6 +245,7 @@ export function ProfileOverview({
           )}
         </CardContent>
       </Card>
+      {volunteer && <ProfileServiceHours />}
       <ProfileSection
         title="About me"
         description="A short introduction on your profile."

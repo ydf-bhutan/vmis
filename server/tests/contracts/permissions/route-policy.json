@@ -1984,6 +1984,37 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/events/certificates/{certificate_id}/revoke",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.revoke_issued_certificate",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificates/{certificate_id}/verify",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.verify_public_certificate",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificates/{certificate_id}/verify-cid",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.verify_certificate_cid",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/events/my-feedback",
     "authenticated": true,
@@ -2173,6 +2204,50 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/certificates/issue",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.issue_event_certificates",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/change-request",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event_change_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/change-request/review",
+    "authenticated": true,
+    "all": [
+      "events.approve"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.review_event_change_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}/feedback",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.delete_event_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/events/{event_id}/feedback",
     "authenticated": true,
@@ -2192,6 +2267,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.update_event_feedback_questions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/feedback/export",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.export_event_feedback",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2258,6 +2344,28 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.update_participant_attendance",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/participants/{registration_id}/service-hours",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.get_participant_service_hours",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/events/{event_id}/participants/{registration_id}/service-hours",
+    "authenticated": true,
+    "all": [
+      "hours.verify"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.review_participant_service_hours",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2368,6 +2476,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.save_volunteer_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/events/{event_id}/service-hours",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.update_event_service_hours",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3313,6 +3432,28 @@
     ],
     "any": [],
     "endpoint": "app.modules.volunteers.routers.own.update_personal",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/service-hours",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.my_service_hours",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/service-hours/awards/{award_id}/celebration",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.acknowledge_my_badge_celebration",
     "policy": "permission-and-domain-scope"
   },
   {

@@ -196,8 +196,10 @@ function EventCalendarContent() {
 
   return (
     <main className="mx-auto w-full max-w-none space-y-5 p-5 sm:p-7 lg:p-8">
-      <PageTitle icon={CalendarDays}>Event Calendar</PageTitle>
-      <EventCalendarTab context={context} />
+      <header>
+        <PageTitle icon={CalendarDays}>Event Calendar</PageTitle>
+        <EventCalendarTab context={context} />
+      </header>
     </main>
   )
 }

@@ -49,6 +49,7 @@ from app.modules.resources.routers.public import router as public_resources_rout
 from app.modules.resources.routers.resources import router as resources_router
 from app.modules.roles.routers import router as roles_router
 from app.modules.sdgs.routers import router as sdgs_router
+from app.modules.service_hours.routers import router as service_hours_router
 from app.modules.skills.routers import router as skills_router
 from app.modules.testimonials.routers import router as testimonials_router
 from app.modules.users.routers.account import router as account_router
@@ -123,6 +124,7 @@ app.include_router(portfolio_records_router)
 app.include_router(occupations_router)
 app.include_router(gnh_pillars_router)
 app.include_router(sdgs_router)
+app.include_router(service_hours_router)
 app.include_router(focus_areas_router)
 app.include_router(testimonials_router)
 app.include_router(resource_categories_router)

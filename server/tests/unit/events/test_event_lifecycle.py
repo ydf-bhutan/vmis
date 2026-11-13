@@ -27,6 +27,7 @@ def context(monkeypatch):
         end_at=now + timedelta(days=1, hours=2),
         registration_closes_at=now + timedelta(hours=1),
         capacity=10,
+        service_hours=2,
         allowance_provided=False,
         visibility_scope="ALL_VOLUNTEERS",
         participation_format="VIRTUAL",
@@ -53,13 +54,14 @@ async def test_disabled_event_certificate_release_returns_not_found(monkeypatch)
         certificate_release_enabled=False,
     )
     db = AsyncMock()
+    db.scalar.return_value = None
     monkeypatch.setattr(service, "get_event", AsyncMock(return_value=event))
 
     with pytest.raises(HTTPException) as error:
         await service.my_event_certificate(db, event.id, uuid.uuid4())
 
     assert error.value.status_code == 404
-    db.scalar.assert_not_awaited()
+    db.scalar.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -107,9 +109,17 @@ async def test_review_records_decision_and_resolves_latest_request(
 ):
     db, event, event_id, actor_id, _, _ = context
     older = SimpleNamespace(
-        id=uuid.uuid4(), submitted_at=datetime(2025, 1, 1, tzinfo=UTC)
+        request_type="PUBLICATION",
+        status="PENDING",
+        id=uuid.uuid4(),
+        submitted_at=datetime(2025, 1, 1, tzinfo=UTC),
     )
-    latest = SimpleNamespace(id=uuid.uuid4(), submitted_at=datetime.now(UTC))
+    latest = SimpleNamespace(
+        request_type="PUBLICATION",
+        status="PENDING",
+        id=uuid.uuid4(),
+        submitted_at=datetime.now(UTC),
+    )
     event.status = "PENDING_APPROVAL"
     event.approval_requests = [older, latest]
 
@@ -126,7 +136,7 @@ async def test_review_records_decision_and_resolves_latest_request(
     assert event.status == status
     assert latest.status == ("APPROVED" if decision == "APPROVE" else "REJECTED")
     assert latest.reviewed_by_user_id == actor_id
-    assert not hasattr(older, "status")
+    assert older.status == "PENDING"
     assert (event.published_at is not None) is (decision == "APPROVE")
     db.add.assert_called_once()
     db.commit.assert_awaited_once()
