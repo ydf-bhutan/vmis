@@ -3659,6 +3659,15 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/public/testimonials",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.list_public_testimonials",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/public/volunteer-terms",
     "authenticated": false,
     "all": [],
@@ -4081,6 +4090,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/testimonials/{testimonial_id}",
+    "authenticated": true,
+    "all": [
+      "testimonials.delete_own"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.delete_my_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/testimonials/{testimonial_id}",
     "authenticated": true,
@@ -4089,6 +4109,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.testimonials.routers.testimonials.get_my_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/testimonials/{testimonial_id}/withdraw",
+    "authenticated": true,
+    "all": [
+      "testimonials.withdraw_own"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.withdraw_my_testimonial",
     "policy": "permission-and-domain-scope"
   },
   {

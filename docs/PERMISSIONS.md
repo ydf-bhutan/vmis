@@ -4,7 +4,7 @@ Source review: 28 October 2026. This is a code and automated-test review, not a 
 
 ## Choosing access for a role
 
-The role editor presents **97 task choices**, replacing the previous flat list of **165 actions**. Underneath, **155 implemented atomic permissions** remain enforceable. Existing permission IDs and implemented grants are preserved; a partial selection appears as **Custom access**. Opening an editor or switching between simple and individual modes never expands a role's grants. Explicitly selecting a task grants every action described by that task. Clearing a task removes those actions, including overlapping view rights; the other checkboxes update accordingly.
+The role editor presents **117 task choices**. Underneath, **180 active atomic permissions** are defined in the source catalog. Existing permission IDs and implemented grants are preserved; a partial selection appears as **Custom access**. Opening an editor or switching between simple and individual modes never expands a role's grants. Explicitly selecting a task grants every action described by that task. Clearing a task removes those actions, including overlapping view rights; the other checkboxes update accordingly.
 
 Descriptions appear beneath every choice. Search covers names, feature names, descriptions and machine codes. Section and search-result selection affects only the displayed actions. Individual-action mode supports unusual read-only or narrowly delegated roles. Approval, deletion, global visibility, scope overrides and access administration remain separate where combining them would cross a security boundary.
 
@@ -14,15 +14,15 @@ Ten unavailable choices are retired: `activities.create`, `activities.update`, `
 
 ## API coverage and intentional exceptions
 
-The reviewed [route policy](../server/tests/contracts/permissions/route-policy.json) covers **321 method/path operations**:
+The reviewed [route policy](../server/tests/contracts/permissions/route-policy.json) covers **413 method/path operations**:
 
 | Policy | Operations | Meaning |
 | --- | ---: | --- |
-| Declared permission plus domain scope | 236 | Route dependencies declare required rights; services still enforce exact record access, ownership and state. |
-| Authenticated owner or role workflow | 41 | The current account owns the action; volunteer-only actions additionally check a live role. No arbitrary target account or role can be submitted. |
-| Authenticated domain authorization | 17 | File ownership, exact attachment membership, or published content audience determines access. |
-| Bearer notification stream | 1 | Streaming handler validates its bearer independently and streams only the current account's notifications. |
-| Public reference/auth/health routes | 26 | Active public choices, aggregate geography, login/refresh/account creation, password-link redemption, and health. Authentication endpoints retain their origin/token/rate rules. |
+| Declared permission plus domain or owner scope | 314 | Route dependencies declare required rights; services still enforce exact record access, ownership and state. |
+| Authenticated owner or role workflow | 44 | The current account owns the action; volunteer-only actions additionally check a live role. No arbitrary target account or role can be submitted. |
+| Authenticated domain authorization | 19 | File ownership, exact attachment membership, or published content audience determines access. |
+| Bearer streams | 2 | Streaming handlers validate their bearer independently and enforce their domain access. |
+| Public reference/auth/health routes | 34 | Active public choices, aggregate geography, login/refresh/account creation, password-link redemption, and health. Authentication endpoints retain their origin/token/rate rules. |
 
 Resource and announcement readers can access published records addressed to them without management rights. Their administrative read permissions reveal management history. Private attachment links authorize the exact domain record; they do not give blanket access to someone else's files. Missing/out-of-scope objects may return 404 to avoid disclosing their existence.
 
@@ -133,6 +133,8 @@ Migration data-update behavior is tested against an isolated in-memory SQLite sc
 | Resource Library | Manage library resources | View all library records, create and edit resources, and archive or restore them. | `resources.read`, `resources.create`, `resources.update`, `resources.archive` |
 | Testimonials | Moderate testimonials | View submitted testimonials and publish, reject or unpublish them. | `testimonials.read_all`, `testimonials.publish`, `testimonials.reject`, `testimonials.unpublish` |
 | Testimonials | Share my experience | View your own testimonial submissions and submit a new one. | `testimonials.read_own`, `testimonials.create_own` |
+| Testimonials | Withdraw my testimonials | Withdraw your own testimonials while retaining their history. | `testimonials.withdraw_own` |
+| Testimonials | Delete my testimonials | Remove your own testimonials from personal and public views while retaining administrator history. | `testimonials.delete_own` |
 | Attendance | Mark participant attendance | Mark participants present or absent within your event-management scope. Volunteer self-service QR attendance is part of personal event participation. | `checkins.record` |
 | Event discovery | Browse volunteer events | Discover eligible events, view event details, and use personal saved-event views. Registering requires Participate in events. | `activities.read` |
 | Event management | Approve or reject events | Review submitted events and approve or reject them with the required reason. | `events.approve` |

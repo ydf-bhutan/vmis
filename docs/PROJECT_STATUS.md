@@ -4,6 +4,9 @@ Source review: **4 November 2026**. This is an implementation map, not proof of 
 
 Overall feedback is implemented in source; see the [feedback guide](FEEDBACK.md). The merged migrations and deployment require verification.
 
+Testimonials support owner withdrawal and retained deletion, administrative review,
+and a public feed of eligible published stories; see the [workflow guide](../server/docs/testimonials.md). The merged migration graph was checked on disposable PostgreSQL; application deployment remains unverified.
+
 | Area                              | Present in source                                                                                                                                  | Boundary / detail                                                                                                   |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Accounts and authorization        | Authentication, session refresh/logout, invitations/recovery, verification, account administration, roles and permissions                          | Backend scope/ownership/state checks remain authoritative; [security](SECURITY.md)                                  |

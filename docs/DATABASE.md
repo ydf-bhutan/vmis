@@ -205,8 +205,16 @@ new details to new official records. No reset/seed is required. Deploy migration
 backend and client together after backup; downgrade refuses data loss. See the
 [organization profile contract](../server/docs/organization-profiles.md).
 
-The source head is **20261113_0091**; revision 0090 joins the assistant and feedback migration branches, and 0091 adds configurable feedback formats. Feedback revisions 0087?0089 were renamed during integration because their original IDs collided with assistant revisions; databases previously migrated on the standalone feedback branch need a separately planned reconciliation before upgrading. An application's applied revision must be
+The source head is **20261113_0092**; revision 0090 joins the assistant and feedback migration branches, 0091 adds configurable feedback formats, and 0092 joins the testimonial workflow branch. Feedback revisions 0087?0089 were renamed during integration because their original IDs collided with assistant revisions; databases previously migrated on the standalone feedback branch need a separately planned reconciliation before upgrading. An application's applied revision must be
 checked against its configured database.
+
+Revisions `20261106_0085` and `20261106_0086` add testimonial withdrawal,
+retained owner-deletion metadata and their default permission grants. Revision
+`20261113_0092` merges these with the development migration graph. Downgrades
+refuse to discard retained withdrawal or deletion history. The merged graph was
+upgraded on disposable PostgreSQL from an empty database, development revision
+`20261113_0091`, and testimonial revision `20261106_0086`; the latter two checks
+used freshly migrated databases without application records.
 
 Revision `20261104_0087_feedback` permits the authenticated-user feedback cohort and
 lowers the configurable written-question minimum to 1 character. Application

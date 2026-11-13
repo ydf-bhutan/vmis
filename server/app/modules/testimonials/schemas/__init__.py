@@ -1,4 +1,5 @@
 from app.modules.testimonials.schemas.testimonial import (
+    PublicTestimonialRead,
     TestimonialCreate,
     TestimonialRead,
     TestimonialStatus,
@@ -7,6 +8,7 @@ from app.modules.testimonials.schemas.testimonial import (
 )
 
 __all__ = [
+    "PublicTestimonialRead",
     "TestimonialCreate",
     "TestimonialRead",
     "TestimonialStatus",

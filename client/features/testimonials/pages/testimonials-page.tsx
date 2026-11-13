@@ -4,10 +4,11 @@ import { StatusBadge } from "@/components/ui/status-badge"
 import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Eye, MessageSquareQuote, Search, Send } from "lucide-react"
+import { Eye, MessageSquareQuote, Plus, Search, Send } from "lucide-react"
 import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
+import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
@@ -24,6 +25,8 @@ import {
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { useDebouncedSearch } from "@/features/catalog-management/hooks/use-catalog"
+import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
+import { CatalogCharacterCount } from "@/features/catalog-management/components/catalog-character-count"
 import { Choice } from "@/features/locations/components/management-controls"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { createTestimonial } from "../api/testimonials-api"
@@ -54,7 +57,23 @@ const emptyForm: TestimonialInput = {
   lessons_learned: "",
 }
 
-function SubmitForm() {
+const defaultFilters: Omit<TestimonialFilters, "search"> = {
+  page: 1,
+  status: "ALL",
+  user_type: "ALL",
+  sort_order: "desc",
+  submitted_from: "",
+  submitted_to: "",
+  related_activity: "",
+}
+
+function SubmitForm({
+  onClose,
+  onSubmitted,
+}: {
+  onClose: () => void
+  onSubmitted: () => void
+}) {
   const queryClient = useQueryClient()
   const [values, setValues] = useState(emptyForm)
   const [error, setError] = useState("")
@@ -65,6 +84,7 @@ function SubmitForm() {
       setError("")
       toast.success("Testimonial submitted for review.")
       await queryClient.invalidateQueries({ queryKey: testimonialKeys.all })
+      onSubmitted()
     },
     onError: (cause) => toast.error(cause.message),
   })
@@ -76,6 +96,7 @@ function SubmitForm() {
     setError("")
   }
   function submit() {
+    if (mutation.isPending) return
     const payload = {
       title: values.title.trim(),
       related_activity: values.related_activity?.trim() || null,
@@ -93,79 +114,151 @@ function SubmitForm() {
     mutation.mutate(payload)
   }
   return (
-    <form
-      className="border-b pb-6"
-      onSubmit={(event) => {
-        event.preventDefault()
-        submit()
-      }}
+    <CatalogEditorSection
+      icon={MessageSquareQuote}
+      title="Submit a Testimonial"
+      description="An administrator will review your submission. If published, your experience, name and role will appear on the landing page."
+      onClose={onClose}
+      pending={mutation.isPending}
     >
-      <h2 className="text-base font-semibold">Submit a Testimonial</h2>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="testimonial-title">Testimonial Title</Label>
-          <Input
-            id="testimonial-title"
-            value={values.title}
-            maxLength={200}
-            required
-            disabled={mutation.isPending}
-            onChange={(event) => update("title", event.target.value)}
-          />
+      <form
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
+      >
+        <div className="grid gap-5 md:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="testimonial-title">
+              Testimonial Title{" "}
+              <span className="text-destructive" aria-hidden="true">
+                *
+              </span>
+            </Label>
+            <Input
+              id="testimonial-title"
+              value={values.title}
+              maxLength={200}
+              required
+              aria-describedby="testimonial-title-help"
+              className="bg-card"
+              disabled={mutation.isPending}
+              onChange={(event) => update("title", event.target.value)}
+            />
+            <p
+              id="testimonial-title-help"
+              className="text-sm text-muted-foreground"
+            >
+              A short heading to help administrators review your story.
+            </p>
+            <CatalogCharacterCount value={values.title} maxLength={200} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="testimonial-activity">
+              Related Activity (optional)
+            </Label>
+            <Input
+              id="testimonial-activity"
+              value={values.related_activity ?? ""}
+              maxLength={200}
+              className="bg-card"
+              disabled={mutation.isPending}
+              onChange={(event) =>
+                update("related_activity", event.target.value)
+              }
+            />
+            <CatalogCharacterCount
+              value={values.related_activity ?? ""}
+              maxLength={200}
+            />
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <Label htmlFor="testimonial-experience">
+              Experience / Description{" "}
+              <span className="text-destructive" aria-hidden="true">
+                *
+              </span>
+            </Label>
+            <Textarea
+              id="testimonial-experience"
+              value={values.experience_description}
+              maxLength={10000}
+              rows={5}
+              required
+              aria-describedby="testimonial-experience-help"
+              className="resize-y bg-card"
+              disabled={mutation.isPending}
+              onChange={(event) =>
+                update("experience_description", event.target.value)
+              }
+            />
+            <p
+              id="testimonial-experience-help"
+              className="text-sm text-muted-foreground"
+            >
+              This is the story visitors will read after an administrator
+              publishes it.
+            </p>
+            <CatalogCharacterCount
+              value={values.experience_description}
+              maxLength={10000}
+            />
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <Label htmlFor="testimonial-lessons">
+              Lessons Learned{" "}
+              <span className="text-destructive" aria-hidden="true">
+                *
+              </span>
+            </Label>
+            <Textarea
+              id="testimonial-lessons"
+              value={values.lessons_learned}
+              maxLength={10000}
+              rows={4}
+              required
+              aria-describedby="testimonial-lessons-help"
+              className="resize-y bg-card"
+              disabled={mutation.isPending}
+              onChange={(event) =>
+                update("lessons_learned", event.target.value)
+              }
+            />
+            <p
+              id="testimonial-lessons-help"
+              className="text-sm text-muted-foreground"
+            >
+              Private reflection for review; this field does not appear on the
+              landing page.
+            </p>
+            <CatalogCharacterCount
+              value={values.lessons_learned}
+              maxLength={10000}
+            />
+          </div>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="testimonial-activity">
-            Related Activity (optional)
-          </Label>
-          <Input
-            id="testimonial-activity"
-            value={values.related_activity ?? ""}
-            maxLength={200}
+        {(error || mutation.isError) && (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            {error || mutation.error?.message}
+          </p>
+        )}
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="outline"
             disabled={mutation.isPending}
-            onChange={(event) => update("related_activity", event.target.value)}
-          />
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" disabled={mutation.isPending}>
+            <Send className="size-4" />
+            {mutation.isPending ? "Submitting..." : "Submit"}
+          </Button>
         </div>
-        <div className="space-y-2 md:col-span-2">
-          <Label htmlFor="testimonial-experience">
-            Experience / Description
-          </Label>
-          <Textarea
-            id="testimonial-experience"
-            value={values.experience_description}
-            maxLength={10000}
-            rows={5}
-            required
-            disabled={mutation.isPending}
-            onChange={(event) =>
-              update("experience_description", event.target.value)
-            }
-          />
-        </div>
-        <div className="space-y-2 md:col-span-2">
-          <Label htmlFor="testimonial-lessons">Lessons Learned</Label>
-          <Textarea
-            id="testimonial-lessons"
-            value={values.lessons_learned}
-            maxLength={10000}
-            rows={4}
-            required
-            disabled={mutation.isPending}
-            onChange={(event) => update("lessons_learned", event.target.value)}
-          />
-        </div>
-      </div>
-      {(error || mutation.isError) && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          {error || mutation.error?.message}
-        </p>
-      )}
-      <div className="mt-4 flex justify-end">
-        <Button type="submit" disabled={mutation.isPending}>
-          <Send className="size-4" />
-          {mutation.isPending ? "Submitting..." : "Submit"}
-        </Button>
-      </div>
-    </form>
+      </form>
+    </CatalogEditorSection>
   )
 }
 
@@ -177,13 +270,28 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
     mode === "own" ? "/dashboard/testimonials/mine" : "/dashboard/testimonials"
   const [search, setSearch] = useState("")
   const debounced = useDebouncedSearch(search.trim())
-  const [filters, setFilters] = useState<Omit<TestimonialFilters, "search">>({
-    page: 1,
-    status: "ALL",
-    user_type: "ALL",
-    sort_order: "desc",
+  const [filters, setFilters] = useState(defaultFilters)
+  const [submitting, setSubmitting] = useState(false)
+  const activity = filters.related_activity?.trim() ?? ""
+  const debouncedActivity = useDebouncedSearch(activity)
+  const hasFilters = Boolean(
+    search.trim() ||
+    filters.status !== "ALL" ||
+    filters.user_type !== "ALL" ||
+    filters.sort_order !== "desc" ||
+    filters.submitted_from ||
+    filters.submitted_to ||
+    activity
+  )
+  function clearFilters() {
+    setSearch("")
+    setFilters(defaultFilters)
+  }
+  const query = useTestimonials(mode, {
+    ...filters,
+    search: search.trim() ? debounced : "",
+    related_activity: activity ? debouncedActivity : "",
   })
-  const query = useTestimonials(mode, { ...filters, search: debounced })
   const setFilter = <K extends keyof typeof filters>(
     key: K,
     value: (typeof filters)[K]
@@ -193,10 +301,32 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
       [key]: value,
       page: key === "page" ? (value as number) : 1,
     }))
+  const showEmptyCreate =
+    query.isSuccess &&
+    query.data.data.length === 0 &&
+    !hasFilters &&
+    filters.page === 1
+  const submitAction = canSubmit ? (
+    <Button onClick={() => setSubmitting(true)}>
+      <Plus aria-hidden="true" />
+      Submit testimonial
+    </Button>
+  ) : undefined
+  if (submitting && canSubmit) {
+    return (
+      <main className="mx-auto w-full min-w-0 p-5 sm:p-7 lg:p-8">
+        <SubmitForm
+          onClose={() => setSubmitting(false)}
+          onSubmitted={() => {
+            clearFilters()
+            setSubmitting(false)
+          }}
+        />
+      </main>
+    )
+  }
   return (
-    <main
-      className={`mx-auto w-full min-w-0 p-5 sm:p-7 lg:p-8 ${mode === "own" ? "max-w-5xl" : "max-w-[1500px]"}`}
-    >
+    <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <PageTitle icon={MessageSquareQuote}>
@@ -204,27 +334,21 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
           </PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "admin"
-              ? "Review and manage testimonials submitted by volunteers and coordinators."
+              ? "Review submissions and publish the stories you want to show on the landing page."
               : "Share your Y-VIA experience and track your submitted testimonials."}
           </p>
         </div>
       </div>
 
-      {canSubmit && (
-        <div className="mt-6">
-          <SubmitForm />
-        </div>
-      )}
-
-      {mode === "own" && (
-        <h2 className="mt-7 text-base font-semibold">My Submissions</h2>
-      )}
-
-      <div className="mt-7 mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end [&_label]:sr-only">
+      <ListToolbar
+        className="mt-7 mb-4 items-end"
+        actions={!showEmptyCreate ? submitAction : undefined}
+      >
         <div className="relative w-full sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
+            maxLength={200}
             onChange={(event) => {
               setSearch(event.target.value)
               setFilter("page", 1)
@@ -246,8 +370,21 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
             { value: "PUBLISHED", label: "Published" },
             { value: "REJECTED", label: "Rejected" },
             { value: "UNPUBLISHED", label: "Unpublished" },
+            { value: "WITHDRAWN", label: "Withdrawn" },
           ]}
         />
+        <div className="space-y-2">
+          <Label htmlFor="testimonial-activity-filter">Related activity</Label>
+          <Input
+            id="testimonial-activity-filter"
+            value={filters.related_activity}
+            maxLength={200}
+            placeholder="Filter by activity..."
+            onChange={(event) =>
+              setFilter("related_activity", event.target.value)
+            }
+          />
+        </div>
         {mode === "admin" && (
           <Choice
             label="User Type"
@@ -279,7 +416,40 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
             ]}
           />
         )}
-      </div>
+        {mode === "admin" && (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor="testimonial-from">Submitted from</Label>
+              <Input
+                id="testimonial-from"
+                type="date"
+                value={filters.submitted_from}
+                max={filters.submitted_to || undefined}
+                onChange={(event) =>
+                  setFilter("submitted_from", event.target.value)
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="testimonial-to">Submitted to</Label>
+              <Input
+                id="testimonial-to"
+                type="date"
+                value={filters.submitted_to}
+                min={filters.submitted_from || undefined}
+                onChange={(event) =>
+                  setFilter("submitted_to", event.target.value)
+                }
+              />
+            </div>
+          </>
+        )}
+        {hasFilters && !(query.isSuccess && query.data.data.length === 0) && (
+          <Button type="button" variant="outline" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
+      </ListToolbar>
 
       {query.isError ? (
         <div role="alert" className="rounded-lg border bg-card p-5">
@@ -304,19 +474,12 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
           title={mode === "own" ? "No submissions yet" : "No testimonials yet"}
           description={
             canSubmit
-              ? "Share your Y-VIA experience using the submission form above."
+              ? "Share your Y-VIA experience and submit it for administrator review."
               : "Submitted testimonials will appear here once they are available."
           }
-          filtered={Boolean(
-            search.trim() ||
-            filters.status !== "ALL" ||
-            filters.user_type !== "ALL" ||
-            filters.page > 1
-          )}
-          onReset={() => {
-            setSearch("")
-            setFilters({ ...filters, page: 1, status: "ALL", user_type: "ALL" })
-          }}
+          filtered={hasFilters || filters.page > 1}
+          onReset={clearFilters}
+          createAction={submitAction}
         />
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
@@ -362,7 +525,11 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                       </TableCell>
                     )}
                     <TableCell>
-                      <StatusBadge>{statusLabel(record.status)}</StatusBadge>
+                      <StatusBadge>
+                        {record.deleted_at
+                          ? "Deleted"
+                          : statusLabel(record.status)}
+                      </StatusBadge>
                     </TableCell>
                     {mode === "own" && (
                       <TableCell className="max-w-xs truncate">

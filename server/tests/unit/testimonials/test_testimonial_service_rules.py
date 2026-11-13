@@ -108,7 +108,7 @@ async def test_own_testimonial_requires_read_permission_before_lookup(monkeypatc
 @pytest.mark.asyncio
 async def test_allowed_owner_can_read_own_testimonial(monkeypatch):
     owner = actor("testimonials.read_own")
-    row = SimpleNamespace(submitter_user_id=owner.user_id)
+    row = SimpleNamespace(submitter_user_id=owner.user_id, deleted_at=None)
     monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
     assert await service.retrieve_own(AsyncMock(), owner, uuid.uuid4()) is row
 
@@ -164,6 +164,7 @@ async def test_status_transition_records_reviewer_and_history(
     row = SimpleNamespace(
         id=uuid.uuid4(),
         status=initial,
+        deleted_at=None,
         published_at=None,
         status_changed_by_user_id=None,
         status_changed_at=None,
@@ -185,7 +186,7 @@ async def test_status_transition_records_reviewer_and_history(
 
 @pytest.mark.asyncio
 async def test_repeating_status_is_a_conflict(monkeypatch):
-    row = SimpleNamespace(id=uuid.uuid4(), status="PUBLISHED")
+    row = SimpleNamespace(id=uuid.uuid4(), status="PUBLISHED", deleted_at=None)
     monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
     db = AsyncMock()
     with pytest.raises(HTTPException) as error:
@@ -194,6 +195,41 @@ async def test_repeating_status_is_a_conflict(monkeypatch):
         )
     assert error.value.status_code == 409
     db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_published_testimonial_requires_unpublish_before_rejection(monkeypatch):
+    row = SimpleNamespace(id=uuid.uuid4(), status="PUBLISHED", deleted_at=None)
+    monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
+    db = AsyncMock()
+    db.add = Mock()
+    with pytest.raises(HTTPException) as error:
+        await service.change_status(
+            db, actor("testimonials.reject"), row.id, Status.REJECTED
+        )
+    assert error.value.status_code == 409
+    assert row.status == "PUBLISHED"
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+    db.rollback.assert_awaited_once()
+
+
+def test_public_projection_excludes_private_submission_and_review_fields():
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        experience_description="My experience",
+        submitter=SimpleNamespace(username="sonam", profile=None, roles=[]),
+        submitter_email="private@example.test",
+        lessons_learned="Private review content",
+        status_events=["Private history"],
+    )
+    result = service.public_read(row).model_dump(mode="json")
+    assert result == {
+        "id": str(row.id),
+        "quote": "My experience",
+        "name": "sonam",
+        "role": "User",
+    }
 
 
 def test_testimonial_read_includes_submitter_and_status_history():
@@ -225,6 +261,7 @@ def test_testimonial_read_includes_submitter_and_status_history():
         title="Service",
         related_activity=None,
         status="PENDING",
+        deleted_at=None,
         created_at=stamp,
         updated_at=stamp,
         published_at=None,
@@ -242,3 +279,101 @@ def test_testimonial_read_includes_submitter_and_status_history():
     assert result.user_type == "Volunteer"
     assert result.status_events[0].to_status is Status.PENDING
     assert result.status_events[0].actor_name is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("initial", ["PENDING", "PUBLISHED", "REJECTED", "UNPUBLISHED"])
+async def test_owner_withdrawal_locks_and_retains_publication_and_history(
+    monkeypatch, initial
+):
+    owner = actor("testimonials.withdraw_own")
+    published_at = datetime.now(UTC) if initial == "PUBLISHED" else None
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        submitter_user_id=owner.user_id,
+        status=initial,
+        deleted_at=None,
+        published_at=published_at,
+    )
+    lookup = AsyncMock(return_value=row)
+    monkeypatch.setattr(service, "retrieve", lookup)
+    db = AsyncMock()
+    db.add = Mock()
+
+    assert await service.withdraw(db, owner, row.id) is row
+
+    assert lookup.await_args_list[0].kwargs == {"lock": True}
+    assert row.status == "WITHDRAWN"
+    assert row.published_at == published_at
+    assert row.status_changed_by_user_id == owner.user_id
+    assert row.status_changed_at is not None
+    history = db.add.call_args.args[0]
+    assert history.from_status == initial
+    assert history.to_status == "WITHDRAWN"
+    assert history.actor_user_id == owner.user_id
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_withdrawal_requires_permission_before_lookup(monkeypatch):
+    lookup = AsyncMock()
+    monkeypatch.setattr(service, "retrieve", lookup)
+    with pytest.raises(HTTPException) as error:
+        await service.withdraw(
+            AsyncMock(), actor("testimonials.read_own"), uuid.uuid4()
+        )
+    assert error.value.status_code == 403
+    lookup.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "own,status,expected", [(False, "PENDING", 404), (True, "WITHDRAWN", 409)]
+)
+async def test_invalid_withdrawal_does_not_write_history(
+    monkeypatch, own, status, expected
+):
+    owner = actor("testimonials.withdraw_own")
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        submitter_user_id=owner.user_id if own else uuid.uuid4(),
+        status=status,
+        deleted_at=None,
+    )
+    monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
+    db = AsyncMock()
+    db.add = Mock()
+    with pytest.raises(HTTPException) as error:
+        await service.withdraw(db, owner, row.id)
+    assert error.value.status_code == expected
+    assert row.status == status
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+    db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "target,permission",
+    [
+        (Status.PUBLISHED, "testimonials.publish"),
+        (Status.REJECTED, "testimonials.reject"),
+        (Status.UNPUBLISHED, "testimonials.unpublish"),
+    ],
+)
+async def test_withdrawn_testimonial_cannot_be_moderated(
+    monkeypatch, target, permission
+):
+    row = SimpleNamespace(id=uuid.uuid4(), status="WITHDRAWN", deleted_at=None)
+    lookup = AsyncMock(return_value=row)
+    monkeypatch.setattr(service, "retrieve", lookup)
+    db = AsyncMock()
+    db.add = Mock()
+    with pytest.raises(HTTPException) as error:
+        await service.change_status(db, actor(permission), row.id, target)
+    assert error.value.status_code == 409
+    assert row.status == "WITHDRAWN"
+    assert lookup.await_args.kwargs == {"lock": True}
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+    db.rollback.assert_awaited_once()

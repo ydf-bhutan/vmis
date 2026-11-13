@@ -54,6 +54,15 @@ def test_standard_roles_initially_allow_users_to_delete_own_feedback(role_code: 
     assert "feedback.delete_own" in ROLE_PERMISSIONS[role_code]
 
 
+def test_testimonial_removal_requires_a_separate_task_choice():
+    choices = {item["id"]: set(item["codes"]) for item in CAPABILITIES}
+    removal = {"testimonials.withdraw_own", "testimonials.delete_own"}
+    assert not choices["testimonials.submit"] & removal
+    assert not choices["testimonials.review"] & removal
+    assert choices["testimonials.withdraw"] == {"testimonials.withdraw_own"}
+    assert choices["testimonials.delete"] == {"testimonials.delete_own"}
+
+
 def test_api_metadata_is_consistent_before_database_backfill():
     stamp = datetime.now(UTC)
     permission = PermissionRead(

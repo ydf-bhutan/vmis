@@ -146,6 +146,16 @@ Sources: [memberships](../server/app/modules/organizations/services/memberships.
 - [Recognition configuration](../server/app/modules/badge_rules/services/badge_rules.py): recipient/measurement compatibility, positive finite thresholds for hours/years, MANUAL/no threshold for achievements, timezone-aware effective/expiry order, private validated artwork. AUTOMATIC is metadata; no actual award engine exists.
 - Framework tags do not prove outcomes. SDG goal_number is internal identity metadata, not an enforced 1–17 collection or event relationship.
 
+## Testimonial withdrawal and deletion
+
+Authors with `testimonials.withdraw_own` can withdraw their own testimonial from
+any active review status. Withdrawal retains its history, removes it from public
+display and prevents further moderation. Authors with `testimonials.delete_own`
+can remove their own testimonial from personal and public views; administrators
+retain the record and its history. Deletion records an audit entry and is
+idempotent. These actions and moderation lock the same testimonial row. See the
+[testimonial workflow](../server/docs/testimonials.md).
+
 ## Future rules are not current invariants
 
 Event capacity/deadlines, schedule conflicts, QR attendance, hour approval, issued certificates and portfolio verification are planned requirements. There are no operational registered tables/routes for them. Obtain authoritative business decisions before implementing them; seeded permission names and Vimo examples are not a specification.

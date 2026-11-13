@@ -11,6 +11,7 @@ class TestimonialStatus(StrEnum):
     PUBLISHED = "PUBLISHED"
     REJECTED = "REJECTED"
     UNPUBLISHED = "UNPUBLISHED"
+    WITHDRAWN = "WITHDRAWN"
 
 
 TrimmedTitle = Annotated[
@@ -58,6 +59,7 @@ class TestimonialSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
     published_at: datetime | None
+    deleted_at: datetime | None
 
 
 class TestimonialRead(TestimonialSummary):
@@ -67,3 +69,12 @@ class TestimonialRead(TestimonialSummary):
     status_changed_by_name: str | None
     status_changed_at: datetime | None
     status_events: list[TestimonialStatusEventRead]
+
+
+class PublicTestimonialRead(BaseModel):
+    """Allowlisted landing-page content, without private review or contact data."""
+
+    id: uuid.UUID
+    quote: str
+    name: str
+    role: str
