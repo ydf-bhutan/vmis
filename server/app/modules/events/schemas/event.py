@@ -3,8 +3,10 @@ import binascii
 import re
 import uuid
 import xml.etree.ElementTree as ET
+import zipfile
 from datetime import datetime
 from decimal import Decimal
+from io import BytesIO
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -24,14 +26,28 @@ EVENT_VENUE_WORD_LIMIT = 255
 EVENT_REPORT_WORD_LIMIT = 10_000
 EVENT_CANCELLATION_REASON_WORD_LIMIT = 400
 EVENT_RICH_TEXT_MARKUP_LIMIT = 500_000
-EVENT_FEEDBACK_OPTION_CHARACTER_LIMIT = 120
+EVENT_FEEDBACK_OPTION_CHARACTER_LIMIT = 2000
+EVENT_FEEDBACK_QUESTION_CHARACTER_LIMIT = 3000
+EVENT_FEEDBACK_SHORT_ANSWER_CHARACTER_LIMIT = 8000
+EVENT_FEEDBACK_PARAGRAPH_CHARACTER_LIMIT = 30000
+EVENT_FEEDBACK_QUESTION_WORD_LIMIT = 30
+EVENT_FEEDBACK_OPTION_WORD_LIMIT = 20
+EVENT_FEEDBACK_SHORT_ANSWER_WORD_LIMIT = 80
+EVENT_FEEDBACK_PARAGRAPH_WORD_LIMIT = 300
+EVENT_FEEDBACK_COMMENT_WORD_LIMIT = 300
+
+
+def _feedback_word_count(value: str) -> int:
+    return len(value.split())
 
 
 class EventFeedbackQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     id: uuid.UUID
-    prompt: str = Field(min_length=1, max_length=180)
+    prompt: str = Field(
+        min_length=1, max_length=EVENT_FEEDBACK_QUESTION_CHARACTER_LIMIT
+    )
     response_type: Literal[
         "RATING",
         "YES_NO",
@@ -42,6 +58,14 @@ class EventFeedbackQuestion(BaseModel):
     ] = "SHORT_TEXT"
     required: bool = True
     options: list[str] = Field(default_factory=list, max_length=8)
+    rating_max: int = Field(default=5, ge=2, le=10)
+
+    @field_validator("prompt")
+    @classmethod
+    def enforce_prompt_word_limit(cls, value: str) -> str:
+        if _feedback_word_count(value) > EVENT_FEEDBACK_QUESTION_WORD_LIMIT:
+            raise ValueError("Feedback questions must be 30 words or fewer")
+        return value
 
     @field_validator("options")
     @classmethod
@@ -51,8 +75,13 @@ class EventFeedbackQuestion(BaseModel):
             len(option) > EVENT_FEEDBACK_OPTION_CHARACTER_LIMIT for option in options
         ):
             raise ValueError(
-                "Each feedback answer option must be 120 characters or fewer"
+                "Each feedback answer option must be 2,000 characters or fewer"
             )
+        if any(
+            _feedback_word_count(option) > EVENT_FEEDBACK_OPTION_WORD_LIMIT
+            for option in options
+        ):
+            raise ValueError("Feedback answer options must be 20 words or fewer")
         if len(options) != len({option.casefold() for option in options}):
             raise ValueError("Answer options must be unique")
         return options
@@ -69,7 +98,7 @@ class EventFeedbackQuestion(BaseModel):
 
 class EventFeedbackQuestionsInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    questions: list[EventFeedbackQuestion] = Field(default_factory=list, max_length=5)
+    questions: list[EventFeedbackQuestion] = Field(max_length=9)
 
     @model_validator(mode="after")
     def unique_ids(self):
@@ -99,6 +128,9 @@ class EventDraftInput(BaseModel):
     )
     start_at: datetime | None = None
     end_at: datetime | None = None
+    service_hours: Decimal | None = Field(
+        default=None, gt=0, max_digits=6, decimal_places=2
+    )
     registration_closes_at: datetime | None = None
     participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"] = "IN_PERSON"
     venue_name: str | None = Field(
@@ -127,7 +159,8 @@ class EventDraftInput(BaseModel):
     certificate_release_enabled: bool = True
     timezone_name: str = "Asia/Thimphu"
     feedback_questions: list[EventFeedbackQuestion] = Field(
-        default_factory=list, max_length=5
+        default_factory=list,
+        max_length=9,
     )
 
     @field_validator("timezone_name")
@@ -171,6 +204,14 @@ class EventDraftInput(BaseModel):
                 )
         if self.start_at and self.end_at and self.end_at <= self.start_at:
             raise ValueError("Event end must be after its start")
+        if self.service_hours is not None and self.start_at and self.end_at:
+            scheduled_hours = Decimal(
+                str((self.end_at - self.start_at).total_seconds())
+            ) / Decimal(3600)
+            if self.service_hours > scheduled_hours:
+                raise ValueError(
+                    "Credited service hours cannot exceed the scheduled event duration"
+                )
         if (
             self.registration_closes_at
             and self.start_at
@@ -216,6 +257,32 @@ class EventReviewInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     decision: Literal["APPROVE", "REJECT"]
     comment: str | None = Field(default=None, max_length=2000)
+
+
+class EventServiceHoursInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    service_hours: Decimal = Field(gt=0, max_digits=6, decimal_places=2)
+
+
+class EventChangeReviewInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    request_id: uuid.UUID
+    decision: Literal["APPROVE", "REJECT"]
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class EventChangeFieldRead(BaseModel):
+    label: str
+    current_value: str
+    proposed_value: str
+
+
+class EventChangeRequestRead(BaseModel):
+    request_id: uuid.UUID
+    event_id: uuid.UUID
+    submitted_by_user_id: uuid.UUID
+    submitted_at: datetime
+    fields: list[EventChangeFieldRead]
 
 
 class EventCancelInput(BaseModel):
@@ -266,6 +333,7 @@ class EventRead(BaseModel):
     created_by_user_id: uuid.UUID
     start_at: datetime | None
     end_at: datetime | None
+    service_hours: Decimal | None = None
     registration_closes_at: datetime | None
     participation_format: str
     venue_name: str | None
@@ -295,6 +363,7 @@ class EventRead(BaseModel):
     status: str
     approval_status: str
     approval_comment: str | None
+    change_request_pending: bool = False
     published_at: datetime | None
     completed_at: datetime | None
     cancelled_at: datetime | None
@@ -467,17 +536,23 @@ class EventReportListRead(BaseModel):
 
 class EventFeedbackInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    overall_rating: int = Field(ge=1, le=5)
-    organization_rating: int = Field(ge=1, le=5)
-    relevance_rating: int = Field(ge=1, le=5)
-    safety_rating: int = Field(ge=1, le=5)
-    content: str | None = Field(default=None, max_length=2000)
-    custom_answers: dict[str, Any] = Field(default_factory=dict, max_length=5)
+    overall_rating: int | None = Field(default=None, ge=1, le=5)
+    organization_rating: int | None = Field(default=None, ge=1, le=5)
+    relevance_rating: int | None = Field(default=None, ge=1, le=5)
+    safety_rating: int | None = Field(default=None, ge=1, le=5)
+    content: str | None = Field(
+        default=None, max_length=EVENT_FEEDBACK_PARAGRAPH_CHARACTER_LIMIT
+    )
+    custom_answers: dict[str, Any] = Field(default_factory=dict, max_length=9)
 
     @field_validator("content")
     @classmethod
     def blank_content_is_optional(cls, value: str | None) -> str | None:
-        return value or None
+        if not value:
+            return None
+        if _feedback_word_count(value) > EVENT_FEEDBACK_COMMENT_WORD_LIMIT:
+            raise ValueError("Additional comments must be 300 words or fewer")
+        return value
 
 
 class EventFeedbackRead(BaseModel):
@@ -496,15 +571,19 @@ class EventFeedbackRead(BaseModel):
 
 class EventFeedbackRatingSummary(BaseModel):
     average: float | None
-    distribution: list[int] = Field(min_length=5, max_length=5)
+    distribution: list[int] = Field(min_length=2, max_length=10)
+
+
+class EventFeedbackQuestionSummary(BaseModel):
+    answered_count: int
+    option_counts: dict[str, int] = Field(default_factory=dict)
+    text_answers: list[str] = Field(default_factory=list, max_length=100)
 
 
 class EventFeedbackSummary(BaseModel):
     total_responses: int
-    overall_rating: EventFeedbackRatingSummary
-    organization_rating: EventFeedbackRatingSummary
-    relevance_rating: EventFeedbackRatingSummary
-    safety_rating: EventFeedbackRatingSummary
+    ratings: dict[str, EventFeedbackRatingSummary] = Field(default_factory=dict)
+    questions: dict[str, EventFeedbackQuestionSummary] = Field(default_factory=dict)
 
 
 class EventMyFeedbackRead(BaseModel):
@@ -699,6 +778,7 @@ class EventCertificateRead(BaseModel):
     certificate_number: str
     volunteer_name: str
     volunteer_cid: str | None = None
+    volunteer_hours: Decimal = Decimal(0)
     event_id: uuid.UUID
     event_title: str
     event_type_name: str
@@ -716,6 +796,9 @@ class EventCertificateRead(BaseModel):
     organization_name: str | None = None
     organization_logo_data: str | None = None
     background_svg: str | None = None
+    html_template: str | None = Field(default=None, exclude=True)
+    document_template_data: str | None = Field(default=None, exclude=True)
+    document_template_format: Literal["DOCX"] | None = None
     text_color: str = "#29231F"
     font_family: Literal["SERIF", "SANS", "CLASSIC"] = "SERIF"
     signature_blocks: list[dict[str, str]] = Field(default_factory=list)
@@ -724,6 +807,32 @@ class EventCertificateRead(BaseModel):
     show_certificate_number: bool = True
     layout_json: CertificateVisualLayout | None = None
     preview_html: str = ""
+    verification_url: str | None = None
+
+
+class PublicCertificateVerificationRead(BaseModel):
+    certificate_id: uuid.UUID
+    certificate_number: str
+    volunteer_name: str
+    event_title: str
+    volunteer_hours: Decimal
+    issued_at: datetime
+    status: Literal["VALID", "REVOKED", "INVALID"]
+    signature_valid: bool
+    signature_algorithm: str
+    key_id: str
+
+
+class CertificateRevocationInput(BaseModel):
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class CertificateCidCheckInput(BaseModel):
+    cid: str = Field(min_length=7, max_length=20, pattern=r"^[0-9]+$")
+
+
+class CertificateCidCheckRead(BaseModel):
+    matches: bool
 
 
 class EventCertificateTemplateRead(BaseModel):
@@ -739,6 +848,9 @@ class EventCertificateTemplateRead(BaseModel):
     organization_name: str | None = None
     organization_logo_data: str | None = None
     background_svg: str | None = None
+    html_template: str | None = None
+    document_template_data: str | None = None
+    document_template_format: Literal["DOCX"] | None = None
     text_color: str = "#29231F"
     font_family: Literal["SERIF", "SANS", "CLASSIC"] = "SERIF"
     signature_blocks: list[dict[str, str]] = Field(default_factory=list)
@@ -763,7 +875,10 @@ class EventCertificateTemplateInput(BaseModel):
     orientation: Literal["LANDSCAPE", "PORTRAIT"]
     organization_name: str | None = Field(default=None, max_length=160)
     organization_logo_data: str | None = None
-    background_svg: str | None = Field(default=None, max_length=2_800_000)
+    background_svg: str | None = Field(default=None, max_length=7_000_000)
+    html_template: str | None = Field(default=None, max_length=500_000)
+    document_template_data: str | None = Field(default=None, max_length=7_000_000)
+    document_template_format: Literal["DOCX"] | None = None
     text_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
     font_family: Literal["SERIF", "SANS", "CLASSIC"]
     signature_blocks: list[dict[str, str]] = Field(min_length=1, max_length=3)
@@ -771,6 +886,118 @@ class EventCertificateTemplateInput(BaseModel):
     show_event_type: bool = True
     show_event_date: bool = True
     show_certificate_number: bool = True
+
+    @field_validator("html_template")
+    @classmethod
+    def validate_html_template(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        raise ValueError("HTML certificate templates are not supported")
+
+    @field_validator("document_template_data")
+    @classmethod
+    def validate_document_template_data(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if len(value) > 7_000_000:
+            raise ValueError("DOCX certificate templates must be no larger than 5 MB")
+        try:
+            decoded = base64.b64decode(value, validate=True)
+        except (binascii.Error, ValueError) as error:
+            raise ValueError("Invalid DOCX template data") from error
+        if not decoded or len(decoded) > 5 * 1024 * 1024:
+            raise ValueError("DOCX certificate templates must be no larger than 5 MB")
+        if not decoded.startswith(b"PK\x03\x04"):
+            raise ValueError("The uploaded document is not a DOCX file")
+        try:
+            with zipfile.ZipFile(BytesIO(decoded)) as archive:
+                entries = archive.infolist()
+                names = {entry.filename for entry in entries}
+                if (
+                    len(entries) > 500
+                    or sum(entry.file_size for entry in entries) > 30 * 1024 * 1024
+                    or "[Content_Types].xml" not in names
+                    or "word/document.xml" not in names
+                    or any(
+                        entry.filename.lower().endswith("vbaproject.bin")
+                        for entry in entries
+                    )
+                ):
+                    raise ValueError(
+                        "The uploaded document is not a supported DOCX file"
+                    )
+                if any(
+                    entry.filename.endswith(".rels")
+                    and b'TargetMode="External"' in archive.read(entry.filename)
+                    for entry in entries
+                ):
+                    raise ValueError("DOCX templates cannot link to external files")
+                allowed_tokens = {
+                    "participant_name",
+                    "volunteer_cid",
+                    "volunteer_hours",
+                    "event_name",
+                    "event_date",
+                    "event_type",
+                    "certificate_number",
+                    "organization_name",
+                    "signer_name",
+                    "signer_title",
+                    "issue_date",
+                    "verification_url",
+                }
+                word_ns = (
+                    "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+                )
+                for entry in entries:
+                    if not entry.filename.startswith(
+                        "word/"
+                    ) or not entry.filename.endswith(".xml"):
+                        continue
+                    xml_data = archive.read(entry.filename)
+                    if (
+                        b"<!DOCTYPE" in xml_data.upper()
+                        or b"<!ENTITY" in xml_data.upper()
+                    ):
+                        raise ValueError(
+                            "DOCX templates cannot contain XML declarations"
+                        )
+                    root = ET.fromstring(xml_data)
+                    for paragraph in root.iter(f"{word_ns}p"):
+                        text_nodes = list(paragraph.iter(f"{word_ns}t"))
+                        paragraph_text = "".join(node.text or "" for node in text_nodes)
+                        for match in re.finditer(
+                            r"\{\{\s*([a-z][a-z0-9_]*)\s*\}\}", paragraph_text
+                        ):
+                            token = match.group(1)
+                            if token not in allowed_tokens:
+                                raise ValueError(
+                                    f"Unsupported certificate token: {token}"
+                                )
+                            if not any(
+                                match.group(0) in (node.text or "")
+                                for node in text_nodes
+                            ):
+                                raise ValueError(
+                                    "Keep each DOCX token together in one consistently formatted text span"
+                                )
+        except (ET.ParseError, zipfile.BadZipFile, OSError) as error:
+            raise ValueError(
+                "The uploaded document is not a valid DOCX file"
+            ) from error
+        return value
+
+    @model_validator(mode="after")
+    def validate_template_mode(self):
+        if self.html_template is not None:
+            raise ValueError("HTML certificate templates are not supported")
+        if self.document_template_data and self.layout_json is not None:
+            raise ValueError(
+                "Use either a DOCX certificate or the visual layout editor"
+            )
+        if bool(self.document_template_data) != bool(self.document_template_format):
+            raise ValueError("A DOCX template requires its format to be selected")
+        return self
 
     @field_validator("organization_logo_data")
     @classmethod
@@ -807,8 +1034,8 @@ class EventCertificateTemplateInput(BaseModel):
                 decoded = base64.b64decode(match.group(2), validate=True)
             except (binascii.Error, ValueError) as error:
                 raise ValueError("Invalid background image data") from error
-            if not decoded or len(decoded) > 2 * 1024 * 1024:
-                raise ValueError("Background images must be at most 2 MB")
+            if not decoded or len(decoded) > 5 * 1024 * 1024:
+                raise ValueError("Background images must be at most 5 MB")
             if match.group(1) == "png" and not decoded.startswith(b"\x89PNG\r\n\x1a\n"):
                 raise ValueError("Image content does not match PNG format")
             if match.group(1) == "jpeg" and not decoded.startswith(b"\xff\xd8\xff"):

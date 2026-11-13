@@ -17,6 +17,9 @@ export type CertificateTemplate = {
   organization_name: string | null
   organization_logo_data: string | null
   background_svg: string | null
+  html_template: string | null
+  document_template_data: string | null
+  document_template_format: "DOCX" | null
   text_color: string
   font_family: "SERIF" | "SANS" | "CLASSIC"
   signature_blocks: { image_data: string; name: string; title: string }[]
@@ -57,7 +60,14 @@ export type CertificateVisualLayout = {
 
 export type CertificateTemplateInput = Omit<
   CertificateTemplate,
-  "id" | "version" | "is_active" | "is_in_use" | "created_at"
+  | "id"
+  | "version"
+  | "is_active"
+  | "is_in_use"
+  | "created_at"
+  | "html_template"
+  | "document_template_data"
+  | "document_template_format"
 >
 
 export const certificateTemplateKeys = {

@@ -2,10 +2,9 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import case, false, func, or_, select
+from sqlalchemy import false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models import register_models
 
@@ -14,6 +13,7 @@ register_models()
 from app.modules.event_types.models.event_type import EventType
 from app.modules.events.models import (
     Event,
+    EventApprovalRequest,
     EventDzongkhag,
     EventFeedback,
     EventFile,
@@ -120,6 +120,7 @@ async def list_event_feedback(
     rating: int | None = None,
     has_comment: bool = False,
     sort_by: str = "newest",
+    rating_question_id: uuid.UUID | None = None,
 ):
     query = (
         select(EventFeedback)
@@ -137,8 +138,13 @@ async def list_event_feedback(
                 EventFeedback.content.ilike(term),
             )
         )
+    rating_value = (
+        EventFeedback.custom_answers[str(rating_question_id)].as_integer()
+        if rating_question_id
+        else EventFeedback.overall_rating
+    )
     if rating is not None:
-        query = query.where(EventFeedback.overall_rating == rating)
+        query = query.where(rating_value == rating)
     if has_comment:
         query = query.where(
             EventFeedback.content.is_not(None),
@@ -148,13 +154,13 @@ async def list_event_feedback(
         query = query.order_by(EventFeedback.submitted_at.asc(), EventFeedback.id)
     elif sort_by == "lowest_rating":
         query = query.order_by(
-            EventFeedback.overall_rating.asc(),
+            rating_value.asc().nulls_last(),
             EventFeedback.submitted_at.desc(),
             EventFeedback.id,
         )
     elif sort_by == "highest_rating":
         query = query.order_by(
-            EventFeedback.overall_rating.desc(),
+            rating_value.desc().nulls_last(),
             EventFeedback.submitted_at.desc(),
             EventFeedback.id,
         )
@@ -163,44 +169,124 @@ async def list_event_feedback(
     return await paginate_statement(db, query, pagination)
 
 
-async def summarize_event_feedback(db: AsyncSession, event_id: uuid.UUID):
-    rating_columns = (
-        EventFeedback.overall_rating,
-        EventFeedback.organization_rating,
-        EventFeedback.relevance_rating,
-        EventFeedback.safety_rating,
+async def summarize_event_feedback(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    question_configs: dict[str, tuple[str, list[str], int]],
+):
+    total = await db.scalar(
+        select(func.count(EventFeedback.id))
+        .join(User, User.id == EventFeedback.volunteer_user_id)
+        .where(EventFeedback.event_id == event_id, User.deleted_at.is_(None))
     )
-    columns: list[ColumnElement[Any]] = [func.count(EventFeedback.id)]
-    for rating_column in rating_columns:
-        columns.append(func.avg(rating_column))
-        columns.extend(
-            func.count(case((rating_column == value, 1))) for value in range(1, 6)
-        )
-    row = (
-        await db.execute(
-            select(*columns)
-            .join(User, User.id == EventFeedback.volunteer_user_id)
-            .where(
-                EventFeedback.event_id == event_id,
-                User.deleted_at.is_(None),
-            )
-        )
-    ).one()
-    summary: dict[str, object] = {"total_responses": int(row[0] or 0)}
-    rating_names = (
-        "overall_rating",
-        "organization_rating",
-        "relevance_rating",
-        "safety_rating",
-    )
-    for index, name in enumerate(rating_names):
-        offset = 1 + index * 6
-        average = row[offset]
-        summary[name] = {
-            "average": round(float(average), 2) if average is not None else None,
-            "distribution": [int(row[offset + value] or 0) for value in range(1, 6)],
+    questions: dict[str, dict[str, Any]] = {
+        question_id: {
+            "answered_count": 0,
+            "text_answers": [],
+            "option_counts": {
+                option: 0
+                for option in (
+                    [str(value) for value in range(1, rating_max + 1)]
+                    if response_type == "RATING"
+                    else ["Yes", "No"]
+                    if response_type == "YES_NO"
+                    else options
+                    if response_type in {"SINGLE_CHOICE", "MULTIPLE_CHOICE"}
+                    else []
+                )
+            },
         }
-    return summary
+        for question_id, (
+            response_type,
+            options,
+            rating_max,
+        ) in question_configs.items()
+    }
+    answer_rows = await db.execute(
+        select(EventFeedback.custom_answers)
+        .join(User, User.id == EventFeedback.volunteer_user_id)
+        .where(EventFeedback.event_id == event_id, User.deleted_at.is_(None))
+        .order_by(EventFeedback.submitted_at.desc(), EventFeedback.id)
+    )
+    for custom_answers in answer_rows.scalars():
+        if not isinstance(custom_answers, dict):
+            continue
+        for question_id, (
+            response_type,
+            options,
+            rating_max,
+        ) in question_configs.items():
+            value = custom_answers.get(question_id)
+            summary = questions[question_id]
+            option_counts = summary["option_counts"]
+            if response_type == "RATING":
+                if (
+                    isinstance(value, int)
+                    and not isinstance(value, bool)
+                    and 1 <= value <= rating_max
+                ):
+                    summary["answered_count"] += 1
+                    option_counts[str(value)] += 1
+            elif response_type == "YES_NO":
+                if isinstance(value, bool):
+                    summary["answered_count"] += 1
+                    option_counts["Yes" if value else "No"] += 1
+            elif response_type == "SINGLE_CHOICE":
+                if isinstance(value, str) and value in options:
+                    summary["answered_count"] += 1
+                    option_counts[value] += 1
+            elif response_type == "MULTIPLE_CHOICE":
+                selected = (
+                    set(value).intersection(options)
+                    if isinstance(value, list)
+                    and all(isinstance(option, str) for option in value)
+                    else set()
+                )
+                if selected:
+                    summary["answered_count"] += 1
+                    for option in selected:
+                        option_counts[option] += 1
+            elif isinstance(value, str) and value.strip():
+                summary["answered_count"] += 1
+                if len(summary["text_answers"]) < 100:
+                    summary["text_answers"].append(value.strip())
+
+    ratings: dict[str, dict[str, object]] = {}
+    for question_id, (response_type, _, rating_max) in question_configs.items():
+        if response_type != "RATING":
+            continue
+        distribution = [
+            questions[question_id]["option_counts"][str(value)]
+            for value in range(1, rating_max + 1)
+        ]
+        sample_size = sum(distribution)
+        average = (
+            sum(count * value for value, count in enumerate(distribution, start=1))
+            / sample_size
+            if sample_size
+            else None
+        )
+        ratings[question_id] = {
+            "average": round(average, 2) if average is not None else None,
+            "distribution": distribution,
+        }
+    return {
+        "total_responses": int(total or 0),
+        "ratings": ratings,
+        "questions": questions,
+    }
+
+
+async def list_all_event_feedback(db: AsyncSession, event_id: uuid.UUID):
+    query = (
+        select(EventFeedback)
+        .join(User, User.id == EventFeedback.volunteer_user_id)
+        .where(EventFeedback.event_id == event_id, User.deleted_at.is_(None))
+        .options(selectinload(EventFeedback.volunteer).selectinload(User.profile))
+        .order_by(EventFeedback.submitted_at.desc(), EventFeedback.id)
+    )
+    result = await db.execute(query)
+    return result.scalars().unique().all()
 
 
 async def list_my_feedback_events(
@@ -213,6 +299,7 @@ async def list_my_feedback_events(
             EventRegistration.volunteer_user_id == user_id,
             EventRegistration.status == "REGISTERED",
             EventRegistration.attendance_status == "PRESENT",
+            EventRegistration.attendance_review_required.is_(False),
             Event.cancelled_at.is_(None),
             or_(
                 Event.status.in_(("COMPLETED", "ARCHIVED")),
@@ -315,7 +402,14 @@ async def list_events(
     if not is_admin:
         own_events = Event.created_by_user_id == actor_id
         conditions.append(
-            or_(own_events, Event.status == "PENDING_APPROVAL")
+            or_(
+                own_events,
+                Event.status == "PENDING_APPROVAL",
+                Event.approval_requests.any(
+                    (EventApprovalRequest.request_type == "CHANGE")
+                    & (EventApprovalRequest.status == "PENDING")
+                ),
+            )
             if can_review
             else own_events
         )

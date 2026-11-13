@@ -81,15 +81,6 @@ type DialogAction = {
 const EVENT_CANCELLATION_REASON_WORD_LIMIT = 400
 const EVENT_CANCELLATION_REASON_CHARACTER_LIMIT = 25_000
 
-function durationLabel(event: EventRecord) {
-  if (!event.start_at || !event.end_at) return "—"
-  const hours = Math.max(
-    0,
-    (new Date(event.end_at).getTime() - new Date(event.start_at).getTime()) /
-      3_600_000
-  )
-  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} hrs`
-}
 function statusLabel(status: EventStatus) {
   return status === "PENDING_APPROVAL"
     ? "Awaiting review"
@@ -180,6 +171,11 @@ function EventsContent() {
   })
   const records = eventsQuery.data?.data ?? []
   const totalPages = Math.max(1, eventsQuery.data?.meta.total_pages ?? 1)
+  const hasActiveFilters = Boolean(
+    search.trim() || status !== "ALL" || approval !== "ALL" || page > 1
+  )
+  const showEmptyStateCreateAction =
+    eventsQuery.isSuccess && records.length === 0 && !hasActiveFilters
 
   function openAction(
     kind: NonNullable<DialogAction>["kind"],
@@ -267,14 +263,15 @@ function EventsContent() {
       <ListToolbar
         className="mb-4"
         actions={
-          access.can("events.create") && (
+          access.can("events.create") &&
+          !showEmptyStateCreateAction && (
             <Button
               nativeButton={false}
               render={<Link href="/dashboard/events/new" />}
               className="gap-2"
             >
               <Plus className="size-4" />
-              Add event
+              Add events
             </Button>
           )
         }
@@ -385,9 +382,7 @@ function EventsContent() {
           icon={CalendarDays}
           title={"No events yet"}
           description={"Events will appear here once they have been created."}
-          filtered={Boolean(
-            search.trim() || status !== "ALL" || approval !== "ALL" || page > 1
-          )}
+          filtered={hasActiveFilters}
           onReset={() => {
             setSearch("")
             setStatus("ALL")
@@ -395,14 +390,15 @@ function EventsContent() {
             setPage(1)
           }}
           createAction={
-            access.can("events.create") && (
+            access.can("events.create") &&
+            showEmptyStateCreateAction && (
               <Button
                 nativeButton={false}
                 render={<Link href="/dashboard/events/new" />}
                 className="gap-2"
               >
                 <Plus className="size-4" />
-                Add event
+                Add events
               </Button>
             )
           }
@@ -419,7 +415,7 @@ function EventsContent() {
                   <TableHead>Location</TableHead>
                   <TableHead>Volunteers</TableHead>
                   <TableHead>Participated</TableHead>
-                  <TableHead>Hours</TableHead>
+                  <TableHead>Hour</TableHead>
                   <TableHead>Event status</TableHead>
                   <TableHead className="w-12 text-right">Action</TableHead>
                 </TableRow>
@@ -475,7 +471,11 @@ function EventsContent() {
                       )}
                     </TableCell>
                     <TableCell>{event.participated_count}</TableCell>
-                    <TableCell>{durationLabel(event)}</TableCell>
+                    <TableCell>
+                      {event.service_hours !== null
+                        ? `${Number(event.service_hours).toLocaleString()} hrs`
+                        : "Not set"}
+                    </TableCell>
                     <TableCell>
                       <StatusBadge>{eventDisplayStatus(event)}</StatusBadge>
                     </TableCell>

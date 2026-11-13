@@ -23,7 +23,7 @@ function Progress({ className, ...props }: ProgressProps) {
       >
         <ProgressPrimitive.Indicator
           data-slot="progress-indicator"
-          className="h-full bg-primary transition-[width] duration-200 data-[indeterminate]:w-1/3 data-[indeterminate]:animate-pulse"
+          className="h-full rounded-full bg-primary transition-[width] duration-200 data-[indeterminate]:w-1/3 data-[indeterminate]:animate-pulse"
         />
       </ProgressPrimitive.Track>
     </ProgressPrimitive.Root>

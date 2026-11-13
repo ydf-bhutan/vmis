@@ -307,8 +307,8 @@
       "description": "View verified service hours.",
       "module": "hours",
       "module_name": "Service hours",
-      "category": "Unavailable features",
-      "active": false,
+      "category": "Events",
+      "active": true,
       "risk": "standard"
     },
     {
@@ -317,8 +317,8 @@
       "description": "Verify submitted service hours.",
       "module": "hours",
       "module_name": "Service hours",
-      "category": "Unavailable features",
-      "active": false,
+      "category": "Events",
+      "active": true,
       "risk": "sensitive"
     },
     {

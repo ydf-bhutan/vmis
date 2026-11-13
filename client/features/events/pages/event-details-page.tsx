@@ -1,11 +1,20 @@
 "use client"
 
 import Link from "next/link"
-import { useDeferredValue, useState, type FormEvent } from "react"
+import { useDeferredValue, useEffect, useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { ArrowLeft, CalendarDays, Pencil, Share2 } from "lucide-react"
+import {
+  ArrowLeft,
+  BadgeCheck,
+  CalendarDays,
+  Check,
+  Pencil,
+  Share2,
+  X,
+} from "lucide-react"
 import { PageTitle } from "@/components/page-title"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -32,9 +41,12 @@ import {
   eventKeys,
   type EventFeedbackFilters,
   getEventAttachmentDownloadUrl,
+  getEventChangeRequest,
   getEventReportAttachmentDownloadUrl,
   downloadEventReportDocument,
+  issueEventCertificates,
   reviewEvent,
+  reviewEventChangeRequest,
   saveEventReport,
 } from "@/features/events/api/events-api"
 import {
@@ -92,13 +104,35 @@ function EventDetailsContent({
   const [activeTab, setActiveTab] = useState<EventDetailsTab>(initialTab)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reviewComment, setReviewComment] = useState("")
+  const [changeReviewOpen, setChangeReviewOpen] = useState(false)
+  const [changeReviewComment, setChangeReviewComment] = useState("")
+  const [changeReviewError, setChangeReviewError] = useState("")
   const [reviewError, setReviewError] = useState("")
   const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<
     string | null
   >(null)
   const query = useEvent(eventId)
   const event = query.data
+  const [clientNow, setClientNow] = useState<number>()
+  useEffect(() => {
+    const timer = window.setTimeout(() => setClientNow(Date.now()), 0)
+    return () => window.clearTimeout(timer)
+  }, [eventId])
   const currentUser = useCurrentUser()
+  const canReviewChangeRequests = access.can("events.approve")
+  const canViewChangeRequests = Boolean(
+    event &&
+    (currentUser.data?.id === event.created_by_user_id ||
+      access.can(["events.manage_all", "events.approve"]))
+  )
+  const changeRequestQuery = useQuery({
+    queryKey: eventKeys.changeRequest(
+      eventId,
+      currentUser.data?.id ?? "signed-out"
+    ),
+    queryFn: ({ signal }) => getEventChangeRequest(eventId, signal),
+    enabled: Boolean(canViewChangeRequests && currentUser.data?.id),
+  })
   const bannerQuery = useQuery({
     queryKey: [
       ...eventKeys.detail(eventId),
@@ -195,7 +229,42 @@ function EventDetailsContent({
     access.can("events.update") &&
     (event.status !== "REJECTED" ||
       currentUser.data?.id === event.created_by_user_id)
+  const canEditPublished = Boolean(
+    event &&
+    event.status === "OPEN" &&
+    event.start_at &&
+    (clientNow === undefined ||
+      new Date(event.start_at).getTime() > clientNow) &&
+    event.registration_closes_at &&
+    (clientNow === undefined ||
+      new Date(event.registration_closes_at).getTime() > clientNow) &&
+    (currentUser.data?.id === event.created_by_user_id ||
+      access.can("events.manage_all"))
+  )
   const status = (event?.status ?? "DRAFT") as EventStatus
+  const canIssueCertificates = Boolean(
+    event &&
+    (status === "COMPLETED" || status === "ARCHIVED") &&
+    event.cancelled_at === null &&
+    event.certificate_release_enabled &&
+    access.can("events.update") &&
+    (currentUser.data?.id === event.created_by_user_id ||
+      access.can("events.manage_all"))
+  )
+  const issueCertificatesMutation = useMutation({
+    mutationFn: () => issueEventCertificates(eventId),
+    onSuccess: (issued) => {
+      toast.success(
+        issued.length
+          ? `Issued ${issued.length} certificate${issued.length === 1 ? "" : "s"}.`
+          : "No new certificates were issued. Confirmed attendance and verified hours are required."
+      )
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof Error ? error.message : "Could not issue certificates."
+      ),
+  })
   const reviewMutation = useMutation({
     mutationFn: (decision: "APPROVE" | "REJECT") =>
       reviewEvent(eventId, {
@@ -218,6 +287,35 @@ function EventDetailsContent({
         error instanceof Error
           ? error.message
           : "Could not save the event review."
+      ),
+  })
+  const changeReviewMutation = useMutation({
+    mutationFn: (input: {
+      requestId: string
+      decision: "APPROVE" | "REJECT"
+      comment?: string
+    }) =>
+      reviewEventChangeRequest(eventId, {
+        request_id: input.requestId,
+        decision: input.decision,
+        ...(input.comment ? { comment: input.comment } : {}),
+      }),
+    onSuccess: async (_result, input) => {
+      setChangeReviewOpen(false)
+      setChangeReviewComment("")
+      setChangeReviewError("")
+      toast.success(
+        input.decision === "APPROVE"
+          ? "Event changes approved. Registered volunteers were notified."
+          : "Event changes rejected."
+      )
+      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not review the event changes."
       ),
   })
   const reportMutation = useMutation({
@@ -452,6 +550,21 @@ function EventDetailsContent({
     reviewMutation.mutate("REJECT")
   }
 
+  function submitChangeRejection() {
+    const comment = changeReviewComment.trim()
+    if (comment.length < 3) {
+      setChangeReviewError("Enter a review reason with at least 3 characters.")
+      return
+    }
+    const request = changeRequestQuery.data
+    if (!request) return
+    changeReviewMutation.mutate({
+      requestId: request.request_id,
+      decision: "REJECT",
+      comment,
+    })
+  }
+
   async function shareEvent() {
     if (!event) return
     const url = new URL(
@@ -583,6 +696,20 @@ function EventDetailsContent({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {canIssueCertificates && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={issueCertificatesMutation.isPending}
+              onClick={() => issueCertificatesMutation.mutate()}
+              className="gap-2"
+            >
+              <BadgeCheck className="size-4" />
+              {issueCertificatesMutation.isPending
+                ? "Issuing certificates..."
+                : "Issue certificates"}
+            </Button>
+          )}
           {event.published_at && (
             <Button
               type="button"
@@ -594,18 +721,83 @@ function EventDetailsContent({
               Share event
             </Button>
           )}
-          {canEdit && (
+          {(canEdit || canEditPublished) && (
             <Button
               nativeButton={false}
               render={<Link href={`/dashboard/events/${event.id}/edit`} />}
               className="gap-2"
             >
               <Pencil className="size-4" />
-              {event.status === "REJECTED" ? "Revise event" : "Edit draft"}
+              {event.status === "REJECTED"
+                ? "Revise event"
+                : canEditPublished
+                  ? "Edit event"
+                  : "Edit draft"}
             </Button>
           )}
         </div>
       </div>
+
+      {event.change_request_pending && (
+        <Alert>
+          <AlertTitle>
+            {canReviewChangeRequests
+              ? "Published event changes need review"
+              : "Your event changes are waiting for approval"}
+          </AlertTitle>
+          <AlertDescription className="space-y-4">
+            {changeRequestQuery.data?.fields.map((field) => (
+              <div key={field.label} className="space-y-1">
+                <p className="font-medium text-foreground">{field.label}</p>
+                <p>
+                  Current:{" "}
+                  <span className="whitespace-pre-wrap">
+                    {field.current_value}
+                  </span>
+                </p>
+                <p>
+                  Proposed:{" "}
+                  <span className="whitespace-pre-wrap">
+                    {field.proposed_value}
+                  </span>
+                </p>
+              </div>
+            ))}
+            {canReviewChangeRequests && changeRequestQuery.data && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={changeReviewMutation.isPending}
+                  onClick={() => {
+                    const request = changeRequestQuery.data
+                    if (request)
+                      changeReviewMutation.mutate({
+                        requestId: request.request_id,
+                        decision: "APPROVE",
+                      })
+                  }}
+                >
+                  <Check className="size-4" /> Approve changes
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={changeReviewMutation.isPending}
+                  onClick={() => {
+                    setChangeReviewComment("")
+                    setChangeReviewError("")
+                    setChangeReviewOpen(true)
+                  }}
+                >
+                  <X className="size-4" /> Reject changes
+                </Button>
+              </div>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
 
       <Tabs
         value={activeTab}
@@ -675,6 +867,60 @@ function EventDetailsContent({
                 onClick={submitRejection}
               >
                 {reviewMutation.isPending ? "Saving…" : "Reject event"}
+              </Button>
+            </div>
+          </AlertDialogPopup>
+        </AlertDialogPortal>
+      </AlertDialog>
+      <AlertDialog
+        open={changeReviewOpen}
+        onOpenChange={(open) => {
+          if (!open && !changeReviewMutation.isPending)
+            setChangeReviewOpen(false)
+        }}
+      >
+        <AlertDialogPortal>
+          <AlertDialogBackdrop />
+          <AlertDialogPopup>
+            <AlertDialogTitle>Reject these event changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The published event will keep its current details. The organizer
+              will see your review reason.
+            </AlertDialogDescription>
+            <div className="space-y-2">
+              <Label htmlFor="event-change-review-comment">
+                Review reason *
+              </Label>
+              <Textarea
+                id="event-change-review-comment"
+                value={changeReviewComment}
+                maxLength={2000}
+                rows={4}
+                onChange={(change) => {
+                  setChangeReviewComment(change.target.value)
+                  setChangeReviewError("")
+                }}
+              />
+            </div>
+            {changeReviewError && (
+              <p role="alert" className="text-sm text-destructive">
+                {changeReviewError}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                disabled={changeReviewMutation.isPending}
+                onClick={() => setChangeReviewOpen(false)}
+              >
+                Keep event
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={changeReviewMutation.isPending}
+                onClick={submitChangeRejection}
+              >
+                {changeReviewMutation.isPending ? "Saving…" : "Reject changes"}
               </Button>
             </div>
           </AlertDialogPopup>

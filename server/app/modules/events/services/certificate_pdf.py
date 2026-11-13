@@ -26,11 +26,18 @@ async def _render_with_chromium(document: str, landscape: bool) -> bytes:
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
         try:
-            page = await browser.new_page()
+            page = await browser.new_page(java_script_enabled=False)
             # Certificates contain only escaped text and validated inline assets.
             # Rendering must never contact remote URLs from submitted content.
             await page.route("**/*", lambda route: route.abort())
             await page.set_content(document, wait_until="load")
+            await page.add_style_tag(
+                content=(
+                    "@page { size: A4 "
+                    + ("landscape" if landscape else "portrait")
+                    + "; margin: 0; }"
+                )
+            )
             await page.evaluate("document.fonts.ready")
             return await page.pdf(
                 format="A4",

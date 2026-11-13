@@ -10,6 +10,7 @@ export type FormValues = {
   description: string
   startAt: string
   endAt: string
+  serviceHours: string
   registrationClosesAt: string
   participationFormat: EventInput["participation_format"]
   venueName: string
@@ -46,6 +47,7 @@ export type EventField =
   | "description"
   | "startAt"
   | "endAt"
+  | "serviceHours"
   | "location"
   | "capacity"
   | "registrationClosesAt"

@@ -15,6 +15,7 @@ import {
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Select,
   SelectContent,
@@ -438,9 +439,15 @@ export function EventFormRequirementsStep({
             )}
           </Combobox>
         ) : options.isPending ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading skills…
-          </p>
+          <div
+            role="status"
+            aria-label="Loading skills"
+            aria-busy="true"
+            className="space-y-2"
+          >
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-8 w-2/3" />
+          </div>
         ) : (
           <EmptyState
             title="No active skills available"

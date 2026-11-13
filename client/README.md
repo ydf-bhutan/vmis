@@ -14,7 +14,7 @@ The public frontend for the Volunteer Management Information System (VMIS), supp
 - Own profile/security/avatar and in-app notifications/preferences/SSE.
 - Vimo assistant preview with scripted samples, metadata-only attachments and memory-only drafts.
 
-The dashboard overview and several menu destinations remain placeholders. Operational events, attendance, hours ledgers, portfolios and issued awards/certificates are not implemented. Recognition rule configuration is not an award engine; public static data is not a live programme API. See the dated [status snapshot](../docs/PROJECT_STATUS.md) and [feature inventory](../docs/FEATURES.md).
+The dashboard overview and several menu destinations remain placeholders. Event management, attendance, verified hours, versioned certificate templates, organizer-triggered signed certificate records, and public certificate verification are implemented in the current checkout. The PDF itself does not yet carry a PAdES/X.509 signature. Recognition rule configuration alone is not an award engine; public static data is not a live programme API. See the [status snapshot](../docs/PROJECT_STATUS.md) and [feature inventory](../docs/FEATURES.md).
 
 ## Technology
 

@@ -1,6 +1,6 @@
 # VMIS Server
 
-FastAPI backend for VMIS / YDF / Y-VIA. Current source implements accounts/auth/RBAC, geography, private files, organizations and proposals, affiliations, volunteer consent/eligibility, coordinator applications/assignments, reference/framework catalogs, recognition-rule configuration, audit access, and durable notifications/email. Operational events, attendance, verified-hour ledgers, portfolios and issued certificates/awards are planned; Vimo is a frontend demo.
+FastAPI backend for VMIS / YDF / Y-VIA. Current source implements accounts/auth/RBAC, geography, private files, organizations and proposals, affiliations, volunteer consent/eligibility, coordinator applications/assignments, reference/framework catalogs, events, attendance, verified service hours, versioned certificate templates, signed certificate issuance/verification, audit access, and durable notifications/email. Vimo is a frontend demo.
 
 [Repository overview](../README.md) · [Client documentation](../client/README.md)
 
@@ -9,6 +9,8 @@ FastAPI backend for VMIS / YDF / Y-VIA. Current source implements accounts/auth/
 [GNH, SDG, and Focus Areas API and dashboard integration](docs/gnh-sdg-api.md)
 
 [Notifications, Celery/Redis setup and reusable email/in-app delivery](docs/notifications.md)
+
+[Event certificate signing key setup](docs/certificate-signing/README.md)
 
 ## Requirements
 

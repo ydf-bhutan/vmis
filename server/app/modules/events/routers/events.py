@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import uuid
 from datetime import datetime, timedelta
@@ -6,10 +7,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.modules.events import repositories as repo
 from app.modules.events.models import EventCertificateTemplateAsset
 from app.modules.events.schemas import (
+    CertificateCidCheckInput,
+    CertificateCidCheckRead,
+    CertificateRevocationInput,
     EventAttendanceQrs,
     EventAttendanceScanInput,
     EventAttendanceScanRead,
@@ -20,6 +25,8 @@ from app.modules.events.schemas import (
     EventCertificateRead,
     EventCertificateTemplateInput,
     EventCertificateTemplateRead,
+    EventChangeRequestRead,
+    EventChangeReviewInput,
     EventDraftInput,
     EventFeedbackInput,
     EventFeedbackQuestionsInput,
@@ -35,16 +42,21 @@ from app.modules.events.schemas import (
     EventReportListRead,
     EventReportRead,
     EventReviewInput,
+    EventServiceHoursInput,
     EventSubmissionPolicy,
     EventSummary,
     EventVolunteerDetailRead,
     EventWithdrawalInput,
+    PublicCertificateVerificationRead,
 )
 from app.modules.events.schemas.event import EventEditorOptions
+from app.modules.events.services import certificate_issuance
 from app.modules.events.services import events as service
+from app.modules.events.services.certificate_document import fill_certificate_docx
 from app.modules.events.services.certificate_pdf import render_certificate_pdf
 from app.modules.events.services.certificate_rendering import render_certificate_html
 from app.modules.events.services.options import editor_options
+from app.modules.events.services.report_export import convert_event_report_docx_to_pdf
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
@@ -352,6 +364,38 @@ async def event_feedback_summary(
     )
 
 
+@router.get("/{event_id}/feedback/export")
+async def export_event_feedback(
+    event_id: uuid.UUID,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    csv_content = await service.export_event_feedback_csv(session, event_id, actor.id)
+    return Response(
+        content=csv_content,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="event-feedback-{event_id}.csv"',
+        },
+    )
+
+
+@router.delete(
+    "/{event_id}/feedback",
+    response_model=ApiResponse[int],
+)
+async def delete_event_feedback(
+    event_id: uuid.UUID,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[int]:
+    deleted_count = await service.delete_event_feedback(session, event_id, actor.id)
+    return ApiResponse(
+        message="Event feedback responses deleted successfully", data=deleted_count
+    )
+
+
 @router.get(
     "/{event_id}/feedback",
     response_model=PaginatedApiResponse[EventFeedbackRead],
@@ -400,6 +444,63 @@ async def update_event_feedback_questions(
     return ApiResponse(
         message="Event feedback questions updated successfully",
         data=await service.update_feedback_questions(session, event_id, data, actor.id),
+    )
+
+
+@router.put(
+    "/{event_id}/service-hours",
+    response_model=ApiResponse[EventRead],
+)
+async def update_event_service_hours(
+    event_id: uuid.UUID,
+    data: EventServiceHoursInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event service hours updated successfully",
+        data=await service.update_event_service_hours(
+            session, event_id, data, actor.id
+        ),
+    )
+
+
+@router.get(
+    "/{event_id}/change-request",
+    response_model=ApiResponse[EventChangeRequestRead | None],
+)
+async def get_event_change_request(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventChangeRequestRead | None]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event change request retrieved successfully",
+        data=await service.get_event_change_request(session, event_id, actor.id),
+    )
+
+
+@router.post(
+    "/{event_id}/change-request/review",
+    response_model=ApiResponse[EventRead],
+)
+async def review_event_change_request(
+    event_id: uuid.UUID,
+    data: EventChangeReviewInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.approve")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event change request review saved successfully",
+        data=await service.review_event_change_request(
+            session, event_id, data, actor.id
+        ),
     )
 
 
@@ -1075,12 +1176,17 @@ async def my_event_certificate(
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[EventCertificateRead]:
     response.headers["Cache-Control"] = "no-store"
-    certificate = await service.my_event_certificate(session, event_id, actor.id)
+    certificate = await certificate_issuance.get_volunteer_event_certificate(
+        session, event_id, actor.id
+    )
     certificate = certificate.model_copy(
         update={
-            "preview_html": render_certificate_html(
+            "preview_html": ""
+            if certificate.document_template_format == "DOCX"
+            else render_certificate_html(
                 certificate,
                 await _certificate_layout_assets(session, files, certificate),
+                template_html=certificate.html_template,
             )
         }
     )
@@ -1094,23 +1200,46 @@ async def my_event_certificate(
 async def download_my_event_certificate(
     event_id: uuid.UUID,
     response: Response,
+    inline: bool = Query(default=False),
     actor: User = Depends(require_permission("activities.read")),
     files: FileService = Depends(get_file_service),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
     response.headers["Cache-Control"] = "no-store"
-    certificate = await service.my_event_certificate(session, event_id, actor.id)
-    document = render_certificate_html(
-        certificate, await _certificate_layout_assets(session, files, certificate)
+    certificate = await certificate_issuance.get_volunteer_event_certificate(
+        session, event_id, actor.id
     )
     try:
-        pdf = await render_certificate_pdf(
-            document, landscape=certificate.orientation == "LANDSCAPE"
-        )
+        if (
+            certificate.document_template_format == "DOCX"
+            and certificate.document_template_data
+        ):
+            docx = fill_certificate_docx(
+                certificate, certificate.document_template_data
+            )
+            pdf = await asyncio.to_thread(
+                convert_event_report_docx_to_pdf,
+                docx,
+                get_settings().libreoffice_path,
+            )
+        else:
+            document = render_certificate_html(
+                certificate,
+                await _certificate_layout_assets(session, files, certificate),
+                template_html=certificate.html_template,
+            )
+            pdf = await render_certificate_pdf(
+                document, landscape=certificate.orientation == "LANDSCAPE"
+            )
     except Exception as error:
+        detail = (
+            "DOCX certificate conversion is unavailable. Install LibreOffice on the API host or set LIBREOFFICE_PATH."
+            if certificate.document_template_format == "DOCX"
+            else "Certificate PDF rendering is unavailable. Check the API host's Chromium installation and logs."
+        )
         raise HTTPException(
             status_code=503,
-            detail="Certificate PDF rendering is unavailable. Check the API host's Chromium installation and logs.",
+            detail=detail,
         ) from error
     filename = f"VMIS-Certificate-{certificate.certificate_number}.pdf"
     return Response(
@@ -1118,9 +1247,82 @@ async def download_my_event_certificate(
         media_type="application/pdf",
         headers={
             "Cache-Control": "no-store",
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": (
+                f'{"inline" if inline else "attachment"}; filename="{filename}"'
+            ),
         },
     )
+
+
+@router.post(
+    "/{event_id}/certificates/issue",
+    response_model=ApiResponse[list[EventCertificateRead]],
+)
+async def issue_event_certificates(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[list[EventCertificateRead]]:
+    response.headers["Cache-Control"] = "no-store"
+    issued = await certificate_issuance.issue_event_certificates(
+        session, event_id, actor.id
+    )
+    return ApiResponse(
+        message=f"Issued {len(issued)} event certificate(s)", data=issued
+    )
+
+
+@router.get(
+    "/certificates/{certificate_id}/verify",
+    response_model=ApiResponse[PublicCertificateVerificationRead],
+)
+async def verify_public_certificate(
+    certificate_id: uuid.UUID,
+    response: Response,
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[PublicCertificateVerificationRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Certificate verification retrieved successfully",
+        data=PublicCertificateVerificationRead.model_validate(
+            await certificate_issuance.public_certificate_verification(
+                session, certificate_id
+            )
+        ),
+    )
+
+
+@router.post(
+    "/certificates/{certificate_id}/verify-cid",
+    response_model=ApiResponse[CertificateCidCheckRead],
+)
+async def verify_certificate_cid(
+    certificate_id: uuid.UUID,
+    data: CertificateCidCheckInput,
+    response: Response,
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[CertificateCidCheckRead]:
+    response.headers["Cache-Control"] = "no-store"
+    matches = await certificate_issuance.verify_certificate_cid(
+        session, certificate_id, data.cid
+    )
+    return ApiResponse(
+        message="CID check completed", data=CertificateCidCheckRead(matches=matches)
+    )
+
+
+@router.post("/certificates/{certificate_id}/revoke")
+async def revoke_issued_certificate(
+    certificate_id: uuid.UUID,
+    data: CertificateRevocationInput,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[None]:
+    await certificate_issuance.revoke_certificate(
+        session, certificate_id, actor.id, data.reason
+    )
+    return ApiResponse(message="Certificate revoked successfully", data=None)
 
 
 @router.put("/{event_id}", response_model=ApiResponse[EventRead])
@@ -1135,8 +1337,12 @@ async def update_event_draft(
     event = await service.update_draft(session, event_id, data, actor.id)
     return ApiResponse(
         message=(
-            "Rejected event changes saved successfully"
+            "Event changes submitted for approval"
+            if event.change_request_pending
+            else "Rejected event changes saved successfully"
             if event.status == "REJECTED"
+            else "Event details updated successfully"
+            if event.published_at is not None
             else "Event draft updated successfully"
         ),
         data=event,

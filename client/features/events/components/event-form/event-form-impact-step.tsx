@@ -3,6 +3,7 @@
 import { Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/empty-state"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Combobox,
   ComboboxContent,
@@ -73,9 +74,14 @@ export function EventFormImpactStep({
             </div>
           </div>
           {options.isPending ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              Loading options…
-            </p>
+            <div
+              aria-busy="true"
+              aria-label={`Loading ${group.title}`}
+              className="mt-3 space-y-2"
+            >
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-8 w-3/4" />
+            </div>
           ) : options.isError ||
             options.data?.failedCatalogs.includes(group.catalogKey) ? (
             <div role="alert" className="mt-3 text-sm text-destructive">

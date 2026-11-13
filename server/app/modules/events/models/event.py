@@ -65,6 +65,7 @@ class Event(IdentityTimestamps, Base):
     )
     start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    service_hours: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     registration_closes_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
@@ -197,6 +198,10 @@ class Event(IdentityTimestamps, Base):
             "start_at IS NULL OR end_at IS NULL OR end_at > start_at",
             name="ck_events_time_order",
         ),
+        CheckConstraint(
+            "service_hours IS NULL OR service_hours > 0",
+            name="ck_events_service_hours_positive",
+        ),
         Index("ix_events_status_start", "status", "start_at"),
         Index("ix_events_creator_created", "created_by_user_id", "created_at"),
         Index("ix_events_banner_file_id", "banner_file_id"),
@@ -313,6 +318,10 @@ class EventApprovalRequest(IdentityTimestamps, Base):
     reviewed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
+    request_type: Mapped[str] = mapped_column(
+        String(30), default="PUBLICATION", server_default="PUBLICATION"
+    )
+    proposed_data: Mapped[dict | None] = mapped_column(JSONB)
     status: Mapped[str] = mapped_column(String(20), default="PENDING")
     comment: Mapped[str | None] = mapped_column(String(2000))
     submitted_at: Mapped[datetime] = mapped_column(
@@ -326,6 +335,10 @@ class EventApprovalRequest(IdentityTimestamps, Base):
         passive_deletes=True,
     )
     __table_args__ = (
+        CheckConstraint(
+            "request_type IN ('PUBLICATION','CHANGE')",
+            name="ck_event_approval_request_type",
+        ),
         CheckConstraint(
             "status IN ('PENDING','APPROVED','REJECTED')",
             name="ck_event_approval_request_status",
@@ -526,7 +539,7 @@ class EventFeedback(IdentityTimestamps, Base):
     volunteer_user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
-    content: Mapped[str | None] = mapped_column(String(2000))
+    content: Mapped[str | None] = mapped_column(String(30000))
     overall_rating: Mapped[int | None] = mapped_column(Integer)
     organization_rating: Mapped[int | None] = mapped_column(Integer)
     relevance_rating: Mapped[int | None] = mapped_column(Integer)
@@ -543,7 +556,7 @@ class EventFeedback(IdentityTimestamps, Base):
 
     __table_args__ = (
         CheckConstraint(
-            "content IS NULL OR length(btrim(content)) BETWEEN 1 AND 2000",
+            "content IS NULL OR length(btrim(content)) BETWEEN 1 AND 30000",
             name="ck_event_feedback_content",
         ),
         CheckConstraint(
@@ -611,6 +624,9 @@ class EventCertificateTemplateVersion(IdentityTimestamps, Base):
     organization_name: Mapped[str | None] = mapped_column(String(160))
     organization_logo_data: Mapped[str | None] = mapped_column(Text)
     background_svg: Mapped[str | None] = mapped_column(Text)
+    html_template: Mapped[str | None] = mapped_column(Text)
+    document_template_data: Mapped[str | None] = mapped_column(Text)
+    document_template_format: Mapped[str | None] = mapped_column(String(8))
     text_color: Mapped[str] = mapped_column(
         String(7), nullable=False, default="#29231F", server_default="#29231F"
     )

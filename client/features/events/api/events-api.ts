@@ -39,6 +39,7 @@ export type EventFeedbackQuestion = {
     | "LONG_TEXT"
   required: boolean
   options: string[]
+  rating_max: number
 }
 export type EventRecord = {
   id: string
@@ -49,6 +50,7 @@ export type EventRecord = {
   created_by_user_id: string
   start_at: string | null
   end_at: string | null
+  service_hours: number | string | null
   registration_closes_at: string | null
   participation_format: "IN_PERSON" | "VIRTUAL" | "HYBRID"
   venue_name: string | null
@@ -78,6 +80,7 @@ export type EventRecord = {
   status: EventStatus
   approval_status: EventApprovalStatus
   approval_comment: string | null
+  change_request_pending: boolean
   published_at: string | null
   completed_at: string | null
   cancelled_at: string | null
@@ -96,12 +99,24 @@ export type EventRecord = {
   feedback_questions?: EventFeedbackQuestion[]
   feedback_questions_locked?: boolean
 }
+export type EventChangeRequest = {
+  request_id: string
+  event_id: string
+  submitted_by_user_id: string
+  submitted_at: string
+  fields: {
+    label: string
+    current_value: string
+    proposed_value: string
+  }[]
+}
 export type EventInput = {
   title: string
   event_type_id: string
   description: string | null
   start_at: string | null
   end_at: string | null
+  service_hours: number | null
   registration_closes_at: string | null
   participation_format: "IN_PERSON" | "VIRTUAL" | "HYBRID"
   venue_name: string | null
@@ -167,6 +182,7 @@ export type EventCertificate = {
   certificate_number: string
   volunteer_name: string
   volunteer_cid: string | null
+  volunteer_hours: number | string
   event_id: string
   event_title: string
   event_type_name: string
@@ -190,7 +206,9 @@ export type EventCertificate = {
   show_event_type: boolean
   show_event_date: boolean
   show_certificate_number: boolean
+  document_template_format: "DOCX" | null
   preview_html: string
+  verification_url: string | null
 }
 export type EventOpportunity = {
   id: string
@@ -309,18 +327,21 @@ export type EventFeedbackRatingSummary = {
   average: number | null
   distribution: number[]
 }
+export type EventFeedbackQuestionSummary = {
+  answered_count: number
+  option_counts: Record<string, number>
+  text_answers: string[]
+}
 export type EventFeedbackSummary = {
   total_responses: number
-  overall_rating: EventFeedbackRatingSummary
-  organization_rating: EventFeedbackRatingSummary
-  relevance_rating: EventFeedbackRatingSummary
-  safety_rating: EventFeedbackRatingSummary
+  ratings: Record<string, EventFeedbackRatingSummary>
+  questions: Record<string, EventFeedbackQuestionSummary>
 }
 export type EventFeedbackSubmission = {
-  overall_rating: number
-  organization_rating: number
-  relevance_rating: number
-  safety_rating: number
+  overall_rating?: number
+  organization_rating?: number
+  relevance_rating?: number
+  safety_rating?: number
   content?: string | null
   custom_answers?: Record<string, unknown>
 }
@@ -373,6 +394,8 @@ export const eventKeys = {
   list: (filters: EventFilters) => [...eventRootKey, "list", filters] as const,
   summary: [...eventRootKey, "summary"] as const,
   detail: (id: string) => [...eventRootKey, "detail", id] as const,
+  changeRequest: (id: string, userId: string) =>
+    [...eventRootKey, "change-request", id, userId] as const,
   report: (id: string, userId: string) =>
     [...eventRootKey, "report", id, userId] as const,
   reports: (userId: string, page: number, search: string, status: string) =>
@@ -584,6 +607,17 @@ export async function getEventFeedbackSummary(
     { signal }
   )
 }
+export async function downloadEventFeedbackCsv(id: string) {
+  return authenticatedApiBlobRequest(
+    `/api/v1/events/${encodeURIComponent(id)}/feedback/export`
+  )
+}
+export async function deleteAllEventFeedback(id: string) {
+  return authenticatedApiRequest<ApiResponse<number>>(
+    `/api/v1/events/${encodeURIComponent(id)}/feedback`,
+    { method: "DELETE" }
+  )
+}
 export async function getMyEventFeedback(page: number, signal?: AbortSignal) {
   return authenticatedApiRequest<PaginatedApiResponse<EventMyFeedbackRecord>>(
     `/api/v1/events/my-feedback?page=${page}&page_size=100`,
@@ -631,6 +665,43 @@ export async function updateEventFeedbackQuestions(
     }
   )
   return response.data
+}
+export async function updateEventServiceHours(
+  id: string,
+  serviceHours: number
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventRecord>>(
+      `/api/v1/events/${encodeURIComponent(id)}/service-hours`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ service_hours: serviceHours }),
+      }
+    )
+  ).data
+}
+export async function getEventChangeRequest(id: string, signal?: AbortSignal) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventChangeRequest | null>>(
+      `/api/v1/events/${encodeURIComponent(id)}/change-request`,
+      { signal }
+    )
+  ).data
+}
+export async function reviewEventChangeRequest(
+  id: string,
+  input: {
+    request_id: string
+    decision: "APPROVE" | "REJECT"
+    comment?: string
+  }
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventRecord>>(
+      `/api/v1/events/${encodeURIComponent(id)}/change-request/review`,
+      { method: "POST", body: JSON.stringify(input) }
+    )
+  ).data
 }
 export async function saveEventReport(
   id: string,
@@ -824,6 +895,20 @@ export async function downloadMyEventCertificate(id: string) {
     `/api/v1/events/${encodeURIComponent(id)}/certificate/me/pdf`,
     { headers: { Accept: "application/pdf" } }
   )
+}
+export async function previewMyEventCertificate(id: string) {
+  return authenticatedApiBlobRequest(
+    `/api/v1/events/${encodeURIComponent(id)}/certificate/me/pdf?inline=true`,
+    { headers: { Accept: "application/pdf" } }
+  )
+}
+export async function issueEventCertificates(id: string) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventCertificate[]>>(
+      `/api/v1/events/${encodeURIComponent(id)}/certificates/issue`,
+      { method: "POST" }
+    )
+  ).data
 }
 export async function getEventAttachmentDownloadUrl(
   eventId: string,

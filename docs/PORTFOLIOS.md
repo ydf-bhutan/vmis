@@ -1,6 +1,6 @@
 # Accounts, profiles and private portfolios
 
-Implemented 30 October 2026. This is an account and programme boundary, not a public CV or a service-hours ledger.
+Implemented 30 October 2026. This is an account and programme boundary, not a public CV. The owner profile now also includes service-hour progress and configured hour-based badges; see migration `20261112_0087` and `server/app/modules/service_hours`.
 
 ## Product flow
 
