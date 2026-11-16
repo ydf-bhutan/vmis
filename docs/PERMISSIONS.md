@@ -163,7 +163,7 @@ Migration data-update behavior is tested against an isolated in-memory SQLite sc
 | Organization requests | View assigned organization requests | Read organization proposals within assigned administrative areas. | `organizations.requests.read_scoped` |
 | Organizations | Activate organizations | Activate organizations. | `organizations.activate` |
 | Organizations | Add organizations | Create accepted canonical organizations. | `organizations.create` |
-| Organizations | Archive organizations | Archive organizations while retaining history. | `organizations.archive` |
+| Organizations | Delete organizations | Permanently delete unused organizations while preserving referenced records. | `organizations.delete` |
 | Organizations | Edit organizations | Update canonical organization attributes. | `organizations.update` |
 | Organizations | Suspend organizations | Suspend an organization while retaining its membership and appointment history. | `organizations.suspend` |
 | Organizations | View organizations | Read canonical organizations including inactive lifecycle states. | `organizations.read` |

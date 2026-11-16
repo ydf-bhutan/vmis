@@ -29,7 +29,6 @@ class OrganizationRegistrationRequest(
     organization_type_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("organization_types.id", ondelete="RESTRICT")
     )
-    registration_number: Mapped[str | None] = mapped_column(String(100))
     email: Mapped[str | None] = mapped_column(String(255))
     phone: Mapped[str | None] = mapped_column(String(30))
     location_id: Mapped[uuid.UUID | None] = mapped_column(

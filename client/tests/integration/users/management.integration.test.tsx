@@ -146,6 +146,56 @@ describe("managed user list and status updates", () => {
 })
 
 describe("read-only account management", () => {
+  it("saves edits from the profile layout and keeps the current roles", async () => {
+    let saved: Record<string, unknown> | undefined
+    server.use(
+      http.get(`${origin}/api/v1/auth/me`, () =>
+        HttpResponse.json({
+          data: {
+            id: "administrator-1",
+            permissions: ["users.read", "users.update", "roles.assign"],
+          },
+        })
+      ),
+      http.get(`${origin}/api/v1/users/user-1`, () =>
+        HttpResponse.json({ data: user })
+      ),
+      http.get(`${origin}/api/v1/lookups/roles`, () =>
+        HttpResponse.json({ data: [] })
+      ),
+      http.put(`${origin}/api/v1/users/user-1`, async ({ request }) => {
+        saved = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: user })
+      })
+    )
+    renderWithProviders(<UserDetailsPage />)
+    const actor = userEvent.setup()
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "Save Changes" })
+    ).not.toBeInTheDocument()
+    await actor.click(screen.getByRole("button", { name: "Edit" }))
+    let firstName = await screen.findByRole("textbox", { name: /First name/ })
+    await actor.clear(firstName)
+    await actor.type(firstName, "Sonam")
+    await actor.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(
+      screen.queryByRole("textbox", { name: /First name/ })
+    ).not.toBeInTheDocument()
+    await actor.click(screen.getByRole("button", { name: "Edit" }))
+    firstName = await screen.findByRole("textbox", { name: /First name/ })
+    expect(firstName).toHaveValue("Pema")
+    await actor.clear(firstName)
+    await actor.type(firstName, "Sonam")
+    await actor.click(screen.getByRole("button", { name: "Save Changes" }))
+    await waitFor(() => expect(saved?.first_name).toBe("Sonam"))
+    expect(saved).not.toHaveProperty("role_id")
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "Save Changes" })
+    ).not.toBeInTheDocument()
+  })
+
   it("renders account details without mounting the editor or unauthorized lookups", async () => {
     server.use(
       http.get(`${origin}/api/v1/users/user-1`, () =>

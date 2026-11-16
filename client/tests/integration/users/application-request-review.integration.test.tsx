@@ -58,7 +58,6 @@ function requestRecord() {
     country_id: null,
     location_id: null,
     logo_file_id: null,
-    registration_number: "REG-01",
     email: "school@example.test",
     phone: "+97517123456",
     supporting_file_id: "document",
@@ -233,7 +232,9 @@ describe.each<Kind>(["coordinator", "organization"])(
       expect(screen.queryByRole("list")).not.toBeInTheDocument()
       await user.click(details)
       expect(
-        screen.getByText(kind === "coordinator" ? "Teacher" : "REG-01")
+        screen.getByText(
+          kind === "coordinator" ? "Teacher" : "school@example.test"
+        )
       ).toBeVisible()
       await user.click(historyTrigger)
       expect(screen.getByRole("list")).toBeVisible()

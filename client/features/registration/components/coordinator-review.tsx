@@ -74,9 +74,6 @@ export function CoordinatorReview({
                   "Registration status",
                   registrationStatusLabel(draft.registrationStatus),
                 ],
-                ...(draft.registrationStatus === "REGISTERED"
-                  ? [["Registration number", draft.referenceNumber]]
-                  : []),
                 ...(draft.registrationStatus === "EXEMPT"
                   ? [
                       [

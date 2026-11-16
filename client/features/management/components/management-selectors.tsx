@@ -42,7 +42,7 @@ export function OrganizationTypeChoice({
   return (
     <div className="max-w-full min-w-0">
       <Choice
-        label="Organization / Institution type"
+        label="Type"
         name="organization_type_id"
         required={required}
         error={error}

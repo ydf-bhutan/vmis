@@ -192,7 +192,6 @@ async def apply_submission(
         data.organization_name,
         data.organization_type_id,
         data.location_id,
-        data.registration_number,
         country_id=country_id,
     ):
         raise HTTPException(
@@ -309,7 +308,6 @@ async def review(
                 row.organization_name,
                 row.organization_type_id,
                 row.location_id,
-                row.registration_number,
                 country_id=row.country_id,
             )
             if approval and approval.existing_organization_id:
@@ -333,7 +331,6 @@ async def review(
                     organization_type_id=row.organization_type_id,
                     location_id=row.location_id,
                     country_id=row.country_id,
-                    registration_number=row.registration_number,
                     email=row.email,
                     phone=row.phone,
                     logo_file_id=row.logo_file_id,

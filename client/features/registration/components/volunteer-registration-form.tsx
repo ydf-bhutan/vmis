@@ -149,7 +149,6 @@ export function VolunteerRegistrationForm() {
                 organizationPhoneCountry: countryForPhone(
                   pendingOrganization.phone ?? ""
                 ),
-                referenceNumber: pendingOrganization.registration_number ?? "",
               }
             : {}),
           ...(currentConsent?.status === "REVISION_REQUIRED"
@@ -187,7 +186,6 @@ export function VolunteerRegistrationForm() {
             organizationLogoFileId: pendingOrganization.logo_file_id ?? "",
             organizationEmail: pendingOrganization.email ?? "",
             organizationPhone: pendingOrganization.phone ?? "",
-            referenceNumber: pendingOrganization.registration_number ?? "",
           }
           requestCheckpoint.current = {
             record: pendingOrganization,

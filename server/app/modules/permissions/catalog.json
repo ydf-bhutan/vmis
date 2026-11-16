@@ -1408,8 +1408,18 @@
       "module": "organizations",
       "module_name": "Organizations",
       "category": "Organizations & coordination",
-      "active": true,
+      "active": false,
       "risk": "standard"
+    },
+    {
+      "code": "organizations.delete",
+      "name": "Delete organizations",
+      "description": "Permanently delete unused organizations while preserving referenced records.",
+      "module": "organizations",
+      "module_name": "Organizations",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "destructive"
     },
     {
       "code": "organizations.types.manage",
@@ -2667,13 +2677,13 @@
       "risk": "standard"
     },
     {
-      "id": "organizations.archive",
-      "name": "Archive organizations",
+      "id": "organizations.delete",
+      "name": "Delete organizations",
       "codes": [
-        "organizations.archive"
+        "organizations.delete"
       ],
-      "description": "Archive organizations while retaining history.",
-      "risk": "standard"
+      "description": "Permanently delete unused organizations while preserving referenced records.",
+      "risk": "destructive"
     },
     {
       "id": "organizations.types.manage",

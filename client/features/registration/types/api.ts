@@ -7,7 +7,6 @@ export type RegistrationCountry = DirectoryItem & {
 export type Organization = DirectoryItem &
   OrganizationDetails & {
     logo_file_id?: string | null
-    registration_number?: string | null
     country_id: string | null
     location_id: string | null
     organization_type_id: string
@@ -58,7 +57,6 @@ export type OrganizationRequest = SavedRecord &
     approved_organization_id: string | null
     email: string | null
     phone: string | null
-    registration_number: string | null
     supporting_file_id: string | null
   }
 export type Application = SavedRecord & {

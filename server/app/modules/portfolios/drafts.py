@@ -370,9 +370,6 @@ async def finish(
                         "logo_file_id": row.organization_logo_file_id,
                         "email": org.organizationEmail.strip() or None,
                         "phone": org.organizationPhone.strip() or None,
-                        "registration_number": (org.referenceNumber.strip() or None)
-                        if org.registrationStatus == "REGISTERED"
-                        else None,
                         "year_of_establishment": int(
                             org.organizationYearOfEstablishment
                         )

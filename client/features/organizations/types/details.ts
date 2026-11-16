@@ -21,9 +21,7 @@ export const emptyOrganizationDetails = {
   registrationExemptionReason: "",
 }
 
-export type OrganizationDetailsDraft = typeof emptyOrganizationDetails & {
-  referenceNumber: string
-}
+export type OrganizationDetailsDraft = typeof emptyOrganizationDetails
 
 export const registrationStatusOptions = [
   { value: "REGISTERED", label: "Registered" },
@@ -67,10 +65,6 @@ export function organizationDetailsPayload(
       draft.registrationStatus === "EXEMPT"
         ? draft.registrationExemptionReason?.trim() || null
         : null,
-    registration_number:
-      draft.registrationStatus === "REGISTERED"
-        ? draft.referenceNumber.trim() || null
-        : null,
     registration_certificate_file_id:
       draft.registrationStatus === "REGISTERED" ? certificate || null : null,
   }
@@ -103,7 +97,6 @@ export const organizationDraftErrorAliases: Record<string, string> = {
   mission: "organizationMission",
   registration_status: "registrationStatus",
   registration_exemption_reason: "registrationExemptionReason",
-  registration_number: "referenceNumber",
   registration_certificate_file_id: "registrationCertificate",
   email: "organizationEmail",
   phone: "organizationPhone",
@@ -121,7 +114,6 @@ export function clearChangedOrganizationErrors(
     if (before[name] !== after[name]) delete next[name]
   if (before.registrationStatus !== after.registrationStatus) {
     delete next.registrationCertificate
-    delete next.referenceNumber
     delete next.registrationExemptionReason
   }
   return next

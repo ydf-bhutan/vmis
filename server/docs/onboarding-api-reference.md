@@ -18,7 +18,7 @@ All paths include `/api/v1`. Request/response and security documentation is avai
 | PATCH | /api/v1/admin/organizations/{organization_id} | organizations (admin) |
 | POST | /api/v1/admin/organizations/{organization_id}/activate | organizations (admin) |
 | POST | /api/v1/admin/organizations/{organization_id}/suspend | organizations (admin) |
-| POST | /api/v1/admin/organizations/{organization_id}/archive | organizations (admin) |
+| DELETE | /api/v1/admin/organizations/{organization_id} | organizations (admin); requires `organizations.delete`, rejects referenced records |
 | POST | /api/v1/organization-registration-requests | organization registration requests |
 | GET | /api/v1/me/organization-registration-requests | organization registration requests |
 | GET | /api/v1/me/organization-registration-requests/{request_id} | organization registration requests |

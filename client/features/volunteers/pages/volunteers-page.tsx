@@ -2,7 +2,7 @@
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { PortfolioContent } from "@/features/portfolios/components/portfolio-content"
 import { usePortfolio } from "@/features/portfolios/hooks"
-import { HeartHandshake } from "lucide-react"
+import { ArrowLeft, HeartHandshake } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import Link from "next/link"
@@ -22,13 +22,9 @@ import {
   TableCell,
   WorkflowStatus,
   ActionMenu,
-  RecordPage,
   Person,
 } from "@/features/management/components/workflow-ui"
-import {
-  workflowLabel,
-  type ConsentMode,
-} from "@/features/management/lib/workflow"
+import type { ConsentMode } from "@/features/management/lib/workflow"
 export function VolunteersPage() {
   return (
     <PermissionGate
@@ -51,7 +47,7 @@ function VolunteerList() {
     query = useVolunteers(mode, { search: term, page, page_size: 20 })
   if (selected)
     return (
-      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
+      <main className="mx-auto w-full max-w-[1150px] min-w-0 p-5 sm:p-7 lg:p-8">
         <VolunteerDetails
           mode={mode}
           id={selected}
@@ -165,6 +161,7 @@ function VolunteerList() {
   )
 }
 function VolunteerDetails({
+  mode,
   id,
   onClose,
 }: {
@@ -176,53 +173,45 @@ function VolunteerDetails({
     query = usePortfolio({ kind: "volunteers", userId: id }),
     row = query.data
   return (
-    <RecordPage
-      title="Volunteer portfolio"
-      description="Volunteer information and current participation eligibility."
-      onClose={onClose}
-    >
+    <section className="space-y-6" aria-label="Volunteer portfolio">
+      <Button variant="outline" onClick={onClose}>
+        <ArrowLeft /> Back
+      </Button>
       <QueryState
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
       >
         {row && (
-          <div className="space-y-5">
-            <PortfolioContent data={row} />
-            {row.eligibility.blocking_reasons.length > 0 && (
-              <div>
-                <h2 className="text-sm font-medium">
-                  Participation requirements
-                </h2>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-                  {row.eligibility.blocking_reasons.map((reason) => (
-                    <li key={reason}>{workflowLabel(reason)}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {access.can(
-              [
-                "volunteers.consents.read_all",
-                "volunteers.consents.read_scoped",
-              ],
-              "any"
-            ) && (
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={
-                  <Link
-                    href={`/dashboard/volunteer-consents?volunteer_search=${encodeURIComponent(row.account.username)}`}
-                  />
-                }
-              >
-                View Consent
-              </Button>
-            )}
-          </div>
+          <PortfolioContent
+            data={row}
+            avatarPath={`/api/v1/${mode}/volunteers/${encodeURIComponent(id)}/avatar-url`}
+            showBlockingReasons
+            participationAction={
+              access.can(
+                [
+                  "volunteers.consents.read_all",
+                  "volunteers.consents.read_scoped",
+                ],
+                "any"
+              ) ? (
+                <Button
+                  variant="outline"
+                  nativeButton={false}
+                  role="link"
+                  render={
+                    <Link
+                      href={`/dashboard/volunteer-consents?volunteer_search=${encodeURIComponent(row.account.username)}`}
+                    />
+                  }
+                >
+                  View Consent
+                </Button>
+              ) : undefined
+            }
+          />
         )}
       </QueryState>
-    </RecordPage>
+    </section>
   )
 }

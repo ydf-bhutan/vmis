@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from app.modules.coordinators.schemas.drafts import CoordinatorDraftFields
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.organizations.routers import certificates
 from app.modules.organizations.schemas import (
@@ -19,7 +20,29 @@ from app.modules.organizations.services.details import (
     attach_certificate,
     validate_details,
 )
+from app.modules.portfolios.draft_schemas import OrganizationDraftFields
 from app.shared.draft_limits import validate_draft_size
+
+
+@pytest.mark.parametrize("schema", [CoordinatorDraftFields, OrganizationDraftFields])
+def test_legacy_draft_registration_number_is_accepted_but_not_saved(schema):
+    draft = schema.model_validate(
+        {"referenceNumber": "legacy", "organizationName": "Test"}
+    )
+    assert "referenceNumber" not in draft.model_dump()
+    assert draft.organizationName == "Test"
+
+
+def test_registration_number_is_not_an_organization_input():
+    with pytest.raises(ValidationError):
+        OrganizationCreate.model_validate(
+            {
+                "name": "Institution",
+                "organization_type_id": uuid.uuid4(),
+                "registration_status": "NOT_REGISTERED",
+                "registration_number": "old-number",
+            }
+        )
 
 
 def test_unicode_drafts_fit_the_expanded_bound_and_oversize_drafts_fail_cleanly():
@@ -96,9 +119,7 @@ def test_establishment_year_is_an_integer_and_not_in_the_future(year):
 
 
 def test_patch_cannot_remove_required_evidence_from_persisted_registered_record():
-    row = SimpleNamespace(
-        **{name: None for name in DETAIL_FIELDS}, registration_number=None
-    )
+    row = SimpleNamespace(**{name: None for name in DETAIL_FIELDS})
     row.registration_status = "REGISTERED"
     row.registration_certificate_file_id = uuid.uuid4()
     validate_details(row)
@@ -111,7 +132,6 @@ def test_patch_cannot_remove_required_evidence_from_persisted_registered_record(
 def test_legacy_unknown_status_is_preserved_but_cannot_be_approved():
     row = SimpleNamespace(
         **{name: None for name in DETAIL_FIELDS},
-        registration_number="Retained reference",
     )
     validate_details(row)
     with pytest.raises(HTTPException, match="registration status"):
@@ -206,10 +226,9 @@ def test_admin_contact_phone_is_validated_and_normalized(schema):
     [
         (OrganizationCreate, "name"),
         (OrganizationRequestCreate, "organization_name"),
-        (OrganizationUpdate, "registration_number"),
     ],
 )
-def test_names_and_registration_numbers_reject_null_characters(schema, field):
+def test_names_reject_null_characters(schema, field):
     values = (
         {"organization_type_id": uuid.uuid4(), "registration_status": "NOT_REGISTERED"}
         if schema is not OrganizationUpdate

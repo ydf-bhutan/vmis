@@ -1,7 +1,9 @@
 import uuid
+from typing import Literal
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.files.services import FileService
@@ -77,7 +79,6 @@ async def create(
             data.name,
             data.organization_type_id,
             data.location_id,
-            data.registration_number,
             country_id=country_id,
         ):
             raise HTTPException(
@@ -133,7 +134,6 @@ async def update(
             row.name,
             row.organization_type_id,
             row.location_id,
-            row.registration_number,
             exclude=row.id,
             country_id=row.country_id,
         ):
@@ -152,13 +152,15 @@ async def update(
 
 
 async def set_status(
-    db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID, target: str
+    db: AsyncSession,
+    actor: WorkflowActor,
+    identifier: uuid.UUID,
+    target: Literal["ACTIVE", "SUSPENDED"],
 ) -> Organization:
     actor.require(
         {
             "ACTIVE": "organizations.activate",
             "SUSPENDED": "organizations.suspend",
-            "ARCHIVED": "organizations.archive",
         }[target]
     )
     async with mutation(db):
@@ -177,8 +179,6 @@ async def set_status(
             )
         previous = row.status
         row.status = target
-        if target == "ARCHIVED":
-            row.archived_at = now()
         await emit(
             db,
             actor,
@@ -188,6 +188,29 @@ async def set_status(
             data={"from": previous, "to": target},
         )
     return row
+
+
+async def delete(db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID) -> None:
+    actor.require("organizations.delete")
+    async with mutation(db):
+        row = found(
+            await repo.get(db, Organization, identifier, lock=True), "Organization"
+        )
+        await db.delete(row)
+        # RESTRICT foreign keys protect current and historical references.
+        try:
+            await db.flush()
+        except IntegrityError as exc:
+            if (
+                getattr(exc.orig, "sqlstate", None) == "23503"
+                or getattr(exc.orig, "pgcode", None) == "23503"
+            ):
+                raise HTTPException(
+                    409,
+                    "Cannot delete this Organization / Institution because it has related records that must be retained.",
+                ) from exc
+            raise
+        await emit(db, actor, "organization", identifier, "DELETED")
 
 
 async def create_type(

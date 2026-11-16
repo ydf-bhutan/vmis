@@ -17,17 +17,9 @@ import {
   Pencil,
   ShieldCheck,
   UserRound,
-  type LucideIcon,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { UserAvatar } from "@/features/users/components/user-avatar"
 import { userDisplayName } from "@/features/users/lib/user-identity"
 import { workflowLabel } from "@/features/management/lib/workflow"
@@ -35,6 +27,10 @@ import { missingProfileDetails } from "../lib/profile-completion"
 import { currentAddress } from "../lib/current-address"
 import { profileHref, type ProfileApplication } from "../lib/profile-paths"
 import type { Portfolio } from "../types"
+import {
+  ProfileSection,
+  ProfileField as Field,
+} from "@/components/profile-section"
 import { ProfileRecords } from "@/features/portfolio-records/components/profile-records"
 import { ProfileServiceHours } from "@/features/service-hours/components/profile-service-hours"
 
@@ -60,63 +56,6 @@ function LinkButton({
     >
       {children}
     </Button>
-  )
-}
-function ProfileSection({
-  title,
-  description,
-  icon: Icon,
-  edit,
-  children,
-}: {
-  title: string
-  description?: string
-  icon: LucideIcon
-  edit?: string
-  children: ReactNode
-}) {
-  return (
-    <Card className="min-w-0">
-      <CardHeader>
-        <CardTitle>
-          <h2 className="flex items-center gap-2">
-            <Icon
-              className="size-4 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-            {title}
-          </h2>
-        </CardTitle>
-        {description && <CardDescription>{description}</CardDescription>}
-        {edit && (
-          <CardAction>
-            <LinkButton href={edit} label={`Edit ${title.toLowerCase()}`}>
-              <Pencil />
-              Edit
-            </LinkButton>
-          </CardAction>
-        )}
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
-  )
-}
-function Field({
-  label,
-  value,
-  full = false,
-}: {
-  label: string
-  value?: ReactNode
-  full?: boolean
-}) {
-  return (
-    <div className={full ? "min-w-0 sm:col-span-2" : "min-w-0"}>
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
-        {value || <span className="text-muted-foreground">Not added yet</span>}
-      </dd>
-    </div>
   )
 }
 function Tags({ values }: { values: string[] }) {

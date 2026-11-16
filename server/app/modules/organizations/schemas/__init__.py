@@ -67,9 +67,6 @@ class OrganizationFields(OrganizationDetailsInput):
     registration_status: RegistrationStatus
     country_id: uuid.UUID | None = None
     organization_type_id: uuid.UUID
-    registration_number: (
-        Annotated[str, StringConstraints(min_length=1, max_length=100)] | None
-    ) = None
     email: EmailStr | None = Field(None, max_length=255)
     phone: RegistrationPhone | None = None
     location_id: uuid.UUID | None = None
@@ -93,7 +90,6 @@ class OrganizationUpdate(OrganizationDetailsPatch):
     nullable_fields: ClassVar[frozenset[str]] = frozenset(
         {
             *(set(DETAIL_FIELDS) - {"registration_status"}),
-            "registration_number",
             "email",
             "phone",
             "location_id",
@@ -105,7 +101,6 @@ class OrganizationUpdate(OrganizationDetailsPatch):
     )
     name: Name255 | None = None
     organization_type_id: uuid.UUID | None = None
-    registration_number: str | None = Field(None, min_length=1, max_length=100)
     email: EmailStr | None = Field(None, max_length=255)
     phone: RegistrationPhone | None = None
     location_id: uuid.UUID | None = None
@@ -119,7 +114,6 @@ class OrganizationSummary(OrganizationDirectoryDetailsRead, Read):
     country_id: uuid.UUID | None
     organization_type_id: uuid.UUID
     name: str
-    registration_number: str | None
     email: str | None
     phone: str | None
     location_id: uuid.UUID | None
@@ -152,7 +146,6 @@ class OrganizationRequestUpdate(OrganizationDetailsPatch):
     nullable_fields: ClassVar[frozenset[str]] = frozenset(
         {
             *(set(DETAIL_FIELDS) - {"registration_status"}),
-            "registration_number",
             "email",
             "phone",
             "location_id",
@@ -162,7 +155,6 @@ class OrganizationRequestUpdate(OrganizationDetailsPatch):
     )
     organization_name: Name255 | None = None
     organization_type_id: uuid.UUID | None = None
-    registration_number: str | None = Field(None, min_length=1, max_length=100)
     email: EmailStr | None = Field(None, max_length=255)
     phone: RegistrationPhone | None = None
     location_id: uuid.UUID | None = None
@@ -177,7 +169,6 @@ class OrganizationRequestResponse(OrganizationDetailsRead, Read):
     applicant_user_id: uuid.UUID | None
     organization_name: str
     organization_type_id: uuid.UUID
-    registration_number: str | None
     email: str | None
     phone: str | None
     location_id: uuid.UUID | None

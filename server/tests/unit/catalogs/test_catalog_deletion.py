@@ -7,9 +7,11 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
+from app.db.base import Base
+from app.db.models import register_models
 from app.modules.onboarding.models import AuditLog, WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.organizations.models import OrganizationType
+from app.modules.organizations.models import Organization, OrganizationType
 from app.modules.organizations.services import organizations
 from app.modules.qualifications.models import Qualification
 from app.modules.qualifications.services import qualifications
@@ -29,7 +31,26 @@ DOMAINS = [
         "organizations.types.delete",
         "organization_type",
     ),
+    (
+        organizations,
+        organizations.delete,
+        Organization,
+        "organizations.delete",
+        "organization",
+    ),
 ]
+
+
+def test_organization_foreign_keys_preserve_related_records():
+    register_models()
+    references = [
+        fk
+        for table in Base.metadata.tables.values()
+        for fk in table.foreign_keys
+        if fk.target_fullname == "organizations.id"
+    ]
+    assert references
+    assert all(fk.ondelete == "RESTRICT" for fk in references)
 
 
 def actor(*permissions):
@@ -64,7 +85,11 @@ async def test_delete_locks_record_and_commits_audit_and_outbox(
     getter = AsyncMock(return_value=row)
     monkeypatch.setattr(module.repo, "get", getter)
     await remove(db, actor(permission), row.id)
-    expected = (db, model, row.id) if model is OrganizationType else (db, row.id)
+    expected = (
+        (db, model, row.id)
+        if model in {OrganizationType, Organization}
+        else (db, row.id)
+    )
     getter.assert_awaited_once_with(*expected, lock=True)
     db.delete.assert_awaited_once_with(row)
     records = [call.args[0] for call in db.add.call_args_list]

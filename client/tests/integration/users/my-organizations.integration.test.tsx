@@ -308,7 +308,6 @@ describe("owner organization workspace", () => {
       supporting_file_id: null,
       email: null,
       phone: null,
-      registration_number: null,
       status: "REVISION_REQUIRED",
       review_comment: "Correct the institution name.",
       submitted_at: date,

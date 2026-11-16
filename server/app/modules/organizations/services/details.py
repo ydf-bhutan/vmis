@@ -33,10 +33,7 @@ def validate_details(
         )
     try:
         OrganizationDetailsInput.model_validate(
-            {
-                name: getattr(row, name)
-                for name in (*DETAIL_FIELDS, "registration_number")
-            }
+            {name: getattr(row, name) for name in DETAIL_FIELDS}
         )
     except ValidationError as error:
         raise HTTPException(

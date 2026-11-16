@@ -1,16 +1,31 @@
-"use client"
+﻿"use client"
+
+import { useEffect, useRef, type ReactNode } from "react"
+import {
+  Building2,
+  ClipboardList,
+  GraduationCap,
+  HeartHandshake,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { PageTitle } from "@/components/page-title"
 import { Skeleton } from "@/components/ui/skeleton"
+import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import {
   managementError,
   workflowLabel,
 } from "@/features/management/lib/workflow"
 import { userDisplayName } from "@/features/users/lib/user-identity"
+import { ProfileRecords } from "@/features/portfolio-records/components/profile-records"
 import { usePortfolio } from "../hooks"
 import type { Portfolio } from "../types"
 import { currentAddress } from "../lib/current-address"
-import { ProfileRecords } from "@/features/portfolio-records/components/profile-records"
+import { ProfileField, ProfileSection } from "@/components/profile-section"
 
 function label(value: string) {
   const text = workflowLabel(value)
@@ -24,163 +39,288 @@ function birthDate(value?: string | null) {
       }).format(new Date(`${value}T00:00:00Z`))
     : null
 }
-export function PortfolioContent({ data }: { data: Portfolio }) {
-  const p = data.profile,
-    programme = data.participation
+
+export function PortfolioContent({
+  data,
+  avatarPath,
+  participationAction,
+  showBlockingReasons = false,
+  showAppointments = true,
+}: {
+  data: Portfolio
+  avatarPath: string
+  participationAction?: ReactNode
+  showBlockingReasons?: boolean
+  showAppointments?: boolean
+}) {
+  const p = data.profile
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true })
+  }, [data.account.id])
+  const programme = data.participation
+  const name = userDisplayName(data.account)
+  const volunteer = data.roles.some((role) => role.code === "VOLUNTEER")
+  const appointments = [
+    ...data.organization_assignments,
+    ...data.administrative_area_assignments,
+  ]
+  const reasons = showBlockingReasons ? data.eligibility.blocking_reasons : []
   return (
-    <div className="space-y-8">
-      <div>
-        <h2 className="text-lg font-semibold">
-          {userDisplayName(data.account)}
-        </h2>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {data.roles.map((r) => (
-            <Badge variant="secondary" key={r.id}>
-              {r.name}
-            </Badge>
-          ))}
-        </div>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Private portfolio. Visible to you and authorized programme staff.
-        </p>
-      </div>
+    <div className="min-w-0 space-y-6">
+      <Card>
+        <CardContent className="flex min-w-0 items-start gap-4">
+          <ReviewAvatar
+            name={name}
+            fileId={data.account.avatar_file_id}
+            path={avatarPath}
+            className="size-16"
+          />
+          <div className="min-w-0 space-y-2">
+            <PageTitle
+              ref={heading}
+              tabIndex={-1}
+              className="[overflow-wrap:anywhere] outline-none"
+            >
+              {name}
+            </PageTitle>
+            <p className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
+              {data.account.email}
+            </p>
+            {data.roles.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {data.roles.map((role) => (
+                  <Badge
+                    variant="secondary"
+                    className="max-w-full [overflow-wrap:anywhere] whitespace-normal"
+                    key={role.id}
+                  >
+                    {role.name}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
       {p?.bio && (
-        <section className="space-y-2 border-t pt-5">
-          <h3 className="font-semibold">About</h3>
+        <ProfileSection title="About" icon={UserRound}>
           <p className="text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
             {p.bio}
           </p>
-        </section>
+        </ProfileSection>
       )}
-      {[
-        [
-          "Personal and contact details",
-          {
-            "Date of birth": birthDate(p?.date_of_birth),
-            Gender: p?.gender ? label(p.gender) : null,
-            "Phone number": p?.phone,
-            "Marital status": p?.marital_status,
-            "Current address": currentAddress(data),
-          },
-        ],
-        [
-          "Education and programme interests",
-          {
-            "Highest qualification": programme?.qualification,
-            "Education and experience": programme?.education_details,
-            "Volunteer term": programme?.volunteer_term,
-            Interests: programme?.interests.join(", "),
-          },
-        ],
-        [
-          "Organization / Institution affiliation",
-          {
-            Organization: data.membership?.organization_name,
-            "Affiliation status": data.membership
-              ? workflowLabel(data.membership.status)
-              : null,
-          },
-        ],
-      ].map(([title, fields]) => (
-        <section key={String(title)} className="border-t pt-5">
-          <h3 className="mb-4 font-semibold">{String(title)}</h3>
-          <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-            {Object.entries(fields).map(([label, value]) => (
-              <div key={label} className="min-w-0">
-                <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="mt-1 text-sm break-words whitespace-pre-wrap">
-                  {value || (
-                    <span className="text-muted-foreground">Not provided</span>
-                  )}
-                </dd>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-6">
+          <ProfileSection title="Personal details" icon={UserRound}>
+            <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              <ProfileField
+                label="Date of birth"
+                value={birthDate(p?.date_of_birth)}
+              />
+              <ProfileField
+                label="Gender"
+                value={p?.gender ? label(p.gender) : null}
+              />
+              <ProfileField label="Phone number" value={p?.phone} />
+              <ProfileField label="Marital status" value={p?.marital_status} />
+              <ProfileField
+                label="Current address"
+                value={currentAddress(data)}
+                full
+              />
+            </dl>
+          </ProfileSection>
+          <ProfileSection
+            title="Education and programme interests"
+            icon={GraduationCap}
+          >
+            <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              <ProfileField
+                label="Highest qualification"
+                value={programme?.qualification}
+              />
+              <ProfileField
+                label="Volunteer term"
+                value={programme?.volunteer_term}
+              />
+              <ProfileField
+                label="Education and experience"
+                value={programme?.education_details}
+                full
+              />
+              <ProfileField
+                label="Interests"
+                value={programme?.interests.join(", ")}
+                full
+              />
+            </dl>
+          </ProfileSection>
+          <ProfileSection title="Skills & achievements" icon={HeartHandshake}>
+            <ProfileRecords
+              records={data.profile_records ?? data.approved_records}
+            />
+          </ProfileSection>
+        </div>
+        <div className="min-w-0 space-y-6">
+          <ProfileSection title="Organization / Institution" icon={Building2}>
+            {data.membership ? (
+              <div className="space-y-3">
+                <p className="text-sm font-medium [overflow-wrap:anywhere]">
+                  {data.membership.organization_name}
+                </p>
+                <StatusBadge>{label(data.membership.status)}</StatusBadge>
               </div>
-            ))}
-          </dl>
-        </section>
-      ))}
-      <section className="space-y-5 border-t pt-5">
-        <h3 className="font-semibold">Skills & achievements</h3>
-        <ProfileRecords
-          records={data.profile_records ?? data.approved_records}
-        />
-      </section>
-      {data.roles.some((r) => r.code === "VOLUNTEER") && (
-        <section className="border-t pt-5">
-          <h3 className="mb-3 font-semibold">Participation requirements</h3>
-          <p className="text-sm">
-            {data.eligibility.eligible_for_participation
-              ? "Your current participation requirements are complete."
-              : "Some participation requirements need attention."}
-          </p>
-          <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-            <div>
-              <dt className="text-sm text-muted-foreground">Consent</dt>
-              <dd className="mt-1 text-sm">
-                {data.eligibility.consent_required
-                  ? data.eligibility.consent_status
-                    ? workflowLabel(data.eligibility.consent_status)
-                    : "Submission needed"
-                  : "Not required under the current policy"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm text-muted-foreground">
-                Organization approval
-              </dt>
-              <dd className="mt-1 text-sm">
-                {data.eligibility.organization_membership_status
-                  ? workflowLabel(
-                      data.eligibility.organization_membership_status
-                    )
-                  : "No active affiliation"}
-              </dd>
-            </div>
-          </dl>
-        </section>
-      )}
-      {(data.organization_assignments.length > 0 ||
-        data.administrative_area_assignments.length > 0) && (
-        <section className="border-t pt-5">
-          <h3 className="mb-3 font-semibold">Coordinator appointments</h3>
-          {[
-            ...data.organization_assignments,
-            ...data.administrative_area_assignments,
-          ].map((a) => (
-            <p key={a.id} className="mt-2 text-sm">
-              {a.is_current ? "Active appointment" : "Previous appointment"}{" "}
-              {a.scope_name} / {new Date(a.started_at).toLocaleDateString()}
-            </p>
-          ))}
-        </section>
-      )}
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No affiliation on file.
+              </p>
+            )}
+          </ProfileSection>
+          {(volunteer || reasons.length > 0 || participationAction) && (
+            <ProfileSection
+              title="Participation requirements"
+              icon={ShieldCheck}
+            >
+              <div className="space-y-4">
+                {volunteer && (
+                  <>
+                    <p className="text-sm">
+                      {data.eligibility.eligible_for_participation
+                        ? "Participation requirements are complete."
+                        : "Some participation requirements need attention."}
+                    </p>
+                    <dl className="space-y-4">
+                      <ProfileField
+                        label="Consent"
+                        value={
+                          data.eligibility.consent_required
+                            ? data.eligibility.consent_status
+                              ? label(data.eligibility.consent_status)
+                              : "Submission needed"
+                            : "Not required under the current policy"
+                        }
+                      />
+                      <ProfileField
+                        label="Organization / Institution approval"
+                        value={
+                          data.eligibility.organization_membership_status
+                            ? label(
+                                data.eligibility.organization_membership_status
+                              )
+                            : "No active affiliation"
+                        }
+                      />
+                    </dl>
+                  </>
+                )}
+                {reasons.length > 0 && (
+                  <ul className="list-disc space-y-1 pl-5 text-sm">
+                    {reasons.map((reason) => (
+                      <li key={reason}>{workflowLabel(reason)}</li>
+                    ))}
+                  </ul>
+                )}
+                {participationAction}
+              </div>
+            </ProfileSection>
+          )}
+          {showAppointments && appointments.length > 0 && (
+            <ProfileSection
+              title="Coordinator appointments"
+              icon={ClipboardList}
+            >
+              <ul className="divide-y">
+                {appointments.map((appointment) => (
+                  <li
+                    key={appointment.id}
+                    className="space-y-1 py-3 first:pt-0 last:pb-0"
+                  >
+                    <p className="text-sm font-medium [overflow-wrap:anywhere]">
+                      {appointment.scope_name}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {appointment.is_current
+                        ? "Active appointment"
+                        : "Previous appointment"}{" "}
+                      - {new Date(appointment.started_at).toLocaleDateString()}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </ProfileSection>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
+
 export function StaffPortfolio({
   kind,
   userId,
+  avatarPath,
+  fallback,
 }: {
   kind: "volunteers" | "coordinators"
   userId: string
+  avatarPath: string
+  fallback?: {
+    name: string
+    email: string
+    fileId?: string | null
+    roles: string[]
+  }
 }) {
   const query = usePortfolio({ kind, userId })
-  return (
-    <section className="space-y-4">
-      <h2 className="font-semibold">Portfolio</h2>
-      {query.isPending ? (
-        <Skeleton className="h-64 w-full" />
-      ) : query.isError ? (
-        <div role="alert">
+  if (query.isPending) return <Skeleton className="h-32 w-full" />
+  if (query.isError)
+    return (
+      <div className="space-y-4">
+        {fallback && (
+          <Card>
+            <CardContent className="flex items-center gap-4">
+              <ReviewAvatar
+                name={fallback.name}
+                fileId={fallback.fileId}
+                path={avatarPath}
+                className="size-16"
+              />
+              <div className="min-w-0 space-y-2">
+                <PageTitle className="[overflow-wrap:anywhere]">
+                  {fallback.name}
+                </PageTitle>
+                <p className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                  {fallback.email}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {fallback.roles.map((role) => (
+                    <Badge variant="secondary" key={role}>
+                      {label(role)}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+        <div role="alert" className="space-y-2">
           <p className="text-sm text-destructive">
             {managementError(query.error)}
           </p>
-          <Button variant="ghost" onClick={() => void query.refetch()}>
+          <Button variant="outline" onClick={() => void query.refetch()}>
             Try again
           </Button>
         </div>
-      ) : (
-        query.data && <PortfolioContent data={query.data} />
-      )}
-    </section>
+      </div>
+    )
+  return (
+    query.data && (
+      <PortfolioContent
+        data={query.data}
+        avatarPath={avatarPath}
+        showAppointments={kind !== "coordinators"}
+      />
+    )
   )
 }

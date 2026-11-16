@@ -30,7 +30,6 @@ DETAIL_FIELDS = (
 
 
 class OrganizationDetailsInput(Input):
-    registration_number: str | None = Field(None, min_length=1, max_length=100)
     year_of_establishment: int | None = Field(None, ge=1000, le=9999, strict=True)
     acronym: str | None = Field(None, min_length=1, max_length=50)
     website_url: str | None = Field(None, min_length=1, max_length=2048)
@@ -47,7 +46,6 @@ class OrganizationDetailsInput(Input):
         "vision",
         "mission",
         "registration_exemption_reason",
-        "registration_number",
         "name",
         "organization_name",
         check_fields=False,
@@ -90,7 +88,6 @@ class OrganizationDetailsInput(Input):
         status = self.registration_status
         certificate = self.registration_certificate_file_id
         reason = self.registration_exemption_reason
-        number = self.registration_number
         errors: list[InitErrorDetails] = []
 
         def invalid(field: str, message: str) -> None:
@@ -119,11 +116,6 @@ class OrganizationDetailsInput(Input):
                 invalid(
                     "registration_certificate_file_id",
                     "A certificate is only accepted for registered records.",
-                )
-            if number is not None:
-                invalid(
-                    "registration_number",
-                    "A registration number is only accepted for registered records.",
                 )
             if status == "EXEMPT" and not reason:
                 invalid(

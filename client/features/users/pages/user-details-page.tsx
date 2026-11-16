@@ -1,13 +1,16 @@
 "use client"
 
+import { useState } from "react"
 import { toast } from "sonner"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { ArrowLeft, Mail } from "lucide-react"
+import { ArrowLeft, Mail, Pencil, ShieldCheck, UserRound } from "lucide-react"
 
 import { PageTitle } from "@/components/page-title"
+import { ProfileField, ProfileSection } from "@/components/profile-section"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
@@ -24,6 +27,7 @@ import { userQueryKeys } from "@/features/users/api/query-keys"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 
 export function UserDetailsPage() {
+  const [editing, setEditing] = useState(false)
   const access = usePermissions()
   const canEdit = access.can(["users.update", "roles.assign"])
   const router = useRouter()
@@ -71,7 +75,7 @@ export function UserDetailsPage() {
       <main
         role="status"
         aria-label="Loading user account"
-        className="mx-auto w-full max-w-[956px] space-y-5 p-5 sm:p-7"
+        className="mx-auto w-full max-w-[1150px] space-y-5 p-5 sm:p-7 lg:p-8"
       >
         <Skeleton className="h-8 w-20" />
         <div className="flex items-center gap-3">
@@ -146,34 +150,33 @@ export function UserDetailsPage() {
   }
 
   const accountStatusControl = (
-    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
-      <div className="min-w-0">
-        <p className="text-sm font-semibold">Account status</p>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+    <ProfileSection title="Account status" icon={ShieldCheck}>
+      <div className="space-y-4">
+        <p className="text-sm leading-relaxed text-muted-foreground">
           Disabling the account immediately prevents the user from logging in.
         </p>
+        <div className="flex items-center justify-between gap-4">
+          <UserStatusBadge status={currentUser.status} />
+          {access.can(
+            currentUser.status === "ACTIVE"
+              ? "users.deactivate"
+              : "users.activate"
+          ) && (
+            <Switch
+              checked={currentUser.status === "ACTIVE"}
+              onCheckedChange={changeStatus}
+              disabled={statusMutation.isPending}
+              aria-label="User account active status"
+              className="shrink-0"
+            />
+          )}
+        </div>
       </div>
-      <div className="flex shrink-0 items-center gap-4">
-        <UserStatusBadge status={currentUser.status} />
-        {access.can(
-          currentUser.status === "ACTIVE"
-            ? "users.deactivate"
-            : "users.activate"
-        ) && (
-          <Switch
-            checked={currentUser.status === "ACTIVE"}
-            onCheckedChange={changeStatus}
-            disabled={statusMutation.isPending}
-            aria-label="User account active status"
-            className="shrink-0"
-          />
-        )}
-      </div>
-    </div>
+    </ProfileSection>
   )
 
   return (
-    <main className="mx-auto w-full max-w-[956px] p-5 sm:p-7">
+    <main className="mx-auto w-full max-w-[1150px] min-w-0 p-5 sm:p-7 lg:p-8">
       <div className="mb-6">
         <Button
           variant="outline"
@@ -184,98 +187,86 @@ export function UserDetailsPage() {
           <ArrowLeft className="size-4" /> Back
         </Button>
         <Card>
-          <CardContent className="flex items-center gap-4">
-            <ReviewAvatar
-              size="lg"
-              name={user.fullName}
-              fileId={user.avatarFileId}
-              path={`/api/v1/users/${encodeURIComponent(user.id)}/avatar-url`}
-            />
-            <div className="min-w-0">
-              <PageTitle>{user.fullName}</PageTitle>
-              <p className="mt-1 text-sm break-words text-muted-foreground">
-                {user.email} · {user.role}
-              </p>
+          <CardContent className="flex min-w-0 flex-col gap-5 md:flex-row md:items-center md:justify-between">
+            <div className="flex min-w-0 items-start gap-4">
+              <ReviewAvatar
+                className="size-16"
+                name={user.fullName}
+                fileId={user.avatarFileId}
+                path={`/api/v1/users/${encodeURIComponent(user.id)}/avatar-url`}
+              />
+              <div className="min-w-0">
+                <PageTitle>{user.fullName}</PageTitle>
+                <p className="mt-1 text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                  {user.email}
+                </p>
+                {user.role && (
+                  <Badge variant="secondary" className="mt-3">
+                    {user.role}
+                  </Badge>
+                )}
+              </div>
             </div>
+            {!editing && (
+              <div className="flex flex-wrap items-center gap-2">
+                <DeleteUserButton
+                  user={currentUser}
+                  onDeleted={() => router.replace("/dashboard/users")}
+                />
+                {user.apiStatus !== "DEACTIVATED" &&
+                  access.can(
+                    user.apiStatus === "PENDING"
+                      ? "users.resend_invitation"
+                      : "users.send_recovery_link"
+                  ) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      loading={resendMutation.isPending}
+                      onClick={resendInvitation}
+                      disabled={resendMutation.isPending}
+                    >
+                      <Mail className="size-4" />
+                      {user.apiStatus === "ACTIVE" ||
+                      user.apiStatus === "SUSPENDED"
+                        ? "Send recovery link"
+                        : "Resend invitation"}
+                    </Button>
+                  )}
+                {canEdit && (
+                  <Button type="button" onClick={() => setEditing(true)}>
+                    <Pencil className="size-4" /> Edit
+                  </Button>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      <Card>
-        <CardContent>
-          {canEdit ? (
-            <UserForm
-              mode="edit"
-              user={currentUser}
-              showHeader={false}
-              showActions={false}
-              formId="user-detail-form"
-              statusControl={accountStatusControl}
-            />
-          ) : (
-            <div className="space-y-5">
-              <h2 className="text-base font-semibold">Account details</h2>
-              <dl className="grid gap-5 sm:grid-cols-2">
-                {Object.entries({
-                  "Full name": user.fullName,
-                  Email: user.email,
-                  Username: user.username,
-                  Role: user.role,
-                }).map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-sm text-muted-foreground">{label}</dt>
-                    <dd className="mt-1 text-sm">{value || "—"}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="mt-5">{accountStatusControl}</div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
-        <DeleteUserButton
+      {canEdit && editing ? (
+        <UserForm
+          mode="edit"
           user={currentUser}
-          onDeleted={() => router.replace("/dashboard/users")}
+          showHeader={false}
+          formId="user-detail-form"
+          statusControl={accountStatusControl}
+          onCancel={() => setEditing(false)}
+          onSaved={() => setEditing(false)}
         />
-        {user.apiStatus !== "DEACTIVATED" &&
-          access.can(
-            user.apiStatus === "PENDING"
-              ? "users.resend_invitation"
-              : "users.send_recovery_link"
-          ) && (
-            <Button
-              type="button"
-              variant="outline"
-              loading={resendMutation.isPending}
-              onClick={resendInvitation}
-              disabled={resendMutation.isPending}
-              className="gap-2"
-            >
-              <Mail className="size-4" />{" "}
-              {user.apiStatus === "ACTIVE" || user.apiStatus === "SUSPENDED"
-                ? "Send recovery link"
-                : "Resend invitation"}
-            </Button>
-          )}
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<Link href="/dashboard/users" />}
-        >
-          {canEdit ? "Cancel" : "Back to users"}
-        </Button>
-        {canEdit && (
-          <Button
-            type="submit"
-            form="user-detail-form"
-            disabled={apiUserQuery.isFetching}
-            className="bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover"
-          >
-            Save Changes
-          </Button>
-        )}
-      </div>
+      ) : (
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <ProfileSection title="Account details" icon={UserRound}>
+            <dl className="grid gap-5 sm:grid-cols-2">
+              <ProfileField label="First name" value={user.firstName} />
+              <ProfileField label="Middle name" value={user.middleName} />
+              <ProfileField label="Last name" value={user.lastName} />
+              <ProfileField label="Username" value={user.username} />
+            </dl>
+          </ProfileSection>
+          {accountStatusControl}
+        </div>
+      )}
     </main>
   )
 }

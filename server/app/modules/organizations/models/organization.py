@@ -12,7 +12,6 @@ from sqlalchemy import (
     String,
     Text,
     func,
-    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,7 +27,6 @@ class Organization(OrganizationDetails, IdentityTimestamps, Base):
         ForeignKey("organization_types.id", ondelete="RESTRICT")
     )
     name: Mapped[str] = mapped_column(String(255))
-    registration_number: Mapped[str | None] = mapped_column(String(100))
     email: Mapped[str | None] = mapped_column(String(255))
     phone: Mapped[str | None] = mapped_column(String(30))
     location_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -83,12 +81,6 @@ class Organization(OrganizationDetails, IdentityTimestamps, Base):
             func.lower(func.btrim(name)),
             unique=True,
             postgresql_nulls_not_distinct=True,
-        ),
-        Index(
-            "uq_organizations_registration",
-            func.lower(func.btrim(registration_number)),
-            unique=True,
-            postgresql_where=text("registration_number IS NOT NULL"),
         ),
         Index(
             "ix_organizations_status_location_type",

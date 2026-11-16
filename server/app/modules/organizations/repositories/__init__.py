@@ -33,7 +33,6 @@ async def duplicate(
     name: str,
     type_id: uuid.UUID,
     location_id: uuid.UUID | None,
-    registration: str | None,
     *,
     exclude: uuid.UUID | None = None,
     country_id: uuid.UUID | None = None,
@@ -44,11 +43,6 @@ async def duplicate(
         & (Organization.location_id == location_id)
         & (func.lower(func.btrim(Organization.name)) == name.strip().lower())
     ]
-    if registration:
-        conditions.append(
-            func.lower(func.btrim(Organization.registration_number))
-            == registration.strip().lower()
-        )
     stmt = select(Organization).where(or_(*conditions))
     if exclude:
         stmt = stmt.where(Organization.id != exclude)

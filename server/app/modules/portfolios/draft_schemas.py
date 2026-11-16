@@ -54,7 +54,7 @@ class OrganizationDraftFields(Input):
     organizationPhone: str = Field("", max_length=30)
     organizationPhoneCountry: str = "BT"
     organizationLogoFileId: str = Field("", max_length=36)
-    referenceNumber: str = Field("", max_length=100)
+    referenceNumber: str = Field("", max_length=100, exclude=True)
     applicationMessageHtml: str = Field("", max_length=12000)
     organizationYearOfEstablishment: str = Field("", max_length=4)
     organizationAcronym: str = Field("", max_length=50)

@@ -1,12 +1,13 @@
 "use client"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { StaffPortfolio } from "@/features/portfolios/components/portfolio-content"
-import { UsersRound } from "lucide-react"
+import { ArrowLeft, UsersRound } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
@@ -92,7 +93,7 @@ function CoordinatorList() {
   }
   if (selected)
     return (
-      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
+      <main className="mx-auto w-full max-w-[1150px] min-w-0 p-5 sm:p-7 lg:p-8">
         <CoordinatorDetails id={selected} onClose={() => setSelected("")} />
       </main>
     )
@@ -272,17 +273,20 @@ function CoordinatorList() {
 function AssignmentRecord({
   assignment,
   showTarget = true,
+  flat = false,
 }: {
   assignment: Assignment
   showTarget?: boolean
+  flat?: boolean
 }) {
   const access = usePermissions(),
     mutation = useEndAssignment(),
     [confirm, setConfirm] = useState(false)
   const area = Boolean(assignment.administrative_area_id)
   return (
-    <div className="space-y-3 rounded-lg border p-4">
+    <div className={flat ? "space-y-3" : "space-y-3 rounded-lg border p-4"}>
       <DetailFields
+        surface={flat ? "plain" : undefined}
         fields={[
           [
             "Role",
@@ -375,49 +379,53 @@ function CoordinatorDetails({
   const query = useCoordinator(id),
     row = query.data
   return (
-    <RecordPage
-      title={row?.user.username ?? "Coordinator Details"}
-      description="Current roles and complete assignment history."
-      onClose={onClose}
-    >
+    <section className="space-y-6" aria-label="Coordinator portfolio">
+      <Button variant="outline" onClick={onClose}>
+        <ArrowLeft /> Back
+      </Button>
       <QueryState
         loading={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
       >
         {row && (
-          <div className="space-y-5">
-            <StaffPortfolio kind="coordinators" userId={id} />
-            <Person
-              name={row.user.username}
-              email={row.user.email}
-              avatar={
-                <ReviewAvatar
-                  name={row.user.username}
-                  fileId={row.user.avatar_file_id}
-                  path={`/api/v1/admin/coordinators/${encodeURIComponent(row.user.id)}/avatar-url`}
-                />
-              }
+          <div className="space-y-6">
+            <StaffPortfolio
+              kind="coordinators"
+              userId={id}
+              avatarPath={`/api/v1/admin/coordinators/${encodeURIComponent(row.user.id)}/avatar-url`}
+              fallback={{
+                name: row.user.username,
+                email: row.user.email,
+                fileId: row.user.avatar_file_id,
+                roles: row.roles,
+              }}
             />
-            <DetailFields
-              fields={[["Roles", row.roles.map(workflowLabel).join(", ")]]}
-            />
-            {[
-              ...row.organization_assignments,
-              ...row.administrative_area_assignments,
-            ].map((assignment) => (
-              <AssignmentRecord key={assignment.id} assignment={assignment} />
-            ))}
-            {!row.organization_assignments.length &&
-              !row.administrative_area_assignments.length && (
-                <p className="text-sm text-muted-foreground">
-                  No assignments were returned.
-                </p>
-              )}
+            <section className="space-y-4" aria-label="Coordinator assignments">
+              <h2 className="text-base font-semibold">
+                Coordinator assignments
+              </h2>
+              {[
+                ...row.organization_assignments,
+                ...row.administrative_area_assignments,
+              ].map((assignment) => (
+                <Card key={assignment.id}>
+                  <CardContent>
+                    <AssignmentRecord assignment={assignment} flat />
+                  </CardContent>
+                </Card>
+              ))}
+              {!row.organization_assignments.length &&
+                !row.administrative_area_assignments.length && (
+                  <p className="text-sm text-muted-foreground">
+                    No assignments were returned.
+                  </p>
+                )}
+            </section>
           </div>
         )}
       </QueryState>
-    </RecordPage>
+    </section>
   )
 }
 export function OrganizationAssignments({

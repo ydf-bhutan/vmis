@@ -4,7 +4,6 @@ import type { PaginationParams } from "@/lib/api/types"
 export type Organization = RegisteredOrganization &
   RecordMetadata & {
     status: "ACTIVE" | "SUSPENDED" | "ARCHIVED"
-    registration_number: string | null
     email: string | null
     phone: string | null
     latitude: string | number | null

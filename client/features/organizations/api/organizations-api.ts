@@ -44,7 +44,7 @@ export const changeOrganizationStatus = async ({
   action,
 }: {
   id: string
-  action: "activate" | "suspend" | "archive"
+  action: "activate" | "suspend"
 }) =>
   (
     await request<ApiResponse<Organization>>(
@@ -52,3 +52,8 @@ export const changeOrganizationStatus = async ({
       { method: "POST" }
     )
   ).data
+export const deleteOrganization = async (id: string) => {
+  await request<ApiResponse<null>>(`${base}/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  })
+}

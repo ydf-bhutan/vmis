@@ -223,7 +223,6 @@ export function OwnOrganizationRequestPage({
                   {[
                     ["Contact email", row.email],
                     ["Contact number", row.phone],
-                    ["Registration number", row.registration_number],
                   ].map(([label, value]) => (
                     <div key={label}>
                       <dt className="text-muted-foreground">{label}</dt>
@@ -388,7 +387,6 @@ function RevisionLoader({
     organizationEmail: row.email ?? "",
     organizationPhone: row.phone ?? "",
     organizationPhoneCountry: countryForPhone(row.phone ?? ""),
-    referenceNumber: row.registration_number ?? "",
     requestLocation: {
       country: countryId,
       countryCode: country.data?.iso2 ?? path.data?.country.iso2 ?? "",

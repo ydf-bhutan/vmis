@@ -10,9 +10,79 @@ from alembic.operations import Operations
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from app.modules.coordinators.models import CoordinatorApplicationDraft
+from app.modules.portfolios.models import ProfileSetupDraft
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
+
+
+async def test_registration_number_removal_migration_preserves_other_draft_data(
+    workflow,
+):
+    w = workflow
+    organization = await flows.organization(w, "Migration institution")
+    profile = ProfileSetupDraft(
+        user_id=w["users"]["applicant"],
+        data={"organization": {"referenceNumber": "old", "organizationName": "Kept"}},
+    )
+    coordinator = CoordinatorApplicationDraft(
+        applicant_user_id=w["users"]["applicant"],
+        kind="cluster",
+        data={"referenceNumber": "old", "organizationName": "Kept"},
+    )
+    w["db"].add_all([profile, coordinator])
+    await w["db"].flush()
+    path = (
+        Path(__file__).resolve().parents[3]
+        / "alembic/versions/20261116_0096_remove_organization_registration_number.py"
+    )
+    spec = importlib.util.spec_from_file_location("registration_number_removal", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    def exercise(db):
+        connection = db.connection()
+        for table in ("organizations", "organization_registration_requests"):
+            connection.execute(
+                text(f"ALTER TABLE {table} ADD COLUMN registration_number varchar(100)")
+            )
+        connection.execute(
+            text(
+                "CREATE UNIQUE INDEX uq_organizations_registration ON organizations (lower(btrim(registration_number))) WHERE registration_number IS NOT NULL"
+            )
+        )
+        connection.execute(
+            text("UPDATE organizations SET registration_number='OLD-001' WHERE id=:id"),
+            {"id": uuid.UUID(organization["id"])},
+        )
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.upgrade()
+        assert (
+            connection.execute(
+                text(
+                    "SELECT count(*) FROM information_schema.columns WHERE table_name IN ('organizations', 'organization_registration_requests') AND column_name = 'registration_number'"
+                )
+            ).scalar_one()
+            == 0
+        )
+        assert connection.execute(
+            text("SELECT data FROM profile_setup_drafts WHERE id=:id"),
+            {"id": profile.id},
+        ).scalar_one()["organization"] == {"organizationName": "Kept"}
+        assert connection.execute(
+            text("SELECT data FROM coordinator_application_drafts WHERE id=:id"),
+            {"id": coordinator.id},
+        ).scalar_one() == {"organizationName": "Kept"}
+        assert (
+            connection.execute(
+                text("SELECT name FROM organizations WHERE id=:id"),
+                {"id": uuid.UUID(organization["id"])},
+            ).scalar_one()
+            == "Migration institution"
+        )
+
+    await w["db"].run_sync(exercise)
 
 
 async def test_drafts_preserve_full_length_unicode_vision_and_mission(workflow):
@@ -62,7 +132,6 @@ async def test_exempt_draft_omits_stale_registration_fields_and_blank_optional_d
                 "organizationType": w["type"],
                 "registrationStatus": "EXEMPT",
                 "registrationExemptionReason": "Government institution",
-                "referenceNumber": "STALE-001",
                 "organizationYearOfEstablishment": "   ",
                 "organizationVision": "  ",
                 "requestLocation": {
@@ -88,7 +157,7 @@ async def test_exempt_draft_omits_stale_registration_fields_and_blank_optional_d
     )[0]
     assert request["registration_status"] == "EXEMPT"
     assert request["registration_certificate_file_id"] is None
-    assert request["registration_number"] is None
+    assert "registration_number" not in request
     assert request["year_of_establishment"] is None
     assert request["vision"] is None
 
@@ -106,7 +175,6 @@ async def test_registered_request_approval_preserves_profile_and_private_certifi
         "location_id": w["area"],
         "registration_status": "REGISTERED",
         "registration_certificate_file_id": certificate,
-        "registration_number": "TEST-001",
         "year_of_establishment": 2000,
         "acronym": "PI",
         "website_url": "https://example.org/",
@@ -139,7 +207,6 @@ async def test_registered_request_approval_preserves_profile_and_private_certifi
         "vision",
         "mission",
         "registration_status",
-        "registration_number",
         "registration_certificate_file_id",
     ):
         assert official[key] == payload[key]
@@ -223,7 +290,6 @@ async def test_profile_draft_restores_and_submits_new_organization_details(workf
         "organizationVision": "Vision from draft",
         "organizationMission": "Mission from draft",
         "registrationStatus": "REGISTERED",
-        "referenceNumber": "DRAFT-001",
         "requestLocation": {
             "country": country,
             "countryCode": "BT",
@@ -301,6 +367,16 @@ async def test_migration_preserves_legacy_registration_numbers_and_supporting_fi
                 connection.execute(
                     text(f"ALTER TABLE {table} DROP COLUMN {field} CASCADE")
                 )
+        connection.execute(
+            text(
+                "ALTER TABLE organizations ADD COLUMN registration_number varchar(100)"
+            )
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE organization_registration_requests ADD COLUMN registration_number varchar(100)"
+            )
+        )
         connection.execute(
             text(
                 "UPDATE organizations SET registration_number='HISTORICAL-001' WHERE id=:id"

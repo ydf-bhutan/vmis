@@ -37,7 +37,6 @@ export async function submitOrganization(
             "logo_file_id",
             "email",
             "phone",
-            "registration_number",
             "registration_certificate_file_id",
             "registration_status",
             "registration_exemption_reason",

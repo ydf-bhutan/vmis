@@ -6,24 +6,22 @@ import {
   organizationDetailsPayload,
 } from "./details"
 
-const base = { ...emptyOrganizationDetails, referenceNumber: "" }
+const base = { ...emptyOrganizationDetails }
 
 describe("Organization / Institution registration details", () => {
-  it("omits stale certificate and number when the status no longer requires registration", () => {
+  it("omits a stale certificate when the status no longer requires registration", () => {
     expect(
       organizationDetailsPayload(
         {
           ...base,
           registrationStatus: "EXEMPT",
           registrationExemptionReason: "Government institution",
-          referenceNumber: "STALE-001",
         },
         "previous-certificate"
       )
     ).toMatchObject({
       registration_status: "EXEMPT",
       registration_exemption_reason: "Government institution",
-      registration_number: null,
       registration_certificate_file_id: null,
     })
   })

@@ -53,14 +53,12 @@ const detailsShape = {
       "Select the registration status."
     ),
   registrationExemptionReason: z.string(),
-  referenceNumber: z.string(),
 }
 
 function registrationRules(
   value: {
     registrationStatus: string
     registrationExemptionReason: string
-    referenceNumber: string
   },
   context: z.RefinementCtx
 ) {
@@ -73,18 +71,6 @@ function registrationRules(
         context.addIssue({
           code: "custom",
           path: ["registrationExemptionReason"],
-          message: issue.message,
-        })
-  }
-  if (value.registrationStatus === "REGISTERED") {
-    const result = optionalOrganizationText(100).safeParse(
-      value.referenceNumber
-    )
-    if (!result.success)
-      for (const issue of result.error.issues)
-        context.addIssue({
-          code: "custom",
-          path: ["referenceNumber"],
           message: issue.message,
         })
   }

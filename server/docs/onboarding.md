@@ -98,8 +98,9 @@ delivery uses the configured worker and SMTP mailbox.
 Public `/organizations` supports active discovery by type/location/name; get-by-ID
 also restricts to ACTIVE organizations. Public organization responses contain
 organization contact/address fields, without applicant or reviewer identities.
-Admin manages types and organizations through explicit activate/suspend/archive
-actions. ARCHIVED is terminal; proposals remain separate from official organizations.
+Admin manages organizations through activate, suspend and permission-gated permanent
+deletion. Deletion rejects records referenced by current or historical workflows;
+existing archived records remain readable. Proposals remain separate from official organizations.
 
 Proposal workflow:
 

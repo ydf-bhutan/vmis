@@ -49,8 +49,8 @@ def detail_constraints(prefix: str) -> tuple[CheckConstraint | Index, ...]:
         ),
         CheckConstraint(
             "COALESCE((registration_status = 'REGISTERED' AND registration_certificate_file_id IS NOT NULL AND registration_exemption_reason IS NULL) OR "
-            "(registration_status = 'EXEMPT' AND registration_certificate_file_id IS NULL AND registration_number IS NULL AND registration_exemption_reason IS NOT NULL AND length(btrim(registration_exemption_reason)) > 0) OR "
-            "(registration_status = 'NOT_REGISTERED' AND registration_certificate_file_id IS NULL AND registration_number IS NULL AND registration_exemption_reason IS NULL) OR "
+            "(registration_status = 'EXEMPT' AND registration_certificate_file_id IS NULL AND registration_exemption_reason IS NOT NULL AND length(btrim(registration_exemption_reason)) > 0) OR "
+            "(registration_status = 'NOT_REGISTERED' AND registration_certificate_file_id IS NULL AND registration_exemption_reason IS NULL) OR "
             "(registration_status IS NULL AND registration_certificate_file_id IS NULL AND registration_exemption_reason IS NULL), false)",
             name=f"ck_{prefix}_registration_evidence",
         ),

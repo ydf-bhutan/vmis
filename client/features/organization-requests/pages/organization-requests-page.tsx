@@ -372,7 +372,6 @@ export function OrganizationRequestDetails({
                   <DetailFields
                     surface="plain"
                     fields={[
-                      ["Registration number", row.registration_number],
                       ["Email", row.email],
                       ["Phone", row.phone],
                       [

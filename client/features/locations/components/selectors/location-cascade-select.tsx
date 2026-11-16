@@ -29,6 +29,7 @@ export type LocationCascadeSelectProps = {
   layout?: "stack" | "grid"
   showPath?: boolean
   className?: string
+  clearMode?: "button" | "option"
 }
 function CascadeLevel({
   countryId,
@@ -39,6 +40,7 @@ function CascadeLevel({
   disabled,
   required,
   allowedTypeCodes,
+  clearMode,
   onChange,
 }: {
   countryId: string
@@ -49,6 +51,7 @@ function CascadeLevel({
   disabled?: boolean
   required?: boolean
   allowedTypeCodes?: string[]
+  clearMode: "button" | "option"
   onChange: (path: LocationSummary[]) => void
 }) {
   const [page, setPage] = useState(1)
@@ -117,6 +120,10 @@ function CascadeLevel({
             : "Select a location"
         }
         onChange={(id) => {
+          if (id === "__clear_location__") {
+            onChange(path.slice(0, index))
+            return
+          }
           const ids = nextCascadePath(
             path.map((row) => row.id),
             index,
@@ -130,15 +137,20 @@ function CascadeLevel({
             )
           )
         }}
-        options={selectedRows.map((row) => ({
-          value: row.id,
-          label:
-            typeNames.length > 1
-              ? `${row.name} · ${types.find((type) => type.id === row.location_type_id)?.name ?? "Location"}`
-              : row.name,
-        }))}
+        options={[
+          ...(clearMode === "option" && current
+            ? [{ value: "__clear_location__", label: "Clear selection" }]
+            : []),
+          ...selectedRows.map((row) => ({
+            value: row.id,
+            label:
+              typeNames.length > 1
+                ? `${row.name} · ${types.find((type) => type.id === row.location_type_id)?.name ?? "Location"}`
+                : row.name,
+          })),
+        ]}
       />
-      {current && (
+      {current && clearMode === "button" && (
         <Button
           type="button"
           size="sm"
@@ -183,6 +195,7 @@ export function LocationCascadeSelect({
   layout = "stack",
   showPath = true,
   className,
+  clearMode = "button",
 }: LocationCascadeSelectProps) {
   const hierarchy = useCountryHierarchy(countryId),
     existingPath = useLocationPath(value ?? "")
@@ -287,6 +300,7 @@ export function LocationCascadeSelect({
                         ))
                     }
                     allowedTypeCodes={allowedTypeCodes}
+                    clearMode={clearMode}
                     onChange={change}
                   />
                 )

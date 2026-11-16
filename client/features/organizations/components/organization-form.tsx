@@ -6,6 +6,9 @@ import { RegistrationField } from "@/features/registration/components/registrati
 import { DocumentUpload } from "@/features/registration/components/document-upload"
 import { uploadRegistrationCertificate } from "../api/registration-certificates-api"
 import { OrganizationProfileFields } from "./organization-profile-fields"
+import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
+import { ArrowRight, Building2, Check } from "lucide-react"
+import { cn } from "@/lib/utils"
 import {
   organizationDetailsDraft,
   organizationDetailsPayload,
@@ -14,6 +17,7 @@ import {
 } from "../types/details"
 import { OrganizationLogoUpload } from "./organization-logo"
 import { useLocationPath } from "@/features/locations/hooks/use-public-locations"
+import { LocationCascadeSelect } from "@/features/locations/components/selectors/location-cascade-select"
 import type { LocationSummary } from "@/features/locations/types"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
@@ -29,16 +33,39 @@ import {
 } from "../schemas/organization-schema"
 import type { Organization } from "../types/organization"
 import { useSaveOrganization } from "../hooks/use-organizations"
-import {
-  RecordPage,
-  QueryState,
-} from "@/features/management/components/workflow-ui"
+import { QueryState } from "@/features/management/components/workflow-ui"
 import {
   AdminTypeChoice,
   OrganizationTypeChoice,
-  LocationFilter,
 } from "@/features/management/components/management-selectors"
 import { managementError } from "@/features/management/lib/workflow"
+const steps = ["Details", "Registration", "Address and logo"] as const
+const stepFields = [
+  [
+    "name",
+    "organization_type_id",
+    "email",
+    "phone",
+    "organizationAcronym",
+    "organizationYearOfEstablishment",
+    "organizationWebsite",
+    "organizationVision",
+    "organizationMission",
+  ],
+  [
+    "registrationStatus",
+    "registrationExemptionReason",
+    "registrationCertificate",
+  ],
+  [
+    "country_id",
+    "location_id",
+    "organizationLogoFileId",
+    "latitude",
+    "longitude",
+  ],
+] as const
+
 export function OrganizationForm({
   organization,
   onClose,
@@ -47,6 +74,8 @@ export function OrganizationForm({
   onClose: () => void
 }) {
   const auth = useCurrentUser()
+  const [step, setStep] = useState(0)
+  const stepHeading = useRef<HTMLHeadingElement>(null)
   const [certificateFile, setCertificateFile] = useState<File | null>(null)
   const [certificateId, setCertificateId] = useState(
     organization?.registration_certificate_file_id ?? null
@@ -54,7 +83,6 @@ export function OrganizationForm({
   const [uploadingCertificate, setUploadingCertificate] = useState(false)
   const [details, setDetails] = useState({
     ...organizationDetailsDraft(organization ?? {}),
-    referenceNumber: organization?.registration_number ?? "",
   })
   const [logoBusy, setLogoBusy] = useState(false)
   const [logoId, setLogoId] = useState(organization?.logo_file_id ?? "")
@@ -109,13 +137,22 @@ export function OrganizationForm({
   }
   function showErrors(next: Record<string, string>) {
     setErrors(next)
-    focusFormError(next)
+    let focusErrors = next
+    const firstStep = stepFields.findIndex((names) =>
+      names.some((name) => name in next)
+    )
+    if (firstStep >= 0) {
+      setStep(firstStep)
+      focusErrors = Object.fromEntries(
+        Object.entries(next).filter(([name]) =>
+          (stepFields[firstStep] as readonly string[]).includes(name)
+        )
+      )
+    }
+    focusFormError(focusErrors)
   }
-  async function submit(event: React.FormEvent) {
-    event.preventDefault()
-    if (mutation.isPending || logoBusy || uploadingCertificate || lock.current)
-      return
-    const detailErrors = {
+  function allErrors() {
+    return {
       ...metadataErrors(),
       ...organizationDetailsErrors(details),
       ...organizationCertificateErrors(
@@ -124,6 +161,33 @@ export function OrganizationForm({
         certificateId
       ),
     }
+  }
+  function nextStep() {
+    const currentErrors = Object.fromEntries(
+      Object.entries(allErrors()).filter(([name]) =>
+        (stepFields[step] as readonly string[]).includes(name)
+      )
+    )
+    if (Object.keys(currentErrors).length) {
+      showErrors(currentErrors)
+      return
+    }
+    setErrors({})
+    goToStep(Math.min(step + 1, steps.length - 1))
+  }
+  function goToStep(next: number) {
+    setStep(next)
+    requestAnimationFrame(() => stepHeading.current?.focus())
+  }
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (mutation.isPending || logoBusy || uploadingCertificate || lock.current)
+      return
+    if (step < steps.length - 1) {
+      nextStep()
+      return
+    }
+    const detailErrors = allErrors()
     if (Object.keys(detailErrors).length) {
       showErrors(detailErrors)
       return
@@ -196,8 +260,42 @@ export function OrganizationForm({
     )
   }
 
+  function profileFields(section: "profile" | "registration") {
+    return (
+      <OrganizationProfileFields
+        section={section}
+        registrationStatus={details.registrationStatus}
+        field={(name, label, props) => (
+          <RegistrationField
+            {...props}
+            optional={!props?.required}
+            validate={(value) =>
+              organizationDetailsErrors({ ...details, [name]: value })[name]
+            }
+            name={name}
+            label={label}
+            value={details[name]}
+            error={errors[name]}
+            onChange={(key, value) => {
+              setDetails((current) => ({ ...current, [key]: value }))
+              setErrors((previous) => {
+                const next = { ...previous }
+                delete next[key]
+                if (key === "registrationStatus") {
+                  delete next.registrationCertificate
+                  delete next.registrationExemptionReason
+                }
+                return next
+              })
+            }}
+          />
+        )}
+      />
+    )
+  }
+
   return (
-    <RecordPage
+    <CatalogEditorSection
       title={
         organization
           ? "Edit Organization / Institution"
@@ -206,137 +304,182 @@ export function OrganizationForm({
       description="Manage organization / institution information and location."
       onClose={onClose}
       pending={mutation.isPending || logoBusy || uploadingCertificate}
+      icon={Building2}
     >
       <form
         onSubmit={(event) => void submit(event)}
         className="space-y-5"
         noValidate
       >
-        <p className="text-sm text-muted-foreground">
-          Fields marked * are required. Other fields are optional.
-        </p>
+        <nav
+          aria-label="Organization / Institution form progress"
+          className="@container rounded-lg border bg-card px-4 py-5 sm:px-6"
+        >
+          <ol className="flex">
+            {steps.map((label, index) => (
+              <li
+                key={label}
+                aria-current={step === index ? "step" : undefined}
+                className="flex min-w-0 flex-1 items-start @md:items-center @md:last:flex-none"
+              >
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold",
+                      index <= step
+                        ? "bg-primary-button text-primary-button-foreground"
+                        : "bg-muted text-muted-foreground"
+                    )}
+                  >
+                    {index < step ? (
+                      <Check className="size-3.5" strokeWidth={2.5} />
+                    ) : (
+                      index + 1
+                    )}
+                  </span>
+                  <span
+                    className={cn(
+                      "text-xs leading-snug @md:text-sm @md:whitespace-nowrap",
+                      index <= step
+                        ? "font-semibold text-primary-text"
+                        : "font-medium text-muted-foreground"
+                    )}
+                  >
+                    <span className="sr-only">
+                      Step {index + 1}
+                      {index < step ? ", completed" : ""}:{" "}
+                    </span>
+                    {label}
+                  </span>
+                </div>
+                {index < steps.length - 1 && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "mx-3 hidden h-px min-w-4 flex-1 @md:block @lg:mx-5",
+                      index < step ? "bg-primary-button" : "bg-border"
+                    )}
+                  />
+                )}
+              </li>
+            ))}
+          </ol>
+        </nav>
+        <h2 ref={stepHeading} className="sr-only" tabIndex={-1}>
+          {steps[step]}
+        </h2>
         <fieldset
           disabled={mutation.isPending || logoBusy || uploadingCertificate}
           className="min-w-0 space-y-4"
         >
-          {textField("name", "Organization / Institution name")}
-          {access.can("organizations.types.manage") ? (
-            <AdminTypeChoice
-              required
-              error={errors.organization_type_id}
-              validate={() => metadataErrors().organization_type_id}
-              value={fields.organization_type_id}
-              onChange={(organization_type_id) => {
-                setFields({ ...fields, organization_type_id })
-                setErrors((current) => {
-                  const next = { ...current }
-                  delete next.organization_type_id
-                  return next
-                })
-              }}
-            />
-          ) : (
-            <OrganizationTypeChoice
-              required
-              error={errors.organization_type_id}
-              validate={() => metadataErrors().organization_type_id}
-              value={fields.organization_type_id}
-              onChange={(organization_type_id) => {
-                setFields({ ...fields, organization_type_id })
-                setErrors((current) => {
-                  const next = { ...current }
-                  delete next.organization_type_id
-                  return next
-                })
-              }}
-            />
-          )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            {textField("email", "Email", "email")}
-            {textField("phone", "Phone", "tel", 30)}
-          </div>
-          <OrganizationProfileFields
-            registrationStatus={details.registrationStatus}
-            field={(name, label, props) => (
-              <RegistrationField
-                {...props}
-                optional={!props?.required}
-                validate={(value) =>
-                  organizationDetailsErrors({ ...details, [name]: value })[name]
-                }
-                name={name}
-                label={label}
-                value={details[name]}
-                error={errors[name]}
-                onChange={(key, value) => {
-                  setDetails((current) => ({ ...current, [key]: value }))
-                  setErrors((previous) => {
-                    const next = { ...previous }
-                    delete next[key]
-                    if (key === "registrationStatus") {
-                      delete next.registrationCertificate
-                      delete next.referenceNumber
-                      delete next.registrationExemptionReason
-                    }
+          <div hidden={step !== 0} className="space-y-4">
+            {textField("name", "Organization / Institution name")}
+            {access.can("organizations.types.manage") ? (
+              <AdminTypeChoice
+                required
+                error={errors.organization_type_id}
+                validate={() => metadataErrors().organization_type_id}
+                value={fields.organization_type_id}
+                onChange={(organization_type_id) => {
+                  setFields({ ...fields, organization_type_id })
+                  setErrors((current) => {
+                    const next = { ...current }
+                    delete next.organization_type_id
+                    return next
+                  })
+                }}
+              />
+            ) : (
+              <OrganizationTypeChoice
+                required
+                error={errors.organization_type_id}
+                validate={() => metadataErrors().organization_type_id}
+                value={fields.organization_type_id}
+                onChange={(organization_type_id) => {
+                  setFields({ ...fields, organization_type_id })
+                  setErrors((current) => {
+                    const next = { ...current }
+                    delete next.organization_type_id
                     return next
                   })
                 }}
               />
             )}
-          />
-          {details.registrationStatus === "REGISTERED" && (
-            <DocumentUpload
-              id={`${id}-registration-certificate`}
-              label="Registration certificate"
-              required
-              file={certificateFile}
-              savedFileName={
-                certificateId ? "Saved registration certificate" : undefined
+            <div className="grid gap-4 sm:grid-cols-2">
+              {textField("email", "Email", "email")}
+              {textField("phone", "Phone", "tel", 30)}
+            </div>
+            {profileFields("profile")}
+          </div>
+          <div hidden={step !== 1} className="space-y-4">
+            {profileFields("registration")}
+            {details.registrationStatus === "REGISTERED" && (
+              <DocumentUpload
+                id={`${id}-registration-certificate`}
+                label="Registration certificate"
+                required
+                file={certificateFile}
+                savedFileName={
+                  certificateId ? "Saved registration certificate" : undefined
+                }
+                onChange={(file) => {
+                  setCertificateFile(file)
+                  setErrors((current) => {
+                    const next = { ...current }
+                    delete next.registrationCertificate
+                    return next
+                  })
+                }}
+                onRemoveSaved={() => {
+                  setCertificateFile(null)
+                  setCertificateId(null)
+                }}
+                error={errors.registrationCertificate}
+                helpText=""
+                disabled={
+                  mutation.isPending || logoBusy || uploadingCertificate
+                }
+              />
+            )}
+          </div>
+          <div hidden={step !== 2} className="space-y-4">
+            <QueryState error={path.error} retry={() => void path.refetch()} />
+            <h3 className="font-medium">
+              Organization / Institution address (optional)
+            </h3>
+            <LocationCascadeSelect
+              value={selectedLocation?.id ?? null}
+              onValueChange={(_, locations) =>
+                setLocation(locations.at(-1) ?? null)
               }
-              onChange={(file) => {
-                setCertificateFile(file)
-                setErrors((current) => {
-                  const next = { ...current }
-                  delete next.registrationCertificate
-                  return next
-                })
-              }}
-              onRemoveSaved={() => {
-                setCertificateFile(null)
-                setCertificateId(null)
-              }}
-              error={errors.registrationCertificate}
-              helpText="Upload a PDF up to 10 MB. Only authorized staff can view this certificate."
+              countryId={
+                country ??
+                organization?.country_id ??
+                path.data?.country.id ??
+                ""
+              }
+              onCountryChange={setCountry}
+              includeCountry
+              layout="grid"
+              clearMode="option"
               disabled={mutation.isPending || logoBusy || uploadingCertificate}
             />
-          )}
-          <QueryState error={path.error} retry={() => void path.refetch()} />
-          <h3 className="font-medium">
-            Organization / Institution address (optional)
-          </h3>
-          <LocationFilter
-            value={selectedLocation}
-            onChange={setLocation}
-            countryId={
-              country ?? organization?.country_id ?? path.data?.country.id ?? ""
-            }
-            onCountryChange={setCountry}
-            structuredOnly={false}
-          />
-          <OrganizationLogoUpload
-            value={logoId}
-            onChange={setLogoId}
-            onBusyChange={setLogoBusy}
-            disabled={mutation.isPending || logoBusy || uploadingCertificate}
-            path={
-              organization && logoId === organization.logo_file_id
-                ? `/api/v1/organizations/${organization.id}/logo-url`
-                : undefined
-            }
-          />
-          <div className="grid gap-4 sm:grid-cols-2">
-            {textField("latitude", "Latitude", "number")}
-            {textField("longitude", "Longitude", "number")}
+            <OrganizationLogoUpload
+              value={logoId}
+              onChange={setLogoId}
+              onBusyChange={setLogoBusy}
+              disabled={mutation.isPending || logoBusy || uploadingCertificate}
+              path={
+                organization && logoId === organization.logo_file_id
+                  ? `/api/v1/organizations/${organization.id}/logo-url`
+                  : undefined
+              }
+            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              {textField("latitude", "Latitude", "number")}
+              {textField("longitude", "Longitude", "number")}
+            </div>
           </div>
         </fieldset>
         {error && (
@@ -344,7 +487,7 @@ export function OrganizationForm({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button
             type="button"
             variant="outline"
@@ -353,16 +496,32 @@ export function OrganizationForm({
           >
             Cancel
           </Button>
+          {step > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending || logoBusy || uploadingCertificate}
+              onClick={() => goToStep(step - 1)}
+            >
+              Previous
+            </Button>
+          )}
           <Button
             type="submit"
             disabled={mutation.isPending || logoBusy || uploadingCertificate}
           >
             {mutation.isPending || logoBusy || uploadingCertificate
               ? "Saving…"
-              : "Save Organization / Institution"}
+              : step < steps.length - 1
+                ? "Next"
+                : "Save Organization / Institution"}
+            {step < steps.length - 1 &&
+              !mutation.isPending &&
+              !logoBusy &&
+              !uploadingCertificate && <ArrowRight aria-hidden="true" />}
           </Button>
         </div>
       </form>
-    </RecordPage>
+    </CatalogEditorSection>
   )
 }

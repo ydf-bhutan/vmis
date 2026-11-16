@@ -59,8 +59,16 @@ function NavigationSection({
   const active = group.items.some((item) =>
     navigationItemActive(pathname, item)
   )
-  const [chosenOpen, setChosenOpen] = useState<boolean | null>(null)
-  const open = chosenOpen ?? (active || savedOpen === true)
+  const [choice, setChoice] = useState<{
+    pathname: string
+    open: boolean | null
+  }>({ pathname, open: null })
+  if (choice.pathname !== pathname) {
+    setChoice({ pathname, open: null })
+  }
+  const open =
+    (choice.pathname === pathname ? choice.open : null) ??
+    (active || savedOpen === true)
   const Icon = group.icon
   const closeMobile = () => setOpenMobile(false)
 
@@ -111,7 +119,7 @@ function NavigationSection({
     <Collapsible
       open={open}
       onOpenChange={(next) => {
-        setChosenOpen(next)
+        setChoice({ pathname, open: next })
         remember(group.id, next)
       }}
       className="group/navigation-section"
@@ -225,7 +233,7 @@ export function AppSidebar() {
           <SidebarMenu className="gap-1" aria-label="Workspace navigation">
             {groups.map((group) => (
               <NavigationSection
-                key={`${accountId}:${group.id}:${pathname}`}
+                key={`${accountId}:${group.id}`}
                 group={group}
                 pathname={pathname}
                 savedOpen={preferences[group.id]}

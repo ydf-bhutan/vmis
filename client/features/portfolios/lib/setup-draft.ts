@@ -171,7 +171,6 @@ export function initialSetup(data: Portfolio): SetupData {
       organizationEmail: "",
       organizationPhone: "",
       organizationPhoneCountry: "BT",
-      referenceNumber: "",
       applicationMessageHtml: "",
       ...emptyOrganizationDetails,
     },

@@ -10,13 +10,18 @@ import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
 import type { ApiResponse } from "@/lib/api/types"
 import { logoFileError, uploadOrganizationLogo } from "../lib/logo"
+import { cn } from "@/lib/utils"
 
 export function OrganizationLogo({
   fileId,
   path,
+  className,
+  decorative = false,
 }: {
   fileId?: string | null
   path?: string
+  className?: string
+  decorative?: boolean
 }) {
   const auth = useCurrentUser()
   const query = useQuery({
@@ -53,10 +58,13 @@ export function OrganizationLogo({
       src = url.toString()
   } catch {}
   return (
-    <Avatar className="size-16 rounded-lg after:rounded-lg">
+    <Avatar
+      className={cn("size-16 rounded-lg after:rounded-lg", className)}
+      aria-hidden={decorative || undefined}
+    >
       <AvatarImage
         src={src}
-        alt="Organization / Institution logo"
+        alt={decorative ? "" : "Organization / Institution logo"}
         className="rounded-lg object-contain"
         referrerPolicy="no-referrer"
       />
@@ -87,7 +95,7 @@ export function OrganizationLogoUpload({
     [error, setError] = useState("")
   return (
     <div className="space-y-3">
-        <Label htmlFor={id}>Organization / Institution logo (optional)</Label>
+      <Label htmlFor={id}>Organization / Institution logo (optional)</Label>
       <div className="flex flex-wrap items-start gap-4">
         <OrganizationLogo fileId={value} path={path} />
         <div className="min-w-0 flex-1 space-y-2">

@@ -96,7 +96,6 @@ export const initialCoordinatorDraft: CoordinatorDraft = {
   organizationEmail: "",
   organizationPhone: "",
   organizationPhoneCountry: "BT",
-  referenceNumber: "",
   ...emptyOrganizationDetails,
   reason: "",
   experience: "",

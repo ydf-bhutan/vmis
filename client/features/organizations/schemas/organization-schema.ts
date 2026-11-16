@@ -11,7 +11,6 @@ export const organizationMetadataSchema = z.object({
     "Enter an Organization / Institution name."
   ),
   organization_type_id: z.uuid("Select an organization / institution type."),
-  registration_number: optionalText(100),
   year_of_establishment: z
     .number()
     .int()
@@ -62,13 +61,6 @@ export const organizationSchema = organizationMetadataSchema.superRefine(
           code: "custom",
           path: ["registration_certificate_file_id"],
           message: "A certificate is only accepted for registered records.",
-        })
-      if (value.registration_number)
-        context.addIssue({
-          code: "custom",
-          path: ["registration_number"],
-          message:
-            "A registration number is only accepted for registered records.",
         })
     }
     if (

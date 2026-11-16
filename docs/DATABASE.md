@@ -6,6 +6,8 @@ Migration `20261030_0054` replaces `volunteer_profiles` with shared `user_portfo
 
 Async SQLAlchemy models define the current mapped schema; Alembic revisions define how it evolves. [Model registry](../server/app/db/models.py), [Base](../server/app/db/base.py), [sessions](../server/app/db/session.py), [migration environment](../server/alembic/env.py). Use the complete registered metadata and a migrated disposable database to verify schema integrity; a source declaration count does not verify a live database.
 
+Revision `20261116_0096` removes Organization / Institution registration numbers from official records, requests, and saved drafts. It also removes the independent registration-number uniqueness index; normalized name, type, country, and location remain the identity check. This upgrade permanently discards existing numbers and cannot be downgraded: take and verify a backup before applying it, and deploy the matching client and server together.
+
 PostgreSQL/asyncpg is required. Setup documentation recommends PostgreSQL 17; identity indexes use PostgreSQL features such as NULLS NOT DISTINCT (15+). Do not claim compatibility with an arbitrary older server without checking migrations.
 
 ## Entity groups

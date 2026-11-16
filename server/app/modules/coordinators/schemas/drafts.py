@@ -36,7 +36,7 @@ class CoordinatorDraftFields(BaseModel):
     organizationPhone: str = Field("", max_length=30)
     organizationPhoneCountry: str = Field("BT", pattern="^[A-Z]{2}$")
     organizationLogoFileId: str = Field("", max_length=36)
-    referenceNumber: str = Field("", max_length=100)
+    referenceNumber: str = Field("", max_length=100, exclude=True)
     organizationYearOfEstablishment: str = Field("", max_length=4)
     organizationAcronym: str = Field("", max_length=50)
     organizationWebsite: str = Field("", max_length=2048)

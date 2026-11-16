@@ -3,7 +3,8 @@ import { useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { UserRoundPlus } from "lucide-react"
+import { ShieldCheck, UserRound, UserRoundPlus } from "lucide-react"
+import { ProfileSection } from "@/components/profile-section"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -26,6 +27,8 @@ type Props = {
   showActions?: boolean
   formId?: string
   statusControl?: ReactNode
+  onCancel?: () => void
+  onSaved?: () => void
 }
 export function UserForm({
   user,
@@ -34,6 +37,8 @@ export function UserForm({
   showActions = true,
   formId = "account-form",
   statusControl,
+  onCancel,
+  onSaved,
 }: Props) {
   const router = useRouter(),
     client = useQueryClient(),
@@ -77,10 +82,121 @@ export function UserForm({
           : "Account updated."
       )
       if (mode === "create") router.push("/dashboard/users")
+      else onSaved?.()
     },
   })
+  const accountFields = (
+    <>
+      <div className="grid gap-5 sm:grid-cols-3">
+        {(
+          [
+            ["firstName", "First name"],
+            ["middleName", "Middle name"],
+            ["lastName", "Last name"],
+          ] as const
+        ).map(([key, label]) => (
+          <div className="space-y-2" key={key}>
+            <Label htmlFor={`${formId}-${key}`}>
+              {label}
+              {key === "firstName" && " *"}
+            </Label>
+            <Input
+              id={`${formId}-${key}`}
+              value={draft[key]}
+              onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+              required={key === "firstName"}
+              maxLength={100}
+              disabled={mutation.isPending}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor={`${formId}-email`}>Email address *</Label>
+          <Input
+            id={`${formId}-email`}
+            type="email"
+            value={draft.email}
+            onChange={(e) => setDraft({ ...draft, email: e.target.value })}
+            maxLength={255}
+            required
+            disabled={mutation.isPending}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`${formId}-username`}>
+            Username{mode === "edit" ? " *" : " (optional)"}
+          </Label>
+          <Input
+            id={`${formId}-username`}
+            value={draft.username}
+            onChange={(e) => setDraft({ ...draft, username: e.target.value })}
+            minLength={3}
+            maxLength={100}
+            pattern="[A-Za-z0-9_.-]+"
+            required={mode === "edit"}
+            disabled={mutation.isPending}
+          />
+          {mode === "create" && (
+            <p className="text-xs text-muted-foreground">
+              Generated automatically when left blank.
+            </p>
+          )}
+        </div>
+      </div>
+    </>
+  )
+  const roleFields = (
+    <>
+      <Choice
+        label="Assigned role"
+        value={draft.role}
+        onChange={(role) => setDraft({ ...draft, role })}
+        options={[
+          ...(mode === "edit"
+            ? [
+                {
+                  value: KEEP_ROLES,
+                  label: `Keep current roles (${user?.role ?? ""})`,
+                },
+              ]
+            : []),
+          ...(roles.data ?? [])
+            .filter((r) => r.is_active)
+            .map((r) => ({ value: r.id, label: r.name })),
+        ]}
+        disabled={mutation.isPending || roles.isPending || roles.isError}
+      />
+      {roles.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          Roles could not be loaded.{" "}
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => void roles.refetch()}
+          >
+            Try again
+          </Button>
+        </p>
+      )}
+      {mode === "edit" && (
+        <p className="text-sm text-muted-foreground">
+          Changing the email address requires verification again and revokes
+          existing sessions. Selecting a new role replaces the account’s current
+          roles.
+        </p>
+      )}
+    </>
+  )
   return (
-    <div className="mx-auto w-full max-w-[900px] space-y-6">
+    <div
+      className={
+        mode === "edit"
+          ? "w-full space-y-6"
+          : "mx-auto w-full max-w-[900px] space-y-6"
+      }
+    >
       {showHeader && (
         <div>
           <PageTitle icon={UserRoundPlus}>
@@ -112,111 +228,25 @@ export function UserForm({
           mutation.mutate()
         }}
       >
-        {mode === "edit" && (
-          <h2 className="text-base font-semibold">Account details</h2>
-        )}
-        <div className="grid gap-5 sm:grid-cols-3">
-          {(
-            [
-              ["firstName", "First name"],
-              ["middleName", "Middle name"],
-              ["lastName", "Last name"],
-            ] as const
-          ).map(([key, label]) => (
-            <div className="space-y-2" key={key}>
-              <Label htmlFor={`${formId}-${key}`}>
-                {label}
-                {key === "firstName" && " *"}
-              </Label>
-              <Input
-                id={`${formId}-${key}`}
-                value={draft[key]}
-                onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-                required={key === "firstName"}
-                maxLength={100}
-                disabled={mutation.isPending}
-              />
+        {mode === "edit" ? (
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <ProfileSection title="Account details" icon={UserRound}>
+              <div className="space-y-5">{accountFields}</div>
+            </ProfileSection>
+            <div className="min-w-0 space-y-6">
+              <ProfileSection title="Access" icon={ShieldCheck}>
+                <div className="space-y-4">{roleFields}</div>
+              </ProfileSection>
+              {statusControl}
             </div>
-          ))}
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor={`${formId}-email`}>Email address *</Label>
-            <Input
-              id={`${formId}-email`}
-              type="email"
-              value={draft.email}
-              onChange={(e) => setDraft({ ...draft, email: e.target.value })}
-              maxLength={255}
-              required
-              disabled={mutation.isPending}
-            />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor={`${formId}-username`}>
-              Username{mode === "edit" ? " *" : " (optional)"}
-            </Label>
-            <Input
-              id={`${formId}-username`}
-              value={draft.username}
-              onChange={(e) => setDraft({ ...draft, username: e.target.value })}
-              minLength={3}
-              maxLength={100}
-              pattern="[A-Za-z0-9_.-]+"
-              required={mode === "edit"}
-              disabled={mutation.isPending}
-            />
-            {mode === "create" && (
-              <p className="text-xs text-muted-foreground">
-                Generated automatically when left blank.
-              </p>
-            )}
-          </div>
-        </div>
-        {mode === "edit" && (
-          <h2 className="border-t border-border pt-5 text-base font-semibold">
-            Access
-          </h2>
+        ) : (
+          <>
+            {accountFields}
+            {roleFields}
+            {statusControl}
+          </>
         )}
-        <Choice
-          label="Assigned role"
-          value={draft.role}
-          onChange={(role) => setDraft({ ...draft, role })}
-          options={[
-            ...(mode === "edit"
-              ? [
-                  {
-                    value: KEEP_ROLES,
-                    label: `Keep current roles (${user?.role ?? ""})`,
-                  },
-                ]
-              : []),
-            ...(roles.data ?? [])
-              .filter((r) => r.is_active)
-              .map((r) => ({ value: r.id, label: r.name })),
-          ]}
-          disabled={mutation.isPending || roles.isPending || roles.isError}
-        />
-        {roles.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            Roles could not be loaded.{" "}
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => void roles.refetch()}
-            >
-              Try again
-            </Button>
-          </p>
-        )}
-        {mode === "edit" && (
-          <p className="text-sm text-muted-foreground">
-            Changing the email address requires verification again and revokes
-            existing sessions. Selecting a new role replaces the account’s
-            current roles.
-          </p>
-        )}
-        {statusControl}
         {(validation || mutation.isError) && (
           <p role="alert" className="text-sm text-destructive">
             {validation || managementError(mutation.error)}
@@ -227,20 +257,25 @@ export function UserForm({
             <Button
               type="button"
               variant="outline"
-              onClick={() => router.push("/dashboard/users")}
+              onClick={() =>
+                onCancel ? onCancel() : router.push("/dashboard/users")
+              }
               disabled={mutation.isPending}
             >
               Cancel
             </Button>
             <Button
               type="submit"
-              disabled={mutation.isPending || roles.isPending || roles.isError}
+              disabled={
+                mutation.isPending ||
+                (mode === "create" && (roles.isPending || roles.isError))
+              }
             >
               {mutation.isPending
                 ? "Saving…"
                 : mode === "create"
                   ? "Create account"
-                  : "Save changes"}
+                  : "Save Changes"}
             </Button>
           </div>
         )}

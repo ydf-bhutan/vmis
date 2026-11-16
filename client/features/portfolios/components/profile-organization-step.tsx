@@ -72,7 +72,6 @@ export function ProfileOrganizationStep({
       organizationLogoFileId: "",
       organizationEmail: "",
       organizationPhone: "",
-      referenceNumber: "",
       requestLocation: undefined,
     }
   })

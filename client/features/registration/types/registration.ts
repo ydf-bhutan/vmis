@@ -30,7 +30,6 @@ export type OrganizationDraft = OrganizationDetailsDraft & {
   organizationEmail: string
   organizationPhone: string
   organizationPhoneCountry: CountryCode
-  referenceNumber: string
 }
 export type RegistrationDraft = PersonalDraft &
   OrganizationDraft & {

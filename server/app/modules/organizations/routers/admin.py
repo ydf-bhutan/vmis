@@ -262,17 +262,15 @@ async def suspend(
     return {"data": await service.set_status(db, actor, organization_id, "SUSPENDED")}
 
 
-@router.post(
-    "/organizations/{organization_id}/archive",
-    response_model=ApiResponse[OrganizationResponse],
-    summary="POST admin/organizations/{organization_id}/archive",
-    description=operation_description(
-        "/api/v1/admin/organizations/{organization_id}/archive", "POST"
-    ),
+@router.delete(
+    "/organizations/{organization_id}",
+    response_model=ApiResponse[None],
+    summary="Delete an unused Organization / Institution",
 )
-async def archive(
+async def delete(
     organization_id: uuid.UUID,
-    actor: WorkflowActor = Depends(require_actor_permission("organizations.archive")),
+    actor: WorkflowActor = Depends(require_actor_permission("organizations.delete")),
     db: AsyncSession = Depends(get_db),
 ):
-    return {"data": await service.set_status(db, actor, organization_id, "ARCHIVED")}
+    await service.delete(db, actor, organization_id)
+    return {"data": None, "message": "Organization / Institution deleted successfully"}

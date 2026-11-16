@@ -256,15 +256,7 @@ export function OrganizationPicker({
               const type = organizationTypes.find(
                 (item) => item.id === row.organization_type_id
               )?.name
-              const detail = [
-                type,
-
-                row.registration_number
-                  ? `Registration: ${row.registration_number}`
-                  : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")
+              const detail = type ?? ""
               return (
                 <ComboboxItem
                   key={value}

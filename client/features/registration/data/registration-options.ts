@@ -59,7 +59,6 @@ export const initialDraft: RegistrationDraft = {
   organizationEmail: "",
   organizationPhone: "",
   organizationPhoneCountry: "BT",
-  referenceNumber: "",
   ...emptyOrganizationDetails,
   guardianName: "",
   guardianRelationship: "",

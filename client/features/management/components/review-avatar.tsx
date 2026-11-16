@@ -13,11 +13,13 @@ export function ReviewAvatar({
   fileId,
   path,
   size = "default",
+  className,
 }: {
   name: string
   fileId?: string | null
   path: string
   size?: "default" | "lg"
+  className?: string
 }) {
   const viewer = useCurrentUser()
   const avatar = useQuery({
@@ -47,7 +49,7 @@ export function ReviewAvatar({
     }
   }
   return (
-    <Avatar size={size}>
+    <Avatar size={size} className={className}>
       {src && (
         <AvatarImage
           src={src}

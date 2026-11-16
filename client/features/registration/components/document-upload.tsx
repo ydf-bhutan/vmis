@@ -44,6 +44,10 @@ export function DocumentUpload({
   const [checking, setChecking] = useState(false)
   const [fileError, setFileError] = useState<string>()
   const message = fileError ?? error
+  const describedBy =
+    [message && `${id}-error`, helpText && `${id}-help`]
+      .filter(Boolean)
+      .join(" ") || undefined
 
   async function selectFile(files: FileList | null) {
     if (disabled) return
@@ -135,7 +139,7 @@ export function DocumentUpload({
             aria-required={required}
             accept="application/pdf,.pdf"
             aria-invalid={Boolean(message)}
-            aria-describedby={message ? `${id}-error ${id}-help` : `${id}-help`}
+            aria-describedby={describedBy}
             className="hidden"
             onChange={(event) => {
               void selectFile(event.target.files)
@@ -145,7 +149,7 @@ export function DocumentUpload({
             id={`${id}-button`}
             type="button"
             aria-invalid={Boolean(message)}
-            aria-describedby={message ? `${id}-error ${id}-help` : `${id}-help`}
+            aria-describedby={describedBy}
             variant="outline"
             disabled={checking || disabled}
             onClick={() => inputRef.current?.click()}
@@ -196,7 +200,9 @@ export function DocumentUpload({
           </Button>
         </div>
       )}
-      <FieldDescription id={`${id}-help`}>{helpText}</FieldDescription>
+      {helpText && (
+        <FieldDescription id={`${id}-help`}>{helpText}</FieldDescription>
+      )}
       {message && <FieldError id={`${id}-error`}>{message}</FieldError>}
     </Field>
   )
