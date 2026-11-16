@@ -7,8 +7,9 @@ import { useParams, useRouter } from "next/navigation"
 import { ArrowLeft, Mail } from "lucide-react"
 
 import { PageTitle } from "@/components/page-title"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
 import { UserForm } from "@/features/users/components/user-form"
@@ -70,7 +71,7 @@ export function UserDetailsPage() {
       <main
         role="status"
         aria-label="Loading user account"
-        className="mx-auto w-full max-w-[1050px] space-y-5 p-5 sm:p-7 lg:p-10"
+        className="mx-auto w-full max-w-[956px] space-y-5 p-5 sm:p-7"
       >
         <Skeleton className="h-8 w-20" />
         <div className="flex items-center gap-3">
@@ -136,12 +137,6 @@ export function UserDetailsPage() {
   }
 
   const currentUser = user
-  const initials = currentUser.fullName
-    .split(/\s+/)
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase()
   function changeStatus(active: boolean) {
     statusMutation.mutate(active)
   }
@@ -151,84 +146,93 @@ export function UserDetailsPage() {
   }
 
   const accountStatusControl = (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-orange-100 bg-orange-50/80 px-3 py-3 sm:px-4">
+    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
       <div className="min-w-0">
-        <p className="text-sm font-semibold text-orange-800">Account Status</p>
+        <p className="text-sm font-semibold">Account status</p>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          When enabled, the user has active access to the VMIS. Disabling this
-          will immediately revoke their ability to log in.
+          Disabling the account immediately prevents the user from logging in.
         </p>
       </div>
-      <UserStatusBadge status={currentUser.status} />
-      {access.can(
-        currentUser.status === "ACTIVE" ? "users.deactivate" : "users.activate"
-      ) && (
-        <Switch
-          checked={currentUser.status === "ACTIVE"}
-          onCheckedChange={changeStatus}
-          disabled={statusMutation.isPending}
-          aria-label="User account active status"
-          className="shrink-0"
-        />
-      )}
+      <div className="flex shrink-0 items-center gap-4">
+        <UserStatusBadge status={currentUser.status} />
+        {access.can(
+          currentUser.status === "ACTIVE"
+            ? "users.deactivate"
+            : "users.activate"
+        ) && (
+          <Switch
+            checked={currentUser.status === "ACTIVE"}
+            onCheckedChange={changeStatus}
+            disabled={statusMutation.isPending}
+            aria-label="User account active status"
+            className="shrink-0"
+          />
+        )}
+      </div>
     </div>
   )
 
   return (
-    <main className="mx-auto w-full max-w-[1050px] p-5 sm:p-7 lg:p-10">
-      <div className="mb-5">
+    <main className="mx-auto w-full max-w-[956px] p-5 sm:p-7">
+      <div className="mb-6">
         <Button
           variant="outline"
           nativeButton={false}
           render={<Link href="/dashboard/users" />}
-          className="mb-4 gap-2 bg-card"
+          className="mb-6 gap-2"
         >
           <ArrowLeft className="size-4" /> Back
         </Button>
-        <div className="flex items-center gap-3">
-          <Avatar className="size-11">
-            <AvatarFallback className="bg-orange-100 font-medium text-orange-800">
-              {initials}
-            </AvatarFallback>
-          </Avatar>
-          <div>
-            <div className="flex items-center gap-2">
+        <Card>
+          <CardContent className="flex items-center gap-4">
+            <ReviewAvatar
+              size="lg"
+              name={user.fullName}
+              fileId={user.avatarFileId}
+              path={`/api/v1/users/${encodeURIComponent(user.id)}/avatar-url`}
+            />
+            <div className="min-w-0">
               <PageTitle>{user.fullName}</PageTitle>
+              <p className="mt-1 text-sm break-words text-muted-foreground">
+                {user.email} · {user.role}
+              </p>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {user.email} · {user.role}
-            </p>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       </div>
 
-      {canEdit ? (
-        <UserForm
-          mode="edit"
-          user={currentUser}
-          showHeader={false}
-          showActions={false}
-          formId="user-detail-form"
-          statusControl={accountStatusControl}
-        />
-      ) : (
-        <div className="rounded-lg border bg-card p-5">
-          <dl className="grid gap-5 sm:grid-cols-2">
-            {Object.entries({
-              "Full name": user.fullName,
-              Email: user.email,
-              Username: user.username,
-              Role: user.role,
-            }).map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="mt-1 text-sm">{value || "—"}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="mt-5">{accountStatusControl}</div>
-        </div>
-      )}
+      <Card>
+        <CardContent>
+          {canEdit ? (
+            <UserForm
+              mode="edit"
+              user={currentUser}
+              showHeader={false}
+              showActions={false}
+              formId="user-detail-form"
+              statusControl={accountStatusControl}
+            />
+          ) : (
+            <div className="space-y-5">
+              <h2 className="text-base font-semibold">Account details</h2>
+              <dl className="grid gap-5 sm:grid-cols-2">
+                {Object.entries({
+                  "Full name": user.fullName,
+                  Email: user.email,
+                  Username: user.username,
+                  Role: user.role,
+                }).map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-sm text-muted-foreground">{label}</dt>
+                    <dd className="mt-1 text-sm">{value || "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-5">{accountStatusControl}</div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
       <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
         <DeleteUserButton
           user={currentUser}

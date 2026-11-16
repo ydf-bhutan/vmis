@@ -67,6 +67,7 @@ def managed_user_read(user: User) -> ManagedUserRead:
         )
         or None,
         username=user.username,
+        avatar_file_id=profile.profile_image_file_id,
         first_name=profile.first_name,
         middle_name=profile.middle_name,
         last_name=profile.last_name,

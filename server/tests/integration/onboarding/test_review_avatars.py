@@ -186,3 +186,58 @@ async def test_retained_requests_do_not_expose_deleted_user_avatars(workflow):
     await w["db"].commit()
     for path in paths(member, consent):
         assert await flows.call(w, "GET", path, as_user="applicant") is None
+
+
+async def test_directory_avatars_follow_the_owning_directory(workflow):
+    w = workflow
+    await records(w)
+    photo = await avatar(w)
+    volunteer_id = str(w["users"]["volunteer"])
+    coordinator_id = str(w["users"]["applicant"])
+    coordinator_photo = await avatar(w, "applicant")
+    for path in (
+        f"/users/{volunteer_id}/avatar-url",
+        f"/admin/volunteers/{volunteer_id}/avatar-url",
+        f"/coordinator/volunteers/{volunteer_id}/avatar-url",
+    ):
+        assert (await flows.call(w, "GET", path))["file_id"] == photo
+    assert (
+        await flows.call(w, "GET", f"/admin/coordinators/{coordinator_id}/avatar-url")
+    )["file_id"] == coordinator_photo
+    assert (await flows.call(w, "GET", f"/users/{volunteer_id}"))[
+        "avatar_file_id"
+    ] == photo
+    volunteers = await flows.call(w, "GET", "/admin/volunteers")
+    assert (
+        next(row for row in volunteers if row["user_id"] == volunteer_id)[
+            "avatar_file_id"
+        ]
+        == photo
+    )
+    coordinators = await flows.call(w, "GET", "/admin/coordinators")
+    assert (
+        next(row for row in coordinators if row["id"] == coordinator_id)[
+            "avatar_file_id"
+        ]
+        == coordinator_photo
+    )
+    await flows.call(
+        w, "GET", f"/admin/coordinators/{volunteer_id}/avatar-url", expected=404
+    )
+    await flows.call(
+        w, "GET", f"/users/{volunteer_id}/avatar-url", as_user="volunteer", expected=403
+    )
+    await flows.call(
+        w,
+        "GET",
+        f"/admin/coordinators/{coordinator_id}/avatar-url",
+        as_user="volunteer",
+        expected=403,
+    )
+    await flows.call(
+        w,
+        "GET",
+        f"/coordinator/volunteers/{volunteer_id}/avatar-url",
+        as_user="other_applicant",
+        expected=403,
+    )

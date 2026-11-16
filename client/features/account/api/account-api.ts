@@ -219,3 +219,13 @@ export async function uploadMyAvatar(
     throw cause
   }
 }
+
+export async function deleteMyAccount(currentPassword: string) {
+  return authenticatedApiRequest<ApiResponse<null>>(
+    "/api/v1/me/account/delete",
+    {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword }),
+    }
+  )
+}

@@ -149,15 +149,17 @@ export function EmailVerification({
   return (
     <section
       aria-labelledby="email-verification-heading"
-      className="w-full space-y-5"
+      className="w-full min-w-0 space-y-6"
     >
       <header className="space-y-2">
         <h2 id="email-verification-heading" className="text-base font-semibold">
           Verify your email
         </h2>
         <p className="text-sm leading-6 text-muted-foreground">
-          Enter the six-digit code for{" "}
-          <span className="font-medium break-all text-foreground">{email}</span>
+          Enter the six-digit code sent to{" "}
+          <span className="font-medium break-words text-foreground">
+            {email}
+          </span>
           .
         </p>
       </header>
@@ -207,10 +209,10 @@ export function EmailVerification({
             ? "Email verified."
             : expired
               ? "This code has expired. Request a new code."
-              : "Use the latest code. It expires within 10 minutes."}
+              : "The code expires within 10 minutes."}
         </FieldDescription>
       </Field>
-      <div className="space-y-3 pt-2">
+      <div className="space-y-3">
         <Button
           type="button"
           className="w-full"
@@ -230,8 +232,8 @@ export function EmailVerification({
               ? "Continue"
               : "Verify email"}
         </Button>
-        <div className="flex flex-col items-center gap-1 text-sm text-muted-foreground">
-          <div className="flex flex-wrap items-center justify-center gap-1">
+        <div className="text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-1">
             <span>Didn&apos;t receive a code?</span>
             <Button
               type="button"

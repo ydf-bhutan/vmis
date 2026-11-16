@@ -98,7 +98,11 @@ export function VerificationResumeGate({
           await refreshAccessToken()
           await queryClient.cancelQueries()
           queryClient.removeQueries()
-          router.replace(registrationDestination(session.registration_intent))
+          router.replace(
+            loginPage
+              ? "/dashboard"
+              : registrationDestination(session.registration_intent)
+          )
         }}
       />
     )

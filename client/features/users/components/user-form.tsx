@@ -112,6 +112,9 @@ export function UserForm({
           mutation.mutate()
         }}
       >
+        {mode === "edit" && (
+          <h2 className="text-base font-semibold">Account details</h2>
+        )}
         <div className="grid gap-5 sm:grid-cols-3">
           {(
             [
@@ -170,6 +173,11 @@ export function UserForm({
             )}
           </div>
         </div>
+        {mode === "edit" && (
+          <h2 className="border-t border-border pt-5 text-base font-semibold">
+            Access
+          </h2>
+        )}
         <Choice
           label="Assigned role"
           value={draft.role}

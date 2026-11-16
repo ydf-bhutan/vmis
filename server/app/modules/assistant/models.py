@@ -53,7 +53,6 @@ class AssistantChatRateLimit(Base):
         CheckConstraint("request_count > 0", name="ck_assistant_chat_rate_count"),
     )
 
-
 class AssistantCredential(Base):
     __tablename__ = "assistant_credentials"
 

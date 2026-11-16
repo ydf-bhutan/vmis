@@ -276,19 +276,29 @@ export function DetailFields({
     </dl>
   )
 }
-export function Person({ name, email }: { name: string; email?: string }) {
+export function Person({
+  name,
+  email,
+  avatar,
+}: {
+  name: string
+  email?: string
+  avatar?: ReactNode
+}) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <Avatar className="size-9 shrink-0">
-        <AvatarFallback className="bg-primary/10 text-xs font-medium text-primary">
-          {name
-            .split(/\s+/)
-            .slice(0, 2)
-            .map((part) => part[0])
-            .join("")
-            .toUpperCase()}
-        </AvatarFallback>
-      </Avatar>
+      {avatar ?? (
+        <Avatar className="size-9 shrink-0">
+          <AvatarFallback className="bg-primary/10 text-xs font-medium text-primary">
+            {name
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((part) => part[0])
+              .join("")
+              .toUpperCase()}
+          </AvatarFallback>
+        </Avatar>
+      )}
       <div className="grid min-w-0 gap-0">
         <p className="m-0 text-sm leading-5 font-medium [overflow-wrap:anywhere]">
           {name}

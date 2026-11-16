@@ -18,6 +18,7 @@ import {
 import { clearAccessToken } from "@/features/auth/lib/access-token"
 import { useLogout } from "@/features/auth/hooks/use-logout"
 import { managementError } from "@/features/management/lib/workflow"
+import { DeleteAccount } from "./delete-account"
 import { changeMyPassword } from "../api/account-api"
 import type { AccountSettings } from "../types/account"
 
@@ -193,6 +194,7 @@ export function SecurityPanel({
         </CardContent>
       </Card>
       <div className="space-y-5">
+        <DeleteAccount />
         <Card className="border border-border py-6 shadow-none ring-0">
           <CardHeader className="px-6">
             <CardTitle className="flex items-center gap-2 font-semibold">

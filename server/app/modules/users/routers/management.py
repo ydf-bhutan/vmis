@@ -6,8 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.session import get_db
+from app.modules.files.routers.dependencies import get_file_service
+from app.modules.files.schemas import DownloadResponse
+from app.modules.files.services.files import FileService
 from app.modules.onboarding.services.common import (
     WorkflowActor,
+    get_actor,
     require_actor_permission,
 )
 from app.modules.onboarding.services.review_policy import (
@@ -24,6 +28,7 @@ from app.modules.users.schemas import (
     UserStatusUpdate,
 )
 from app.modules.users.schemas.deletion import UserDelete
+from app.modules.users.services.avatars import avatar_download
 from app.modules.users.services.deletion import delete_user
 from app.modules.users.services.management import (
     create_user,
@@ -202,3 +207,20 @@ async def send_recovery_link(
     return ApiResponse[AccessLinkRead](
         message="Password recovery link queued successfully", data=result
     )
+
+
+@router.get(
+    "/{user_id}/avatar-url", response_model=ApiResponse[DownloadResponse | None]
+)
+async def managed_user_avatar(
+    user_id: uuid.UUID,
+    response: Response,
+    current_user: User = Depends(require_permission("users.read")),
+    actor: WorkflowActor = Depends(get_actor),
+    session: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
+):
+    await require_target(session, current_user, user_id)
+    await get_user(session, user_id)
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": await avatar_download(files, actor, user_id=user_id)}

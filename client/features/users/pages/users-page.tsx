@@ -16,7 +16,7 @@ import {
 import { ListEmptyState } from "@/components/empty-state"
 import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { Button } from "@/components/ui/button"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
@@ -53,13 +53,6 @@ const statusName: Record<ManagedUserStatus, string> = {
   INACTIVE: "Inactive",
   PENDING: "Pending",
 }
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase()
 
 export function UsersPage() {
   const access = usePermissions()
@@ -280,11 +273,11 @@ export function UsersPage() {
                         href={`/dashboard/users/${user.id}`}
                         className="flex min-w-0 items-center gap-2 hover:underline"
                       >
-                        <Avatar className="size-7 shrink-0">
-                          <AvatarFallback className="bg-orange-100 text-[10px] text-orange-800">
-                            {initials(user.fullName)}
-                          </AvatarFallback>
-                        </Avatar>
+                        <ReviewAvatar
+                          name={user.fullName}
+                          fileId={user.avatarFileId}
+                          path={`/api/v1/users/${encodeURIComponent(user.id)}/avatar-url`}
+                        />
                         <span className="truncate font-medium">
                           {user.fullName}
                         </span>

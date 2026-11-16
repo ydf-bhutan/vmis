@@ -1,12 +1,15 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.coordinators.services.scope import authorized_volunteers as authorized
+from app.modules.files.routers.dependencies import get_file_service
+from app.modules.files.schemas import DownloadResponse
+from app.modules.files.services.files import FileService
 from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -16,6 +19,7 @@ from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
 from app.modules.users.models import User, UserProfile
+from app.modules.users.services.avatars import avatar_download
 from app.modules.volunteers.models import VolunteerProfile
 from app.modules.volunteers.schemas import (
     PersonalProfileResponse,
@@ -82,6 +86,9 @@ async def directory(
         "data": [
             VolunteerDirectoryEntry(
                 user_id=u.id,
+                avatar_file_id=profiles[u.id].profile_image_file_id
+                if u.id in profiles
+                else None,
                 username=u.username,
                 first_name=profiles[u.id].first_name if u.id in profiles else None,
                 middle_name=profiles[u.id].middle_name if u.id in profiles else None,
@@ -129,6 +136,7 @@ async def detail(
     return {
         "data": VolunteerDirectoryDetail(
             user_id=user.id,
+            avatar_file_id=profile.profile_image_file_id if profile else None,
             username=user.username,
             first_name=profile.first_name if profile else None,
             middle_name=profile.middle_name if profile else None,
@@ -143,3 +151,29 @@ async def detail(
             eligibility=await calculate(db, settings, user_id),
         )
     }
+
+
+@router.get(
+    "/coordinator/volunteers/{user_id}/avatar-url",
+    response_model=ApiResponse[DownloadResponse | None],
+)
+@router.get(
+    "/admin/volunteers/{user_id}/avatar-url",
+    response_model=ApiResponse[DownloadResponse | None],
+)
+async def volunteer_avatar(
+    user_id: uuid.UUID,
+    response: Response,
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("volunteers.read_all", "volunteers.read_scoped")
+    ),
+    db: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
+):
+    if await db.scalar(authorized(actor).where(User.id == user_id)) is None:
+        raise HTTPException(
+            403,
+            "Volunteer is outside the authorized scope or has no active Volunteer role",
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": await avatar_download(files, actor, user_id=user_id)}

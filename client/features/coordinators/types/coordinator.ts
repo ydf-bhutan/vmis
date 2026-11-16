@@ -27,7 +27,12 @@ export type Assignment = RecordMetadata & {
   source_application_id: string | null
   source: string
 }
-export type Coordinator = { id: string; username: string; email: string }
+export type Coordinator = {
+  id: string
+  username: string
+  email: string
+  avatar_file_id?: string | null
+}
 export type CoordinatorDetail = {
   user: Coordinator
   roles: string[]

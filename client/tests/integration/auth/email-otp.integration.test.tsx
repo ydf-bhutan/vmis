@@ -86,7 +86,7 @@ describe("unverified login", () => {
     await user.type(codeInput, "001234")
     await user.click(screen.getByRole("button", { name: "Verify email" }))
     await waitFor(() =>
-      expect(navigation.replace).toHaveBeenCalledWith("/dashboard/profile")
+      expect(navigation.replace).toHaveBeenCalledWith("/dashboard")
     )
     expect(credentials).toEqual({
       email: "pending@example.com",

@@ -23,6 +23,7 @@ class ManagedUserRead(BaseModel):
     middle_name: str | None
     last_name: str | None
     full_name: str | None
+    avatar_file_id: uuid.UUID | None = None
     roles: list[UserRoleRead]
     permissions: list[str]
     invitation_status: Literal["PENDING", "ACCEPTED", "NOT_APPLICABLE"]

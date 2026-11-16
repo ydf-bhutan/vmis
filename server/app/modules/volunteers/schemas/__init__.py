@@ -198,6 +198,7 @@ class ConsentResponse(ConsentSummary):
 
 
 class VolunteerDirectoryEntry(Input):
+    avatar_file_id: uuid.UUID | None = None
     user_id: uuid.UUID
     username: str
     first_name: str | None

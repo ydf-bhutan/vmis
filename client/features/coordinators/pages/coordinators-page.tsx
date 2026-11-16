@@ -1,4 +1,5 @@
 "use client"
+import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { StaffPortfolio } from "@/features/portfolios/components/portfolio-content"
 import { UsersRound } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
@@ -236,7 +237,16 @@ function CoordinatorList() {
           {query.data?.data.map((row) => (
             <TableRow key={row.id}>
               <TableCell>
-                <Person name={row.username} />
+                <Person
+                  name={row.username}
+                  avatar={
+                    <ReviewAvatar
+                      name={row.username}
+                      fileId={row.avatar_file_id}
+                      path={`/api/v1/admin/coordinators/${encodeURIComponent(row.id)}/avatar-url`}
+                    />
+                  }
+                />
               </TableCell>
               <TableCell>{row.email}</TableCell>
               <TableCell>
@@ -378,7 +388,17 @@ function CoordinatorDetails({
         {row && (
           <div className="space-y-5">
             <StaffPortfolio kind="coordinators" userId={id} />
-            <Person name={row.user.username} email={row.user.email} />
+            <Person
+              name={row.user.username}
+              email={row.user.email}
+              avatar={
+                <ReviewAvatar
+                  name={row.user.username}
+                  fileId={row.user.avatar_file_id}
+                  path={`/api/v1/admin/coordinators/${encodeURIComponent(row.user.id)}/avatar-url`}
+                />
+              }
+            />
             <DetailFields
               fields={[["Roles", row.roles.map(workflowLabel).join(", ")]]}
             />

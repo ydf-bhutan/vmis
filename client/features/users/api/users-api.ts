@@ -27,6 +27,7 @@ export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
   return {
     id: user.id,
     fullName: user.full_name || user.email,
+    avatarFileId: user.avatar_file_id,
     firstName: user.first_name ?? "",
     middleName: user.middle_name ?? "",
     lastName: user.last_name ?? "",

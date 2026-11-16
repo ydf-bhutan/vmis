@@ -50,7 +50,7 @@ describe("LoginForm", () => {
       password: " secret password ",
       registrationIntent: "volunteer",
     })
-    expect(navigation.replace).toHaveBeenCalledWith("/dashboard/profile")
+    expect(navigation.replace).toHaveBeenCalledWith("/dashboard")
   })
 
   it("retains credentials and stays on the page after a rejected login", async () => {

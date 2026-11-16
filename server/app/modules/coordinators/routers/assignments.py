@@ -1,7 +1,7 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +18,9 @@ from app.modules.coordinators.schemas import (
     ManualAssignment,
 )
 from app.modules.coordinators.services import assignments as service
+from app.modules.files.routers.dependencies import get_file_service
+from app.modules.files.schemas import DownloadResponse
+from app.modules.files.services.files import FileService
 from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -25,7 +28,8 @@ from app.modules.onboarding.services.common import (
     found,
     require_actor_permission,
 )
-from app.modules.users.models import User
+from app.modules.users.models import User, UserProfile
+from app.modules.users.services.avatars import avatar_download
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -82,7 +86,25 @@ async def list_coordinators(
     rows, meta = await paginate_statement(
         db, stmt.order_by(User.username, User.id), pagination
     )
-    return {"data": rows, "meta": meta}
+    profiles = {
+        p.user_id: p
+        for p in await db.scalars(
+            select(UserProfile).where(UserProfile.user_id.in_([u.id for u in rows]))
+        )
+    }
+    return {
+        "data": [
+            CoordinatorSummary.model_validate(u).model_copy(
+                update={
+                    "avatar_file_id": profiles[u.id].profile_image_file_id
+                    if u.id in profiles
+                    else None
+                }
+            )
+            for u in rows
+        ],
+        "meta": meta,
+    }
 
 
 @router.get(
@@ -110,9 +132,14 @@ async def coordinator(
         .where(ACA.user_id == user_id)
         .order_by(ACA.started_at.desc(), ACA.id)
     )
+    profile = await db.get(UserProfile, user_id)
     return {
         "data": CoordinatorDetail(
-            user=CoordinatorSummary.model_validate(user),
+            user=CoordinatorSummary.model_validate(user).model_copy(
+                update={
+                    "avatar_file_id": profile.profile_image_file_id if profile else None
+                }
+            ),
             roles=sorted(await active_roles(db, user_id)),
             organization_assignments=[
                 AssignmentResponse.model_validate(a) for a in orgs
@@ -272,3 +299,33 @@ async def deactivate_area(
     db: AsyncSession = Depends(get_db),
 ):
     return {"data": await service.deactivate(db, actor, assignment_id, area=True)}
+
+
+@router.get(
+    "/coordinators/{user_id}/avatar-url",
+    response_model=ApiResponse[DownloadResponse | None],
+)
+async def coordinator_avatar(
+    user_id: uuid.UUID,
+    response: Response,
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.read")
+    ),
+    db: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
+):
+    assignment = or_(
+        exists(select(OCA.id).where(OCA.user_id == User.id)),
+        exists(select(ACA.id).where(ACA.user_id == User.id)),
+    )
+    if (
+        await db.scalar(
+            select(User.id).where(
+                User.id == user_id, User.deleted_at.is_(None), assignment
+            )
+        )
+        is None
+    ):
+        raise HTTPException(404, "Coordinator not found")
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": await avatar_download(files, actor, user_id=user_id)}

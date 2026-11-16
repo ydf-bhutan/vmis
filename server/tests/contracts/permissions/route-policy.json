@@ -200,6 +200,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/coordinators/{user_id}/avatar-url",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.coordinator_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/coordinators/{user_id}/portfolio",
     "authenticated": true,
     "all": [],
@@ -1197,6 +1208,20 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/volunteers/{user_id}/avatar-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.volunteer_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/volunteers/{user_id}/portfolio",
     "authenticated": true,
     "all": [],
@@ -1785,6 +1810,20 @@
       ]
     ],
     "endpoint": "app.modules.volunteers.routers.directory.detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteers/{user_id}/avatar-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.volunteer_avatar",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2946,6 +2985,15 @@
     "any": [],
     "endpoint": "app.modules.users.routers.account.edit_account",
     "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/account/delete",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.users.routers.account.delete_account",
+    "policy": "authenticated-owner-or-role-workflow"
   },
   {
     "method": "POST",
@@ -4329,6 +4377,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.users.routers.management.activate_user",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/users/{user_id}/avatar-url",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.managed_user_avatar",
     "policy": "permission-and-domain-scope"
   },
   {

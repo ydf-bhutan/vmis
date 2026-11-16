@@ -86,3 +86,5 @@ For a future real Vimo backend, bind actor/context server-side, allowlist typed 
 | No malware scanner integration enabled                                                  | File type/integrity validation and malware safety are different claims                                 |
 
 Evidence for the managed-email observation: [management.py](../server/app/modules/users/services/management.py). Do not automatically fix any of these while handling an unrelated task; define requirements and tests first.
+
+Directory avatars use short-lived private download URLs. User management checks `users.read` and managed-user scope; volunteer directories apply the same live volunteer scope as their records; coordinator directories require assignment-read permission and a coordinator assignment. Each request resolves the current owner attachment and validates file ownership and purpose before signing.

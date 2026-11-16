@@ -35,7 +35,7 @@ describe("login form, mutation and HTTP transport", () => {
     await user.click(screen.getByRole("button", { name: "Login" }))
 
     await waitFor(() =>
-      expect(navigation.replace).toHaveBeenCalledWith("/dashboard/profile")
+      expect(navigation.replace).toHaveBeenCalledWith("/dashboard")
     )
     expect(body).toEqual({
       email: "person@example.com",
@@ -87,7 +87,7 @@ describe("login form, mutation and HTTP transport", () => {
     await user.type(screen.getByLabelText("Password"), "correct-password")
     await user.click(screen.getByRole("button", { name: "Login" }))
     await waitFor(() =>
-      expect(navigation.replace).toHaveBeenCalledWith("/dashboard/profile")
+      expect(navigation.replace).toHaveBeenCalledWith("/dashboard")
     )
     expect(requests).toBe(2)
   })
@@ -123,7 +123,7 @@ describe("login form, mutation and HTTP transport", () => {
       release()
     }
     await waitFor(() =>
-      expect(navigation.replace).toHaveBeenCalledWith("/dashboard/profile")
+      expect(navigation.replace).toHaveBeenCalledWith("/dashboard")
     )
   })
 })

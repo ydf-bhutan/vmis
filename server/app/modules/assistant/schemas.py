@@ -15,7 +15,6 @@ Provider = Literal[
     "groq",
 ]
 
-
 class AssistantSettingsBase(Input):
     version: int = Field(ge=0)
     provider: Provider

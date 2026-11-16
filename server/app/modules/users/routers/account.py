@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.modules.auth.services.security import REFRESH_COOKIE_NAME
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
@@ -13,6 +15,7 @@ from app.modules.permissions.services.authorization import (
 from app.modules.users.models import User
 from app.modules.users.schemas.account import AccountSettingsRead
 from app.modules.users.schemas.avatar import AvatarRead, AvatarUpdate
+from app.modules.users.schemas.deletion import SelfDelete
 from app.modules.users.schemas.identity import (
     AccountIdentityUpdate,
     UsernameAvailabilityInput,
@@ -20,6 +23,7 @@ from app.modules.users.schemas.identity import (
 )
 from app.modules.users.services.account import settings_view
 from app.modules.users.services.avatars import avatar_download, update_avatar
+from app.modules.users.services.deletion import delete_own_account
 from app.modules.users.services.usernames import availability
 from app.modules.volunteers.schemas import PersonalProfileUpdate
 from app.modules.volunteers.services.profiles import update_personal
@@ -112,3 +116,25 @@ async def remove_avatar(
     service: FileService = Depends(get_file_service),
 ):
     return {"data": await update_avatar(service, actor, None)}
+
+
+@router.post(
+    "/account/delete", response_model=ApiResponse[None], summary="Delete my account"
+)
+async def delete_account(
+    data: SelfDelete,
+    response: Response,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    await delete_own_account(db, actor, data.current_password)
+    response.delete_cookie(
+        REFRESH_COOKIE_NAME,
+        path="/api/v1/auth",
+        secure=settings.refresh_cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse[None](message="Account deleted", data=None)

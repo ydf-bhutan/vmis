@@ -30,9 +30,10 @@ describe("verification after refresh", () => {
       intent: "dzongkhag",
       destination: "/dashboard/profile?application=dzongkhag",
     },
+    { intent: "cluster", destination: "/dashboard", loginPage: true },
   ])(
     "restores $intent verification without resending and returns to its destination",
-    async ({ intent, destination }) => {
+    async ({ intent, destination, loginPage }) => {
       server.use(
         http.post(`${origin}/email-verification/resume`, () =>
           HttpResponse.json({
@@ -62,7 +63,7 @@ describe("verification after refresh", () => {
       )
       const user = userEvent.setup()
       renderWithProviders(
-        <VerificationResumeGate>
+        <VerificationResumeGate loginPage={loginPage}>
           <p>Account form</p>
         </VerificationResumeGate>
       )

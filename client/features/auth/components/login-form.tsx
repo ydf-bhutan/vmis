@@ -14,7 +14,6 @@ import { Label } from "@/components/ui/label"
 import { useLogin } from "@/features/auth/hooks/use-login"
 import type { VerificationSession } from "@/features/auth/api/auth-api"
 import { EmailVerification } from "@/features/registration/components/email-verification"
-import { registrationDestination } from "@/features/registration/data/registration-paths"
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -63,7 +62,7 @@ export function LoginForm() {
         setVerification(result)
         return
       }
-      router.replace(registrationDestination(registrationIntent))
+      router.replace("/dashboard")
     } catch {
       // The mutation renders the API error below the password field.
     }
@@ -78,9 +77,7 @@ export function LoginForm() {
           await refreshAccessToken()
           await queryClient.cancelQueries()
           queryClient.removeQueries()
-          router.replace(
-            registrationDestination(verification.registration_intent)
-          )
+          router.replace("/dashboard")
         }}
       />
     )

@@ -213,3 +213,57 @@ async def test_missing_target_is_not_found(deletion):
         json={"confirmation_email": "absent@example.com", "reason": "Missing account"},
     )
     assert response.status_code == 404
+
+
+async def test_owner_deletion_reauthenticates_and_revokes_credentials(deletion):
+    w = deletion
+    ids = await credentials(w)
+    path = "/api/v1/me/account/delete"
+    headers = w["headers"]["volunteer"]
+    bad = await w["client"].post(
+        path, headers=headers, json={"current_password": "wrong"}
+    )
+    assert bad.status_code == 400
+    user = await w["db"].get(User, w["users"]["volunteer"], populate_existing=True)
+    assert user.deleted_at is None and user.failed_login_attempts == 1
+    response = await w["client"].post(
+        path, headers=headers, json={"current_password": "location-test-password-123"}
+    )
+    assert response.status_code == 200, response.text
+    assert "vmis_refresh=" in response.headers["set-cookie"]
+    user = await w["db"].get(User, user.id, populate_existing=True)
+    assert user.deleted_at and user.deleted_by_user_id == user.id
+    assert await w["db"].get(UserProfile, user.id) is not None
+    assert (await w["db"].get(AuthSession, ids[0], populate_existing=True)).revoked_at
+    assert (
+        await w["db"].get(AccountActionToken, ids[1], populate_existing=True)
+    ).used_at
+    assert (
+        await w["db"].get(EmailVerification, ids[2], populate_existing=True)
+    ).consumed_at
+    assert (
+        await w["db"].get(EmailJob, ids[3], populate_existing=True)
+    ).status == "CANCELLED"
+    await flows.call(w, "GET", "/auth/me", as_user="volunteer", expected=401)
+
+
+async def test_owner_deletion_lockout_and_admin_protection(deletion):
+    w = deletion
+    path = "/api/v1/me/account/delete"
+    for _ in range(5):
+        response = await w["client"].post(
+            path, headers=w["headers"]["volunteer"], json={"current_password": "wrong"}
+        )
+        assert response.status_code == 400
+    response = await w["client"].post(
+        path,
+        headers=w["headers"]["volunteer"],
+        json={"current_password": "location-test-password-123"},
+    )
+    assert response.status_code == 429
+    response = await w["client"].post(
+        path,
+        headers=w["headers"]["admin"],
+        json={"current_password": "location-test-password-123"},
+    )
+    assert response.status_code == 409, response.text

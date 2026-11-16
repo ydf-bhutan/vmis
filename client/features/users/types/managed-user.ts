@@ -10,6 +10,7 @@ export type ApiManagedUser = {
   middle_name: string | null
   last_name: string | null
   full_name: string | null
+  avatar_file_id?: string | null
   roles: { id: string; code: string; name: string }[]
   permissions: string[]
   invitation_status: "PENDING" | "ACCEPTED" | "NOT_APPLICABLE"
@@ -39,6 +40,7 @@ export type ManagedUsersParams = {
 export type ManagedUser = {
   id: string
   fullName: string
+  avatarFileId?: string | null
   firstName: string
   middleName: string
   lastName: string

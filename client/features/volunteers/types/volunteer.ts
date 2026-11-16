@@ -1,6 +1,7 @@
 import type { PersonalProfile } from "@/features/registration/types/api"
 export type Volunteer = {
   user_id: string
+  avatar_file_id?: string | null
   username: string
   first_name: string | null
   middle_name: string | null

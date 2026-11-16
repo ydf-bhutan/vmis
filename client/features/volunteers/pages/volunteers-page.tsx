@@ -1,4 +1,5 @@
 "use client"
+import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { PortfolioContent } from "@/features/portfolios/components/portfolio-content"
 import { usePortfolio } from "@/features/portfolios/hooks"
 import { HeartHandshake } from "lucide-react"
@@ -123,6 +124,17 @@ function VolunteerList() {
             <TableRow key={row.user_id}>
               <TableCell>
                 <Person
+                  avatar={
+                    <ReviewAvatar
+                      name={
+                        [row.first_name, row.middle_name, row.last_name]
+                          .filter(Boolean)
+                          .join(" ") || row.username
+                      }
+                      fileId={row.avatar_file_id}
+                      path={`/api/v1/${mode}/volunteers/${encodeURIComponent(row.user_id)}/avatar-url`}
+                    />
+                  }
                   name={
                     [row.first_name, row.middle_name, row.last_name]
                       .filter(Boolean)
