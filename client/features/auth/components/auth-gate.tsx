@@ -16,7 +16,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isUnauthorized) {
-      router.replace("/login")
+      const requestedPath = `${window.location.pathname}${window.location.search}`
+      router.replace(`/login?next=${encodeURIComponent(requestedPath)}`)
     }
   }, [isUnauthorized, router])
 

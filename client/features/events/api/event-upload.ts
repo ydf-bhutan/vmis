@@ -148,6 +148,20 @@ export async function uploadEventPdf(file: File) {
   return uploadFile(file, "GENERAL_PRIVATE_DOCUMENT")
 }
 
+export function validateAttendanceAttachment(file: File) {
+  if (!file.size || file.size > MAX_BYTES)
+    return "Choose a file no larger than 10 MB."
+  if (!new Set(["application/pdf", "image/png", "image/jpeg"]).has(file.type))
+    return "Choose a PDF, PNG or JPEG file."
+  return null
+}
+
+export async function uploadAttendanceAttachment(file: File) {
+  const error = validateAttendanceAttachment(file)
+  if (error) throw new Error(error)
+  return uploadFile(file, "GENERAL_PRIVATE_DOCUMENT")
+}
+
 export function validateEventReportImage(file: File) {
   if (!file.size || file.size > MAX_REPORT_IMAGE_BYTES)
     return "Each image must be no larger than 5 MB."

@@ -12,12 +12,15 @@ import {
   getEventFeedbackSummary,
   getMyEventFeedback,
   getMyEventParticipation,
+  getMyEventParticipationSummary,
   getEventAttendanceQrs,
   getEventOptions,
   getEventSubmissionPolicy,
   getEventSummary,
   getEvents,
   getEventParticipants,
+  getEventSessionAttendanceSummary,
+  getEventSessionAttendanceAttachments,
   getEventParticipant,
   getVolunteerEventDetail,
   getVolunteerOpportunities,
@@ -71,6 +74,17 @@ export function useMyEventParticipationFeed(
     getNextPageParam: (lastPage) =>
       lastPage.meta.has_next ? lastPage.meta.page + 1 : undefined,
     enabled: Boolean(currentUser.data?.id),
+  })
+}
+export function useMyEventParticipationSummary() {
+  const currentUser = useCurrentUser()
+  return useQuery({
+    queryKey: eventKeys.myParticipationSummary(
+      currentUser.data?.id ?? "signed-out"
+    ),
+    queryFn: ({ signal }) => getMyEventParticipationSummary(signal),
+    enabled: Boolean(currentUser.data?.id),
+    refetchInterval: 60_000,
   })
 }
 export function useEventSummary() {
@@ -185,7 +199,8 @@ export function useEventParticipants(
   page: number,
   search: string,
   attendance: string,
-  registrationStatus: string
+  registrationStatus: string,
+  sessionId: string
 ) {
   const currentUser = useCurrentUser()
   return useQuery({
@@ -195,7 +210,8 @@ export function useEventParticipants(
       page,
       search,
       attendance,
-      registrationStatus
+      registrationStatus,
+      sessionId
     ),
     queryFn: ({ signal }) =>
       getEventParticipants(
@@ -204,6 +220,7 @@ export function useEventParticipants(
         search,
         attendance,
         registrationStatus,
+        sessionId,
         signal
       ),
     enabled: Boolean(id && currentUser.data?.id),
@@ -211,6 +228,45 @@ export function useEventParticipants(
     // the active roster so check-out times and review status stay current.
     refetchInterval: 10_000,
     refetchIntervalInBackground: false,
+  })
+}
+export function useEventSessionAttendanceSummary(
+  id: string,
+  sessionId: string | null
+) {
+  const currentUser = useCurrentUser()
+  return useQuery({
+    queryKey: eventKeys.sessionAttendanceSummary(
+      id,
+      currentUser.data?.id ?? "signed-out",
+      sessionId ?? "all-days"
+    ),
+    queryFn: ({ signal }) => {
+      if (!sessionId) throw new Error("Choose an event day")
+      return getEventSessionAttendanceSummary(id, sessionId, signal)
+    },
+    enabled: Boolean(id && sessionId && currentUser.data?.id),
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
+  })
+}
+export function useEventSessionAttendanceAttachments(
+  eventId: string,
+  sessionId: string | null,
+  enabled = true
+) {
+  const currentUser = useCurrentUser()
+  return useQuery({
+    queryKey: eventKeys.sessionAttendanceAttachments(
+      eventId,
+      currentUser.data?.id ?? "signed-out",
+      sessionId ?? "no-day"
+    ),
+    queryFn: ({ signal }) => {
+      if (!sessionId) throw new Error("Choose an event day")
+      return getEventSessionAttendanceAttachments(eventId, sessionId, signal)
+    },
+    enabled: Boolean(eventId && sessionId && currentUser.data?.id && enabled),
   })
 }
 export function useEventParticipant(eventId: string, registrationId: string) {

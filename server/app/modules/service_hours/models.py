@@ -57,7 +57,6 @@ class ServiceHourRecord(IdentityTimestamps, Base):
             name="fk_service_hour_registration_identity",
             ondelete="RESTRICT",
         ),
-        UniqueConstraint("registration_id", name="uq_service_hour_registration"),
         CheckConstraint("hours > 0", name="ck_service_hour_positive"),
         CheckConstraint(
             "source IN ('EVENT_CREDIT','CHECK_IN_OUT','MANUAL')",

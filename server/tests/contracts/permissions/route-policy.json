@@ -2077,6 +2077,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/events/my-participation/summary",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.my_event_participation_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/events/opportunities",
     "authenticated": true,
     "all": [
@@ -2284,6 +2295,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.delete_event_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}/feedback/{feedback_id}",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.delete_event_feedback_response",
     "policy": "permission-and-domain-scope"
   },
   {

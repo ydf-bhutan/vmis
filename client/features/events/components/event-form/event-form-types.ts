@@ -4,6 +4,13 @@ import type {
   EventFeedbackQuestion,
 } from "@/features/events/api/events-api"
 
+export type ScheduleSessionForm = {
+  date: string
+  startAt: string
+  endAt: string
+  serviceHours: string
+}
+
 export type FormValues = {
   title: string
   eventTypeId: string
@@ -11,9 +18,13 @@ export type FormValues = {
   startAt: string
   endAt: string
   serviceHours: string
+  sessions: ScheduleSessionForm[]
+  singleOvernightSession: boolean
+  sessionsUseSameSchedule: boolean
   registrationClosesAt: string
   participationFormat: EventInput["participation_format"]
   venueName: string
+  meetingLink: string
   capacity: string
   ageEnabled: boolean
   minAge: string
@@ -49,6 +60,7 @@ export type EventField =
   | "endAt"
   | "serviceHours"
   | "location"
+  | "meetingLink"
   | "capacity"
   | "registrationClosesAt"
   | "ageEligibility"

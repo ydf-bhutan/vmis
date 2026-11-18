@@ -7,7 +7,6 @@ import {
   ClipboardList,
   Compass,
   FileClock,
-  FileText,
   FolderKanban,
   GraduationCap,
   Heart,
@@ -257,12 +256,6 @@ export const navigationGroups: NavigationGroup[] = [
         label: "Manage Events",
         href: "/dashboard/events",
         icon: CalendarDays,
-        permissions: ["events.read"],
-      },
-      {
-        label: "Event Reports",
-        href: "/dashboard/events/reports",
-        icon: FileText,
         permissions: ["events.read"],
       },
       {

@@ -145,7 +145,11 @@ export async function apiRequest<T>(
       "Accept",
       responseType === "blob" ? "application/octet-stream" : "application/json"
     )
-  if (init.body && !headers.has("Content-Type")) {
+  if (
+    init.body &&
+    !headers.has("Content-Type") &&
+    !(typeof FormData !== "undefined" && init.body instanceof FormData)
+  ) {
     headers.set("Content-Type", "application/json")
   }
 

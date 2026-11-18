@@ -34,6 +34,7 @@ export type EventDetailsTabsContext = {
   reviewPending: boolean
   onApprove: () => void
   onReject: () => void
+  onCancel: () => void
   reportAvailable: boolean
   reportQuery: ReturnType<typeof useEventReport>
   canSubmitReport: boolean

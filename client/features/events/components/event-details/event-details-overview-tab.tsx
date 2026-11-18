@@ -3,11 +3,19 @@
 import { StatusBadge } from "@/components/ui/status-badge"
 
 import Image from "next/image"
+import { useState } from "react"
 import { EmptyState } from "@/components/empty-state"
 import type { EventStatus } from "@/features/events/api/events-api"
 import type { EventDetailsTabsContext } from "./event-details-tabs-context"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Card,
   CardContent,
@@ -18,8 +26,20 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { TabsContent } from "@/components/ui/tabs"
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
   CalendarDays,
+  CalendarX2,
+  Check,
   Clock3,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleX,
   Download,
   FileText,
   MapPin,
@@ -42,11 +62,26 @@ function CatalogBadges({ items }: { items: EventCatalogItem[] }) {
   )
 }
 
+function safeDownloadFilename(value: string) {
+  const filename = value
+    .normalize("NFKC")
+    .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[. ]+|[. ]+$/g, "")
+    .slice(0, 140)
+    .replace(/[. ]+$/g, "")
+  return filename || "Event attendance"
+}
+
 export function EventDetailsOverviewTab({
   context,
 }: {
   context: EventDetailsTabsContext
 }) {
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
+    null
+  )
   const {
     event,
     bannerImageUrl,
@@ -59,7 +94,44 @@ export function EventDetailsOverviewTab({
     reviewPending,
     onApprove,
     onReject,
+    onCancel,
   } = context
+  const qrSessions = attendanceQrs.data?.sessions ?? []
+  const selectedSessionIndex = Math.max(
+    0,
+    qrSessions.findIndex((session) => session.session_id === selectedSessionId)
+  )
+  const selectedQrSession = qrSessions[selectedSessionIndex]
+  const selectedSessionDefinition = event.sessions.find(
+    (session) => session.id === selectedQrSession?.session_id
+  )
+  const selectedSessionDate = selectedQrSession
+    ? new Date(
+        `${selectedQrSession.session_date}T12:00:00Z`
+      ).toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" })
+    : ""
+  const selectedSessionShortDate = selectedQrSession
+    ? new Date(
+        `${selectedQrSession.session_date}T12:00:00Z`
+      ).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      })
+    : ""
+  const selectedDayNumber =
+    (selectedSessionDefinition?.session_order ?? selectedSessionIndex) + 1
+  const selectedSessionOptionLabel = `Day ${selectedDayNumber} · ${selectedSessionShortDate}`
+  const selectedSessionLabel = `Day ${selectedDayNumber} - ${selectedSessionDate}`
+  const singleSessionLabel = event.start_at
+    ? `Day 1 - ${new Intl.DateTimeFormat("en-US", {
+        dateStyle: "full",
+        timeZone: event.timezone_name,
+      }).format(new Date(event.start_at))}`
+    : event.title
+  const selectedSessionTime = selectedSessionDefinition
+    ? `${new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: event.timezone_name }).format(new Date(selectedSessionDefinition.start_at))}–${new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: event.timezone_name }).format(new Date(selectedSessionDefinition.end_at))}`
+    : ""
   const hasReviewRecord = event.approval_status !== "NOT_SUBMITTED"
   return (
     <TabsContent value="details" className="space-y-5">
@@ -143,6 +215,36 @@ export function EventDetailsOverviewTab({
                   : "Not provided"}
               </p>
             )}
+            {event.participation_format !== "IN_PERSON" &&
+              event.meeting_platform && (
+                <div className="mt-4 space-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    Meeting platform
+                  </p>
+                  <p>
+                    {event.meeting_platform === "OTHER"
+                      ? event.meeting_platform_name || "Other platform"
+                      : event.meeting_platform === "GOOGLE_MEET"
+                        ? "Google Meet"
+                        : "Zoom"}
+                  </p>
+                  {event.meeting_link && (
+                    <Button
+                      variant="outline"
+                      nativeButton={false}
+                      render={
+                        <a
+                          href={event.meeting_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        />
+                      }
+                    >
+                      Open meeting link
+                    </Button>
+                  )}
+                </div>
+              )}
           </CardContent>
         </Card>
         <Card>
@@ -311,15 +413,29 @@ export function EventDetailsOverviewTab({
           </CardHeader>
           <CardContent className="flex flex-wrap justify-end gap-2">
             <Button disabled={reviewPending} onClick={onApprove}>
+              <Check className="size-4" aria-hidden="true" />
               Approve event
             </Button>
-            <Button
-              variant="destructive"
-              disabled={reviewPending}
-              onClick={onReject}
-            >
-              Reject with reason
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button variant="outline" disabled={reviewPending} />}
+              >
+                Other actions
+                <ChevronDown className="size-4" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-48">
+                <DropdownMenuItem variant="destructive" onClick={onReject}>
+                  <CircleX className="size-4" aria-hidden="true" />
+                  Reject with reason
+                </DropdownMenuItem>
+                {access.can("events.cancel") && (
+                  <DropdownMenuItem variant="destructive" onClick={onCancel}>
+                    <CalendarX2 className="size-4" aria-hidden="true" />
+                    Cancel event
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </CardContent>
         </Card>
       )}
@@ -333,7 +449,8 @@ export function EventDetailsOverviewTab({
               Attendance QR codes
             </CardTitle>
             <CardDescription>
-              Event-specific codes for volunteer check-in and check-out.
+              Scan with a phone camera to open the event day. Volunteers confirm
+              check-in or check-out on the event page.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -348,61 +465,214 @@ export function EventDetailsOverviewTab({
                 {attendanceQrs.error.message}
               </p>
             ) : attendanceQrs.data ? (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {(
-                  [
-                    ["Check-in", attendanceQrs.data.check_in],
-                    ["Check-out", attendanceQrs.data.check_out],
-                  ] as const
-                ).map(([name, code]) => (
-                  <div
-                    key={name}
-                    className="flex flex-col items-center gap-3 rounded-lg border p-4 text-center"
-                  >
-                    <h3 className="font-medium">{name}</h3>
-                    <Image
-                      src={code.image_data_url}
-                      alt={`${name} QR code for ${event.title}`}
-                      width={220}
-                      height={220}
-                      unoptimized
-                      className="size-56 max-w-full"
-                    />
-                    <div className="flex flex-wrap justify-center gap-2">
+              attendanceQrs.data.sessions.length ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+                    <div className="min-w-0">
+                      <h3 className="font-medium">
+                        Day {selectedDayNumber} of {qrSessions.length}
+                      </h3>
+                      <p className="text-sm text-muted-foreground">
+                        {selectedSessionDate}
+                        {selectedSessionTime ? ` · ${selectedSessionTime}` : ""}
+                        {` · ${selectedSessionDefinition?.service_hours ?? 0} credited volunteer hours`}
+                      </p>
+                    </div>
+                    <div className="flex min-w-0 items-center gap-2">
                       <Button
+                        type="button"
                         variant="outline"
-                        size="sm"
-                        nativeButton={false}
-                        render={
-                          <a
-                            href={code.image_data_url}
-                            download={`event-${event.id}-${name.toLowerCase().replaceAll(" ", "-")}.png`}
-                          />
+                        size="icon"
+                        aria-label="Previous day"
+                        disabled={selectedSessionIndex === 0}
+                        onClick={() =>
+                          setSelectedSessionId(
+                            qrSessions[selectedSessionIndex - 1].session_id
+                          )
                         }
-                        className="gap-2"
                       >
-                        <Download className="size-4" />
-                        Download PNG
+                        <ChevronLeft className="size-4" />
                       </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        nativeButton={false}
-                        render={
-                          <a
-                            href={code.pdf_data_url}
-                            download={`event-${event.id}-${name.toLowerCase().replaceAll(" ", "-")}.pdf`}
-                          />
+                      <Select
+                        value={selectedQrSession.session_id}
+                        onValueChange={(value) =>
+                          setSelectedSessionId(value ?? null)
                         }
-                        className="gap-2"
                       >
-                        <Download className="size-4" />
-                        Download PDF
+                        <SelectTrigger
+                          aria-label="Choose event day"
+                          className="w-[min(20rem,calc(100vw-10rem))]"
+                        >
+                          <SelectValue placeholder="Choose day">
+                            {selectedSessionOptionLabel}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {qrSessions.map((session, index) => {
+                            const sessionDefinition = event.sessions.find(
+                              (row) => row.id === session.session_id
+                            )
+                            const sessionDate = new Date(
+                              `${session.session_date}T12:00:00Z`
+                            ).toLocaleDateString("en-US", {
+                              weekday: "short",
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                              timeZone: "UTC",
+                            })
+                            const dayNumber =
+                              (sessionDefinition?.session_order ?? index) + 1
+                            return (
+                              <SelectItem
+                                key={session.session_id}
+                                value={session.session_id}
+                              >
+                                Day {dayNumber} · {sessionDate}
+                              </SelectItem>
+                            )
+                          })}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label="Next day"
+                        disabled={
+                          selectedSessionIndex === qrSessions.length - 1
+                        }
+                        onClick={() =>
+                          setSelectedSessionId(
+                            qrSessions[selectedSessionIndex + 1].session_id
+                          )
+                        }
+                      >
+                        <ChevronRight className="size-4" />
                       </Button>
                     </div>
                   </div>
-                ))}
-              </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {(
+                      [
+                        ["Check-in", selectedQrSession.check_in],
+                        ["Check-out", selectedQrSession.check_out],
+                      ] as const
+                    ).map(([name, code]) => {
+                      const filename = `${selectedSessionLabel} - ${name}`
+                      return (
+                        <div
+                          key={`${selectedQrSession.session_id}-${name}`}
+                          className="flex flex-col items-center gap-3 rounded-lg border p-4 text-center"
+                        >
+                          <h4 className="font-medium">{name}</h4>
+                          <Image
+                            src={code.image_data_url}
+                            alt={`${name} QR code for ${event.title} on ${selectedQrSession.session_date}`}
+                            width={220}
+                            height={220}
+                            unoptimized
+                            className="size-56 max-w-full"
+                          />
+                          <div className="flex flex-wrap justify-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              nativeButton={false}
+                              render={
+                                <a
+                                  href={code.image_data_url}
+                                  download={`${filename}.png`}
+                                />
+                              }
+                              className="gap-2"
+                            >
+                              <Download className="size-4" />
+                              Download PNG
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              nativeButton={false}
+                              render={
+                                <a
+                                  href={code.pdf_data_url}
+                                  download={`${filename}.pdf`}
+                                />
+                              }
+                              className="gap-2"
+                            >
+                              <Download className="size-4" />
+                              Download PDF
+                            </Button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {(
+                    [
+                      ["Check-in", attendanceQrs.data.check_in],
+                      ["Check-out", attendanceQrs.data.check_out],
+                    ] as const
+                  ).map(([name, code]) => {
+                    const filename = safeDownloadFilename(
+                      `${singleSessionLabel} - ${name}`
+                    )
+                    return (
+                      <div
+                        key={name}
+                        className="flex flex-col items-center gap-3 rounded-lg border p-4 text-center"
+                      >
+                        <h3 className="font-medium">{name}</h3>
+                        <Image
+                          src={code.image_data_url}
+                          alt={`${name} QR code for ${event.title}`}
+                          width={220}
+                          height={220}
+                          unoptimized
+                          className="size-56 max-w-full"
+                        />
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            nativeButton={false}
+                            render={
+                              <a
+                                href={code.image_data_url}
+                                download={`${filename}.png`}
+                              />
+                            }
+                            className="gap-2"
+                          >
+                            <Download className="size-4" />
+                            Download PNG
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            nativeButton={false}
+                            render={
+                              <a
+                                href={code.pdf_data_url}
+                                download={`${filename}.pdf`}
+                              />
+                            }
+                            className="gap-2"
+                          >
+                            <Download className="size-4" />
+                            Download PDF
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )
             ) : null}
           </CardContent>
         </Card>

@@ -92,6 +92,16 @@ export async function getCertificateTemplateAsset(
   )
 }
 
+export async function getDocxCertificateTemplatePreview(
+  templateId: string,
+  signal?: AbortSignal
+) {
+  return authenticatedApiBlobRequest(
+    `/api/v1/events/certificate-templates/${encodeURIComponent(templateId)}/preview/pdf`,
+    { signal, headers: { Accept: "application/pdf" } }
+  )
+}
+
 export async function createCertificateTemplate(
   input: CertificateTemplateInput
 ) {

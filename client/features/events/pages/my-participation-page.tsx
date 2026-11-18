@@ -4,7 +4,7 @@ import { StatusBadge } from "@/components/ui/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { useDeferredValue, useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
+import { useQueries } from "@tanstack/react-query"
 import jsQR from "jsqr"
 import {
   CalendarDays,
@@ -14,7 +14,6 @@ import {
   Search,
   UsersRound,
 } from "lucide-react"
-import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { PageTitle } from "@/components/page-title"
@@ -35,15 +34,18 @@ import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import {
-  useMyEventParticipation,
   useMyEventParticipationFeed,
+  useMyEventParticipationSummary,
 } from "@/features/events/hooks/use-events"
 import {
   eventKeys,
   getEventAttachmentDownloadUrl,
-  scanEventAttendance,
   type EventParticipationPeriod,
 } from "@/features/events/api/events-api"
+import {
+  attendanceEventUrl,
+  parseAttendanceQr,
+} from "@/features/events/lib/attendance-qr"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   eventDateParts,
@@ -80,10 +82,9 @@ function MyParticipationContent() {
   const submitScanRef = useRef<(payload: string) => void>(() => undefined)
   const imageReadIdRef = useRef(0)
   const loadMoreRef = useRef<HTMLDivElement>(null)
-  const queryClient = useQueryClient()
   const currentUser = useCurrentUser()
   const query = useMyEventParticipationFeed(period, useDeferredValue(search))
-  const summaryQuery = useMyEventParticipation("ALL", "", 1, 100)
+  const summaryQuery = useMyEventParticipationSummary()
   const events = query.data?.pages.flatMap((page) => page.data) ?? []
   const bannerQueries = useQueries({
     queries: events.map((event) => ({
@@ -110,22 +111,29 @@ function MyParticipationContent() {
     isFetchNextPageError,
     fetchNextPage,
   } = query
-  const summaryEvents = summaryQuery.data?.data ?? []
-  const upcomingCount = summaryEvents.filter(
-    (event) =>
-      event.event_start_at && new Date(event.event_start_at) > new Date()
-  ).length
-  const awaitingAttendanceCount = summaryEvents.filter(
-    (event) =>
-      event.attendance_status === "NOT_MARKED" &&
-      event.event_start_at &&
-      new Date(event.event_start_at) <= new Date()
-  ).length
+  const upcomingCount = summaryQuery.data?.data.upcoming_events
+  const awaitingAttendanceCount =
+    summaryQuery.data?.data.attendance_days_awaiting_confirmation
   const closeScanner = () => {
     imageReadIdRef.current += 1
     setReadingQrImage(false)
     setScanOpen(false)
   }
+  const openAttendanceQr = (value: string) => {
+    const intent = parseAttendanceQr(value)
+    if (!intent) {
+      setScanError(
+        "This is not a valid VMIS attendance QR code. Scan the event’s check-in or check-out code."
+      )
+      scanHandlingRef.current = false
+      payloadDetectedRef.current = true
+      return
+    }
+    setScanError("")
+    payloadDetectedRef.current = true
+    window.location.assign(attendanceEventUrl(intent))
+  }
+  submitScanRef.current = openAttendanceQr
   useEffect(() => {
     const sentinel = loadMoreRef.current
     if (!sentinel || !hasNextPage || isFetching || isFetchNextPageError) return
@@ -142,35 +150,8 @@ function MyParticipationContent() {
     observer.observe(sentinel)
     return () => observer.disconnect()
   }, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
-  const scanMutation = useMutation({
-    mutationFn: scanEventAttendance,
-    onSuccess: async (result) => {
-      toast.success(
-        result.action === "CHECK_IN"
-          ? `Checked in to ${result.event_title}.`
-          : `Checked out from ${result.event_title}.`
-      )
-      closeScanner()
-      setManualQrPayload("")
-      scanHandlingRef.current = false
-      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
-    },
-    onError: (error: Error) => {
-      scanHandlingRef.current = false
-      // Keep the same QR from submitting repeatedly while it remains in view.
-      payloadDetectedRef.current = true
-      setScanError(
-        error.message || "Could not record attendance from this QR code."
-      )
-    },
-  })
-  const submitAttendanceScan = scanMutation.mutate
-  useEffect(() => {
-    submitScanRef.current = (payload) => submitAttendanceScan(payload)
-  }, [submitAttendanceScan])
-
   const readQrImage = async (file: File | undefined) => {
-    if (!file || scanMutation.isPending) return
+    if (!file) return
     const readId = ++imageReadIdRef.current
     setScanError("")
     setScanHint("")
@@ -384,7 +365,9 @@ function MyParticipationContent() {
             <CalendarDays className="size-5" />
           </div>
           <p className="text-sm text-muted-foreground">Upcoming events</p>
-          <p className="mt-2 text-2xl font-semibold">{upcomingCount}</p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums">
+            {upcomingCount ?? "—"}
+          </p>
           <p className="mt-1 text-sm text-muted-foreground">
             Your registered events
           </p>
@@ -394,13 +377,13 @@ function MyParticipationContent() {
             <UsersRound className="size-5" />
           </div>
           <p className="text-sm text-muted-foreground">
-            Attendance awaiting mark
+            Days awaiting attendance confirmation
           </p>
-          <p className="mt-2 text-2xl font-semibold">
-            {awaitingAttendanceCount}
+          <p className="mt-2 text-2xl font-semibold tabular-nums">
+            {awaitingAttendanceCount ?? "—"}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Events that have already started
+            Past event days without a final attendance mark
           </p>
         </div>
         <div className="rounded-xl border bg-gradient-to-br from-orange-50 via-amber-50 to-orange-100 p-4 sm:p-5">
@@ -675,7 +658,7 @@ function MyParticipationContent() {
       <AlertDialog
         open={scanOpen}
         onOpenChange={(open) => {
-          if (!scanMutation.isPending) {
+          if (!readingQrImage) {
             if (open) setScanOpen(true)
             else closeScanner()
           }
@@ -686,8 +669,8 @@ function MyParticipationContent() {
           <AlertDialogPopup>
             <AlertDialogTitle>Scan attendance QR</AlertDialogTitle>
             <AlertDialogDescription>
-              Point your camera at the coordinator&apos;s event check-in or
-              check-out QR code.
+              Scan the coordinator&apos;s check-in or check-out code to open
+              that event day. You will confirm attendance on the event page.
             </AlertDialogDescription>
             {scannerSupported !== false && (
               <>
@@ -698,7 +681,7 @@ function MyParticipationContent() {
                   muted
                   aria-label="Camera view for scanning event attendance QR"
                 />
-                {scanHint && !scanError && !scanMutation.isPending && (
+                {scanHint && !scanError && (
                   <p role="status" className="text-sm text-muted-foreground">
                     {scanHint}
                   </p>
@@ -711,7 +694,7 @@ function MyParticipationContent() {
                 id="attendance-qr-image"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
-                disabled={readingQrImage || scanMutation.isPending}
+                disabled={readingQrImage}
                 onChange={(event) => {
                   const file = event.currentTarget.files?.[0]
                   event.currentTarget.value = ""
@@ -730,12 +713,14 @@ function MyParticipationContent() {
             )}
             {(scannerSupported === false || scanError) && (
               <div className="space-y-2">
-                <Label htmlFor="manual-attendance-qr">QR contents</Label>
+                <Label htmlFor="manual-attendance-qr">
+                  QR link or contents
+                </Label>
                 <Textarea
                   id="manual-attendance-qr"
                   value={manualQrPayload}
                   onChange={(change) => setManualQrPayload(change.target.value)}
-                  placeholder='Paste the QR text, for example {"type":"VMIS_EVENT_ATTENDANCE",...}'
+                  placeholder="Paste the event attendance QR link or contents"
                   rows={3}
                 />
               </div>
@@ -745,18 +730,13 @@ function MyParticipationContent() {
                 {scanError}
               </p>
             )}
-            {scanMutation.isPending && (
-              <p className="text-sm text-muted-foreground">
-                Recording attendance…
-              </p>
-            )}
             <div className="flex justify-end gap-2">
               <AlertDialogCancel
                 render={
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={scanMutation.isPending}
+                    disabled={readingQrImage}
                     onClick={closeScanner}
                   />
                 }
@@ -765,13 +745,13 @@ function MyParticipationContent() {
               </AlertDialogCancel>
               {(scannerSupported === false || scanError) && (
                 <Button
-                  disabled={scanMutation.isPending || !manualQrPayload.trim()}
+                  disabled={readingQrImage || !manualQrPayload.trim()}
                   onClick={() => {
                     scanHandlingRef.current = true
-                    scanMutation.mutate(manualQrPayload.trim())
+                    openAttendanceQr(manualQrPayload)
                   }}
                 >
-                  Submit QR
+                  Open event
                 </Button>
               )}
             </div>

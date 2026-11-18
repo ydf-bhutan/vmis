@@ -32,6 +32,9 @@ def context(monkeypatch):
         visibility_scope="ALL_VOLUNTEERS",
         participation_format="VIRTUAL",
         venue_name=None,
+        meeting_platform="GOOGLE_MEET",
+        meeting_platform_name=None,
+        meeting_link="https://meet.google.com/abc-defg-hij",
         address=None,
     )
     db = AsyncMock()

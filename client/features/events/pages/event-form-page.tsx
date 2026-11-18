@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -74,6 +74,7 @@ import {
   EVENT_RICH_TEXT_MARKUP_LIMIT,
   EVENT_VENUE_WORD_LIMIT,
 } from "@/features/events/lib/event-rich-text-limits"
+import { getMeetingLinkDetails } from "@/features/events/lib/meeting-link"
 const steps = [
   {
     title: "Event details",
@@ -106,9 +107,13 @@ const blank: FormValues = {
   startAt: "",
   endAt: "",
   serviceHours: "",
+  sessions: [],
+  singleOvernightSession: false,
+  sessionsUseSameSchedule: true,
   registrationClosesAt: "",
   participationFormat: "IN_PERSON",
   venueName: "",
+  meetingLink: "",
   capacity: "",
   ageEnabled: false,
   minAge: "",
@@ -134,6 +139,48 @@ function localDatePart(value: string) {
 }
 function localTimePart(value: string, fallback: string) {
   return value.slice(11, 16) || fallback
+}
+function hoursBetween(startAt: string, endAt: string, timeZone: string) {
+  if (!startAt || !endAt) return ""
+  const hours =
+    (new Date(localDateTimeToIso(endAt, timeZone)).getTime() -
+      new Date(localDateTimeToIso(startAt, timeZone)).getTime()) /
+    3_600_000
+  return hours > 0 ? String(Math.round(hours * 100) / 100) : ""
+}
+function buildSessions(
+  startAt: string,
+  endAt: string,
+  existing: FormValues["sessions"] = [],
+  timeZone = DEFAULT_EVENT_TIME_ZONE
+) {
+  const firstDate = localDatePart(startAt)
+  const lastDate = localDatePart(endAt)
+  if (!firstDate || !lastDate || firstDate >= lastDate) return []
+  const existingByDate = new Map(
+    existing.map((session) => [session.date, session])
+  )
+  const sessions: FormValues["sessions"] = []
+  const endTime = localTimePart(endAt, "17:00")
+  const startTime = localTimePart(startAt, "09:00")
+  const current = new Date(`${firstDate}T00:00:00Z`)
+  const last = new Date(`${lastDate}T00:00:00Z`)
+  while (current <= last) {
+    const date = current.toISOString().slice(0, 10)
+    const existingSession = existingByDate.get(date)
+    const sessionStart = existingSession?.startAt || `${date}T${startTime}`
+    const sessionEnd = existingSession?.endAt || `${date}T${endTime}`
+    sessions.push({
+      date,
+      startAt: sessionStart,
+      endAt: sessionEnd,
+      serviceHours:
+        existingSession?.serviceHours ||
+        hoursBetween(sessionStart, sessionEnd, timeZone),
+    })
+    current.setUTCDate(current.getUTCDate() + 1)
+  }
+  return sessions
 }
 function localDateString(date: Date) {
   const year = date.getFullYear()
@@ -162,19 +209,51 @@ function publishedEventIsEditable(record: EventRecord, now?: number) {
 }
 function formFromRecord(record: EventRecord): FormValues {
   const timezoneName = record.timezone_name || DEFAULT_EVENT_TIME_ZONE
+  const startAt = dateTimeInputInZone(record.start_at, timezoneName)
+  const endAt = dateTimeInputInZone(record.end_at, timezoneName)
+  const savedSessions = (record.sessions ?? []).map((session) => {
+    const sessionStart = dateTimeInputInZone(session.start_at, timezoneName)
+    const sessionEnd = dateTimeInputInZone(session.end_at, timezoneName)
+    return {
+      date: session.session_date,
+      startAt: sessionStart,
+      endAt: sessionEnd,
+      serviceHours: String(session.service_hours),
+    }
+  })
   return {
     title: record.title,
     eventTypeId: record.event_type_id,
     description: record.description ?? "",
-    startAt: dateTimeInputInZone(record.start_at, timezoneName),
-    endAt: dateTimeInputInZone(record.end_at, timezoneName),
+    startAt,
+    endAt,
     serviceHours: record.service_hours?.toString() ?? "",
+    sessions:
+      savedSessions.length > 0
+        ? savedSessions
+        : buildSessions(startAt, endAt, [], timezoneName),
+    sessionsUseSameSchedule:
+      savedSessions.length < 2 ||
+      savedSessions.every(
+        (session) =>
+          localTimePart(session.startAt, "") ===
+            localTimePart(savedSessions[0]?.startAt ?? "", "") &&
+          localTimePart(session.endAt, "") ===
+            localTimePart(savedSessions[0]?.endAt ?? "", "") &&
+          session.serviceHours === savedSessions[0]?.serviceHours
+      ),
+    singleOvernightSession:
+      savedSessions.length === 0 &&
+      Boolean(
+        startAt && endAt && localDatePart(startAt) !== localDatePart(endAt)
+      ),
     registrationClosesAt: dateTimeInputInZone(
       record.registration_closes_at,
       timezoneName
     ),
     participationFormat: record.participation_format,
     venueName: record.venue_name ?? "",
+    meetingLink: record.meeting_link ?? "",
     capacity: record.capacity?.toString() ?? "",
     ageEnabled: record.min_age !== null || record.max_age !== null,
     minAge: record.min_age?.toString() ?? "",
@@ -202,6 +281,7 @@ function toInput(
 ): EventInput {
   const description = cleanDescription(values.description)
   const venue = cleanDescription(values.venueName)
+  const meeting = getMeetingLinkDetails(values.meetingLink)
   return {
     title: values.title.trim(),
     event_type_id: values.eventTypeId,
@@ -213,11 +293,31 @@ function toInput(
       ? localDateTimeToIso(values.endAt, values.timezoneName)
       : null,
     service_hours: values.serviceHours ? Number(values.serviceHours) : null,
+    sessions: values.singleOvernightSession
+      ? []
+      : values.sessions.map((session) => ({
+          start_at: localDateTimeToIso(session.startAt, values.timezoneName),
+          end_at: localDateTimeToIso(session.endAt, values.timezoneName),
+          service_hours: Number(session.serviceHours),
+        })),
+    single_overnight_session: values.singleOvernightSession,
     registration_closes_at: values.registrationClosesAt
       ? localDateTimeToIso(values.registrationClosesAt, values.timezoneName)
       : null,
     participation_format: values.participationFormat,
     venue_name: venue.text ? venue.html : null,
+    meeting_platform:
+      values.participationFormat === "IN_PERSON"
+        ? null
+        : (meeting?.platform ?? null),
+    meeting_platform_name:
+      values.participationFormat !== "IN_PERSON"
+        ? (meeting?.platformName ?? null)
+        : null,
+    meeting_link:
+      values.participationFormat === "IN_PERSON"
+        ? null
+        : (meeting?.url ?? null),
     capacity: values.capacity ? Number(values.capacity) : null,
     min_age: values.ageEnabled && values.minAge ? Number(values.minAge) : null,
     max_age: values.ageEnabled && values.maxAge ? Number(values.maxAge) : null,
@@ -469,6 +569,53 @@ function EventFormEditor({
   const [selectedDzongkhags, setSelectedDzongkhags] = useState<
     EventAudienceTarget[]
   >(() => initialRecord?.audience_dzongkhags ?? [])
+  const draftFingerprint = JSON.stringify({
+    values,
+    attachments: attachments.map(({ name, size }) => ({ name, size })),
+    bannerImage: bannerImage
+      ? {
+          name: bannerImage.name,
+          size: bannerImage.size,
+        }
+      : null,
+  })
+  const lastSavedDraftFingerprint = useRef(draftFingerprint)
+  const lastAutoSaveAttempt = useRef<string | null>(null)
+  const resumeStepLoaded = useRef(!initialId)
+  const autoSaveDraftRef = useRef<
+    (silent: boolean) => Promise<EventRecord | null>
+  >(async () => null)
+  useEffect(() => {
+    if (!initialId) return
+    const timeout = window.setTimeout(() => {
+      try {
+        const storedStep = Number(
+          window.localStorage.getItem(`vmis:event-draft-step:${initialId}`)
+        )
+        if (
+          Number.isInteger(storedStep) &&
+          storedStep >= 0 &&
+          storedStep < steps.length
+        )
+          setStep(storedStep)
+      } catch {
+        // Draft data is server-saved; step memory is a convenience for this browser.
+      }
+      resumeStepLoaded.current = true
+    }, 0)
+    return () => window.clearTimeout(timeout)
+  }, [initialId])
+  useEffect(() => {
+    if (!eventId || !resumeStepLoaded.current) return
+    try {
+      window.localStorage.setItem(
+        `vmis:event-draft-step:${eventId}`,
+        String(step)
+      )
+    } catch {
+      // Continue working if browser storage is unavailable.
+    }
+  }, [eventId, step])
   const bhutanId =
     countriesQuery.data?.find((country) => country.iso2 === "BT")?.id ?? ""
   const audienceEnabled = step === 4 && !values.visibleToAll
@@ -517,7 +664,7 @@ function EventFormEditor({
         )
         if (record.change_request_pending)
           router.push(`/dashboard/events/${record.id}`)
-      } else if (!initialId) {
+      } else if (!initialId && !eventId) {
         router.replace(`/dashboard/events/${record.id}/edit`)
       }
     },
@@ -664,6 +811,43 @@ function EventFormEditor({
         errors.serviceHours =
           "Volunteer hours cannot exceed the scheduled event duration."
       }
+      if (!values.singleOvernightSession && values.sessions.length > 0) {
+        const sessionDates = values.sessions.map((session) => session.date)
+        const datesAreUniqueAndSorted = sessionDates.every(
+          (date, index) => index === 0 || sessionDates[index - 1] < date
+        )
+        if (!datesAreUniqueAndSorted)
+          errors.endAt = "Choose a different date for each session."
+        if (
+          values.sessions[0]?.startAt !== values.startAt ||
+          values.sessions[values.sessions.length - 1]?.endAt !== values.endAt
+        )
+          errors.endAt = "Event dates must match the first and last session."
+        const invalidSession = values.sessions.some((session) => {
+          const hours = Number(session.serviceHours)
+          try {
+            const sessionStart = new Date(
+              localDateTimeToIso(session.startAt, values.timezoneName)
+            ).getTime()
+            const sessionEnd = new Date(
+              localDateTimeToIso(session.endAt, values.timezoneName)
+            ).getTime()
+            return (
+              !Number.isFinite(hours) ||
+              hours <= 0 ||
+              session.startAt.slice(0, 10) !== session.date ||
+              session.endAt.slice(0, 10) !== session.date ||
+              sessionEnd <= sessionStart ||
+              hours > (sessionEnd - sessionStart) / 3_600_000
+            )
+          } catch {
+            return true
+          }
+        })
+        if (invalidSession)
+          errors.serviceHours =
+            "Check each day’s start time, end time, and credited volunteer hours."
+      }
       const venueText = cleanDescription(values.venueName).text
       if (values.participationFormat !== "VIRTUAL" && !venueText)
         errors.location = "Enter a venue or meeting point."
@@ -674,6 +858,11 @@ function EventFormEditor({
         errors.location = `Venue name must be ${EVENT_VENUE_WORD_LIMIT} words or fewer.`
       else if (values.venueName.length > EVENT_RICH_TEXT_MARKUP_LIMIT)
         errors.location = "Venue formatting is too long."
+      if (values.participationFormat !== "IN_PERSON") {
+        if (!getMeetingLinkDetails(values.meetingLink))
+          errors.meetingLink =
+            "We couldn't find a video call link. Paste the full invitation or check the link."
+      }
       return errors
     }
     if (target === 2) {
@@ -780,28 +969,25 @@ function EventFormEditor({
     return true
   }
 
-  function navigateToStep(target: number) {
-    if (target <= step) {
-      setStep(target)
-      setFieldErrors({})
-      setError("")
-      return
-    }
-    for (let previous = 0; previous < target; previous += 1) {
-      const errors = validateStep(previous)
-      if (Object.keys(errors).length > 0) {
-        setStep(previous)
-        setFieldErrors(errors)
-        setError("")
-        return
+  async function navigateToStep(target: number) {
+    if (target > step) {
+      for (let previous = 0; previous < target; previous += 1) {
+        const errors = validateStep(previous)
+        if (Object.keys(errors).length > 0) {
+          setStep(previous)
+          setFieldErrors(errors)
+          setError("")
+          return
+        }
       }
     }
+    if (!liveEdit && !(await saveDraft({ silent: true }))) return
     setStep(target)
     setFieldErrors({})
     setError("")
   }
 
-  async function saveDraft() {
+  async function saveDraft({ silent = false }: { silent?: boolean } = {}) {
     if (saving) return null
     const firstStepErrors = validateStep(0)
     if (Object.keys(firstStepErrors).length > 0) {
@@ -810,6 +996,8 @@ function EventFormEditor({
       setError("")
       return null
     }
+    const submittedFingerprint = draftFingerprint
+    if (silent) lastAutoSaveAttempt.current = submittedFingerprint
     setFieldErrors({})
     setSaving(true)
     setError("")
@@ -840,22 +1028,51 @@ function EventFormEditor({
           size: bannerImage.size,
         })
       }
-      return await draftMutation.mutateAsync({
+      const record = await draftMutation.mutateAsync({
         input: toInput(values, fileIds, bannerFileId),
         id: eventId,
       })
+      lastSavedDraftFingerprint.current = submittedFingerprint
+      return record
     } catch (cause) {
       const message =
         cause instanceof Error
           ? cause.message
           : "Could not save the event draft."
       setError(message)
-      toast.error(message)
+      if (!silent) toast.error(message)
       return null
     } finally {
       setSaving(false)
     }
   }
+  useEffect(() => {
+    autoSaveDraftRef.current = (silent) => saveDraft({ silent })
+  })
+  useEffect(() => {
+    if (
+      liveEdit ||
+      !values.title.trim() ||
+      !values.eventTypeId ||
+      draftFingerprint === lastSavedDraftFingerprint.current ||
+      draftFingerprint === lastAutoSaveAttempt.current
+    )
+      return
+    const timeout = window.setTimeout(() => {
+      void autoSaveDraftRef.current(true)
+    }, 900)
+    return () => window.clearTimeout(timeout)
+  }, [draftFingerprint, liveEdit, saving, values.eventTypeId, values.title])
+
+  async function leaveEditor() {
+    if (liveEdit) {
+      router.push("/dashboard/events")
+      return
+    }
+    const saved = await saveDraft({ silent: true })
+    if (saved) router.push("/dashboard/events")
+  }
+
   async function continueStep() {
     const validation = validateStep(step)
     if (Object.keys(validation).length > 0) {
@@ -865,6 +1082,7 @@ function EventFormEditor({
     }
     setError("")
     setFieldErrors({})
+    if (!liveEdit && !(await saveDraft({ silent: true }))) return
     setStep((current) => Math.min(steps.length - 1, current + 1))
   }
   async function publish() {
@@ -954,8 +1172,11 @@ function EventFormEditor({
     <main className="mx-auto w-full max-w-[1050px] p-5 sm:p-7 lg:p-10">
       <Button
         variant="outline"
-        nativeButton={false}
-        render={<Link href="/dashboard/events" />}
+        type="button"
+        disabled={
+          saving || draftMutation.isPending || publishMutation.isPending
+        }
+        onClick={() => void leaveEditor()}
         className="mb-5 gap-2 bg-card"
       >
         <ArrowLeft className="size-4" /> Back
@@ -973,7 +1194,7 @@ function EventFormEditor({
             ? "Review the rejection reason, update the event, and resubmit it for approval."
             : liveEdit
               ? "Update routine details directly. Changes affecting volunteer plans will be sent for approval."
-              : "Enter the event details below. Save your progress as a draft and return later."}
+              : "Enter the event details below."}
         </p>
       </div>
       {initialRecord?.status === "REJECTED" && (
@@ -1000,7 +1221,7 @@ function EventFormEditor({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    disabled={!unlocked}
+                    disabled={!unlocked || saving || draftMutation.isPending}
                     aria-current={active ? "step" : undefined}
                     onClick={() => navigateToStep(index)}
                     className="flex h-auto w-auto min-w-0 flex-col gap-1.5 px-1 py-0 whitespace-nowrap hover:bg-transparent disabled:opacity-100"
@@ -1116,8 +1337,7 @@ function EventFormEditor({
                 publishMutation.isPending
               }
               onClick={() => {
-                setError("")
-                setStep((current) => Math.max(0, current - 1))
+                void navigateToStep(Math.max(0, step - 1))
               }}
             >
               <ArrowLeft className="size-4" />

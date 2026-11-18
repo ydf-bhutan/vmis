@@ -19,8 +19,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react"
+import { CalendarPlus, ChevronLeft, ChevronRight, Search } from "lucide-react"
 import { richTextToPlainText } from "@/lib/description"
+
+const calendarStatusOptions = [
+  { value: "ALL", label: "All statuses" },
+  { value: "OPEN", label: "Open" },
+  { value: "FULL", label: "Full" },
+  { value: "PENDING_APPROVAL", label: "Awaiting approval" },
+  { value: "COMPLETED", label: "Completed" },
+  { value: "CANCELLED", label: "Cancelled" },
+  { value: "REJECTED", label: "Rejected" },
+]
+
 export function EventCalendarTab({
   context,
 }: {
@@ -162,7 +173,7 @@ export function EventCalendarTab({
           ) : (
             <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
               <aside className="space-y-4">
-                <Card>
+                <Card className="shadow-none ring-0">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base">
                       {calendarMonth.toLocaleDateString(undefined, {
@@ -201,40 +212,45 @@ export function EventCalendarTab({
                     </div>
                   </CardContent>
                 </Card>
-                <Card>
+                <Card className="shadow-none ring-0">
                   <CardHeader className="pb-3">
                     <CardTitle className="text-base">
                       Filter Event Details
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    <Input
-                      value={calendarSearch}
-                      onChange={(event) =>
-                        setCalendarSearch(event.target.value)
-                      }
-                      placeholder="Search events"
-                      aria-label="Search calendar events"
-                    />
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={calendarSearch}
+                        onChange={(event) =>
+                          setCalendarSearch(event.target.value)
+                        }
+                        placeholder="Search events"
+                        aria-label="Search calendar events"
+                        className="pl-9"
+                      />
+                    </div>
                     <Select
                       value={calendarStatus}
+                      items={calendarStatusOptions}
                       onValueChange={(value) =>
                         setCalendarStatus(value ?? "ALL")
                       }
                     >
                       <SelectTrigger aria-label="Filter calendar by status">
-                        <SelectValue />
+                        <SelectValue>
+                          {calendarStatusOptions.find(
+                            (option) => option.value === calendarStatus
+                          )?.label ?? "All statuses"}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="ALL">All statuses</SelectItem>
-                        <SelectItem value="OPEN">Open</SelectItem>
-                        <SelectItem value="FULL">Full</SelectItem>
-                        <SelectItem value="PENDING_APPROVAL">
-                          Awaiting approval
-                        </SelectItem>
-                        <SelectItem value="COMPLETED">Completed</SelectItem>
-                        <SelectItem value="CANCELLED">Cancelled</SelectItem>
-                        <SelectItem value="REJECTED">Rejected</SelectItem>
+                        {calendarStatusOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </CardContent>

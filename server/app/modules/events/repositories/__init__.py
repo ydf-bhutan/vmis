@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import false, func, or_, select
+from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -27,6 +27,8 @@ from app.modules.events.models import (
     EventRequiredSkill,
     EventSaved,
     EventSdg,
+    EventSession,
+    EventSessionAttendance,
 )
 from app.modules.events.schemas import EventSummary
 from app.modules.users.models import GenderCode, User, UserProfile
@@ -43,6 +45,7 @@ EVENT_LOAD = (
     selectinload(Event.banner_image_file),
     selectinload(Event.file_links).selectinload(EventFile.file),
     selectinload(Event.approval_requests),
+    selectinload(Event.sessions),
 )
 
 
@@ -366,6 +369,69 @@ async def list_my_participation(
     )
 
 
+async def my_participation_summary(
+    db: AsyncSession, user_id: uuid.UUID, now: datetime
+) -> tuple[int, int]:
+    registration_scope = (
+        EventRegistration.volunteer_user_id == user_id,
+        EventRegistration.status == "REGISTERED",
+        Event.cancelled_at.is_(None),
+        Event.published_at.is_not(None),
+    )
+    upcoming = await db.scalar(
+        select(func.count(EventRegistration.id))
+        .select_from(EventRegistration)
+        .join(Event, Event.id == EventRegistration.event_id)
+        .where(
+            *registration_scope,
+            Event.start_at > now,
+            Event.end_at > now,
+            Event.status.not_in(("COMPLETED", "ARCHIVED")),
+        )
+    )
+    past_session_days = await db.scalar(
+        select(func.count(EventSession.id))
+        .select_from(EventRegistration)
+        .join(Event, Event.id == EventRegistration.event_id)
+        .join(EventSession, EventSession.event_id == Event.id)
+        .outerjoin(
+            EventSessionAttendance,
+            and_(
+                EventSessionAttendance.event_session_id == EventSession.id,
+                EventSessionAttendance.registration_id == EventRegistration.id,
+            ),
+        )
+        .where(
+            *registration_scope,
+            EventSession.end_at <= now,
+            or_(
+                EventSessionAttendance.id.is_(None),
+                EventSessionAttendance.attendance_status == "NOT_MARKED",
+                EventSessionAttendance.attendance_review_required.is_(True),
+            ),
+        )
+    )
+    legacy_days = await db.scalar(
+        select(func.count(EventRegistration.id))
+        .select_from(EventRegistration)
+        .join(Event, Event.id == EventRegistration.event_id)
+        .where(
+            *registration_scope,
+            Event.end_at <= now,
+            ~Event.sessions.any(),
+            or_(
+                EventRegistration.attendance_status == "NOT_MARKED",
+                EventRegistration.attendance_review_required.is_(True),
+                and_(
+                    EventRegistration.check_in_at.is_not(None),
+                    EventRegistration.check_out_at.is_(None),
+                ),
+            ),
+        )
+    )
+    return int(upcoming or 0), int(past_session_days or 0) + int(legacy_days or 0)
+
+
 async def feedback_for_events(
     db: AsyncSession, event_ids: list[uuid.UUID], user_id: uuid.UUID
 ):
@@ -394,6 +460,13 @@ async def list_events(
     actor_id: uuid.UUID,
     is_admin: bool,
     can_review: bool,
+    event_type_ids: list[uuid.UUID] | None = None,
+    focus_area_ids: list[uuid.UUID] | None = None,
+    sdg_ids: list[uuid.UUID] | None = None,
+    gnh_pillar_ids: list[uuid.UUID] | None = None,
+    participation_format: str | None = None,
+    start_at_from: datetime | None = None,
+    start_at_to: datetime | None = None,
 ):
     now = datetime.now(UTC)
     query = (
@@ -442,14 +515,41 @@ async def list_events(
         conditions.append(Event.status == status)
     if approval_status:
         conditions.append(Event.approval_status == approval_status)
+    if event_type_ids:
+        conditions.append(Event.event_type_id.in_(event_type_ids))
+    if focus_area_ids:
+        conditions.append(
+            Event.focus_area_links.any(EventFocusArea.focus_area_id.in_(focus_area_ids))
+        )
+    if sdg_ids:
+        conditions.append(Event.sdg_links.any(EventSdg.sdg_id.in_(sdg_ids)))
+    if gnh_pillar_ids:
+        conditions.append(
+            Event.gnh_pillar_links.any(EventGnhPillar.gnh_pillar_id.in_(gnh_pillar_ids))
+        )
+    if participation_format:
+        conditions.append(Event.participation_format == participation_format)
+    if start_at_from is not None:
+        conditions.append(Event.start_at >= start_at_from)
+    if start_at_to is not None:
+        conditions.append(Event.start_at <= start_at_to)
     if search and search.strip():
         term = f"%{search.strip()}%"
         conditions.append(
             or_(
                 Event.title.ilike(term),
                 Event.venue_name.ilike(term),
+                Event.address.ilike(term),
                 EventType.name.ilike(term),
                 User.email.ilike(term),
+                User.profile.has(
+                    or_(
+                        UserProfile.full_name.ilike(term),
+                        UserProfile.first_name.ilike(term),
+                        UserProfile.middle_name.ilike(term),
+                        UserProfile.last_name.ilike(term),
+                    )
+                ),
             )
         )
     if conditions:
@@ -497,10 +597,9 @@ async def summary(
     *,
     actor_id: uuid.UUID,
     is_admin: bool,
-    can_review: bool,
 ) -> EventSummary:
     now = datetime.now(UTC)
-    total = func.count(Event.id).filter(Event.status != "ARCHIVED")
+    total = func.count(Event.id)
     registered_count = (
         select(func.count(EventRegistration.id))
         .where(
@@ -516,7 +615,7 @@ async def summary(
     )
     full = func.count(Event.id).filter(
         (Event.status == "OPEN")
-        & (Event.end_at > now)
+        & ((Event.end_at.is_(None)) | (Event.end_at > now))
         & Event.capacity.is_not(None)
         & (Event.capacity <= registered_count)
     )
@@ -528,13 +627,21 @@ async def summary(
     cancelled = func.count(Event.id).filter(Event.status == "CANCELLED")
     statement = select(total, opened, full, awaiting, completed, cancelled)
     if not is_admin:
-        own_events = Event.created_by_user_id == actor_id
-        statement = statement.where(
-            or_(own_events, Event.status == "PENDING_APPROVAL")
-            if can_review
-            else own_events
-        )
+        statement = statement.where(Event.created_by_user_id == actor_id)
     values = (await db.execute(statement)).one()
+    attendance_query = (
+        select(func.count(EventRegistration.id))
+        .select_from(EventRegistration)
+        .join(Event, Event.id == EventRegistration.event_id)
+        .where(
+            EventRegistration.status == "REGISTERED",
+            EventRegistration.attendance_review_required.is_(True),
+            Event.cancelled_at.is_(None),
+        )
+    )
+    if not is_admin:
+        attendance_query = attendance_query.where(Event.created_by_user_id == actor_id)
+    attendance_to_review = await db.scalar(attendance_query)
     return EventSummary(
         total=values[0],
         open=values[1],
@@ -542,6 +649,7 @@ async def summary(
         awaiting_approval=values[3],
         completed=values[4],
         cancelled=values[5],
+        attendance_to_review=attendance_to_review or 0,
     )
 
 
@@ -820,6 +928,7 @@ async def event_participants(
     search: str | None,
     attendance_status: str | None,
     registration_status: str | None,
+    session_id: uuid.UUID | None = None,
 ):
     query = (
         select(EventRegistration)
@@ -832,9 +941,36 @@ async def event_participants(
     )
     if registration_status:
         query = query.where(EventRegistration.status == registration_status)
+    if session_id is not None:
+        query = query.outerjoin(
+            EventSessionAttendance,
+            and_(
+                EventSessionAttendance.registration_id == EventRegistration.id,
+                EventSessionAttendance.event_session_id == session_id,
+            ),
+        )
     if attendance_status:
         query = query.where(EventRegistration.status == "REGISTERED")
-        if attendance_status == "REVIEW_REQUIRED":
+        if session_id is not None and attendance_status == "REVIEW_REQUIRED":
+            query = query.where(
+                EventSessionAttendance.attendance_review_required.is_(True)
+            )
+        elif session_id is not None and attendance_status == "NOT_MARKED":
+            query = query.where(
+                or_(
+                    EventSessionAttendance.id.is_(None),
+                    and_(
+                        EventSessionAttendance.attendance_status == "NOT_MARKED",
+                        EventSessionAttendance.attendance_review_required.is_(False),
+                    ),
+                )
+            )
+        elif session_id is not None:
+            query = query.where(
+                EventSessionAttendance.attendance_status == attendance_status,
+                EventSessionAttendance.attendance_review_required.is_(False),
+            )
+        elif attendance_status == "REVIEW_REQUIRED":
             query = query.where(EventRegistration.attendance_review_required.is_(True))
         else:
             query = query.where(
@@ -852,7 +988,10 @@ async def event_participants(
             )
         )
     query = query.options(
-        selectinload(EventRegistration.volunteer).selectinload(User.profile)
+        selectinload(EventRegistration.volunteer).selectinload(User.profile),
+        selectinload(EventRegistration.session_attendance).selectinload(
+            EventSessionAttendance.session
+        ),
     ).order_by(
         EventRegistration.status.desc(),
         UserProfile.last_name,
@@ -860,6 +999,62 @@ async def event_participants(
         User.email,
     )
     return await paginate_statement(db, query, pagination)
+
+
+async def event_session_attendance_summary(
+    db: AsyncSession, event_id: uuid.UUID, session_id: uuid.UUID
+) -> dict[str, int | uuid.UUID]:
+    row = (
+        await db.execute(
+            select(
+                func.count(EventRegistration.id),
+                func.count(EventRegistration.id).filter(
+                    EventSessionAttendance.attendance_status == "PRESENT",
+                    EventSessionAttendance.attendance_review_required.is_(False),
+                ),
+                func.count(EventRegistration.id).filter(
+                    EventSessionAttendance.attendance_status == "ABSENT",
+                    EventSessionAttendance.attendance_review_required.is_(False),
+                ),
+                func.count(EventRegistration.id).filter(
+                    or_(
+                        EventSessionAttendance.id.is_(None),
+                        and_(
+                            EventSessionAttendance.attendance_status == "NOT_MARKED",
+                            EventSessionAttendance.attendance_review_required.is_(
+                                False
+                            ),
+                        ),
+                    )
+                ),
+                func.count(EventRegistration.id).filter(
+                    EventSessionAttendance.attendance_review_required.is_(True)
+                ),
+            )
+            .select_from(EventRegistration)
+            .join(User, User.id == EventRegistration.volunteer_user_id)
+            .outerjoin(
+                EventSessionAttendance,
+                and_(
+                    EventSessionAttendance.registration_id == EventRegistration.id,
+                    EventSessionAttendance.event_session_id == session_id,
+                ),
+            )
+            .where(
+                EventRegistration.event_id == event_id,
+                EventRegistration.status == "REGISTERED",
+                User.deleted_at.is_(None),
+            )
+        )
+    ).one()
+    return {
+        "session_id": session_id,
+        "registered_count": row[0],
+        "present_count": row[1],
+        "absent_count": row[2],
+        "not_marked_count": row[3],
+        "review_count": row[4],
+    }
 
 
 async def event_participant(
@@ -874,4 +1069,9 @@ async def event_participant(
             User.deleted_at.is_(None),
         )
         .options(selectinload(EventRegistration.volunteer).selectinload(User.profile))
+        .options(
+            selectinload(EventRegistration.session_attendance).selectinload(
+                EventSessionAttendance.session
+            )
+        )
     )

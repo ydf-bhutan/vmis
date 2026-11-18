@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import html
+import math
 import re
 from datetime import datetime
 from decimal import Decimal
@@ -142,17 +143,6 @@ def render_certificate_html(
 ) -> str:
     if template_html:
         return _render_html_template(certificate, template_html)
-    if certificate.background_svg and certificate.background_svg.startswith(
-        ("data:image/png;base64,", "data:image/jpeg;base64,")
-    ):
-        artwork = _image_data(certificate.background_svg)
-        return f"""<!doctype html><html><head><meta charset="utf-8"><style>
-@page {{ size:A4 {"landscape" if certificate.orientation == "LANDSCAPE" else "portrait"};margin:0; }}
-* {{ box-sizing:border-box; }} html,body {{ width:100%;height:100%;margin:0; }}
-.certificate {{ container-type:inline-size;position:relative;width:100%;height:100%;overflow:hidden;background:#fff url('{artwork}') center/100% 100% no-repeat;print-color-adjust:exact;-webkit-print-color-adjust:exact; }}
-.participant {{ position:absolute;left:18%;top:55%;width:64%;height:11%;display:flex;align-items:center;justify-content:center;overflow:hidden;text-align:center;overflow-wrap:anywhere;font:italic 4.2cqw Georgia,serif;color:{_escape(certificate.text_color)}; }}
-@media print {{ html,body {{ width:{"297mm" if certificate.orientation == "LANDSCAPE" else "210mm"};height:{"210mm" if certificate.orientation == "LANDSCAPE" else "297mm"}; }} .certificate {{ width:{"297mm" if certificate.orientation == "LANDSCAPE" else "210mm"};height:{"210mm" if certificate.orientation == "LANDSCAPE" else "297mm"}; }} }}
-</style></head><body><main class="certificate"><div class="participant">{_escape(certificate.volunteer_name)}</div></main></body></html>"""
     qr_data = _verification_qr(certificate.verification_url)
     landscape = certificate.orientation == "LANDSCAPE"
     ratio = "297 / 210" if landscape else "210 / 297"
@@ -166,6 +156,9 @@ def render_certificate_html(
     )
     cid = _masked_cid(certificate.volunteer_cid)
     participation = _replace_cid_placeholders(certificate.participation_text, cid)
+    participation_font_size = min(
+        2.1, max(1.0, 65 / math.sqrt(max(len(participation), 1)))
+    )
     event_details = " · ".join(
         value
         for value in (
@@ -217,8 +210,8 @@ p, h1 {{ margin:0; overflow-wrap:anywhere; }}
 .brand {{ max-width:100%; color:{_escape(certificate.accent_color)}; font-size:1.8cqw; font-weight:600; letter-spacing:.18em; }}
 h1 {{ max-width:100%; margin-top:2%; font-size:4cqw; line-height:1.1; font-weight:700; }}
 .intro {{ margin-top:2%; font-size:2.2cqw; }}
-.volunteer {{ max-width:100%; margin-top:1%; font-size:4.2cqw; font-weight:700; }}
-.participation {{ margin-top:1%; font-size:2.1cqw; }}
+.volunteer {{ width:60%; max-width:100%; margin-top:1%; padding-bottom:.5cqw; border-bottom:1px solid color-mix(in srgb, currentColor 30%, transparent); font-size:4.2cqw; font-weight:700; }}
+.participation {{ margin-top:1%; font-size:{participation_font_size:.2f}cqw; line-height:1.2; }}
 .event-name {{ max-width:100%; margin-top:1%; font-size:3.2cqw; font-weight:600; }}
 .event-meta {{ margin-top:1%; color:{_escape(certificate.accent_color)}; font-size:1.9cqw; opacity:.8; }}
 .certificate-number {{ margin-top:2%; color:{_escape(certificate.accent_color)}; font-size:1.7cqw; opacity:.8; }}

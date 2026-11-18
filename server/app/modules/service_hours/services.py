@@ -9,7 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.badge_rules.models.recognition_level import RecognitionLevel
 from app.modules.badge_rules.models.recognition_rule import RecognitionRule
-from app.modules.events.models.event import Event, EventRegistration
+from app.modules.events.models.event import (
+    Event,
+    EventRegistration,
+    EventSession,
+    EventSessionAttendance,
+)
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
@@ -115,6 +120,98 @@ async def verify_attendance_hours(
         return record
     else:
         record.hours = hours
+        record.source = "EVENT_CREDIT"
+        record.status = "VERIFIED"
+        record.submitted_by_user_id = actor_id
+        record.submitted_at = now
+        record.reviewed_by_user_id = actor_id
+        record.reviewed_at = now
+        record.review_note = note
+    await _action(db, record, action="VERIFIED", actor_id=actor_id, note=note)
+    await db.flush()
+    total = await db.scalar(
+        select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(
+            ServiceHourRecord.volunteer_user_id == registration.volunteer_user_id,
+            ServiceHourRecord.status == "VERIFIED",
+        )
+    )
+    await _award_automatic_hour_badges(
+        db, registration.volunteer_user_id, Decimal(total or 0), now
+    )
+    return record
+
+
+async def sync_session_attendance_hours(
+    db: AsyncSession,
+    event: Event,
+    registration: EventRegistration,
+    actor_id: uuid.UUID,
+) -> ServiceHourRecord | None:
+    """Set the event credit to the sum of sessions confirmed Present."""
+    total_hours = Decimal(
+        await db.scalar(
+            select(func.coalesce(func.sum(EventSession.service_hours), 0))
+            .join(
+                EventSessionAttendance,
+                EventSessionAttendance.event_session_id == EventSession.id,
+            )
+            .where(
+                EventSession.event_id == event.id,
+                EventSessionAttendance.registration_id == registration.id,
+                EventSessionAttendance.attendance_status == "PRESENT",
+            )
+        )
+        or 0
+    )
+    record = await db.scalar(
+        select(ServiceHourRecord)
+        .where(ServiceHourRecord.registration_id == registration.id)
+        .with_for_update()
+    )
+    now = datetime.now(UTC)
+    if total_hours <= 0:
+        if record is None or record.status == "REJECTED":
+            return record
+        note = "Session attendance was updated; no sessions remain confirmed Present."
+        record.status = "REJECTED"
+        record.reviewed_by_user_id = actor_id
+        record.reviewed_at = now
+        record.review_note = note
+        await _action(db, record, action="REJECTED", actor_id=actor_id, note=note)
+        await db.flush()
+        await _award_automatic_hour_badges(
+            db,
+            registration.volunteer_user_id,
+            Decimal(0),
+            now,
+        )
+        return record
+    if event.service_hours is None or total_hours > event.service_hours:
+        raise HTTPException(409, "Session credit exceeds the event's configured hours")
+    if (
+        record is not None
+        and record.status == "VERIFIED"
+        and record.hours == total_hours
+    ):
+        return record
+    note = "Verified from the assigned hours for sessions confirmed Present."
+    if record is None:
+        record = ServiceHourRecord(
+            registration_id=registration.id,
+            event_id=event.id,
+            volunteer_user_id=registration.volunteer_user_id,
+            hours=total_hours,
+            source="EVENT_CREDIT",
+            status="VERIFIED",
+            submitted_by_user_id=actor_id,
+            reviewed_by_user_id=actor_id,
+            reviewed_at=now,
+            review_note=note,
+        )
+        db.add(record)
+        await db.flush()
+    else:
+        record.hours = total_hours
         record.source = "EVENT_CREDIT"
         record.status = "VERIFIED"
         record.submitted_by_user_id = actor_id

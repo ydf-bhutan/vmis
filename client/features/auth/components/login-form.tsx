@@ -20,6 +20,19 @@ const loginSchema = z.object({
   password: z.string().min(1, "Enter your password."),
 })
 
+function postLoginPath() {
+  const requested = new URLSearchParams(window.location.search).get("next")
+  if (
+    requested?.startsWith("/") &&
+    !requested.startsWith("//") &&
+    !requested.startsWith("/login") &&
+    !requested.includes("\\")
+  ) {
+    return requested
+  }
+  return "/dashboard"
+}
+
 export function LoginForm() {
   const router = useRouter()
   const login = useLogin()
@@ -62,7 +75,7 @@ export function LoginForm() {
         setVerification(result)
         return
       }
-      router.replace("/dashboard")
+      router.replace(postLoginPath())
     } catch {
       // The mutation renders the API error below the password field.
     }
@@ -77,7 +90,7 @@ export function LoginForm() {
           await refreshAccessToken()
           await queryClient.cancelQueries()
           queryClient.removeQueries()
-          router.replace("/dashboard")
+          router.replace(postLoginPath())
         }}
       />
     )

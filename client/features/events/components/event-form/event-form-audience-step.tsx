@@ -1,10 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import {
   Copy,
   EllipsisVertical,
+  Eye,
   Info,
+  LoaderCircle,
   MessageSquareText,
   Plus,
   Search,
@@ -22,6 +25,13 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox"
 import { FieldError } from "@/components/ui/field"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import {
@@ -39,7 +49,12 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
-import type { EventFeedbackQuestion } from "@/features/events/api/events-api"
+import {
+  eventKeys,
+  getActiveCertificatePreview,
+  type EventFeedbackQuestion,
+} from "@/features/events/api/events-api"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   EVENT_FEEDBACK_WORD_LIMITS,
   feedbackWordCount,
@@ -64,6 +79,26 @@ export function EventFormAudienceStep({
   context: EventFormStepContext
 }) {
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null)
+  const [certificatePreviewOpen, setCertificatePreviewOpen] = useState(false)
+  const [certificatePreviewUrl, setCertificatePreviewUrl] = useState<
+    string | null
+  >(null)
+  const currentUser = useCurrentUser()
+  const certificatePreview = useQuery({
+    queryKey: eventKeys.activeCertificatePreview(
+      currentUser.data?.id ?? "signed-out"
+    ),
+    queryFn: ({ signal }) => getActiveCertificatePreview(signal),
+    enabled: certificatePreviewOpen && Boolean(currentUser.data?.id),
+  })
+  useEffect(() => {
+    if (!certificatePreviewOpen || !certificatePreview.data) return
+    const url = URL.createObjectURL(certificatePreview.data)
+    // The browser's PDF viewer needs an object URL for the authenticated blob.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCertificatePreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [certificatePreviewOpen, certificatePreview.data])
   const {
     values,
     feedbackQuestionsLocked,
@@ -415,8 +450,8 @@ export function EventFormAudienceStep({
           </div>
         </>
       )}
-      <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-4">
-        <div>
+      <div className="flex flex-col gap-3 rounded-lg border px-4 py-4 md:flex-row md:items-start md:gap-4">
+        <div className="min-w-0 flex-1">
           <Label htmlFor="event-certificate-release">
             Enable certificate release
           </Label>
@@ -425,14 +460,80 @@ export function EventFormAudienceStep({
             certificate after the event is completed.
           </p>
         </div>
-        <Switch
-          id="event-certificate-release"
-          checked={values.certificateReleaseEnabled}
-          onCheckedChange={(checked) =>
-            update("certificateReleaseEnabled", checked)
-          }
-        />
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label="Preview current certificate"
+            onClick={() => setCertificatePreviewOpen(true)}
+          >
+            <Eye aria-hidden="true" />
+            <span className="sm:hidden">Preview</span>
+            <span className="hidden sm:inline">
+              Preview current certificate
+            </span>
+          </Button>
+          <Switch
+            id="event-certificate-release"
+            checked={values.certificateReleaseEnabled}
+            onCheckedChange={(checked) =>
+              update("certificateReleaseEnabled", checked)
+            }
+          />
+        </div>
       </div>
+      <Dialog
+        open={certificatePreviewOpen}
+        onOpenChange={(open) => {
+          setCertificatePreviewOpen(open)
+          if (!open) setCertificatePreviewUrl(null)
+        }}
+      >
+        <DialogContent className="flex h-[calc(100svh-2rem)] w-[min(96vw,1200px)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
+          <DialogHeader className="shrink-0 border-b p-4 pr-12">
+            <DialogTitle>Current certificate preview</DialogTitle>
+            <DialogDescription>
+              Sample recipient and event details. The active design may change
+              before certificates are issued.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3 sm:p-4">
+            {certificatePreview.isFetching ||
+            (certificatePreview.isPending && !certificatePreviewUrl) ? (
+              <div
+                className="flex items-center gap-2 text-sm text-muted-foreground"
+                role="status"
+              >
+                <LoaderCircle
+                  className="size-4 animate-spin"
+                  aria-hidden="true"
+                />
+                Preparing sample certificate...
+              </div>
+            ) : certificatePreview.isError ? (
+              <div className="space-y-3 text-center">
+                <p role="alert" className="text-sm text-destructive">
+                  {certificatePreview.error.message}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void certificatePreview.refetch()}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : certificatePreviewUrl ? (
+              <iframe
+                title="Current certificate sample PDF"
+                src={certificatePreviewUrl}
+                className="h-full w-full border-0"
+              />
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
       <section
         className="space-y-3 rounded-lg border p-4"
         aria-labelledby="event-feedback-questions-title"

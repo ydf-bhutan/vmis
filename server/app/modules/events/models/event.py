@@ -1,11 +1,12 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -73,6 +74,9 @@ class Event(IdentityTimestamps, Base):
         String(20), default="IN_PERSON", server_default="IN_PERSON"
     )
     venue_name: Mapped[str | None] = mapped_column(Text)
+    meeting_platform: Mapped[str | None] = mapped_column(String(20))
+    meeting_platform_name: Mapped[str | None] = mapped_column(String(100))
+    meeting_link: Mapped[str | None] = mapped_column(String(2048))
     address: Mapped[str | None] = mapped_column(Text)
     capacity: Mapped[int | None] = mapped_column(Integer)
     min_age: Mapped[int | None] = mapped_column(Integer)
@@ -137,6 +141,12 @@ class Event(IdentityTimestamps, Base):
     registrations: Mapped[list["EventRegistration"]] = relationship(
         back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
+    sessions: Mapped[list["EventSession"]] = relationship(
+        back_populates="event",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="EventSession.session_order",
+    )
     report: Mapped["EventReport | None"] = relationship(
         back_populates="event",
         cascade="all, delete-orphan",
@@ -155,6 +165,10 @@ class Event(IdentityTimestamps, Base):
         CheckConstraint(
             "participation_format IN ('IN_PERSON','VIRTUAL','HYBRID')",
             name="ck_events_format",
+        ),
+        CheckConstraint(
+            "meeting_platform IS NULL OR meeting_platform IN ('GOOGLE_MEET','ZOOM','OTHER')",
+            name="ck_events_meeting_platform",
         ),
         CheckConstraint(
             "allowed_gender IN ('ALL','FEMALE','MALE','OTHER')",
@@ -310,7 +324,7 @@ class EventFile(Base):
 class EventApprovalRequest(IdentityTimestamps, Base):
     __tablename__ = "event_approval_requests"
     event_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("events.id", ondelete="CASCADE"), index=True
+        ForeignKey("events.id", ondelete="CASCADE")
     )
     submitted_by_user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
@@ -494,6 +508,11 @@ class EventRegistration(IdentityTimestamps, Base):
     attendance_updated_by: Mapped["User | None"] = relationship(
         foreign_keys=[attendance_updated_by_user_id]
     )
+    session_attendance: Mapped[list["EventSessionAttendance"]] = relationship(
+        back_populates="registration",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -529,6 +548,108 @@ class EventRegistration(IdentityTimestamps, Base):
             "ix_event_registrations_pending_review",
             "event_id",
             postgresql_where=text("attendance_review_required = true"),
+        ),
+    )
+
+
+class EventSession(IdentityTimestamps, Base):
+    __tablename__ = "event_sessions"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE")
+    )
+    session_order: Mapped[int] = mapped_column(Integer)
+    session_date: Mapped[date] = mapped_column(Date())
+    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    service_hours: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+
+    event: Mapped[Event] = relationship(back_populates="sessions")
+    attendance: Mapped[list["EventSessionAttendance"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan", passive_deletes=True
+    )
+    files: Mapped[list["EventSessionFile"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint("event_id", "session_date", name="uq_event_session_date"),
+        UniqueConstraint("id", "event_id", name="uq_event_session_identity"),
+        CheckConstraint("session_order >= 0", name="ck_event_session_order"),
+        CheckConstraint("end_at > start_at", name="ck_event_session_time_order"),
+        CheckConstraint("service_hours > 0", name="ck_event_session_hours_positive"),
+    )
+
+
+class EventSessionFile(Base):
+    __tablename__ = "event_session_files"
+
+    event_session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("event_sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("files.id", ondelete="RESTRICT"), primary_key=True, index=True
+    )
+    uploaded_by_user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    session: Mapped[EventSession] = relationship(back_populates="files")
+    file: Mapped["File"] = relationship()
+
+
+class EventSessionAttendance(IdentityTimestamps, Base):
+    __tablename__ = "event_session_attendance"
+
+    event_session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("event_sessions.id", ondelete="CASCADE")
+    )
+    registration_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("event_registrations.id", ondelete="RESTRICT"), index=True
+    )
+    attendance_status: Mapped[str] = mapped_column(
+        String(20), default="NOT_MARKED", server_default="NOT_MARKED"
+    )
+    attendance_review_required: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    check_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    check_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    review_note: Mapped[str | None] = mapped_column(String(2000))
+
+    session: Mapped[EventSession] = relationship(back_populates="attendance")
+    registration: Mapped[EventRegistration] = relationship(
+        back_populates="session_attendance"
+    )
+    updated_by: Mapped["User | None"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint(
+            "event_session_id",
+            "registration_id",
+            name="uq_session_attendance_registration",
+        ),
+        CheckConstraint(
+            "attendance_status IN ('NOT_MARKED','PRESENT','ABSENT')",
+            name="ck_session_attendance_status",
+        ),
+        CheckConstraint(
+            "check_out_at IS NULL OR check_in_at IS NOT NULL",
+            name="ck_session_checkout_requires_checkin",
+        ),
+        CheckConstraint(
+            "check_out_at IS NULL OR check_out_at >= check_in_at",
+            name="ck_session_attendance_time_order",
+        ),
+        CheckConstraint(
+            "review_note IS NULL OR length(btrim(review_note)) BETWEEN 3 AND 2000",
+            name="ck_session_attendance_review_note",
         ),
     )
 
@@ -619,7 +740,7 @@ class EventCertificateTemplateVersion(IdentityTimestamps, Base):
     brand_label: Mapped[str] = mapped_column(String(120), nullable=False)
     certificate_title: Mapped[str] = mapped_column(String(160), nullable=False)
     intro_text: Mapped[str] = mapped_column(String(240), nullable=False)
-    participation_text: Mapped[str] = mapped_column(String(160), nullable=False)
+    participation_text: Mapped[str] = mapped_column(Text, nullable=False)
     accent_color: Mapped[str] = mapped_column(String(7), nullable=False)
     orientation: Mapped[str] = mapped_column(
         String(12), nullable=False, default="LANDSCAPE", server_default="LANDSCAPE"
