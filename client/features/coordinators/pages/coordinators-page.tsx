@@ -458,45 +458,42 @@ function CoordinatorDetails({
         retry={() => void query.refetch()}
       >
         {row && (
-          <div className="space-y-6">
-            <StaffPortfolio
-              kind="coordinators"
-              userId={id}
-              avatarPath={`/api/v1/admin/coordinators/${encodeURIComponent(row.user.id)}/avatar-url`}
-              fallback={{
-                name: row.user.username,
-                email: row.user.email,
-                fileId: row.user.avatar_file_id,
-                roles: row.roles,
-              }}
-            />
-            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-              <section className="min-w-0" aria-label="Coordinator assignments">
-                <ProfileSection
-                  title="Coordinator assignments"
-                  icon={ClipboardList}
-                >
-                  {activeAssignments.length ? (
-                    <div className="divide-y divide-border">
-                      {activeAssignments.map((assignment) => (
-                        <div
-                          key={assignment.id}
-                          className="py-5 first:pt-0 last:pb-0"
-                        >
-                          <AssignmentRecord assignment={assignment} />
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      No active assignments.
-                    </p>
-                  )}
-                </ProfileSection>
-              </section>
-              <AssignmentHistory assignments={pastAssignments} />
-            </div>
-          </div>
+          <StaffPortfolio
+            kind="coordinators"
+            userId={id}
+            avatarPath={`/api/v1/admin/coordinators/${encodeURIComponent(row.user.id)}/avatar-url`}
+            fallback={{
+              name: row.user.username,
+              email: row.user.email,
+              fileId: row.user.avatar_file_id,
+              roles: row.roles,
+            }}
+            sidebar={<AssignmentHistory assignments={pastAssignments} />}
+          >
+            <section className="min-w-0" aria-label="Coordinator assignments">
+              <ProfileSection
+                title="Coordinator assignments"
+                icon={ClipboardList}
+              >
+                {activeAssignments.length ? (
+                  <div className="divide-y divide-border">
+                    {activeAssignments.map((assignment) => (
+                      <div
+                        key={assignment.id}
+                        className="py-5 first:pt-0 last:pb-0"
+                      >
+                        <AssignmentRecord assignment={assignment} />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No active assignments.
+                  </p>
+                )}
+              </ProfileSection>
+            </section>
+          </StaffPortfolio>
         )}
       </QueryState>
     </section>

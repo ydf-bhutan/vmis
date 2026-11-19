@@ -309,9 +309,11 @@ function Content() {
             <Table className="min-w-[1100px] table-fixed text-sm">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-20 pl-4">
-                    <BulkSelectAll>No.</BulkSelectAll>
-                  </TableHead>
+                  {(canDelete || access.can("badge_rules.deactivate")) && (
+                    <TableHead className="w-12 pl-4">
+                      <BulkSelectAll />
+                    </TableHead>
+                  )}
                   <SortableTableHead
                     className="w-[20%]"
                     label="Badge or Milestone"
@@ -330,13 +332,13 @@ function Content() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {query.data.data.map((record, i) => (
+                {query.data.data.map((record) => (
                   <TableRow key={record.id}>
-                    <TableCell className="pl-4">
-                      <BulkSelectRow id={record.id} name={record.name}>
-                        {(page - 1) * 10 + i + 1}
-                      </BulkSelectRow>
-                    </TableCell>
+                    {(canDelete || access.can("badge_rules.deactivate")) && (
+                      <TableCell className="pl-4">
+                        <BulkSelectRow id={record.id} name={record.name} />
+                      </TableCell>
+                    )}
                     <TableCell
                       className="truncate font-medium"
                       title={record.name}

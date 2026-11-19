@@ -212,9 +212,11 @@ function Content({ kind }: { kind: CatalogKind }) {
             <Table className="min-w-[760px] table-fixed text-sm">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-20 pl-4">
-                    <BulkSelectAll>No</BulkSelectAll>
-                  </TableHead>
+                  {(canStatus || access.can(`${config.permission}.delete`)) && (
+                    <TableHead className="w-12 pl-4">
+                      <BulkSelectAll />
+                    </TableHead>
+                  )}
                   <SortableTableHead
                     className="w-[34%]"
                     label={`${config.singular} Name`}
@@ -230,13 +232,14 @@ function Content({ kind }: { kind: CatalogKind }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {query.data.data.map((record, index) => (
+                {query.data.data.map((record) => (
                   <TableRow key={record.id}>
-                    <TableCell className="pl-4">
-                      <BulkSelectRow id={record.id} name={record.name}>
-                        {(page - 1) * 10 + index + 1}
-                      </BulkSelectRow>
-                    </TableCell>
+                    {(canStatus ||
+                      access.can(`${config.permission}.delete`)) && (
+                      <TableCell className="pl-4">
+                        <BulkSelectRow id={record.id} name={record.name} />
+                      </TableCell>
+                    )}
                     <TableCell
                       className="truncate font-medium"
                       title={record.name}

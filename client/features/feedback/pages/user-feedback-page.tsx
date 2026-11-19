@@ -487,20 +487,14 @@ function FeedbackHistory() {
           <Table className="min-w-[34rem]">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-24">Sl. No.</TableHead>
                 <TableHead>Overall rating</TableHead>
                 <TableHead>Shared</TableHead>
                 <TableHead className="w-20 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {list.data.data.map((item, itemIndex) => (
+              {list.data.data.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell className="font-medium tabular-nums">
-                    {(list.data.meta.page - 1) * list.data.meta.page_size +
-                      itemIndex +
-                      1}
-                  </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {item.overall_rating !== null
                       ? `${item.overall_rating} out of 5`

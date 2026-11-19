@@ -47,8 +47,6 @@ import {
 
 import { useQueryClient } from "@tanstack/react-query"
 
-type Sort = "NUMBER" | "NAME"
-
 export function OrganizationTypesPage() {
   const access = usePermissions()
   const queryClient = useQueryClient()
@@ -60,7 +58,6 @@ export function OrganizationTypesPage() {
     [organizationTypesQuery.data, organizationTypesQuery.isPending]
   )
   const [search, setSearch] = useState("")
-  const [sort, setSort] = useState<Sort>("NUMBER")
   const [sortOrder, setSortOrder] = useState<SortDirection>("asc")
   const [range, setRange] = useState("ALL")
   const [page, setPage] = useState(1)
@@ -70,7 +67,7 @@ export function OrganizationTypesPage() {
       (organizationTypes ?? [])
         .filter((organizationType) => {
           return (
-            `${organizationType.number} ${organizationType.name} ${organizationType.description}`
+            `${organizationType.name} ${organizationType.description}`
               .toLowerCase()
               .includes(search.trim().toLowerCase()) &&
             (range === "ALL" ||
@@ -81,11 +78,9 @@ export function OrganizationTypesPage() {
         })
         .sort(
           (a, b) =>
-            (sort === "NAME"
-              ? a.name.localeCompare(b.name)
-              : a.number - b.number) * (sortOrder === "asc" ? 1 : -1)
+            a.name.localeCompare(b.name) * (sortOrder === "asc" ? 1 : -1)
         ),
-    [organizationTypes, search, sort, range, sortOrder]
+    [organizationTypes, search, range, sortOrder]
   )
   const pageSize = 10
   const currentPage = Math.min(
@@ -103,7 +98,7 @@ export function OrganizationTypesPage() {
   return (
     <CatalogBulkProvider
       records={visible.map((row) => ({ ...row, is_active: row.active }))}
-      scope={JSON.stringify([currentPage, search, sort, range, sortOrder])}
+      scope={JSON.stringify([currentPage, search, range, sortOrder])}
       disabled={organizationTypes === null}
       onDelete={
         access.can("organizations.types.delete")
@@ -247,7 +242,10 @@ export function OrganizationTypesPage() {
             <div className="overflow-x-auto">
               <Table className="w-full min-w-[800px] table-fixed border-collapse text-left text-sm">
                 <colgroup>
-                  <col className="w-[10%]" />
+                  {(access.can("organizations.types.delete") ||
+                    access.can("organizations.types.manage")) && (
+                    <col className="w-12" />
+                  )}
                   <col className="w-[25%]" />
                   <col className="w-[40%]" />
                   <col className="w-[18%]" />
@@ -255,30 +253,18 @@ export function OrganizationTypesPage() {
                 </colgroup>
                 <TableHeader className="border-b border-border bg-background text-xs font-medium text-muted-foreground">
                   <TableRow>
-                    <SortableTableHead
-                      className="w-24 px-3 py-2"
-                      label="No"
-                      direction={sort === "NUMBER" ? sortOrder : undefined}
-                      onSort={() => {
-                        setSortOrder(
-                          sort === "NUMBER"
-                            ? nextSortDirection(sortOrder)
-                            : "asc"
-                        )
-                        setSort("NUMBER")
-                        setPage(1)
-                      }}
-                      selection={<BulkSelectAll />}
-                    />
+                    {(access.can("organizations.types.delete") ||
+                      access.can("organizations.types.manage")) && (
+                      <TableHead className="w-12 px-3 py-2">
+                        <BulkSelectAll />
+                      </TableHead>
+                    )}
                     <SortableTableHead
                       className="w-[25%] px-3 py-2"
                       label="Type Name"
-                      direction={sort === "NAME" ? sortOrder : undefined}
+                      direction={sortOrder}
                       onSort={() => {
-                        setSortOrder(
-                          sort === "NAME" ? nextSortDirection(sortOrder) : "asc"
-                        )
-                        setSort("NAME")
+                        setSortOrder(nextSortDirection(sortOrder))
                         setPage(1)
                       }}
                     />
@@ -295,14 +281,15 @@ export function OrganizationTypesPage() {
                       key={organizationType.id}
                       className="hover:bg-muted"
                     >
-                      <TableCell className="px-3 py-2">
-                        <BulkSelectRow
-                          id={organizationType.id}
-                          name={organizationType.name}
-                        >
-                          {organizationType.number}
-                        </BulkSelectRow>
-                      </TableCell>
+                      {(access.can("organizations.types.delete") ||
+                        access.can("organizations.types.manage")) && (
+                        <TableCell className="px-3 py-2">
+                          <BulkSelectRow
+                            id={organizationType.id}
+                            name={organizationType.name}
+                          />
+                        </TableCell>
+                      )}
                       <TableCell className="px-3 py-2">
                         <Link
                           href={`/dashboard/organization-types/${organizationType.id}/edit`}

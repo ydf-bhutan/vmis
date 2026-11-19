@@ -191,7 +191,6 @@ export function OwnerMembershipTable({
       >
         <TableHeader>
           <TableRow>
-            <TableHead className="w-16 pl-4">No</TableHead>
             <TableHead className="w-[30%]">
               Organization / Institution
             </TableHead>
@@ -202,7 +201,7 @@ export function OwnerMembershipTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((row, index) => {
+          {rows.map((row) => {
             const actions = [
               {
                 label: "View details",
@@ -230,9 +229,6 @@ export function OwnerMembershipTable({
               })
             return (
               <TableRow key={row.id}>
-                <TableCell className="pl-4">
-                  {(paging.page - 1) * 20 + index + 1}
-                </TableCell>
                 <TableCell
                   className="truncate font-medium"
                   title={row.organization_name}
@@ -292,7 +288,6 @@ export function OwnerOrganizationRequestsTable({
       >
         <TableHeader>
           <TableRow>
-            <TableHead className="w-16 pl-4">No</TableHead>
             <TableHead className="w-[30%]">
               Organization / Institution
             </TableHead>
@@ -303,11 +298,8 @@ export function OwnerOrganizationRequestsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((row, index) => (
+          {rows.map((row) => (
             <TableRow key={row.id}>
-              <TableCell className="pl-4">
-                {(paging.page - 1) * 20 + index + 1}
-              </TableCell>
               <TableCell className="font-medium">
                 <Link
                   className="block truncate hover:underline"

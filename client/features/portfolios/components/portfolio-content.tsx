@@ -40,18 +40,25 @@ function birthDate(value?: string | null) {
     : null
 }
 
+const portfolioColumns =
+  "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]"
+
 export function PortfolioContent({
   data,
   avatarPath,
   participationAction,
   showBlockingReasons = false,
   showAppointments = true,
+  children,
+  sidebar,
 }: {
   data: Portfolio
   avatarPath: string
   participationAction?: ReactNode
   showBlockingReasons?: boolean
   showAppointments?: boolean
+  children?: ReactNode
+  sidebar?: ReactNode
 }) {
   const p = data.profile
   const heading = useRef<HTMLHeadingElement>(null)
@@ -110,7 +117,7 @@ export function PortfolioContent({
           </p>
         </ProfileSection>
       )}
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className={portfolioColumns}>
         <div className="min-w-0 space-y-6">
           <ProfileSection title="Personal details" icon={UserRound}>
             <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
@@ -153,6 +160,7 @@ export function PortfolioContent({
               records={data.profile_records ?? data.approved_records}
             />
           </ProfileSection>
+          {children}
         </div>
         <div className="min-w-0 space-y-6">
           <ProfileSection title="Organization / Institution" icon={Building2}>
@@ -242,6 +250,7 @@ export function PortfolioContent({
               </ul>
             </ProfileSection>
           )}
+          {sidebar}
         </div>
       </div>
     </div>
@@ -253,10 +262,14 @@ export function StaffPortfolio({
   userId,
   avatarPath,
   fallback,
+  children,
+  sidebar,
 }: {
   kind: "volunteers" | "coordinators"
   userId: string
   avatarPath: string
+  children?: ReactNode
+  sidebar?: ReactNode
   fallback?: {
     name: string
     email: string
@@ -265,7 +278,19 @@ export function StaffPortfolio({
   }
 }) {
   const query = usePortfolio({ kind, userId })
-  if (query.isPending) return <Skeleton className="h-32 w-full" />
+  const supplementaryContent = (children || sidebar) && (
+    <div className={portfolioColumns}>
+      <div className="min-w-0">{children}</div>
+      <div className="min-w-0">{sidebar}</div>
+    </div>
+  )
+  if (query.isPending)
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-32 w-full" />
+        {supplementaryContent}
+      </div>
+    )
   if (query.isError)
     return (
       <div className="space-y-4">
@@ -304,6 +329,7 @@ export function StaffPortfolio({
             Try again
           </Button>
         </div>
+        {supplementaryContent}
       </div>
     )
   return (
@@ -312,7 +338,10 @@ export function StaffPortfolio({
         data={query.data}
         avatarPath={avatarPath}
         showAppointments={kind !== "coordinators"}
-      />
+        sidebar={sidebar}
+      >
+        {children}
+      </PortfolioContent>
     )
   )
 }
