@@ -4,10 +4,11 @@ import re
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from io import BytesIO
 from typing import Any, Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
@@ -35,6 +36,7 @@ EVENT_FEEDBACK_OPTION_WORD_LIMIT = 20
 EVENT_FEEDBACK_SHORT_ANSWER_WORD_LIMIT = 80
 EVENT_FEEDBACK_PARAGRAPH_WORD_LIMIT = 300
 EVENT_FEEDBACK_COMMENT_WORD_LIMIT = 300
+CERTIFICATE_PARTICIPATION_WORD_LIMIT = 250
 
 
 def _feedback_word_count(value: str) -> int:
@@ -108,6 +110,14 @@ class EventFeedbackQuestionsInput(BaseModel):
         return self
 
 
+class EventSessionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_at: datetime
+    end_at: datetime
+    service_hours: Decimal = Field(gt=0, max_digits=6, decimal_places=2)
+
+
 def _visible_word_count(value: str) -> int:
     with_block_separators = re.sub(
         r"</?(?:p|div|li|h[1-6]|ul|ol|blockquote|br)\b[^>]*>",
@@ -131,11 +141,16 @@ class EventDraftInput(BaseModel):
     service_hours: Decimal | None = Field(
         default=None, gt=0, max_digits=6, decimal_places=2
     )
+    sessions: list[EventSessionInput] = Field(default_factory=list)
+    single_overnight_session: bool = False
     registration_closes_at: datetime | None = None
     participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"] = "IN_PERSON"
     venue_name: str | None = Field(
         default=None, max_length=EVENT_RICH_TEXT_MARKUP_LIMIT
     )
+    meeting_platform: Literal["GOOGLE_MEET", "ZOOM", "OTHER"] | None = None
+    meeting_platform_name: str | None = Field(default=None, max_length=100)
+    meeting_link: str | None = Field(default=None, max_length=2048)
     capacity: int | None = Field(default=None, ge=1, le=50000)
     min_age: int | None = Field(default=None, ge=0, le=120)
     max_age: int | None = Field(default=None, ge=0, le=120)
@@ -190,8 +205,32 @@ class EventDraftInput(BaseModel):
             return None
         return cleaned if text else None
 
+    @field_validator("meeting_link")
+    @classmethod
+    def validate_meeting_link(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme.lower() != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or any(character.isspace() for character in value)
+        ):
+            raise ValueError("Enter a valid HTTPS meeting link")
+        return value
+
     @model_validator(mode="after")
     def validate_dates_and_ranges(self):
+        if self.participation_format == "IN_PERSON":
+            self.meeting_platform = None
+            self.meeting_platform_name = None
+            self.meeting_link = None
+        elif self.meeting_platform != "OTHER":
+            self.meeting_platform_name = None
+        elif self.meeting_platform_name is not None:
+            self.meeting_platform_name = self.meeting_platform_name.strip() or None
         timezone = ZoneInfo(self.timezone_name)
         for value in (self.start_at, self.end_at, self.registration_closes_at):
             if value is None:
@@ -202,6 +241,61 @@ class EventDraftInput(BaseModel):
                 raise ValueError(
                     "Event schedule times must use the selected event time zone"
                 )
+        spans_local_dates = bool(
+            self.start_at
+            and self.end_at
+            and self.start_at.astimezone(timezone).date()
+            != self.end_at.astimezone(timezone).date()
+        )
+        if self.single_overnight_session and not spans_local_dates:
+            raise ValueError("A single overnight session must span more than one date")
+        if self.single_overnight_session and self.sessions:
+            raise ValueError("Choose either one overnight session or daily sessions")
+        if (
+            spans_local_dates
+            and not self.single_overnight_session
+            and not self.sessions
+        ):
+            raise ValueError("Add at least one session for this date range")
+        if self.sessions:
+            local_sessions = []
+            for session in self.sessions:
+                for value in (session.start_at, session.end_at):
+                    if value.utcoffset() is None:
+                        raise ValueError("Session times must include a time zone")
+                    if value.utcoffset() != value.astimezone(timezone).utcoffset():
+                        raise ValueError(
+                            "Session times must use the selected event time zone"
+                        )
+                local_start = session.start_at.astimezone(timezone)
+                local_end = session.end_at.astimezone(timezone)
+                if local_start.date() != local_end.date():
+                    raise ValueError("Each daily session must start and end on one day")
+                duration = Decimal(
+                    str((session.end_at - session.start_at).total_seconds())
+                ) / Decimal(3600)
+                if session.end_at <= session.start_at:
+                    raise ValueError("Each session must end after it starts")
+                if session.service_hours > duration:
+                    raise ValueError(
+                        "Credited hours cannot exceed that day's scheduled duration"
+                    )
+                local_sessions.append((local_start.date(), session))
+            dates = [session_date for session_date, _ in local_sessions]
+            if dates != sorted(set(dates)):
+                raise ValueError("Sessions must use unique dates in date order")
+            if not self.start_at or not self.end_at:
+                raise ValueError("Set the event start and end before adding sessions")
+            if (
+                local_sessions[0][1].start_at != self.start_at
+                or local_sessions[-1][1].end_at != self.end_at
+            ):
+                raise ValueError(
+                    "The event start and end must match its first and last session"
+                )
+            self.service_hours = sum(
+                (session.service_hours for session in self.sessions), Decimal(0)
+            )
         if self.start_at and self.end_at and self.end_at <= self.start_at:
             raise ValueError("Event end must be after its start")
         if self.service_hours is not None and self.start_at and self.end_at:
@@ -334,9 +428,13 @@ class EventRead(BaseModel):
     start_at: datetime | None
     end_at: datetime | None
     service_hours: Decimal | None = None
+    sessions: list["EventSessionRead"] = Field(default_factory=list)
     registration_closes_at: datetime | None
     participation_format: str
     venue_name: str | None
+    meeting_platform: str | None = None
+    meeting_platform_name: str | None = None
+    meeting_link: str | None = None
     capacity: int | None
     registered_count: int = 0
     withdrawn_count: int = 0
@@ -390,10 +488,33 @@ class EventSummary(BaseModel):
     awaiting_approval: int
     completed: int
     cancelled: int
+    attendance_to_review: int
 
 
 class EventSubmissionPolicy(BaseModel):
     submission_mode: Literal["APPROVAL_REQUIRED", "DIRECT_PUBLISH"]
+
+
+class EventSessionRead(BaseModel):
+    id: uuid.UUID
+    session_order: int
+    session_date: date
+    start_at: datetime
+    end_at: datetime
+    service_hours: Decimal
+
+
+class EventSessionAttachmentInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    file_id: uuid.UUID
+
+
+class EventSessionAttachmentRead(BaseModel):
+    file_id: uuid.UUID
+    original_filename: str
+    mime_type: str
+    size_bytes: int
+    uploaded_at: datetime
 
 
 class EventAttendanceQrCode(BaseModel):
@@ -404,6 +525,14 @@ class EventAttendanceQrCode(BaseModel):
 
 class EventAttendanceQrs(BaseModel):
     event_id: uuid.UUID
+    check_in: EventAttendanceQrCode
+    check_out: EventAttendanceQrCode
+    sessions: list["EventSessionQrCodes"] = Field(default_factory=list)
+
+
+class EventSessionQrCodes(BaseModel):
+    session_id: uuid.UUID
+    session_date: date
     check_in: EventAttendanceQrCode
     check_out: EventAttendanceQrCode
 
@@ -615,6 +744,11 @@ class EventMyParticipationRead(BaseModel):
     feedback: EventFeedbackRead | None
 
 
+class EventMyParticipationSummaryRead(BaseModel):
+    upcoming_events: int
+    attendance_days_awaiting_confirmation: int
+
+
 class EventVolunteerDetailRead(EventRead):
     current_user_registration_status: Literal["REGISTERED", "CANCELLED"] | None
     current_user_audience_matches: bool
@@ -664,6 +798,29 @@ class EventRegistrationRead(BaseModel):
     cancellation_reason: str | None
     check_in_at: datetime | None
     check_out_at: datetime | None
+    session_attendance: list["EventSessionAttendanceRead"] = Field(default_factory=list)
+
+
+class EventSessionAttendanceRead(BaseModel):
+    session_id: uuid.UUID
+    session_date: date
+    session_order: int
+    service_hours: Decimal
+    attendance_status: str
+    attendance_review_required: bool
+    check_in_at: datetime | None
+    check_out_at: datetime | None
+    updated_by_user_id: uuid.UUID | None
+    review_note: str | None
+
+
+class EventSessionAttendanceSummaryRead(BaseModel):
+    session_id: uuid.UUID
+    registered_count: int
+    present_count: int
+    absent_count: int
+    not_marked_count: int
+    review_count: int
 
 
 class EventRegistrationResult(BaseModel):
@@ -676,12 +833,15 @@ class EventRegistrationResult(BaseModel):
 class EventAttendanceUpdateInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal["CHECK_IN", "CHECK_OUT", "PRESENT", "ABSENT", "NOT_MARKED"]
+    session_id: uuid.UUID | None = None
+    note: str | None = Field(default=None, min_length=3, max_length=2000)
 
 
 class EventBulkAttendanceInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     registration_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
     action: Literal["PRESENT", "ABSENT"]
+    session_id: uuid.UUID | None = None
 
 
 class EventBulkAttendanceRead(BaseModel):
@@ -699,9 +859,21 @@ class EventAttendanceScanRead(BaseModel):
     event_id: uuid.UUID
     event_title: str
     action: Literal["CHECK_IN", "CHECK_OUT"]
-    attendance_status: Literal["PRESENT"]
+    attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"]
     check_in_at: datetime | None
     check_out_at: datetime | None
+    session_id: uuid.UUID | None = None
+    session_date: date | None = None
+
+
+class EventAttendanceStatusRead(BaseModel):
+    event_id: uuid.UUID
+    event_title: str
+    attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"]
+    check_in_at: datetime | None
+    check_out_at: datetime | None
+    session_id: uuid.UUID | None = None
+    session_date: date | None = None
 
 
 class CertificateLayoutElement(BaseModel):
@@ -870,7 +1042,7 @@ class EventCertificateTemplateInput(BaseModel):
     brand_label: str = Field(min_length=1, max_length=120)
     certificate_title: str = Field(min_length=1, max_length=160)
     intro_text: str = Field(min_length=1, max_length=240)
-    participation_text: str = Field(min_length=1, max_length=160)
+    participation_text: str = Field(min_length=1)
     accent_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
     orientation: Literal["LANDSCAPE", "PORTRAIT"]
     organization_name: str | None = Field(default=None, max_length=160)
@@ -886,6 +1058,14 @@ class EventCertificateTemplateInput(BaseModel):
     show_event_type: bool = True
     show_event_date: bool = True
     show_certificate_number: bool = True
+
+    @field_validator("participation_text")
+    @classmethod
+    def validate_participation_word_limit(cls, value: str) -> str:
+        count = len(value.split())
+        if count == 0 or count > CERTIFICATE_PARTICIPATION_WORD_LIMIT:
+            raise ValueError("Participation phrase must contain 1 to 250 words")
+        return value
 
     @field_validator("html_template")
     @classmethod

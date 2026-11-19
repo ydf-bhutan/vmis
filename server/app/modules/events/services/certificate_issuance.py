@@ -27,6 +27,7 @@ from app.modules.events.services.certificate_signing import (
 )
 from app.modules.events.services.events import (
     _flag_missing_checkouts_for_review,
+    _lock_certificate_templates,
     require_event_management_access,
 )
 from app.modules.service_hours.models import ServiceHourRecord
@@ -146,25 +147,22 @@ async def issue_event_certificates(
             )
         ).all()
     )
-    template = None
-    if event.certificate_template_version_id:
-        template = await db.get(
-            EventCertificateTemplateVersion, event.certificate_template_version_id
-        )
+    # Serialize selection with activation so every new issuance uses the
+    # administrator's active version, even when this event was issued before.
+    await _lock_certificate_templates(db)
+    template = await db.scalar(
+        select(EventCertificateTemplateVersion)
+        .where(EventCertificateTemplateVersion.is_active.is_(True))
+        .with_for_update()
+    )
     if template is None:
-        template = await db.scalar(
-            select(EventCertificateTemplateVersion).where(
-                EventCertificateTemplateVersion.is_active.is_(True)
-            )
-        )
-        if template is None:
-            raise HTTPException(503, "Certificate template is not configured")
-        event.certificate_template_version_id = template.id
+        raise HTTPException(503, "Certificate template is not configured")
     if template.html_template is not None:
         raise HTTPException(
             422,
-            "This event references an HTML certificate template. Activate a DOCX, PNG, or JPEG template before issuing certificates.",
+            "The active certificate template uses unsupported HTML. Activate a DOCX, PNG, or JPEG template before issuing certificates.",
         )
+    event.certificate_template_version_id = template.id
 
     issued: list[EventCertificateRead] = []
     settings = get_settings()

@@ -6,7 +6,9 @@ import Link from "next/link"
 import { useEffect, useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
+  ArrowLeft,
   CalendarDays,
+  CheckCircle2,
   Download,
   Eye,
   FileText,
@@ -18,6 +20,12 @@ import { toast } from "sonner"
 import { ApiError } from "@/lib/api/http"
 
 import { PageTitle } from "@/components/page-title"
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -58,16 +66,24 @@ import {
   downloadMyEventCertificate,
   eventKeys,
   getEventAttachmentDownloadUrl,
+  getMyEventAttendanceStatus,
   getMyEventCertificate,
   previewMyEventCertificate,
   registerForEvent,
+  scanEventAttendance,
   submitEventFeedback,
+  type EventAttendanceScanResult,
 } from "@/features/events/api/events-api"
 import { useVolunteerEventDetail } from "@/features/events/hooks/use-events"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { validateDownloadUrl } from "@/features/management/lib/workflow"
 import type { EventCatalogItem } from "@/features/events/api/events-api"
 import { formatEventDate } from "@/features/events/lib/event-time"
+import { getMeetingLinkDetails } from "@/features/events/lib/meeting-link"
+import {
+  decodeAttendanceQrToken,
+  type AttendanceQrIntent,
+} from "@/features/events/lib/attendance-qr"
 import {
   EVENT_FEEDBACK_WORD_LIMITS,
   feedbackWordCount,
@@ -100,20 +116,60 @@ function hasFeedbackAnswer(value: unknown) {
   )
 }
 
-export function VolunteerEventDetailsPage({ eventId }: { eventId: string }) {
+function registrationCountdown(value: string | null, now: number) {
+  if (!value) return null
+  const deadline = new Date(value).getTime()
+  if (!Number.isFinite(deadline)) return null
+  const remainingMs = deadline - now
+  if (remainingMs <= 0) return null
+  const totalSeconds = Math.floor(remainingMs / 1000)
+  return {
+    days: Math.floor(totalSeconds / 86_400),
+    hours: Math.floor((totalSeconds % 86_400) / 3_600),
+    minutes: Math.floor((totalSeconds % 3_600) / 60),
+    seconds: totalSeconds % 60,
+  }
+}
+
+export function VolunteerEventDetailsPage({
+  eventId,
+  attendanceToken,
+}: {
+  eventId: string
+  attendanceToken?: string
+}) {
   return (
     <PermissionGate permissions="activities.read">
-      <VolunteerEventDetailsContent eventId={eventId} />
+      <VolunteerEventDetailsContent
+        key={eventId}
+        eventId={eventId}
+        attendanceToken={attendanceToken}
+      />
     </PermissionGate>
   )
 }
 
-function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
+function VolunteerEventDetailsContent({
+  eventId,
+  attendanceToken,
+}: {
+  eventId: string
+  attendanceToken?: string
+}) {
   const access = usePermissions()
   const queryClient = useQueryClient()
   const user = useCurrentUser()
   const query = useVolunteerEventDetail(eventId)
   const event = query.data
+  const [clockNow, setClockNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!event?.registration_closes_at) return
+    const interval = window.setInterval(() => setClockNow(Date.now()), 1000)
+    return () => window.clearInterval(interval)
+  }, [event?.registration_closes_at])
+  const meetingPreview = event?.meeting_link
+    ? getMeetingLinkDetails(event.meeting_link)
+    : null
   const bannerQuery = useQuery({
     queryKey: [
       "events",
@@ -146,6 +202,38 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
   >(null)
   const [withdrawDialogOpen, setWithdrawDialogOpen] = useState(false)
   const [withdrawalReason, setWithdrawalReason] = useState("")
+  const intent = attendanceToken
+    ? decodeAttendanceQrToken(attendanceToken)
+    : null
+  const attendanceIntent = intent?.eventId === eventId ? intent : null
+  const attendanceIntentError =
+    attendanceToken && !attendanceIntent
+      ? "This attendance link is invalid or belongs to another event. Scan the event QR code again."
+      : ""
+  const [attendanceScanResult, setAttendanceScanResult] =
+    useState<EventAttendanceScanResult | null>(null)
+  const [attendanceActionError, setAttendanceActionError] = useState("")
+  const attendanceStatusQuery = useQuery({
+    queryKey: [
+      "events",
+      "attendance-status",
+      eventId,
+      attendanceIntent?.sessionId ?? "single-session",
+      user.data?.id ?? "signed-out",
+    ],
+    queryFn: ({ signal }) =>
+      getMyEventAttendanceStatus(
+        eventId,
+        attendanceIntent?.sessionId ?? undefined,
+        signal
+      ),
+    enabled: Boolean(
+      attendanceIntent &&
+      event?.current_user_registration_status === "REGISTERED" &&
+      user.data?.id
+    ),
+    retry: false,
+  })
   useEffect(
     () => () => {
       if (certificatePreviewUrl) URL.revokeObjectURL(certificatePreviewUrl)
@@ -172,6 +260,25 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
     },
     onError: (error: Error) => toast.error(error.message),
+  })
+  const attendanceMutation = useMutation({
+    mutationFn: (intent: AttendanceQrIntent) =>
+      scanEventAttendance(intent.payload),
+    onSuccess: async (result) => {
+      setAttendanceScanResult(result)
+      setAttendanceActionError("")
+      toast.success(
+        result.action === "CHECK_IN"
+          ? "You’re checked in. Remember to check out before leaving."
+          : "You’re checked out. Your attendance has been recorded."
+      )
+      window.history.replaceState(null, "", window.location.pathname)
+      await queryClient.invalidateQueries({
+        queryKey: ["events", "attendance-status", eventId],
+      })
+      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+    },
+    onError: (error: Error) => setAttendanceActionError(error.message),
   })
   const feedbackMutation = useMutation({
     mutationFn: (submission: Parameters<typeof submitEventFeedback>[1]) =>
@@ -207,6 +314,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
           nativeButton={false}
           render={<Link href="/dashboard/volunteer-events" />}
         >
+          <ArrowLeft className="mr-2 size-4" />
           Back to events
         </Button>
         <p role="alert" className="mt-5 text-destructive">
@@ -245,6 +353,17 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
             : event.status === "FULL"
               ? "Full"
               : "Registration open"
+  const attendanceSession = attendanceIntent?.sessionId
+    ? event.sessions.find(
+        (session) => session.id === attendanceIntent.sessionId
+      )
+    : null
+  const attendanceSessionLabel = attendanceSession
+    ? `Day ${attendanceSession.session_order + 1} · ${new Date(`${attendanceSession.session_date}T12:00:00Z`).toLocaleDateString(undefined, { dateStyle: "full", timeZone: "UTC" })}`
+    : "Event attendance"
+  const attendanceStatus = attendanceScanResult ?? attendanceStatusQuery.data
+  const checkedInAt = attendanceStatus?.check_in_at ?? null
+  const checkedOutAt = attendanceStatus?.check_out_at ?? null
   const registrationOpen =
     event.status === "OPEN" &&
     Boolean(
@@ -261,6 +380,10 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
     event.capacity === null
       ? null
       : Math.max(event.capacity - event.registered_count, 0)
+  const countdown = registrationCountdown(
+    event.registration_closes_at,
+    clockNow
+  )
   const feedbackValue =
     feedbackDraft ?? event.current_user_feedback?.content ?? ""
   const feedbackQuestions = event.feedback_questions ?? []
@@ -292,9 +415,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
       )
     })
     if (unansweredRequired) {
-      toast.error(
-        `Answer Ã¢â‚¬Å“${unansweredRequired.prompt}Ã¢â‚¬Â before submitting.`
-      )
+      toast.error(`Answer "${unansweredRequired.prompt}" before submitting.`)
       return
     }
     feedbackMutation.mutate({
@@ -334,7 +455,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
   }
 
   async function showCertificate() {
-    if (certificate) {
+    if (certificate && certificatePreviewUrl) {
       setCertificatePreviewOpen(true)
       return
     }
@@ -342,11 +463,11 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
     setCertificateError("")
     setCertificateNotIssued(false)
     try {
-      const data = await getMyEventCertificate(eventId)
-      if (data.document_template_format === "DOCX") {
-        const previewPdf = await previewMyEventCertificate(eventId)
-        setCertificatePreviewUrl(URL.createObjectURL(previewPdf))
-      }
+      const [data, previewPdf] = await Promise.all([
+        getMyEventCertificate(eventId),
+        previewMyEventCertificate(eventId),
+      ])
+      setCertificatePreviewUrl(URL.createObjectURL(previewPdf))
       setCertificate(data)
       setCertificatePreviewOpen(true)
     } catch (error) {
@@ -430,7 +551,8 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
         nativeButton={false}
         render={<Link href="/dashboard/volunteer-events" />}
       >
-        Ã¢â€ Â Back to events
+        <ArrowLeft className="mr-2 size-4" />
+        Back to events
       </Button>
       <ParticipationNotice />
       <section
@@ -477,6 +599,117 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
         </CardContent>
       </Card>
 
+      {(attendanceIntent || attendanceIntentError) && (
+        <Card aria-live="polite">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              {checkedInAt ? (
+                <CheckCircle2 className="size-5" />
+              ) : (
+                <CalendarDays className="size-5" />
+              )}
+              {attendanceIntentError
+                ? "Attendance link unavailable"
+                : !registered
+                  ? "You haven’t registered for this event"
+                  : checkedOutAt
+                    ? "You’re checked out"
+                    : checkedInAt
+                      ? "You’re checked in"
+                      : attendanceIntent?.action === "CHECK_IN"
+                        ? "Check in to this event"
+                        : "Check out from this event"}
+            </CardTitle>
+            <CardDescription>
+              {attendanceIntentError || attendanceSessionLabel}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {attendanceIntentError ? null : !registered ? (
+              <p className="text-sm text-muted-foreground">
+                Register for this event before using its check-in or check-out
+                QR code.
+              </p>
+            ) : attendanceStatusQuery.isPending && !attendanceScanResult ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Checking your attendance…
+              </p>
+            ) : attendanceStatusQuery.isError && !attendanceScanResult ? (
+              <p role="alert" className="text-sm text-destructive">
+                We couldn’t load your attendance status. Refresh this page and
+                scan the code again.
+              </p>
+            ) : checkedOutAt ? (
+              <p className="text-sm">
+                Check-out recorded at{" "}
+                {formatEventDate(checkedOutAt, event.timezone_name)}.
+              </p>
+            ) : checkedInAt ? (
+              <div className="space-y-3 text-sm">
+                <div className="space-y-1">
+                  <p>
+                    Check-in recorded at{" "}
+                    {formatEventDate(checkedInAt, event.timezone_name)}.
+                  </p>
+                  <p className="text-muted-foreground">
+                    Remember to check out before you leave.
+                  </p>
+                </div>
+                {attendanceActionError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {attendanceActionError}
+                  </p>
+                )}
+                {attendanceIntent?.action === "CHECK_OUT" && (
+                  <Button
+                    disabled={attendanceMutation.isPending}
+                    onClick={() => {
+                      setAttendanceActionError("")
+                      attendanceMutation.mutate(attendanceIntent)
+                    }}
+                  >
+                    {attendanceMutation.isPending
+                      ? "Recording attendance…"
+                      : "Check out"}
+                  </Button>
+                )}
+              </div>
+            ) : attendanceIntent?.action === "CHECK_OUT" ? (
+              <p className="text-sm text-muted-foreground">
+                Check in first, then scan the check-out code when you leave.
+              </p>
+            ) : attendanceIntent ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Scanning opened this event. Tap below to record your
+                  attendance for this session.
+                </p>
+                {attendanceActionError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {attendanceActionError}
+                  </p>
+                )}
+                <Button
+                  disabled={
+                    attendanceMutation.isPending ||
+                    attendanceStatusQuery.isPending ||
+                    event.current_user_registration_status !== "REGISTERED"
+                  }
+                  onClick={() => {
+                    setAttendanceActionError("")
+                    attendanceMutation.mutate(attendanceIntent)
+                  }}
+                >
+                  {attendanceMutation.isPending
+                    ? "Recording attendance…"
+                    : "Check in"}
+                </Button>
+              </>
+            ) : null}
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]">
         <div className="space-y-4">
           <Card>
@@ -508,7 +741,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                 <p className="mt-1 text-sm">
                   {event.min_age === null && event.max_age === null
                     ? "No age restriction"
-                    : `${event.min_age ?? "No minimum"}Ã¢â‚¬â€œ${event.max_age ?? "No maximum"} years`}
+                    : `${event.min_age ?? "No minimum"}-${event.max_age ?? "No maximum"} years`}
                 </p>
               </div>
               <div>
@@ -516,9 +749,14 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                   Gender eligibility
                 </p>
                 <p className="mt-1 text-sm">
-                  {event.allowed_gender === "ALL"
-                    ? "All genders"
-                    : event.allowed_gender}
+                  {
+                    {
+                      ALL: "All genders",
+                      FEMALE: "Female",
+                      MALE: "Male",
+                      OTHER: "Other",
+                    }[event.allowed_gender]
+                  }
                 </p>
               </div>
               <div>
@@ -578,7 +816,11 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                 <div>
                   <p className="text-xs text-muted-foreground">Format</p>
                   <p className="mt-1 text-sm">
-                    {event.participation_format.replaceAll("_", " ")}
+                    {event.participation_format === "IN_PERSON"
+                      ? "In person"
+                      : event.participation_format === "VIRTUAL"
+                        ? "Virtual"
+                        : "Hybrid"}
                   </p>
                 </div>
                 <div>
@@ -603,6 +845,75 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                     )}
                   </div>
                 </div>
+                {event.participation_format !== "IN_PERSON" &&
+                  event.meeting_platform && (
+                    <div className="sm:col-span-2">
+                      <p className="text-xs text-muted-foreground">
+                        Online meeting
+                      </p>
+                      <p className="mt-1 text-sm">
+                        {meetingPreview?.platform === "GOOGLE_MEET"
+                          ? "Google Meet"
+                          : meetingPreview?.platform === "ZOOM"
+                            ? "Zoom"
+                            : meetingPreview?.platformName ||
+                              event.meeting_platform_name ||
+                              "Online meeting"}
+                      </p>
+                      {event.meeting_link ? (
+                        <div className="mt-3 w-full overflow-hidden rounded-lg border bg-card">
+                          <div className="flex items-center gap-3 p-3">
+                            <div className="flex size-12 shrink-0 items-center justify-center rounded-md bg-primary/10 text-sm font-semibold text-primary">
+                              {meetingPreview?.platform === "GOOGLE_MEET"
+                                ? "M"
+                                : meetingPreview?.platform === "ZOOM"
+                                  ? "Z"
+                                  : "↗"}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-medium">
+                                {meetingPreview?.platform === "GOOGLE_MEET"
+                                  ? "Meet"
+                                  : meetingPreview?.platform === "ZOOM"
+                                    ? "Zoom Meetings"
+                                    : meetingPreview?.platformName ||
+                                      "Online meeting"}
+                              </p>
+                              <p className="text-sm text-muted-foreground">
+                                Join this event online
+                              </p>
+                              <p className="truncate text-sm text-muted-foreground">
+                                {meetingPreview?.domain || "Meeting link"}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/30 p-3">
+                            <p className="min-w-0 text-sm font-medium">
+                              {event.title}
+                            </p>
+                            <Button
+                              size="sm"
+                              nativeButton={false}
+                              render={
+                                <a
+                                  href={event.meeting_link}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                />
+                              }
+                            >
+                              Join meeting
+                            </Button>
+                          </div>
+                        </div>
+                      ) : event.current_user_registration_status !==
+                        "REGISTERED" ? (
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          Register to see the meeting link.
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
               </div>
               <p className="rounded-lg bg-orange-50 p-3 text-sm dark:bg-orange-950/20">
                 {event.service_hours !== null
@@ -666,7 +977,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                       >
                         <Download className="size-4" />
                         {downloadingAttachmentId === file.id
-                          ? "PreparingÃ¢â‚¬Â¦"
+                          ? "Preparing..."
                           : "Download"}
                       </Button>
                     </li>
@@ -735,7 +1046,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                       {event.registered_count} registered
                       {event.capacity === null
                         ? ""
-                        : ` Ã‚Â· ${event.capacity} total places`}
+                        : ` · ${event.capacity} total places`}
                     </span>
                   </div>
                   <div>
@@ -748,6 +1059,61 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                         event.timezone_name
                       )}
                     </p>
+                    <div className="mt-3 text-center">
+                      <p className="text-sm font-semibold text-primary">
+                        Registration countdown
+                      </p>
+                      {countdown ? (
+                        <>
+                          <div
+                            className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1"
+                            role="timer"
+                            aria-label={
+                              countdown.days +
+                              " days, " +
+                              countdown.hours +
+                              " hours, " +
+                              countdown.minutes +
+                              " minutes, " +
+                              countdown.seconds +
+                              " seconds until registration closes"
+                            }
+                          >
+                            <span className="text-3xl leading-none font-normal tracking-tight tabular-nums sm:text-4xl">
+                              {countdown.days}
+                            </span>
+                            <span className="text-2xl leading-none text-muted-foreground sm:text-3xl">
+                              :
+                            </span>
+                            <span className="text-3xl leading-none font-normal tracking-tight tabular-nums sm:text-4xl">
+                              {String(countdown.hours).padStart(2, "0")}
+                            </span>
+                            <span className="text-2xl leading-none text-muted-foreground sm:text-3xl">
+                              :
+                            </span>
+                            <span className="text-3xl leading-none font-normal tracking-tight tabular-nums sm:text-4xl">
+                              {String(countdown.minutes).padStart(2, "0")}
+                            </span>
+                            <span className="text-2xl leading-none text-muted-foreground sm:text-3xl">
+                              :
+                            </span>
+                            <span className="text-3xl leading-none font-normal tracking-tight text-destructive tabular-nums sm:text-4xl">
+                              {String(countdown.seconds).padStart(2, "0")}
+                            </span>
+                          </div>
+                          <div className="mt-1 grid grid-cols-4 text-[0.65rem] tracking-wide text-muted-foreground uppercase sm:text-xs">
+                            <span>Days</span>
+                            <span>Hours</span>
+                            <span>Minutes</span>
+                            <span>Seconds</span>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          Registration has closed
+                        </p>
+                      )}
+                    </div>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">
@@ -870,7 +1236,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                         : "Download certificate"}
                     </Button>
                   </div>
-                  {certificate && (
+                  {certificate && certificatePreviewUrl && (
                     <DialogContent className="flex h-[calc(100svh-2rem)] max-h-[1120px] w-[min(96vw,1300px)] max-w-none min-w-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
                       <DialogHeader className="shrink-0 border-b p-4 pr-12">
                         <DialogTitle>Certificate preview</DialogTitle>
@@ -886,33 +1252,17 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                             width: `min(100cqw, calc(100cqh * ${certificate.orientation === "LANDSCAPE" ? "297 / 210" : "210 / 297"}))`,
                           }}
                         >
-                          {certificate.document_template_format === "DOCX" &&
-                          certificatePreviewUrl ? (
-                            <iframe
-                              title="Certificate PDF preview"
-                              src={certificatePreviewUrl}
-                              className="block w-full border-0"
-                              style={{
-                                aspectRatio:
-                                  certificate.orientation === "LANDSCAPE"
-                                    ? "297 / 210"
-                                    : "210 / 297",
-                              }}
-                            />
-                          ) : (
-                            <iframe
-                              title="Certificate preview"
-                              srcDoc={certificate.preview_html}
-                              sandbox=""
-                              className="block w-full border-0"
-                              style={{
-                                aspectRatio:
-                                  certificate.orientation === "LANDSCAPE"
-                                    ? "297 / 210"
-                                    : "210 / 297",
-                              }}
-                            />
-                          )}
+                          <iframe
+                            title="Certificate PDF preview"
+                            src={certificatePreviewUrl}
+                            className="block w-full border-0"
+                            style={{
+                              aspectRatio:
+                                certificate.orientation === "LANDSCAPE"
+                                  ? "297 / 210"
+                                  : "210 / 297",
+                            }}
+                          />
                         </div>
                       </div>
                     </DialogContent>
@@ -924,7 +1274,11 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
         </aside>
       </div>
       {canViewFeedback && (
-        <Card id="participation-feedback" className="scroll-mt-5">
+        <Card
+          id="participation-feedback"
+          size={event.current_user_feedback ? "sm" : "default"}
+          className="scroll-mt-5"
+        >
           <CardHeader>
             <CardTitle>
               {event.current_user_feedback
@@ -937,50 +1291,66 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
           </CardHeader>
           <CardContent className="space-y-4">
             {event.current_user_feedback ? (
-              <div className="space-y-4">
-                {(event.feedback_questions ?? []).length > 0 && (
-                  <div className="space-y-3">
-                    {(event.feedback_questions ?? []).map((question) => {
-                      const answer =
-                        event.current_user_feedback?.custom_answers?.[
-                          question.id
-                        ]
-                      return (
-                        <div
-                          key={question.id}
-                          className="rounded-lg border bg-card p-5"
-                        >
-                          <p className="text-sm font-medium">
-                            {question.prompt}
-                          </p>
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            {Array.isArray(answer)
-                              ? answer.join(", ")
-                              : typeof answer === "boolean"
-                                ? answer
-                                  ? "Yes"
-                                  : "No"
-                                : answer === undefined
-                                  ? "No answer"
-                                  : question.response_type === "RATING"
-                                    ? `${String(answer)}/${question.rating_max}`
-                                    : String(answer)}
-                          </p>
+              <Accordion>
+                <AccordionItem value="submitted-answers" className="border-0">
+                  <AccordionTrigger className="py-0">
+                    View submitted answers
+                  </AccordionTrigger>
+                  <AccordionContent className="pt-4 pb-0">
+                    <div className="space-y-4">
+                      {(event.feedback_questions ?? []).length > 0 && (
+                        <div className="space-y-3">
+                          {(event.feedback_questions ?? []).map((question) => {
+                            const answer =
+                              event.current_user_feedback?.custom_answers?.[
+                                question.id
+                              ]
+                            return (
+                              <div
+                                key={question.id}
+                                className="rounded-lg border bg-card p-5"
+                              >
+                                <p className="text-sm font-medium">
+                                  {question.prompt}
+                                </p>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                  {Array.isArray(answer)
+                                    ? answer.join(", ")
+                                    : typeof answer === "boolean"
+                                      ? answer
+                                        ? "Yes"
+                                        : "No"
+                                      : answer === undefined
+                                        ? "No answer"
+                                        : question.response_type === "RATING"
+                                          ? `${String(answer)}/${question.rating_max}`
+                                          : String(answer)}
+                                </p>
+                              </div>
+                            )
+                          })}
                         </div>
-                      )
-                    })}
-                  </div>
-                )}
-                {event.current_user_feedback.content ? (
-                  <div className="rounded-lg bg-muted p-4 text-sm whitespace-pre-wrap">
-                    {event.current_user_feedback.content}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    No additional comment provided.
-                  </p>
-                )}
-              </div>
+                      )}
+                      {event.current_user_feedback.content ? (
+                        <div className="rounded-lg bg-muted p-4 text-sm whitespace-pre-wrap">
+                          {event.current_user_feedback.content}
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          No additional comment provided.
+                        </p>
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        Last submitted{" "}
+                        {formatEventDate(
+                          event.current_user_feedback.submitted_at,
+                          event.timezone_name
+                        )}
+                      </p>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             ) : (
               <form className="space-y-4" onSubmit={saveFeedback}>
                 <div className="space-y-2">
@@ -1256,15 +1626,6 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                 </div>
               </form>
             )}
-            {event.current_user_feedback && (
-              <p className="mb-3 text-xs text-muted-foreground">
-                Last submitted{" "}
-                {formatEventDate(
-                  event.current_user_feedback.submitted_at,
-                  event.timezone_name
-                )}
-              </p>
-            )}
           </CardContent>
         </Card>
       )}
@@ -1334,7 +1695,7 @@ function VolunteerEventDetailsContent({ eventId }: { eventId: string }) {
                   }
                 >
                   {registrationMutation.isPending
-                    ? "WithdrawingÃ¢â‚¬Â¦"
+                    ? "Withdrawing..."
                     : "Confirm withdrawal"}
                 </Button>
               </div>

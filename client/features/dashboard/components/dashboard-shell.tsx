@@ -52,6 +52,13 @@ type DashboardPage = {
 }
 
 const dashboardPages: DashboardPage[] = [
+  {
+    route: "/dashboard/volunteer-shortlisting",
+    title: "Volunteer Shortlisting",
+    add: "Create shortlist",
+    details: "Shortlist",
+    edit: "Edit shortlist",
+  },
   { route: "/dashboard/assistant-settings", title: "Vimo Settings" },
   { route: "/dashboard/feedback", title: "Feedback" },
   {

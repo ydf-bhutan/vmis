@@ -11,6 +11,7 @@ export function FileUploadPicker({
   progress,
   disabled,
   maxSizeBytes = 10 * 1024 * 1024,
+  maxFiles = 20,
   mimeTypes,
   accept,
   typeDescription,
@@ -20,6 +21,7 @@ export function FileUploadPicker({
   progress?: Record<string, number>
   disabled?: boolean
   maxSizeBytes?: number
+  maxFiles?: number
   mimeTypes: string[]
   accept: string
   typeDescription: string
@@ -50,7 +52,11 @@ export function FileUploadPicker({
         unique.push(file)
       }
     }
-    onChange(unique.slice(0, 20))
+    if (unique.length > maxFiles) {
+      setError(`Choose no more than ${maxFiles} files.`)
+      return
+    }
+    onChange(unique)
   }
 
   function drop(event: DragEvent<HTMLDivElement>) {
@@ -72,14 +78,14 @@ export function FileUploadPicker({
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
           {typeDescription} up to {Math.floor(maxSizeBytes / 1024 / 1024)} MB
-          each
+          each; up to {maxFiles} files
         </p>
         <Button
           type="button"
           variant="outline"
           size="sm"
           className="mt-3"
-          disabled={disabled}
+          disabled={disabled || files.length >= maxFiles}
           onClick={() => input.current?.click()}
         >
           Upload Files
@@ -90,7 +96,11 @@ export function FileUploadPicker({
           type="file"
           multiple
           accept={accept}
-          onChange={(event) => event.target.files && add(event.target.files)}
+          disabled={disabled || files.length >= maxFiles}
+          onChange={(event) => {
+            if (event.target.files) add(event.target.files)
+            event.currentTarget.value = ""
+          }}
         />
       </div>
       {error && (

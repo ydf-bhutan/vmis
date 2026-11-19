@@ -3,6 +3,16 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  XAxis,
+  YAxis,
+} from "recharts"
+import {
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -17,10 +27,15 @@ import {
 import { toast } from "sonner"
 import type { EventDetailsTabsContext } from "./event-details-tabs-context"
 import { EmptyState } from "@/components/empty-state"
-import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,8 +45,8 @@ import {
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { MessageSquareText, Star } from "lucide-react"
-import { Progress } from "@/components/ui/progress"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { MessageSquareText } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
 import {
   Select,
@@ -58,6 +73,7 @@ import {
 } from "@/components/ui/accordion"
 import {
   deleteAllEventFeedback,
+  deleteEventFeedbackResponse,
   downloadEventFeedbackCsv,
   eventKeys,
   updateEventFeedbackQuestions,
@@ -83,14 +99,6 @@ const feedbackResponseTypeLabels: Record<
   LONG_TEXT: "Paragraph",
 }
 
-function ratingAnswer(
-  answers: Record<string, unknown> | undefined,
-  id: string | undefined
-) {
-  const answer = id ? answers?.[id] : undefined
-  return typeof answer === "number" ? answer : null
-}
-
 function FeedbackQuestionSummaryCard({
   question,
   summary,
@@ -108,7 +116,13 @@ function FeedbackQuestionSummaryCard({
       { length: question.rating_max },
       (_, optionIndex) => summary.option_counts[String(optionIndex + 1)] ?? 0
     )
-    const maximum = Math.max(...distribution, 1)
+    const rows = distribution.map((count, optionIndex) => ({
+      rating: String(optionIndex + 1),
+      responses: count,
+    }))
+    const chartConfig = {
+      responses: { label: "Responses", color: "var(--chart-1)" },
+    } satisfies ChartConfig
     const average =
       summary.answered_count > 0
         ? distribution.reduce(
@@ -132,54 +146,43 @@ function FeedbackQuestionSummaryCard({
             {summary.answered_count} responses
           </span>
         </div>
-        <div
-          role="img"
-          className="mt-4 grid h-16 items-end gap-2 border-b border-border px-1"
-          style={{
-            gridTemplateColumns:
-              "repeat(" + question.rating_max + ", minmax(0, 1fr))",
-          }}
-          aria-label={
-            "Rating distribution: " +
-            distribution
-              .map(
-                (count, optionIndex) =>
-                  optionIndex + 1 + ", " + count + " responses"
-              )
-              .join("; ")
-          }
-        >
-          {distribution.map((count, optionIndex) => (
-            <span
-              key={optionIndex}
-              title={optionIndex + 1 + ": " + count + " responses"}
-              className={
-                "mx-auto w-3/5 max-w-8 rounded-t-sm " +
-                (count ? "bg-primary" : "bg-muted")
-              }
-              style={{
-                height:
-                  (count ? Math.max((count / maximum) * 100, 12) : 4) + "%",
-              }}
-            />
-          ))}
-        </div>
-        <div
-          className="grid gap-2 px-1"
-          style={{
-            gridTemplateColumns:
-              "repeat(" + question.rating_max + ", minmax(0, 1fr))",
-          }}
-        >
-          {distribution.map((_, optionIndex) => (
-            <span
-              key={optionIndex}
-              className="text-center text-[10px] text-muted-foreground tabular-nums"
+        {summary.answered_count > 0 ? (
+          <>
+            <ChartContainer
+              config={chartConfig}
+              className="mt-3 h-40 w-full"
+              role="img"
+              aria-label={`Rating distribution: ${rows.map((row) => `${row.rating}, ${row.responses} responses`).join("; ")}`}
             >
-              {optionIndex + 1}
-            </span>
-          ))}
-        </div>
+              <BarChart data={rows} accessibilityLayer>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="rating" tickLine={false} axisLine={false} />
+                <YAxis
+                  allowDecimals={false}
+                  tickLine={false}
+                  axisLine={false}
+                  width={24}
+                />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Bar
+                  dataKey="responses"
+                  fill="var(--color-responses)"
+                  radius={[4, 4, 0, 0]}
+                />
+              </BarChart>
+            </ChartContainer>
+            <p className="sr-only">
+              {rows
+                .map(
+                  (row) =>
+                    `${row.rating} out of ${question.rating_max}: ${row.responses} responses`
+                )
+                .join("; ")}
+            </p>
+          </>
+        ) : (
+          <p className="mt-4 text-sm text-muted-foreground">No answers yet.</p>
+        )}
       </section>
     )
   }
@@ -190,10 +193,17 @@ function FeedbackQuestionSummaryCard({
   ) {
     const options =
       question.response_type === "YES_NO" ? ["Yes", "No"] : question.options
-    const maximum = Math.max(
-      ...options.map((option) => summary.option_counts[option] ?? 0),
-      1
-    )
+    const rows = options.map((option, optionIndex) => ({
+      option,
+      responses: summary.option_counts[option] ?? 0,
+      fill: `var(--chart-${(optionIndex % 5) + 1})`,
+    }))
+    const showDonut =
+      question.response_type === "YES_NO" ||
+      (question.response_type === "SINGLE_CHOICE" && options.length <= 4)
+    const chartConfig = {
+      responses: { label: "Responses", color: "var(--chart-1)" },
+    } satisfies ChartConfig
     return (
       <section className="min-w-0 space-y-3 rounded-lg border bg-muted/20 p-4">
         <div className="flex items-start justify-between gap-2">
@@ -207,26 +217,90 @@ function FeedbackQuestionSummaryCard({
             </p>
           </div>
         </div>
-        <ul className="space-y-2">
-          {options.map((option) => {
-            const count = summary.option_counts[option] ?? 0
-            return (
-              <li
-                key={option}
-                className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1"
-              >
-                <span className="truncate text-xs">{option}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {count}
-                </span>
-                <Progress
-                  value={(count / maximum) * 100}
-                  className="col-span-2"
-                  aria-label={option + ": " + count}
+        {summary.answered_count > 0 ? (
+          <ChartContainer
+            config={chartConfig}
+            className={showDonut ? "h-36 w-full" : "h-48 w-full"}
+            role="img"
+            aria-label={`${question.prompt}: ${rows.map((row) => `${row.option}, ${row.responses} selections`).join("; ")}`}
+          >
+            {showDonut ? (
+              <PieChart accessibilityLayer>
+                <ChartTooltip
+                  content={<ChartTooltipContent nameKey="option" />}
                 />
-              </li>
-            )
-          })}
+                <Pie
+                  data={rows.filter((row) => row.responses > 0)}
+                  dataKey="responses"
+                  nameKey="option"
+                  innerRadius={38}
+                  outerRadius={62}
+                  paddingAngle={2}
+                >
+                  {rows
+                    .filter((row) => row.responses > 0)
+                    .map((row) => (
+                      <Cell key={row.option} fill={row.fill} />
+                    ))}
+                </Pie>
+              </PieChart>
+            ) : (
+              <BarChart
+                data={rows}
+                layout="vertical"
+                accessibilityLayer
+                margin={{ right: 12 }}
+              >
+                <CartesianGrid horizontal={false} />
+                <XAxis
+                  type="number"
+                  allowDecimals={false}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="option"
+                  width={115}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(value: string) =>
+                    value.length > 16 ? `${value.slice(0, 15)}…` : value
+                  }
+                />
+                <ChartTooltip
+                  content={<ChartTooltipContent nameKey="option" />}
+                />
+                <Bar
+                  dataKey="responses"
+                  fill="var(--color-responses)"
+                  radius={[0, 4, 4, 0]}
+                />
+              </BarChart>
+            )}
+          </ChartContainer>
+        ) : (
+          <p className="text-sm text-muted-foreground">No answers yet.</p>
+        )}
+        <ul className="space-y-1.5" aria-label="Answer counts">
+          {rows.map((row) => (
+            <li
+              key={row.option}
+              className="flex min-w-0 items-start gap-2 text-xs"
+            >
+              {showDonut && (
+                <span
+                  className="mt-1 size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: row.fill }}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="min-w-0 flex-1 break-words">{row.option}</span>
+              <span className="shrink-0 text-muted-foreground tabular-nums">
+                {row.responses}
+              </span>
+            </li>
+          ))}
         </ul>
       </section>
     )
@@ -293,6 +367,19 @@ export function EventFeedbackTab({
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null)
   const [exportingFeedback, setExportingFeedback] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [feedbackToDelete, setFeedbackToDelete] = useState<{
+    id: string
+    volunteerName: string
+  } | null>(null)
+  function goToResponsePosition(input: HTMLInputElement) {
+    const total = feedbackQuery.data?.meta.total_items ?? 0
+    const position = Number(input.value)
+    if (Number.isInteger(position) && position >= 1 && position <= total) {
+      setFeedbackPage(position)
+      return
+    }
+    input.value = String(context.feedbackPage)
+  }
   const [selectedSummaryQuestionId, setSelectedSummaryQuestionId] = useState<
     string | null
   >(null)
@@ -324,6 +411,21 @@ export function EventFeedbackTab({
       toast.success(
         `${result.data} feedback response${result.data === 1 ? "" : "s"} deleted.`
       )
+      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+  const deleteResponseMutation = useMutation({
+    mutationFn: (feedbackId: string) =>
+      deleteEventFeedbackResponse(context.event.id, feedbackId),
+    onSuccess: async () => {
+      const currentPage = feedbackQuery.data?.meta.page ?? 1
+      const total = feedbackQuery.data?.meta.total_items ?? 0
+      setFeedbackToDelete(null)
+      if (currentPage > 1 && currentPage >= total) {
+        setFeedbackPage(currentPage - 1)
+      }
+      toast.success("Feedback response deleted.")
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
     },
     onError: (error: Error) => toast.error(error.message),
@@ -396,7 +498,15 @@ export function EventFeedbackTab({
       const url = URL.createObjectURL(blob)
       const link = document.createElement("a")
       link.href = url
-      link.download = "event-feedback-" + context.event.id + ".csv"
+      const safeTitle = context.event.title
+        .normalize("NFKC")
+        .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, "-")
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/^[. ]+|[. ]+$/g, "")
+        .slice(0, 140)
+        .replace(/[. ]+$/g, "")
+      link.download = `${safeTitle || "Event"} - Feedback responses.csv`
       document.body.appendChild(link)
       link.click()
       link.remove()
@@ -968,16 +1078,14 @@ export function EventFeedbackTab({
             value="responses"
             className="rounded-xl border bg-card px-4"
           >
-            <AccordionTrigger className="text-base">Responses</AccordionTrigger>
+            <AccordionTrigger className="text-base">
+              Responses ({feedbackSummaryQuery.data?.data.total_responses ?? 0})
+            </AccordionTrigger>
             <AccordionContent className="pb-4">
               {feedbackAvailable ? (
                 <div id="event-feedback" className="scroll-mt-6 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-2xl font-medium tabular-nums">
-                        {feedbackSummaryQuery.data?.data.total_responses ?? 0}{" "}
-                        responses
-                      </h2>
                       <p className="text-sm text-muted-foreground">
                         Feedback submitted by volunteers marked present at this
                         event.
@@ -1033,7 +1141,10 @@ export function EventFeedbackTab({
                       <TabsTrigger value="question">Question</TabsTrigger>
                       <TabsTrigger value="individual">Individual</TabsTrigger>
                     </TabsList>
-                    <TabsContent value="summary" className="space-y-3">
+                    <TabsContent
+                      value="summary"
+                      className="mx-auto w-full max-w-[900px] space-y-3"
+                    >
                       <div className="space-y-3">
                         {feedbackSummaryQuery.isPending ? (
                           <Skeleton className="h-36 w-full" />
@@ -1057,7 +1168,7 @@ export function EventFeedbackTab({
                           </div>
                         ) : feedbackSummaryQuery.data.data.total_responses >
                             0 && feedbackQuestions.length > 0 ? (
-                          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                          <div className="grid grid-cols-1 gap-3">
                             {feedbackQuestions.map((question, index) => {
                               const summary =
                                 feedbackSummaryQuery.data.data.questions[
@@ -1086,7 +1197,10 @@ export function EventFeedbackTab({
                         )}
                       </div>
                     </TabsContent>
-                    <TabsContent value="question" className="space-y-3">
+                    <TabsContent
+                      value="question"
+                      className="mx-auto w-full max-w-[900px] space-y-3"
+                    >
                       {feedbackQuestions.length ? (
                         <>
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -1179,21 +1293,78 @@ export function EventFeedbackTab({
                             const index = question
                               ? feedbackQuestions.indexOf(question)
                               : -1
-                            return question && summary ? (
-                              <FeedbackQuestionSummaryCard
-                                question={question}
-                                summary={summary}
-                                totalResponses={
-                                  feedbackSummaryQuery.data?.data
-                                    .total_responses ?? 0
-                                }
-                                index={index}
-                              />
-                            ) : (
-                              <p className="text-sm text-muted-foreground">
-                                Question summaries will appear after responses
-                                are submitted.
-                              </p>
+                            if (!question || !summary)
+                              return (
+                                <p className="text-sm text-muted-foreground">
+                                  Question summaries will appear after responses
+                                  are submitted.
+                                </p>
+                              )
+                            if (
+                              question.response_type === "SHORT_TEXT" ||
+                              question.response_type === "LONG_TEXT"
+                            ) {
+                              return (
+                                <FeedbackQuestionSummaryCard
+                                  question={question}
+                                  summary={summary}
+                                  totalResponses={
+                                    feedbackSummaryQuery.data?.data
+                                      .total_responses ?? 0
+                                  }
+                                  index={index}
+                                />
+                              )
+                            }
+                            const options =
+                              question.response_type === "RATING"
+                                ? Array.from(
+                                    { length: question.rating_max },
+                                    (_, optionIndex) => String(optionIndex + 1)
+                                  )
+                                : question.response_type === "YES_NO"
+                                  ? ["Yes", "No"]
+                                  : question.options
+                            return (
+                              <section className="rounded-lg border bg-muted/20 p-4 sm:p-5">
+                                <h3 className="text-base font-medium break-words">
+                                  {index + 1}. {question.prompt}
+                                </h3>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                  {summary.answered_count} of{" "}
+                                  {feedbackSummaryQuery.data?.data
+                                    .total_responses ?? 0}{" "}
+                                  responses answered
+                                  {question.response_type === "MULTIPLE_CHOICE"
+                                    ? " · Volunteers could select more than one option."
+                                    : ""}
+                                </p>
+                                <ul
+                                  className="mt-4 divide-y"
+                                  aria-label="Responses by option"
+                                >
+                                  {options.map((option) => {
+                                    const count =
+                                      summary.option_counts[option] ?? 0
+                                    return (
+                                      <li
+                                        key={option}
+                                        className="py-3 first:pt-0 last:pb-0"
+                                      >
+                                        <p className="text-sm font-medium break-words">
+                                          {option}
+                                        </p>
+                                        <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+                                          {count}{" "}
+                                          {count === 1
+                                            ? "response"
+                                            : "responses"}
+                                        </p>
+                                      </li>
+                                    )
+                                  })}
+                                </ul>
+                              </section>
                             )
                           })()}
                         </>
@@ -1203,7 +1374,10 @@ export function EventFeedbackTab({
                         </p>
                       )}
                     </TabsContent>
-                    <TabsContent value="individual" className="space-y-3">
+                    <TabsContent
+                      value="individual"
+                      className="mx-auto w-full max-w-[900px] space-y-3"
+                    >
                       <div className="space-y-3 rounded-lg border p-3">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="flex items-center gap-2 text-sm font-medium">
@@ -1308,6 +1482,12 @@ export function EventFeedbackTab({
                             Has comment
                           </label>
                         </div>
+                        {primaryRatingQuestion && (
+                          <p className="text-xs text-muted-foreground">
+                            Rating filter and sort use “
+                            {primaryRatingQuestion.prompt}”.
+                          </p>
+                        )}
                         {hasActiveFeedbackFilters && (
                           <div className="flex justify-end">
                             <Button
@@ -1346,151 +1526,224 @@ export function EventFeedbackTab({
                         </div>
                       ) : feedbackQuery.data.data.length ? (
                         <>
-                          <p className="text-sm text-muted-foreground">
-                            {feedbackQuery.data.meta.total_items} response
-                            {feedbackQuery.data.meta.total_items === 1
-                              ? ""
-                              : "s"}
-                            {hasActiveFeedbackFilters
-                              ? " match these filters"
-                              : ""}
-                          </p>
-                          <Accordion className="divide-y rounded-lg border">
-                            {feedbackQuery.data.data.map((feedback) => (
-                              <AccordionItem
-                                key={feedback.id}
-                                value={feedback.id}
-                                className="border-0 px-3"
+                          <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Previous response"
+                              disabled={feedbackQuery.data.meta.page <= 1}
+                              onClick={() =>
+                                setFeedbackPage(
+                                  feedbackQuery.data.meta.page - 1
+                                )
+                              }
+                            >
+                              <ChevronLeft className="size-4" />
+                            </Button>
+                            <Input
+                              key={feedbackQuery.data.meta.page}
+                              type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              aria-label="Response number"
+                              className="w-16 text-center tabular-nums"
+                              defaultValue={feedbackQuery.data.meta.page}
+                              onBlur={(event) =>
+                                goToResponsePosition(event.currentTarget)
+                              }
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.currentTarget.blur()
+                                }
+                              }}
+                            />
+                            <span className="text-sm text-muted-foreground tabular-nums">
+                              of {feedbackQuery.data.meta.total_items}
+                              {hasActiveFeedbackFilters ? " matching" : ""}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Next response"
+                              disabled={
+                                feedbackQuery.data.meta.page >=
+                                feedbackQuery.data.meta.total_items
+                              }
+                              onClick={() =>
+                                setFeedbackPage(
+                                  feedbackQuery.data.meta.page + 1
+                                )
+                              }
+                            >
+                              <ChevronRight className="size-4" />
+                            </Button>
+                            {canConfigure && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="ml-auto"
+                                onClick={() => {
+                                  const feedback = feedbackQuery.data.data[0]
+                                  if (feedback) {
+                                    setFeedbackToDelete({
+                                      id: feedback.id,
+                                      volunteerName: feedback.volunteer_name,
+                                    })
+                                  }
+                                }}
                               >
-                                <AccordionTrigger className="gap-3 hover:no-underline">
-                                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
-                                    <Avatar className="size-9 shrink-0">
-                                      <AvatarFallback>
-                                        {feedback.volunteer_name
-                                          .split(/\s+/)
-                                          .slice(0, 2)
-                                          .map((part) => part[0])
-                                          .join("")
-                                          .toUpperCase()}
-                                      </AvatarFallback>
-                                    </Avatar>
-                                    <span className="min-w-0 flex-1 truncate font-medium">
-                                      {feedback.volunteer_name}
-                                    </span>
-                                    {primaryRatingQuestion && (
-                                      <span
-                                        className="flex items-center gap-1 text-sm tabular-nums"
-                                        aria-label={`${ratingAnswer(feedback.custom_answers, primaryRatingQuestion.id) ?? "Not rated"} out of ${primaryRatingQuestion.rating_max}`}
-                                      >
-                                        {Array.from(
-                                          {
-                                            length:
-                                              primaryRatingQuestion.rating_max,
-                                          },
-                                          (_, index) => (
-                                            <Star
-                                              key={index}
-                                              aria-hidden="true"
-                                              className={`size-3.5 ${ratingAnswer(feedback.custom_answers, primaryRatingQuestion.id) !== null && index < (ratingAnswer(feedback.custom_answers, primaryRatingQuestion.id) ?? 0) ? "fill-current text-primary" : "text-muted-foreground/40"}`}
-                                            />
-                                          )
-                                        )}
-                                        {ratingAnswer(
-                                          feedback.custom_answers,
-                                          primaryRatingQuestion.id
-                                        ) !== null ? (
-                                          <span className="ml-1">
-                                            {ratingAnswer(
-                                              feedback.custom_answers,
-                                              primaryRatingQuestion.id
-                                            )}
-                                            /{primaryRatingQuestion.rating_max}
-                                          </span>
-                                        ) : null}
-                                      </span>
-                                    )}
-                                    {feedback.content && (
-                                      <Badge
-                                        variant="outline"
-                                        className="gap-1"
-                                      >
-                                        <MessageSquareText className="size-3" />
-                                        Comment
-                                      </Badge>
-                                    )}
-                                    <time
-                                      className="text-xs font-normal text-muted-foreground"
-                                      dateTime={feedback.submitted_at}
+                                <Trash2 className="size-4" aria-hidden="true" />
+                                Delete response
+                              </Button>
+                            )}
+                          </div>
+                          {feedbackQuery.data.data.map((feedback) => (
+                            <div key={feedback.id} className="space-y-4">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <Avatar className="size-10 shrink-0">
+                                  <AvatarFallback>
+                                    {feedback.volunteer_name
+                                      .split(/\s+/)
+                                      .slice(0, 2)
+                                      .map((part) => part[0])
+                                      .join("")
+                                      .toUpperCase()}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div className="min-w-0">
+                                  <p className="font-medium [overflow-wrap:anywhere]">
+                                    {feedback.volunteer_name}
+                                  </p>
+                                  <time
+                                    className="text-xs text-muted-foreground"
+                                    dateTime={feedback.submitted_at}
+                                  >
+                                    Submitted{" "}
+                                    {formatDate(feedback.submitted_at)}
+                                  </time>
+                                </div>
+                              </div>
+                              <div className="space-y-3">
+                                {feedbackQuestions.map((question, index) => {
+                                  const answer =
+                                    feedback.custom_answers?.[question.id]
+                                  const options =
+                                    question.response_type === "YES_NO"
+                                      ? ["Yes", "No"]
+                                      : question.options
+                                  const selectedOptions = Array.isArray(answer)
+                                    ? answer.filter(
+                                        (value): value is string =>
+                                          typeof value === "string"
+                                      )
+                                    : typeof answer === "boolean"
+                                      ? [answer ? "Yes" : "No"]
+                                      : typeof answer === "string"
+                                        ? [answer]
+                                        : []
+                                  const isChoice = [
+                                    "YES_NO",
+                                    "SINGLE_CHOICE",
+                                    "MULTIPLE_CHOICE",
+                                  ].includes(question.response_type)
+                                  return (
+                                    <section
+                                      key={question.id}
+                                      className="min-w-0 space-y-3 rounded-lg border bg-card p-4 sm:p-5"
                                     >
-                                      {formatDate(feedback.submitted_at)}
-                                    </time>
-                                  </div>
-                                </AccordionTrigger>
-                                <AccordionContent>
-                                  <div className="space-y-3 pb-2">
-                                    {context.event.feedback_questions
-                                      ?.length ? (
-                                      <div className="grid gap-2 sm:grid-cols-2">
-                                        {context.event.feedback_questions.map(
-                                          (question) => {
-                                            const answer =
-                                              feedback.custom_answers?.[
-                                                question.id
-                                              ]
-                                            return (
-                                              <div
-                                                key={question.id}
-                                                className="min-w-0 rounded-md border p-3"
-                                              >
-                                                <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
-                                                  {question.prompt}
-                                                </p>
-                                                <p className="mt-1 text-sm font-medium [overflow-wrap:anywhere] whitespace-pre-wrap">
-                                                  {Array.isArray(answer)
-                                                    ? answer.join(", ")
-                                                    : typeof answer ===
-                                                        "boolean"
-                                                      ? answer
-                                                        ? "Yes"
-                                                        : "No"
-                                                      : answer === undefined
-                                                        ? "No answer"
-                                                        : question.response_type ===
-                                                            "RATING"
-                                                          ? `${String(answer)}/${question.rating_max}`
-                                                          : String(answer)}
-                                                </p>
-                                              </div>
-                                            )
-                                          }
+                                      <h3 className="font-medium [overflow-wrap:anywhere]">
+                                        {index + 1}. {question.prompt}
+                                        {question.required && (
+                                          <span
+                                            className="ml-1 text-destructive"
+                                            aria-label="required"
+                                          >
+                                            *
+                                          </span>
                                         )}
-                                      </div>
-                                    ) : null}
-                                    {feedback.content ? (
-                                      <div className="rounded-md border bg-background p-3">
-                                        <p className="text-xs font-medium text-muted-foreground">
-                                          Volunteer comment
+                                      </h3>
+                                      {isChoice ? (
+                                        <div className="space-y-2">
+                                          {question.response_type ===
+                                          "MULTIPLE_CHOICE" ? (
+                                            options.map((option) => (
+                                              <div
+                                                key={option}
+                                                className={`flex items-center gap-3 rounded-md border p-3 text-sm ${selectedOptions.includes(option) ? "border-primary bg-primary/5 font-medium" : "text-muted-foreground"}`}
+                                              >
+                                                <Checkbox
+                                                  checked={selectedOptions.includes(
+                                                    option
+                                                  )}
+                                                  disabled
+                                                  aria-label={option}
+                                                />
+                                                <span className="min-w-0 [overflow-wrap:anywhere]">
+                                                  {option}
+                                                </span>
+                                              </div>
+                                            ))
+                                          ) : (
+                                            <RadioGroup
+                                              value={selectedOptions[0] ?? ""}
+                                              disabled
+                                              aria-label={question.prompt}
+                                            >
+                                              {options.map((option) => (
+                                                <div
+                                                  key={option}
+                                                  className={`flex items-center gap-3 rounded-md border p-3 text-sm ${selectedOptions.includes(option) ? "border-primary bg-primary/5 font-medium" : "text-muted-foreground"}`}
+                                                >
+                                                  <RadioGroupItem
+                                                    value={option}
+                                                    aria-label={option}
+                                                  />
+                                                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                                                    {option}
+                                                  </span>
+                                                </div>
+                                              ))}
+                                            </RadioGroup>
+                                          )}
+                                          {selectedOptions.length === 0 && (
+                                            <p className="text-sm text-muted-foreground">
+                                              No answer
+                                            </p>
+                                          )}
+                                        </div>
+                                      ) : (
+                                        <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
+                                          {question.response_type ===
+                                            "RATING" &&
+                                          typeof answer === "number" &&
+                                          Number.isInteger(answer) &&
+                                          answer >= 1 &&
+                                          answer <= question.rating_max
+                                            ? `${answer} of ${question.rating_max}`
+                                            : typeof answer === "string" &&
+                                                answer.trim()
+                                              ? answer
+                                              : "No answer"}
                                         </p>
-                                        <p className="mt-1 text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
-                                          {feedback.content}
-                                        </p>
-                                      </div>
-                                    ) : (
-                                      <p className="text-xs text-muted-foreground">
-                                        No additional comment.
-                                      </p>
-                                    )}
-                                  </div>
-                                </AccordionContent>
-                              </AccordionItem>
-                            ))}
-                          </Accordion>
-                          <DataTablePagination
-                            page={feedbackQuery.data.meta.page}
-                            pageSize={feedbackQuery.data.meta.page_size}
-                            totalItems={feedbackQuery.data.meta.total_items}
-                            onPageChange={setFeedbackPage}
-                          />
+                                      )}
+                                    </section>
+                                  )
+                                })}
+                                {feedback.content && (
+                                  <section className="space-y-2 rounded-lg border bg-card p-4 sm:p-5">
+                                    <h3 className="font-medium">
+                                      Additional comment
+                                    </h3>
+                                    <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
+                                      {feedback.content}
+                                    </p>
+                                  </section>
+                                )}
+                              </div>
+                            </div>
+                          ))}
                         </>
                       ) : (
                         <EmptyState
@@ -1509,6 +1762,53 @@ export function EventFeedbackTab({
                       )}
                     </TabsContent>
                   </Tabs>
+                  <AlertDialog
+                    open={feedbackToDelete !== null}
+                    onOpenChange={(open) => {
+                      if (!open && !deleteResponseMutation.isPending) {
+                        setFeedbackToDelete(null)
+                      }
+                    }}
+                  >
+                    <AlertDialogPortal>
+                      <AlertDialogBackdrop />
+                      <AlertDialogPopup>
+                        <AlertDialogTitle>
+                          Delete this response?
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                          This permanently deletes the feedback submitted by{" "}
+                          {feedbackToDelete?.volunteerName}. This cannot be
+                          undone.
+                        </AlertDialogDescription>
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={deleteResponseMutation.isPending}
+                            onClick={() => setFeedbackToDelete(null)}
+                          >
+                            Keep response
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            loading={deleteResponseMutation.isPending}
+                            disabled={!feedbackToDelete}
+                            onClick={() => {
+                              if (feedbackToDelete) {
+                                deleteResponseMutation.mutate(
+                                  feedbackToDelete.id
+                                )
+                              }
+                            }}
+                          >
+                            Delete response
+                          </Button>
+                        </div>
+                      </AlertDialogPopup>
+                    </AlertDialogPortal>
+                  </AlertDialog>
                   <AlertDialog
                     open={deleteDialogOpen}
                     onOpenChange={setDeleteDialogOpen}

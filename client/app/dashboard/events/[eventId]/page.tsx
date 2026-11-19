@@ -11,7 +11,13 @@ export default async function Page({
   return (
     <EventDetailsPage
       eventId={eventId}
-      initialTab={query.tab === "report" ? "report" : "details"}
+      initialTab={
+        query.tab === "participants" ||
+        query.tab === "report" ||
+        query.tab === "feedback"
+          ? query.tab
+          : "details"
+      }
     />
   )
 }

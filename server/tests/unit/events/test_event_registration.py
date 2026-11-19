@@ -198,6 +198,7 @@ async def test_attendance_scan_requires_existing_registration(monkeypatch):
                 published_at=now,
                 status="OPEN",
                 cancelled_at=None,
+                sessions=[],
                 start_at=now - timedelta(minutes=30),
                 end_at=now + timedelta(minutes=30),
             )
@@ -235,6 +236,7 @@ async def test_registered_volunteer_can_scan_check_in(monkeypatch):
                 published_at=now,
                 status="OPEN",
                 cancelled_at=None,
+                sessions=[],
                 start_at=now - timedelta(minutes=30),
                 end_at=now + timedelta(minutes=30),
             )

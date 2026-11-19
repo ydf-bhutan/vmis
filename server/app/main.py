@@ -56,6 +56,9 @@ from app.modules.users.routers.account import router as account_router
 from app.modules.users.routers.lookups import router as lookups_router
 from app.modules.users.routers.management import router as users_router
 from app.modules.users.routers.volunteers import router as volunteers_router
+from app.modules.volunteer_shortlists.routers import (
+    router as volunteer_shortlists_router,
+)
 from app.modules.volunteer_terms.routers import router as volunteer_terms_router
 from app.modules.volunteers.routers import router as volunteer_onboarding_router
 from app.shared import ApiResponse
@@ -138,6 +141,7 @@ app.include_router(files_router)
 app.include_router(organizations_router)
 app.include_router(volunteer_onboarding_router)
 app.include_router(coordinators_router)
+app.include_router(volunteer_shortlists_router)
 app.include_router(emails_router)
 app.include_router(notifications_router)
 app.include_router(onboarding_router)

@@ -14,6 +14,7 @@ from app.modules.events.schemas.event import (
     EventReportInput,
 )
 from app.modules.events.services.events import (
+    _registered_meeting_link,
     _validate_publish_ready,
     require_event_visible,
     require_volunteer_event_visible,
@@ -124,8 +125,75 @@ def test_virtual_event_can_be_submitted_without_a_venue():
         participation_format="VIRTUAL",
         venue_name=None,
         address=None,
+        meeting_platform="GOOGLE_MEET",
+        meeting_platform_name=None,
+        meeting_link="https://meet.google.com/abc-defg-hij",
     )
     _validate_publish_ready(event)
+
+
+@pytest.mark.parametrize("participation_format", ["VIRTUAL", "HYBRID"])
+def test_online_event_needs_meeting_details_before_submission(
+    participation_format,
+):
+    event = SimpleNamespace(
+        start_at=START,
+        end_at=START + timedelta(hours=2),
+        capacity=10,
+        service_hours=2,
+        registration_closes_at=START,
+        allowance_provided=False,
+        visibility_scope="ALL_VOLUNTEERS",
+        participation_format=participation_format,
+        venue_name="Community hall" if participation_format == "HYBRID" else None,
+        address=None,
+        meeting_platform="ZOOM",
+        meeting_platform_name=None,
+        meeting_link=None,
+    )
+    with pytest.raises(HTTPException, match="meeting platform and link"):
+        _validate_publish_ready(event)
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "javascript:alert(1)",
+        "http://meet.google.com/abc",
+        "https://user:pass@example.com/room",
+    ],
+)
+def test_meeting_link_requires_https_without_credentials(link):
+    with pytest.raises(ValidationError, match="valid HTTPS meeting link"):
+        EventDraftInput(
+            title="Online cleanup",
+            event_type_id=EVENT_TYPE_ID,
+            participation_format="VIRTUAL",
+            meeting_platform="OTHER",
+            meeting_platform_name="Example service",
+            meeting_link=link,
+        )
+
+
+def test_in_person_draft_clears_online_meeting_details():
+    draft = EventDraftInput(
+        title="Cleanup",
+        event_type_id=EVENT_TYPE_ID,
+        participation_format="IN_PERSON",
+        meeting_platform="ZOOM",
+        meeting_link="https://zoom.us/j/123456789",
+    )
+    assert draft.meeting_platform is None
+    assert draft.meeting_link is None
+
+
+@pytest.mark.parametrize("status", [None, "CANCELLED", "REGISTERED"])
+def test_meeting_link_is_only_available_to_active_registrations(status):
+    event = SimpleNamespace(meeting_link="https://meet.google.com/abc-defg-hij")
+    registration = SimpleNamespace(status=status) if status else None
+    assert _registered_meeting_link(event, registration) == (
+        event.meeting_link if status == "REGISTERED" else None
+    )
 
 
 @pytest.mark.parametrize("status", ["DRAFT", "PENDING_APPROVAL", "CANCELLED"])

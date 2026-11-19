@@ -2,9 +2,17 @@ import { VolunteerEventDetailsPage } from "@/features/events/pages/volunteer-eve
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ eventId: string }>
+  searchParams: Promise<{ attendance?: string | string[] }>
 }) {
   const { eventId } = await params
-  return <VolunteerEventDetailsPage eventId={eventId} />
+  const { attendance } = await searchParams
+  return (
+    <VolunteerEventDetailsPage
+      eventId={eventId}
+      attendanceToken={typeof attendance === "string" ? attendance : undefined}
+    />
+  )
 }

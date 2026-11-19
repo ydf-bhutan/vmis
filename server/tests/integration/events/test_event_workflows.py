@@ -20,6 +20,8 @@ from app.modules.events.models import (
     Event,
     EventCertificateTemplateAsset,
     EventRegistration,
+    EventSession,
+    EventSessionAttendance,
 )
 from app.modules.files.models import FileUploadSession
 from app.modules.roles.models import Role, UserRole
@@ -59,6 +61,8 @@ async def published_event(w):
             "end_at": (now + timedelta(days=1, hours=2)).isoformat(),
             "registration_closes_at": (now + timedelta(hours=12)).isoformat(),
             "participation_format": "VIRTUAL",
+            "meeting_platform": "GOOGLE_MEET",
+            "meeting_link": "https://meet.google.com/abc-defg-hij",
             "capacity": 25,
             "service_hours": 2,
             "timezone_name": "Asia/Thimphu",
@@ -98,6 +102,55 @@ async def test_publish_calendar_and_private_management(events):
         f"/events/{event['id']}/report",
         {"event_summary": "Not finished", "results_challenges": "Not finished"},
         expected=409,
+    )
+
+
+async def test_session_attendance_rejects_registration_for_another_event(events):
+    first = await published_event(events)
+    second = await published_event(events)
+    db = events["db"]
+    start = datetime.now(UTC)
+    session = EventSession(
+        event_id=uuid.UUID(first["id"]),
+        session_order=0,
+        session_date=start.date(),
+        start_at=start,
+        end_at=start + timedelta(hours=1),
+        service_hours=1,
+    )
+    registration = EventRegistration(
+        event_id=uuid.UUID(second["id"]), volunteer_user_id=events["users"]["volunteer"]
+    )
+    db.add_all([session, registration])
+    await db.flush()
+    with pytest.raises(
+        IntegrityError, match="fk_session_attendance_registration_event"
+    ):
+        async with db.begin_nested():
+            db.add(
+                EventSessionAttendance(
+                    event_id=session.event_id,
+                    event_session_id=session.id,
+                    registration_id=registration.id,
+                )
+            )
+            await db.flush()
+
+
+async def test_shortlist_owner_scope_and_membership(events):
+    w = events
+    root = "/volunteer-shortlists"
+    row = await flows.call(w, "POST", root, {"name": "Community event"}, expected=201)
+    path = f"{root}/{row['id']}"
+    volunteer_id = str(w["users"]["volunteer"])
+    payload = {"version": row["version"], "volunteer_ids": [volunteer_id, volunteer_id]}
+    added = await flows.call(w, "POST", f"{path}/volunteers/add", payload)
+    assert added["volunteer_count"] == 1
+    await flows.call(w, "POST", f"{path}/volunteers/add", payload, expected=409)
+    await flows.call(w, "GET", path, as_user="volunteer", expected=403)
+    listed = await flows.call(w, "GET", root)
+    assert any(
+        item["id"] == row["id"] and item["volunteer_count"] == 1 for item in listed
     )
 
 

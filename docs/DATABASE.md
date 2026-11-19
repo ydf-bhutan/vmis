@@ -185,6 +185,14 @@ erDiagram
     events ||--o| event_reports : documents
     users ||--o{ event_reports : submits
     event_reports ||--o{ event_report_files : attaches
+    events ||--o{ event_sessions : schedules
+    event_sessions ||--o{ event_session_attendance : records
+    event_registrations ||--o{ event_session_attendance : links_same_event
+    event_sessions ||--o{ event_session_files : attaches
+    files ||--o{ event_session_files : references
+    users ||--o{ volunteer_shortlists : owns
+    volunteer_shortlists ||--o{ volunteer_shortlist_members : contains
+    users ||--o{ volunteer_shortlist_members : shortlisted
     files ||--o{ event_report_files : references
     users ||--o{ event_report_files : uploads
     users ||--o{ event_registrations : registers

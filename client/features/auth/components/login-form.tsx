@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
+import { attendanceReturnPath } from "@/features/events/lib/attendance-qr"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { refreshAccessToken } from "@/features/auth/api/auth-api"
@@ -19,6 +20,14 @@ const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
   password: z.string().min(1, "Enter your password."),
 })
+
+function postLoginPath() {
+  return (
+    attendanceReturnPath(
+      new URLSearchParams(window.location.search).get("next")
+    ) ?? "/dashboard"
+  )
+}
 
 export function LoginForm() {
   const router = useRouter()
@@ -62,7 +71,7 @@ export function LoginForm() {
         setVerification(result)
         return
       }
-      router.replace("/dashboard")
+      router.replace(postLoginPath())
     } catch {
       // The mutation renders the API error below the password field.
     }
@@ -77,7 +86,7 @@ export function LoginForm() {
           await refreshAccessToken()
           await queryClient.cancelQueries()
           queryClient.removeQueries()
-          router.replace("/dashboard")
+          router.replace(postLoginPath())
         }}
       />
     )

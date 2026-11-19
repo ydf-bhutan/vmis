@@ -22,6 +22,7 @@ def context(monkeypatch):
         status="DRAFT",
         approval_status="NOT_SUBMITTED",
         approval_requests=[],
+        sessions=[],
         published_at=None,
         start_at=now + timedelta(days=1),
         end_at=now + timedelta(days=1, hours=2),
@@ -32,6 +33,9 @@ def context(monkeypatch):
         visibility_scope="ALL_VOLUNTEERS",
         participation_format="VIRTUAL",
         venue_name=None,
+        meeting_platform="GOOGLE_MEET",
+        meeting_platform_name=None,
+        meeting_link="https://meet.google.com/abc-defg-hij",
         address=None,
     )
     db = AsyncMock()

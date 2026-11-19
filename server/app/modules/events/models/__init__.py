@@ -17,6 +17,9 @@ from app.modules.events.models.event import (
     EventRequiredSkill,
     EventSaved,
     EventSdg,
+    EventSession,
+    EventSessionAttendance,
+    EventSessionFile,
 )
 
 __all__ = [
@@ -38,4 +41,7 @@ __all__ = [
     "EventRequiredSkill",
     "EventSaved",
     "EventSdg",
+    "EventSession",
+    "EventSessionAttendance",
+    "EventSessionFile",
 ]

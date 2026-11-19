@@ -2021,6 +2021,21 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/events/certificate-templates/active/preview/pdf",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "certificate_templates.read",
+        "events.create",
+        "events.update"
+      ]
+    ],
+    "endpoint": "app.modules.events.routers.events.preview_active_certificate_template",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/events/certificate-templates/{template_id}",
     "authenticated": true,
@@ -2051,6 +2066,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.get_certificate_template_asset",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificate-templates/{template_id}/preview/pdf",
+    "authenticated": true,
+    "all": [
+      "certificate_templates.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.preview_docx_certificate_template",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2104,6 +2130,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.my_event_participation",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/my-participation/summary",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.my_event_participation_summary",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2241,6 +2278,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/attendance/status",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.my_event_attendance_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/events/{event_id}/cancel",
     "authenticated": true,
@@ -2373,6 +2421,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}/feedback/{feedback_id}",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.delete_event_feedback_response",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/events/{event_id}/participants",
     "authenticated": true,
@@ -2384,6 +2443,28 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/participants/attendance-summary",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.event_session_attendance_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/participants/attendance/import",
+    "authenticated": true,
+    "all": [
+      "checkins.record"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.import_participant_attendance",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "PATCH",
     "path": "/api/v1/events/{event_id}/participants/bulk-attendance",
     "authenticated": true,
@@ -2392,6 +2473,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.bulk_update_participant_attendance",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/participants/export",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.export_event_participants",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2557,6 +2649,50 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.update_event_service_hours",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/sessions/{session_id}/attendance-attachments",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.list_session_attendance_attachments",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/sessions/{session_id}/attendance-attachments",
+    "authenticated": true,
+    "all": [
+      "checkins.record"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.attach_session_attendance_file",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}/sessions/{session_id}/attendance-attachments/{file_id}",
+    "authenticated": true,
+    "all": [
+      "checkins.record"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.remove_session_attendance_file",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/sessions/{session_id}/attendance-attachments/{file_id}/download-url",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_session_attendance_file_download_url",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3836,6 +3972,15 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/portfolio-records/{identifier}/avatar-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.staff_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/portfolio-records/{identifier}/decision",
     "authenticated": true,
@@ -4485,6 +4630,104 @@
     ],
     "any": [],
     "endpoint": "app.modules.users.routers.management.patch_user_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/volunteer-shortlists",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.lists",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/volunteer-shortlists",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.create",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/volunteer-shortlists/{identifier}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/volunteer-shortlists/{identifier}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.update",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/volunteers",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.candidates",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/volunteers/{action}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.members",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/{action}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.status",
     "policy": "permission-and-domain-scope"
   },
   {

@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useDeferredValue, useEffect, useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -45,6 +46,7 @@ import {
   getEventReportAttachmentDownloadUrl,
   downloadEventReportDocument,
   issueEventCertificates,
+  cancelEvent,
   reviewEvent,
   reviewEventChangeRequest,
   saveEventReport,
@@ -71,6 +73,8 @@ import { EventDetailsOverviewTab } from "@/features/events/components/event-deta
 import { EventReportTab } from "@/features/events/components/event-details/event-report-tab"
 import { EventFeedbackTab } from "@/features/events/components/event-details/event-feedback-tab"
 type EventDetailsTab = "details" | "participants" | "report" | "feedback"
+const EVENT_CANCELLATION_REASON_WORD_LIMIT = 400
+const EVENT_CANCELLATION_REASON_CHARACTER_LIMIT = 25_000
 
 function label(value: string) {
   return value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ")
@@ -101,9 +105,16 @@ function EventDetailsContent({
 }) {
   const access = usePermissions()
   const queryClient = useQueryClient()
+  const router = useRouter()
   const [activeTab, setActiveTab] = useState<EventDetailsTab>(initialTab)
-  const [rejectOpen, setRejectOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [reviewDecision, setReviewDecision] = useState<"APPROVE" | "REJECT">(
+    "REJECT"
+  )
   const [reviewComment, setReviewComment] = useState("")
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelReason, setCancelReason] = useState("")
+  const [cancelError, setCancelError] = useState("")
   const [changeReviewOpen, setChangeReviewOpen] = useState(false)
   const [changeReviewComment, setChangeReviewComment] = useState("")
   const [changeReviewError, setChangeReviewError] = useState("")
@@ -269,10 +280,10 @@ function EventDetailsContent({
     mutationFn: (decision: "APPROVE" | "REJECT") =>
       reviewEvent(eventId, {
         decision,
-        ...(decision === "REJECT" ? { comment: reviewComment.trim() } : {}),
+        comment: reviewComment.trim(),
       }),
     onSuccess: async (_result, decision) => {
-      setRejectOpen(false)
+      setReviewOpen(false)
       setReviewComment("")
       setReviewError("")
       toast.success(
@@ -287,6 +298,20 @@ function EventDetailsContent({
         error instanceof Error
           ? error.message
           : "Could not save the event review."
+      ),
+  })
+  const cancelEventMutation = useMutation({
+    mutationFn: () => cancelEvent(eventId, cancelReason.trim()),
+    onSuccess: async () => {
+      setCancelOpen(false)
+      setCancelReason("")
+      setCancelError("")
+      toast.success("Event cancelled.")
+      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+    },
+    onError: (error) =>
+      setCancelError(
+        error instanceof Error ? error.message : "Could not cancel the event."
       ),
   })
   const changeReviewMutation = useMutation({
@@ -541,13 +566,32 @@ function EventDetailsContent({
     reportMutation.mutate()
   }
 
-  function submitRejection() {
+  function submitReview() {
     const comment = reviewComment.trim()
     if (comment.length < 3) {
-      setReviewError("Enter a review reason with at least 3 characters.")
+      setReviewError(
+        reviewDecision === "APPROVE"
+          ? "Enter an approval note with at least 3 characters."
+          : "Enter a review reason with at least 3 characters."
+      )
       return
     }
-    reviewMutation.mutate("REJECT")
+    reviewMutation.mutate(reviewDecision)
+  }
+
+  function submitCancellation() {
+    const reason = cancelReason.trim()
+    if (reason.length < 3) {
+      setCancelError("Enter a cancellation reason of at least 3 characters.")
+      return
+    }
+    if (countWords(reason) > EVENT_CANCELLATION_REASON_WORD_LIMIT) {
+      setCancelError(
+        `Cancellation reason must be ${EVENT_CANCELLATION_REASON_WORD_LIMIT} words or fewer.`
+      )
+      return
+    }
+    cancelEventMutation.mutate()
   }
 
   function submitChangeRejection() {
@@ -630,11 +674,22 @@ function EventDetailsContent({
     downloadingAttachmentId,
     downloadAttachment,
     reviewPending: reviewMutation.isPending,
-    onApprove: () => reviewMutation.mutate("APPROVE"),
-    onReject: () => {
+    onApprove: () => {
+      setReviewDecision("APPROVE")
       setReviewComment("")
       setReviewError("")
-      setRejectOpen(true)
+      setReviewOpen(true)
+    },
+    onReject: () => {
+      setReviewDecision("REJECT")
+      setReviewComment("")
+      setReviewError("")
+      setReviewOpen(true)
+    },
+    onCancel: () => {
+      setCancelReason("")
+      setCancelError("")
+      setCancelOpen(true)
     },
     reportAvailable: Boolean(reportAvailable),
     reportQuery,
@@ -801,7 +856,16 @@ function EventDetailsContent({
 
       <Tabs
         value={activeTab}
-        onValueChange={(value) => setActiveTab(value as EventDetailsTab)}
+        onValueChange={(value) => {
+          const nextTab = value as EventDetailsTab
+          setActiveTab(nextTab)
+          router.replace(
+            nextTab === "details"
+              ? `/dashboard/events/${eventId}`
+              : `/dashboard/events/${eventId}?tab=${nextTab}`,
+            { scroll: false }
+          )
+        }}
         className="gap-4"
       >
         <TabsList className="h-auto max-w-full flex-wrap justify-start gap-1 overflow-visible">
@@ -822,26 +886,42 @@ function EventDetailsContent({
         <EventFeedbackTab context={tabsContext} />
       </Tabs>
       <AlertDialog
-        open={rejectOpen}
+        open={reviewOpen}
         onOpenChange={(open) => {
-          if (!open && !reviewMutation.isPending) setRejectOpen(false)
+          if (!open && !reviewMutation.isPending) setReviewOpen(false)
         }}
       >
         <AlertDialogPortal>
           <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>Reject this event?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The event will be returned to its organiser with your review
-              reason.
-            </AlertDialogDescription>
+          <AlertDialogPopup className="max-w-2xl gap-6 rounded-2xl p-6 sm:p-8">
             <div className="space-y-2">
-              <Label htmlFor="event-review-comment">Review reason *</Label>
+              <AlertDialogTitle>
+                {reviewDecision === "APPROVE"
+                  ? "Approve this event?"
+                  : "Reject this event?"}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {reviewDecision === "APPROVE"
+                  ? "The event will be approved and published. Add a short note for the organiser."
+                  : "The event will be returned to its organiser with your review reason."}
+              </AlertDialogDescription>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="event-review-comment">
+                {reviewDecision === "APPROVE"
+                  ? "Approval note *"
+                  : "Review reason *"}
+              </Label>
               <Textarea
                 id="event-review-comment"
                 value={reviewComment}
                 maxLength={2000}
-                rows={4}
+                rows={5}
+                placeholder={
+                  reviewDecision === "APPROVE"
+                    ? "Add a short note for the organiser…"
+                    : undefined
+                }
                 onChange={(change) => {
                   setReviewComment(change.target.value)
                   setReviewError("")
@@ -857,16 +937,93 @@ function EventDetailsContent({
               <Button
                 variant="outline"
                 disabled={reviewMutation.isPending}
-                onClick={() => setRejectOpen(false)}
+                onClick={() => setReviewOpen(false)}
               >
                 Keep event
               </Button>
               <Button
-                variant="destructive"
+                variant={
+                  reviewDecision === "REJECT" ? "destructive" : "default"
+                }
                 disabled={reviewMutation.isPending}
-                onClick={submitRejection}
+                onClick={submitReview}
               >
-                {reviewMutation.isPending ? "Saving…" : "Reject event"}
+                {reviewMutation.isPending
+                  ? "Saving…"
+                  : reviewDecision === "APPROVE"
+                    ? "Approve event"
+                    : "Reject event"}
+              </Button>
+            </div>
+          </AlertDialogPopup>
+        </AlertDialogPortal>
+      </AlertDialog>
+      <AlertDialog
+        open={cancelOpen}
+        onOpenChange={(open) => {
+          if (!open && !cancelEventMutation.isPending) setCancelOpen(false)
+        }}
+      >
+        <AlertDialogPortal>
+          <AlertDialogBackdrop />
+          <AlertDialogPopup>
+            <AlertDialogTitle>Cancel this event?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The event “{event?.title}” will be marked cancelled.
+            </AlertDialogDescription>
+            <div className="space-y-2.5">
+              <Label htmlFor="event-cancellation-reason">
+                Cancellation reason *
+              </Label>
+              <Textarea
+                id="event-cancellation-reason"
+                value={cancelReason}
+                maxLength={EVENT_CANCELLATION_REASON_CHARACTER_LIMIT}
+                onChange={(change) => {
+                  setCancelReason(change.target.value)
+                  setCancelError("")
+                }}
+                placeholder="Briefly explain why this event is being cancelled…"
+                aria-invalid={Boolean(cancelError)}
+                aria-describedby="event-cancellation-help event-cancellation-count"
+                rows={3}
+                className="bg-card"
+              />
+              <div className="flex items-start justify-between gap-4 text-xs text-muted-foreground">
+                <p id="event-cancellation-help">
+                  Enter at least 3 characters to continue.
+                </p>
+                <p
+                  id="event-cancellation-count"
+                  aria-live="polite"
+                  className="shrink-0 tabular-nums"
+                >
+                  {countWords(cancelReason).toLocaleString()} /{" "}
+                  {EVENT_CANCELLATION_REASON_WORD_LIMIT.toLocaleString()} words
+                </p>
+              </div>
+            </div>
+            {cancelError && (
+              <p role="alert" className="text-sm text-destructive">
+                {cancelError}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={cancelEventMutation.isPending}
+                onClick={() => setCancelOpen(false)}
+              >
+                Keep event
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={cancelEventMutation.isPending}
+                onClick={submitCancellation}
+              >
+                {cancelEventMutation.isPending ? "Cancelling…" : "Cancel event"}
               </Button>
             </div>
           </AlertDialogPopup>

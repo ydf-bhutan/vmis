@@ -232,6 +232,12 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["volunteers.read_all", "volunteers.read_scoped"],
       },
       {
+        label: "Volunteer Shortlisting",
+        href: "/dashboard/volunteer-shortlisting",
+        icon: ClipboardList,
+        permissions: ["volunteers.read_all", "volunteers.read_scoped"],
+      },
+      {
         label: "Coordinators",
         href: "/dashboard/coordinators",
         icon: UsersRound,

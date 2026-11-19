@@ -17,6 +17,7 @@ export type EventStatus =
   | "ARCHIVED"
 export type EventApprovalStatus =
   "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED"
+export type EventParticipationFormat = "IN_PERSON" | "VIRTUAL" | "HYBRID"
 
 export type EventCatalogItem = { id: string; name: string }
 export type EventAudienceTarget = { id: string; name: string }
@@ -51,9 +52,14 @@ export type EventRecord = {
   start_at: string | null
   end_at: string | null
   service_hours: number | string | null
+  sessions: EventScheduleSession[]
+  single_overnight_session?: boolean
   registration_closes_at: string | null
   participation_format: "IN_PERSON" | "VIRTUAL" | "HYBRID"
   venue_name: string | null
+  meeting_platform: "GOOGLE_MEET" | "ZOOM" | "OTHER" | null
+  meeting_platform_name: string | null
+  meeting_link: string | null
   capacity: number | null
   registered_count: number
   withdrawn_count: number
@@ -99,6 +105,19 @@ export type EventRecord = {
   feedback_questions?: EventFeedbackQuestion[]
   feedback_questions_locked?: boolean
 }
+export type EventScheduleSession = {
+  id: string
+  session_order: number
+  session_date: string
+  start_at: string
+  end_at: string
+  service_hours: number | string
+}
+export type EventScheduleSessionInput = {
+  start_at: string
+  end_at: string
+  service_hours: number
+}
 export type EventChangeRequest = {
   request_id: string
   event_id: string
@@ -117,9 +136,14 @@ export type EventInput = {
   start_at: string | null
   end_at: string | null
   service_hours: number | null
+  sessions: EventScheduleSessionInput[]
+  single_overnight_session: boolean
   registration_closes_at: string | null
   participation_format: "IN_PERSON" | "VIRTUAL" | "HYBRID"
   venue_name: string | null
+  meeting_platform: "GOOGLE_MEET" | "ZOOM" | "OTHER" | null
+  meeting_platform_name: string | null
+  meeting_link: string | null
   capacity: number | null
   min_age: number | null
   max_age: number | null
@@ -146,6 +170,13 @@ export type EventFilters = {
   search?: string
   status?: EventStatus | "ALL"
   approval_status?: EventApprovalStatus | "ALL"
+  event_type_ids?: string[]
+  focus_area_ids?: string[]
+  sdg_ids?: string[]
+  gnh_pillar_ids?: string[]
+  participation_format?: EventParticipationFormat | "ALL"
+  start_at_from?: string
+  start_at_to?: string
   sort_by?: "start_at" | "created_at"
   sort_order?: "asc" | "desc"
 }
@@ -156,6 +187,7 @@ export type EventSummary = {
   awaiting_approval: number
   completed: number
   cancelled: number
+  attendance_to_review: number
 }
 export type EventSubmissionPolicy = {
   submission_mode: "APPROVAL_REQUIRED" | "DIRECT_PUBLISH"
@@ -169,14 +201,31 @@ export type EventAttendanceQrs = {
   event_id: string
   check_in: EventAttendanceQrCode
   check_out: EventAttendanceQrCode
+  sessions: {
+    session_id: string
+    session_date: string
+    check_in: EventAttendanceQrCode
+    check_out: EventAttendanceQrCode
+  }[]
 }
 export type EventAttendanceScanResult = {
   event_id: string
   event_title: string
   action: "CHECK_IN" | "CHECK_OUT"
-  attendance_status: "PRESENT"
+  attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT"
   check_in_at: string | null
   check_out_at: string | null
+  session_id: string | null
+  session_date: string | null
+}
+export type EventAttendanceStatus = {
+  event_id: string
+  event_title: string
+  attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT"
+  check_in_at: string | null
+  check_out_at: string | null
+  session_id: string | null
+  session_date: string | null
 }
 export type EventCertificate = {
   certificate_number: string
@@ -258,6 +307,27 @@ export type EventParticipant = {
   cancellation_reason: string | null
   check_in_at: string | null
   check_out_at: string | null
+  session_attendance: EventParticipantSessionAttendance[]
+}
+export type EventParticipantSessionAttendance = {
+  session_id: string
+  session_date: string
+  session_order: number
+  service_hours: number | string
+  attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT"
+  attendance_review_required: boolean
+  check_in_at: string | null
+  check_out_at: string | null
+  updated_by_user_id: string | null
+  review_note: string | null
+}
+export type EventSessionAttendanceSummary = {
+  session_id: string
+  registered_count: number
+  present_count: number
+  absent_count: number
+  not_marked_count: number
+  review_count: number
 }
 export type EventAttachmentDownload = {
   file_id: string
@@ -373,6 +443,10 @@ export type EventMyParticipationRecord = {
   feedback: EventFeedbackRecord | null
 }
 export type EventParticipationPeriod = "ALL" | "UPCOMING" | "COMPLETED"
+export type EventMyParticipationSummary = {
+  upcoming_events: number
+  attendance_days_awaiting_confirmation: number
+}
 export type EventCalendarRange = {
   range_start: string
   range_end: string
@@ -394,6 +468,8 @@ export const eventKeys = {
   list: (filters: EventFilters) => [...eventRootKey, "list", filters] as const,
   summary: [...eventRootKey, "summary"] as const,
   detail: (id: string) => [...eventRootKey, "detail", id] as const,
+  activeCertificatePreview: (userId: string) =>
+    [...eventRootKey, "active-certificate-preview", userId] as const,
   changeRequest: (id: string, userId: string) =>
     [...eventRootKey, "change-request", id, userId] as const,
   report: (id: string, userId: string) =>
@@ -432,13 +508,16 @@ export const eventKeys = {
     search: string
   ) =>
     [...eventRootKey, "my-participation-feed", userId, period, search] as const,
+  myParticipationSummary: (userId: string) =>
+    [...eventRootKey, "my-participation-summary", userId] as const,
   participants: (
     id: string,
     userId: string,
     page: number,
     search: string,
     attendance: string,
-    registrationStatus: string
+    registrationStatus: string,
+    sessionId: string
   ) =>
     [
       ...eventRootKey,
@@ -449,6 +528,27 @@ export const eventKeys = {
       search,
       attendance,
       registrationStatus,
+      sessionId,
+    ] as const,
+  sessionAttendanceSummary: (id: string, userId: string, sessionId: string) =>
+    [
+      ...eventRootKey,
+      "session-attendance-summary",
+      id,
+      userId,
+      sessionId,
+    ] as const,
+  sessionAttendanceAttachments: (
+    id: string,
+    userId: string,
+    sessionId: string
+  ) =>
+    [
+      ...eventRootKey,
+      "session-attendance-attachments",
+      id,
+      userId,
+      sessionId,
     ] as const,
   participant: (id: string, userId: string, registrationId: string) =>
     [...eventRootKey, "participant", id, userId, registrationId] as const,
@@ -477,6 +577,14 @@ function queryString(filters: EventFilters) {
     params.set("status", filters.status)
   if (filters.approval_status && filters.approval_status !== "ALL")
     params.set("approval_status", filters.approval_status)
+  filters.event_type_ids?.forEach((id) => params.append("event_type_ids", id))
+  filters.focus_area_ids?.forEach((id) => params.append("focus_area_ids", id))
+  filters.sdg_ids?.forEach((id) => params.append("sdg_ids", id))
+  filters.gnh_pillar_ids?.forEach((id) => params.append("gnh_pillar_ids", id))
+  if (filters.participation_format && filters.participation_format !== "ALL")
+    params.set("participation_format", filters.participation_format)
+  if (filters.start_at_from) params.set("start_at_from", filters.start_at_from)
+  if (filters.start_at_to) params.set("start_at_to", filters.start_at_to)
   return params.toString()
 }
 
@@ -545,6 +653,12 @@ export async function getEvent(id: string, signal?: AbortSignal) {
     )
   ).data
 }
+export function getActiveCertificatePreview(signal?: AbortSignal) {
+  return authenticatedApiBlobRequest(
+    "/api/v1/events/certificate-templates/active/preview/pdf",
+    { signal, headers: { Accept: "application/pdf" } }
+  )
+}
 export async function getEventCalendar(
   range: EventCalendarRange,
   signal?: AbortSignal
@@ -588,7 +702,7 @@ export async function getEventFeedback(
   filters: EventFeedbackFilters,
   signal?: AbortSignal
 ) {
-  const params = new URLSearchParams({ page: String(page), page_size: "20" })
+  const params = new URLSearchParams({ page: String(page), page_size: "1" })
   if (filters.search.trim()) params.set("search", filters.search.trim())
   if (filters.rating !== "ALL") params.set("rating", filters.rating)
   if (filters.hasComment) params.set("has_comment", "true")
@@ -618,6 +732,15 @@ export async function deleteAllEventFeedback(id: string) {
     { method: "DELETE" }
   )
 }
+export async function deleteEventFeedbackResponse(
+  eventId: string,
+  feedbackId: string
+) {
+  return authenticatedApiRequest<void>(
+    `/api/v1/events/${encodeURIComponent(eventId)}/feedback/${encodeURIComponent(feedbackId)}`,
+    { method: "DELETE" }
+  )
+}
 export async function getMyEventFeedback(page: number, signal?: AbortSignal) {
   return authenticatedApiRequest<PaginatedApiResponse<EventMyFeedbackRecord>>(
     `/api/v1/events/my-feedback?page=${page}&page_size=100`,
@@ -640,6 +763,12 @@ export async function getMyEventParticipation(
   return authenticatedApiRequest<
     PaginatedApiResponse<EventMyParticipationRecord>
   >(`/api/v1/events/my-participation?${params}`, { signal })
+}
+export async function getMyEventParticipationSummary(signal?: AbortSignal) {
+  return authenticatedApiRequest<ApiResponse<EventMyParticipationSummary>>(
+    "/api/v1/events/my-participation/summary",
+    { signal }
+  )
 }
 export async function submitEventFeedback(
   eventId: string,
@@ -810,6 +939,7 @@ export async function getEventParticipants(
   search: string,
   attendance: string,
   registrationStatus: string,
+  sessionId: string,
   signal?: AbortSignal
 ) {
   const params = new URLSearchParams({ page: String(page), page_size: "20" })
@@ -817,10 +947,129 @@ export async function getEventParticipants(
   if (attendance !== "ALL") params.set("attendance_status", attendance)
   if (registrationStatus !== "ALL")
     params.set("registration_status", registrationStatus)
+  if (sessionId !== "ALL") params.set("session_id", sessionId)
   return authenticatedApiRequest<PaginatedApiResponse<EventParticipant>>(
     `/api/v1/events/${encodeURIComponent(id)}/participants?${params}`,
     { signal }
   )
+}
+export type EventAttendanceExportFilters = {
+  search: string
+  attendance: string
+  registrationStatus: string
+  sessionId: string | null
+}
+export async function exportEventParticipants(
+  eventId: string,
+  filters: EventAttendanceExportFilters,
+  format: "csv" | "xlsx"
+) {
+  const params = new URLSearchParams({ format })
+  if (filters.search.trim()) params.set("search", filters.search.trim())
+  if (filters.attendance !== "ALL")
+    params.set("attendance_status", filters.attendance)
+  if (filters.registrationStatus !== "ALL")
+    params.set("registration_status", filters.registrationStatus)
+  if (filters.sessionId) params.set("session_id", filters.sessionId)
+  return authenticatedApiBlobRequest(
+    `/api/v1/events/${encodeURIComponent(eventId)}/participants/export?${params}`
+  )
+}
+export async function importEventParticipantAttendance(
+  eventId: string,
+  sessionId: string,
+  file: File
+) {
+  const form = new FormData()
+  form.set("session_id", sessionId)
+  form.set("file", file)
+  return (
+    await authenticatedApiRequest<
+      ApiResponse<{
+        updated_count: number
+        present_count: number
+        absent_count: number
+      }>
+    >(
+      `/api/v1/events/${encodeURIComponent(eventId)}/participants/attendance/import`,
+      {
+        method: "POST",
+        body: form,
+      }
+    )
+  ).data
+}
+export type EventSessionAttendanceAttachment = {
+  file_id: string
+  original_filename: string
+  mime_type: string
+  size_bytes: number
+  uploaded_at: string
+}
+export async function getEventSessionAttendanceAttachments(
+  eventId: string,
+  sessionId: string,
+  signal?: AbortSignal
+) {
+  return (
+    await authenticatedApiRequest<
+      ApiResponse<EventSessionAttendanceAttachment[]>
+    >(
+      `/api/v1/events/${encodeURIComponent(eventId)}/sessions/${encodeURIComponent(sessionId)}/attendance-attachments`,
+      { signal }
+    )
+  ).data
+}
+export async function attachEventSessionAttendanceFile(
+  eventId: string,
+  sessionId: string,
+  fileId: string
+) {
+  return (
+    await authenticatedApiRequest<
+      ApiResponse<EventSessionAttendanceAttachment>
+    >(
+      `/api/v1/events/${encodeURIComponent(eventId)}/sessions/${encodeURIComponent(sessionId)}/attendance-attachments`,
+      { method: "POST", body: JSON.stringify({ file_id: fileId }) }
+    )
+  ).data
+}
+export async function removeEventSessionAttendanceFile(
+  eventId: string,
+  sessionId: string,
+  fileId: string
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<boolean>>(
+      `/api/v1/events/${encodeURIComponent(eventId)}/sessions/${encodeURIComponent(sessionId)}/attendance-attachments/${encodeURIComponent(fileId)}`,
+      { method: "DELETE" }
+    )
+  ).data
+}
+export async function getEventSessionAttendanceFileDownloadUrl(
+  eventId: string,
+  sessionId: string,
+  fileId: string
+) {
+  return (
+    await authenticatedApiRequest<
+      ApiResponse<{ download_url: string; expires_at: string }>
+    >(
+      `/api/v1/events/${encodeURIComponent(eventId)}/sessions/${encodeURIComponent(sessionId)}/attendance-attachments/${encodeURIComponent(fileId)}/download-url`
+    )
+  ).data
+}
+export async function getEventSessionAttendanceSummary(
+  eventId: string,
+  sessionId: string,
+  signal?: AbortSignal
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<EventSessionAttendanceSummary>>(
+      `/api/v1/events/${encodeURIComponent(eventId)}/participants/attendance-summary?session_id=${encodeURIComponent(sessionId)}`,
+      { signal }
+    )
+  ).data
 }
 export async function getEventParticipant(
   eventId: string,
@@ -837,19 +1086,27 @@ export async function getEventParticipant(
 export async function updateParticipantAttendance(
   eventId: string,
   registrationId: string,
-  action: "CHECK_IN" | "CHECK_OUT" | "PRESENT" | "ABSENT" | "NOT_MARKED"
+  action: "CHECK_IN" | "CHECK_OUT" | "PRESENT" | "ABSENT" | "NOT_MARKED",
+  sessionId?: string
 ) {
   return (
     await authenticatedApiRequest<ApiResponse<EventParticipant>>(
       `/api/v1/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/attendance`,
-      { method: "PATCH", body: JSON.stringify({ action }) }
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          action,
+          ...(sessionId ? { session_id: sessionId } : {}),
+        }),
+      }
     )
   ).data
 }
 export async function bulkUpdateParticipantAttendance(
   eventId: string,
   registrationIds: string[],
-  action: "PRESENT" | "ABSENT"
+  action: "PRESENT" | "ABSENT",
+  sessionId?: string
 ) {
   return (
     await authenticatedApiRequest<
@@ -862,7 +1119,11 @@ export async function bulkUpdateParticipantAttendance(
       `/api/v1/events/${encodeURIComponent(eventId)}/participants/bulk-attendance`,
       {
         method: "PATCH",
-        body: JSON.stringify({ registration_ids: registrationIds, action }),
+        body: JSON.stringify({
+          registration_ids: registrationIds,
+          action,
+          ...(sessionId ? { session_id: sessionId } : {}),
+        }),
       }
     )
   ).data
@@ -871,6 +1132,22 @@ export async function getEventAttendanceQrs(id: string, signal?: AbortSignal) {
   return (
     await authenticatedApiRequest<ApiResponse<EventAttendanceQrs>>(
       `/api/v1/events/${encodeURIComponent(id)}/attendance-qr`,
+      { signal }
+    )
+  ).data
+}
+export async function getMyEventAttendanceStatus(
+  eventId: string,
+  sessionId?: string,
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams()
+  if (sessionId) params.set("session_id", sessionId)
+  const serializedParams = params.toString()
+  const query = serializedParams ? `?${serializedParams}` : ""
+  return (
+    await authenticatedApiRequest<ApiResponse<EventAttendanceStatus>>(
+      `/api/v1/events/${encodeURIComponent(eventId)}/attendance/status${query}`,
       { signal }
     )
   ).data
