@@ -29,16 +29,7 @@ export function ClosingCtaSection() {
 
             className="w-full px-5 sm:w-auto"
           >
-            Join as Volunteer <ArrowUpRight aria-hidden="true" />
-          </Button>
-          <Button
-            nativeButton={false}
-            render={<Link href="/register/cluster-coordinator" />}
-            variant="outline"
-
-            className="w-full border-[#e7ddd2] bg-white px-5 text-[#29231d] hover:bg-[#fff7ec] sm:w-auto"
-          >
-            Apply as Coordinator
+            Sign up <ArrowUpRight aria-hidden="true" />
           </Button>
         </div>
       </div>

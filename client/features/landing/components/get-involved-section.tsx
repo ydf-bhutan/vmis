@@ -1,8 +1,4 @@
 import Image from "next/image"
-import Link from "next/link"
-import { ArrowUpRight } from "lucide-react"
-
-import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import hillsArtwork from "@/assets/abstract-rounded-hills.webp"
 
@@ -18,8 +14,6 @@ const roles = [
       "Contribute to your community",
     ],
     audience: "For young people aged 8–24",
-    action: "Join as Volunteer",
-    href: "/register/volunteer",
   },
   {
     eyebrow: "Guide & encourage",
@@ -32,22 +26,18 @@ const roles = [
       "Connect your volunteers with YDF",
     ],
     audience: "For teachers, youth workers & professionals",
-    action: "Apply as Cluster Coordinator",
-    href: "/register/cluster-coordinator",
   },
   {
     eyebrow: "Connect & support",
     title: "Dzongkhag coordinator",
     description:
-      "Support local coordinators and help connect volunteering efforts across schools and organisations in your Dzongkhag.",
+      "Support local coordinators and help connect volunteering efforts across schools and Organizations / Institutions in your Dzongkhag.",
     points: [
       "Support local coordinators",
       "Monitor participation across the district",
       "Bring together updates and reports",
     ],
     audience: "Coordination at Dzongkhag level",
-    action: "Apply as Dzongkhag Coordinator",
-    href: "/register/dzongkhag-coordinator",
   },
 ] as const
 
@@ -78,8 +68,8 @@ export function GetInvolvedSection() {
           </h2>
           <p className="mt-5 text-sm leading-7 text-[#625950] sm:text-base sm:leading-8">
             Contribute as a volunteer, guide young people in an organization /
-            institution, or support the network across your Dzongkhag. Each
-            role helps turn a shared commitment to service into action.
+            institution, or support the network across your Dzongkhag. Each role
+            helps turn a shared commitment to service into action.
           </p>
         </div>
 
@@ -89,7 +79,7 @@ export function GetInvolvedSection() {
               key={role.title}
               className="min-w-0 md:last:col-span-2 md:last:mx-auto md:last:w-[calc(50%-0.625rem)] lg:last:col-span-1 lg:last:w-auto"
             >
-              <Card className="h-full gap-0 rounded-2xl border border-[#eadbc9] bg-white py-0 text-[#29231d] shadow-none ring-0 transition-[border-color,transform] duration-200 focus-within:border-[#d7c8b9] hover:border-[#d7c8b9] motion-safe:hover:-translate-y-1 motion-reduce:transition-none">
+              <Card className="h-full gap-0 rounded-2xl border border-[#eadbc9] bg-white py-0 text-[#29231d] shadow-none ring-0">
                 <CardHeader className="px-6 pt-6">
                   <p className="w-fit rounded-full border border-[#e9e3db] px-2.5 py-1 text-xs font-medium">
                     {role.eyebrow}
@@ -108,28 +98,11 @@ export function GetInvolvedSection() {
                   <p className="mt-auto pt-9 text-sm text-[#625950]">
                     {role.audience}
                   </p>
-                  <Button
-                    nativeButton={false}
-                    render={<Link href={role.href} />}
-                    variant="outline"
-                    className="mt-4 h-auto w-full justify-between border-[#e8ddd1] bg-white px-3 text-left whitespace-normal text-[#29231d] hover:bg-[#fff7ec] hover:text-[#29231d] sm:w-fit"
-                  >
-                    {role.action} <ArrowUpRight aria-hidden="true" />
-                  </Button>
                 </CardContent>
               </Card>
             </article>
           ))}
         </div>
-        <p className="mt-8 text-center text-sm">
-          Not sure where to begin?{" "}
-          <Link
-            href="/resources"
-            className="font-medium text-primary-text underline-offset-4 hover:underline"
-          >
-            Explore the Y-VIA guidance <span aria-hidden="true">→</span>
-          </Link>
-        </p>
       </div>
     </section>
   )

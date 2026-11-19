@@ -3,6 +3,11 @@ import type { Portfolio } from "../types"
 export function missingProfileDetails(data: Portfolio) {
   return [
     {
+      label: "nationality",
+      complete: Boolean(data.profile?.nationality_country_id),
+      view: "personal" as const,
+    },
+    {
       label: "name",
       complete: Boolean(data.account.first_name || data.profile?.first_name),
       view: "identity" as const,

@@ -7,9 +7,15 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.volunteers.schemas import PersonalProfileUpdate, VolunteerProfileUpdate
+from app.modules.volunteers.schemas import (
+    OwnPersonalProfileResponse,
+    PersonalProfileResponse,
+    PersonalProfileUpdate,
+    VolunteerProfileUpdate,
+)
 from app.modules.volunteers.services import profiles
 
 
@@ -42,6 +48,74 @@ def personal_row():
         gewog=None,
         village=None,
     )
+
+
+@pytest.mark.parametrize("cid", ["123", "1234567890a", "123456789012"])
+def test_personal_cid_requires_eleven_digits(cid):
+    with pytest.raises(ValidationError):
+        PersonalProfileUpdate(cid=cid)
+
+
+def test_cid_is_only_in_owner_profile_response():
+    assert "cid" in OwnPersonalProfileResponse.model_fields
+    assert "cid" not in PersonalProfileResponse.model_fields
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "iso2,status,cid,expected",
+    [("BT", "NO_CID", None, "NO_CID"), ("IN", None, "12345678901", None)],
+)
+async def test_nationality_controls_cid_storage(
+    monkeypatch, iso2, status, cid, expected
+):
+    db = db_stub()
+    row = personal_row()
+    db.get.side_effect = [row, SimpleNamespace(iso2=iso2, is_active=True)]
+    monkeypatch.setattr(profiles, "lock_users", AsyncMock())
+    monkeypatch.setattr(profiles, "emit", AsyncMock())
+    result = await profiles.update_personal(
+        db,
+        actor(permissions=("profile.update",)),
+        PersonalProfileUpdate(
+            nationality_country_id=uuid.uuid4(), cid_status=status, cid=cid
+        ),
+    )
+    assert result.cid is None
+    assert result.cid_status == expected
+
+
+@pytest.mark.asyncio
+async def test_bhutanese_profile_requires_cid_decision(monkeypatch):
+    db = db_stub()
+    db.get.side_effect = [personal_row(), SimpleNamespace(iso2="BT", is_active=True)]
+    monkeypatch.setattr(profiles, "lock_users", AsyncMock())
+    with pytest.raises(HTTPException) as error:
+        await profiles.update_personal(
+            db,
+            actor(permissions=("profile.update",)),
+            PersonalProfileUpdate(nationality_country_id=uuid.uuid4()),
+        )
+    assert error.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_personal_cid_rejects_duplicate(monkeypatch):
+    db = db_stub()
+    db.get.side_effect = [personal_row(), SimpleNamespace(iso2="BT", is_active=True)]
+    monkeypatch.setattr(profiles, "lock_users", AsyncMock())
+    monkeypatch.setattr(profiles, "find_user_by_cid", AsyncMock(return_value=object()))
+    with pytest.raises(HTTPException) as error:
+        await profiles.update_personal(
+            db,
+            actor(permissions=("profile.update",)),
+            PersonalProfileUpdate(
+                cid="12345678901",
+                cid_status="HAS_CID",
+                nationality_country_id=uuid.uuid4(),
+            ),
+        )
+    assert error.value.status_code == 409
 
 
 @pytest.mark.asyncio

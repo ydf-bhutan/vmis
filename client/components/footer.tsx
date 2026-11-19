@@ -17,9 +17,9 @@ const footerGroups = [
   {
     title: "Get involved",
     links: [
-      { label: "Volunteer with Y-VIA", href: "/register/volunteer" },
-      { label: "Apply as coordinator", href: "/register/cluster-coordinator" },
-      { label: "Login to VMIS", href: "/login", showArrow: true },
+      { label: "Join as a volunteer", href: "/register/volunteer" },
+      { label: "Apply as a coordinator", href: "/#join-yvia" },
+      { label: "Log in to VMIS", href: "/login", showArrow: true },
       {
         label: "Visit YDF",
         href: "https://www.bhutanyouth.org/",

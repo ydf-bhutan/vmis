@@ -179,8 +179,7 @@ export function Header({
                 render={<Link href="/register/volunteer" />}
                 className="bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
               >
-                <span className="sm:hidden">Join</span>
-                <span className="hidden sm:inline">Join Y-VIA</span>
+                Sign up
                 <ArrowUpRight data-icon="inline-end" />
               </Button>
             </>
@@ -284,7 +283,7 @@ export function Header({
                       }
                       className="w-full"
                     >
-                      Join Y-VIA
+                      Sign up
                       <ArrowUpRight data-icon="inline-end" />
                     </Button>
                   </>

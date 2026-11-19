@@ -23,7 +23,7 @@ from app.modules.volunteers.schemas import (
     ConsentCreate,
     ConsentResponse,
     ConsentUpdate,
-    PersonalProfileResponse,
+    OwnPersonalProfileResponse,
     PersonalProfileUpdate,
     VolunteerEligibility,
     VolunteerProfileResponse,
@@ -53,7 +53,7 @@ async def register_volunteer_account(
 
 @router.get(
     "/profile",
-    response_model=ApiResponse[PersonalProfileResponse],
+    response_model=ApiResponse[OwnPersonalProfileResponse],
     summary="GET me/profile",
     description=operation_description("/api/v1/me/profile", "GET"),
 )
@@ -67,7 +67,7 @@ async def personal(
 
 @router.patch(
     "/profile",
-    response_model=ApiResponse[PersonalProfileResponse],
+    response_model=ApiResponse[OwnPersonalProfileResponse],
     summary="PATCH me/profile",
     description=operation_description("/api/v1/me/profile", "PATCH"),
 )

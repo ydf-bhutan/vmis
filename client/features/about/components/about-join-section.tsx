@@ -1,8 +1,6 @@
-import Link from "next/link"
-import { ArrowUpRight, CheckCircle2 } from "lucide-react"
+import { CheckCircle2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 
 const paths = [
@@ -16,8 +14,6 @@ const paths = [
       "Respect and support others",
       "Share ideas and take initiative",
     ],
-    action: "Join as Volunteer",
-    href: "/register/volunteer",
   },
   {
     audience: "For teachers, youth workers & professionals",
@@ -29,8 +25,6 @@ const paths = [
       "Volunteer for at least one year",
       "Submit reports and safeguard youth",
     ],
-    action: "Apply as Coordinator",
-    href: "/register/cluster-coordinator",
   },
 ] as const
 
@@ -83,13 +77,6 @@ export function AboutJoinSection() {
                     </li>
                   ))}
                 </ul>
-                <Button
-                  nativeButton={false}
-                  render={<Link href={path.href} />}
-                  className="mt-8 w-full sm:w-fit"
-                >
-                  {path.action} <ArrowUpRight aria-hidden="true" />
-                </Button>
               </CardContent>
             </Card>
           ))}

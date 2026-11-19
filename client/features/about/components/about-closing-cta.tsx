@@ -29,15 +29,7 @@ export function AboutClosingCta() {
             render={<Link href="/register/volunteer" />}
             className="w-full bg-white text-[#8f2f0c] hover:bg-[#fff7ec] sm:w-auto"
           >
-            Join Y-VIA <ArrowUpRight aria-hidden="true" />
-          </Button>
-          <Button
-            nativeButton={false}
-            render={<Link href="/register/cluster-coordinator" />}
-            variant="outline"
-            className="w-full border-white/45 bg-transparent text-white hover:bg-white/10 hover:text-white sm:w-auto"
-          >
-            Apply as Coordinator
+            Sign up <ArrowUpRight aria-hidden="true" />
           </Button>
         </div>
       </div>

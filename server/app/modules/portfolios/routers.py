@@ -35,7 +35,7 @@ from app.modules.portfolios.schemas import (
 from app.modules.portfolios.services import complete_portfolio, portfolio_view
 from app.modules.users.models import User
 from app.modules.volunteers.schemas import (
-    PersonalProfileResponse,
+    OwnPersonalProfileResponse,
     PersonalProfileUpdate,
     VolunteerProfileResponse,
     VolunteerProfileUpdate,
@@ -97,7 +97,7 @@ async def own_portfolio(
 
 
 @router.patch(
-    "/me/portfolio/personal", response_model=ApiResponse[PersonalProfileResponse]
+    "/me/portfolio/personal", response_model=ApiResponse[OwnPersonalProfileResponse]
 )
 async def personal(
     data: PortfolioPersonalUpdate,

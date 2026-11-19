@@ -375,3 +375,5 @@ Databases already migrated on the standalone event-work branch need explicit
 revision reconciliation before upgrading: its unsuffixed IDs refer to different
 DDL from development. Do not stamp or rerun those revisions blindly. Existing
 development databases can follow the normal backed-up upgrade to head.
+
+Revision `20261119_0108` adds nationality country and CID availability to private user profiles. Nationality is required when completing a profile; Bhutanese users must supply an 11-digit CID or explicitly select that they have none. Other nationalities do not supply CID. Nationality is never inferred from residence. Existing CID values are retained; existing profiles must confirm nationality. Apply with the matching client and server after a verified backup.

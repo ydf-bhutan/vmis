@@ -44,6 +44,8 @@ import type { ApiResponse } from "@/lib/api/types"
 import type { Portfolio } from "../types"
 import { completeProfile, updatePortfolioPersonal } from "../api"
 
+import { ProfileNationalityFields } from "./profile-nationality-fields"
+
 const schema = z.object({
   phone: z.string().trim().max(30),
   address_text: z.string().trim().max(2000),
@@ -52,6 +54,9 @@ const schema = z.object({
 function initialValues(data: Portfolio) {
   const p = data.profile
   return {
+    cid: p?.cid ?? "",
+    nationality_country_id: p?.nationality_country_id ?? "",
+    cid_status: p?.cid_status ?? "",
     date_of_birth: p?.date_of_birth ?? "",
     phone: p?.phone ?? "",
     gender: p?.gender ?? "",
@@ -150,6 +155,17 @@ export function PortfolioPersonalForm({
     if (mutation.isPending) return
     const result = schema.safeParse(draft)
     const nextErrors: Record<string, string> = {}
+    if (!draft.nationality_country_id)
+      nextErrors.nationality = "Select your nationality country."
+    if (
+      countries.data?.find((c) => c.id === draft.nationality_country_id)
+        ?.iso2 === "BT"
+    ) {
+      if (!draft.cid_status)
+        nextErrors.cidStatus = "Select whether you have a CID."
+      if (draft.cid_status === "HAS_CID" && !/^[0-9]{11}$/.test(draft.cid))
+        nextErrors.cid = "Enter an 11-digit CID number."
+    }
     if (complete) {
       if (!names.first_name.trim())
         nextErrors.first_name = "First name is required."
@@ -165,6 +181,8 @@ export function PortfolioPersonalForm({
       const error = registrationPhoneError(draft.phone, phoneCountry)
       if (error) nextErrors.phone = error
     }
+    if (draft.cid && !/^[0-9]{11}$/.test(draft.cid))
+      nextErrors.cid = "Enter an 11-digit CID number."
     const dateParts = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Thimphu",
       year: "numeric",
@@ -303,6 +321,21 @@ export function PortfolioPersonalForm({
                 ))}
               </div>
             )}
+            <ProfileNationalityFields
+              countryId={draft.nationality_country_id}
+              status={draft.cid_status}
+              cid={draft.cid}
+              onChange={(nationality_country_id, cid_status, cid) =>
+                setDraft((current) => ({
+                  ...current,
+                  nationality_country_id,
+                  cid_status,
+                  cid,
+                }))
+              }
+              errors={errors}
+              disabled={mutation.isPending}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               {text(
                 "date_of_birth",

@@ -17,6 +17,7 @@ from app.modules.onboarding.services.common import (
 )
 from app.modules.qualifications.repositories import qualifications
 from app.modules.users.models import User, UserProfile
+from app.modules.users.repositories.users import find_user_by_cid
 from app.modules.users.services.usernames import (
     ensure_available,
     is_username_conflict,
@@ -60,6 +61,27 @@ async def apply_personal_update(
             "Active location",
         )
     values = data.model_dump(exclude_unset=True)
+    if {"nationality_country_id", "cid_status", "cid"} & values.keys():
+        nationality_id = values.get(
+            "nationality_country_id", getattr(row, "nationality_country_id", None)
+        )
+        nationality = await db.get(Country, nationality_id) if nationality_id else None
+        if nationality is None or not nationality.is_active:
+            raise HTTPException(422, "Select your nationality country.")
+        status = values.get("cid_status", getattr(row, "cid_status", None))
+        cid = values.get("cid", getattr(row, "cid", None))
+        if nationality.iso2 != "BT":
+            values.update(cid=None, cid_status=None)
+        elif status == "NO_CID":
+            values["cid"] = None
+        elif status != "HAS_CID" or not cid:
+            raise HTTPException(422, "Enter your CID or select I don't have a CID.")
+        else:
+            values["cid_status"] = "HAS_CID"
+    if values.get("cid") and await find_user_by_cid(
+        db, values["cid"], exclude_user_id=actor.user_id
+    ):
+        raise HTTPException(409, "This CID is already in use.")
     if "username" in values:
         assert data.username is not None
         user = found(await db.get(User, actor.user_id), "User")
@@ -97,6 +119,17 @@ async def apply_personal_update(
         },
     )
     row.country_id = country_id
+    if "cid" in values:
+        try:
+            await db.flush()
+        except IntegrityError as error:
+            original = error.orig
+            if any(
+                getattr(candidate, "constraint_name", None) == "uq_user_profiles_cid"
+                for candidate in (original, getattr(original, "__cause__", None))
+            ):
+                raise HTTPException(409, "This CID is already in use.") from error
+            raise
     if {"first_name", "middle_name", "last_name"} & data.model_fields_set:
         full_name = " ".join(
             name for name in (row.first_name, row.middle_name, row.last_name) if name

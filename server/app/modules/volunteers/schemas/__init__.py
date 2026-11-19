@@ -42,6 +42,9 @@ class PersonalProfileUpdate(PatchInput):
             "marital_status",
             "address_text",
             "bio",
+            "cid",
+            "nationality_country_id",
+            "cid_status",
         }
     )
     first_name: (
@@ -50,6 +53,9 @@ class PersonalProfileUpdate(PatchInput):
     last_name: str | None = Field(None, max_length=100)
     middle_name: str | None = Field(None, max_length=100)
     date_of_birth: date | None = None
+    cid: str | None = Field(None, pattern=r"^[0-9]{11}$")
+    nationality_country_id: uuid.UUID | None = None
+    cid_status: Literal["HAS_CID", "NO_CID"] | None = None
     gender: GenderCode | None = None
     phone: RegistrationPhone | None = None
     location_id: uuid.UUID | None = Field(
@@ -105,6 +111,12 @@ class PersonalProfileResponse(Input):
     marital_status: str | None
     address_text: str | None
     bio: str | None
+
+
+class OwnPersonalProfileResponse(PersonalProfileResponse):
+    cid: str | None = None
+    nationality_country_id: uuid.UUID | None = None
+    cid_status: str | None = None
 
 
 class VolunteerProfileUpdate(PatchInput):

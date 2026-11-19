@@ -1,5 +1,6 @@
 "use client"
 
+import { ProfileNationalityFields } from "./profile-nationality-fields"
 import { RegistrationField } from "@/features/registration/components/registration-field"
 import { genders } from "@/features/registration/data/registration-options"
 import { CountrySelect } from "@/features/locations/components/selectors/country-select"
@@ -60,6 +61,21 @@ export function SetupPersonalFields({
             />
           ))}
         </div>
+        <ProfileNationalityFields
+          countryId={value.nationalityCountryId ?? ""}
+          status={value.cidStatus ?? ""}
+          cid={value.cid ?? ""}
+          onChange={(nationalityCountryId, cidStatus, cid) =>
+            onChange((current) => ({
+              ...current,
+              nationalityCountryId,
+              cidStatus,
+              cid,
+            }))
+          }
+          errors={errors}
+          disabled={disabled}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <RegistrationField
             name="dateOfBirth"

@@ -15,7 +15,7 @@ from app.modules.users.schemas.account import (
 )
 from app.modules.users.schemas.management import UserRoleRead
 from app.modules.volunteers.schemas import (
-    PersonalProfileResponse,
+    OwnPersonalProfileResponse,
     VolunteerEligibility,
     VolunteerProfileResponse,
     VolunteerProfileUpdate,
@@ -43,7 +43,7 @@ class PortfolioRead(Input):
     profile_records: list[ApprovedRecord] = Field(default_factory=list)
     account: CurrentUserRead
     roles: list[UserRoleRead]
-    profile: PersonalProfileResponse | None
+    profile: OwnPersonalProfileResponse | None
     participation: VolunteerProfileResponse | None
     country: AccountCountry | None
     location_path: list[AccountLocation]
@@ -68,9 +68,15 @@ class PortfolioPersonalUpdate(PatchInput):
             "marital_status",
             "address_text",
             "bio",
+            "cid",
+            "nationality_country_id",
+            "cid_status",
         }
     )
     date_of_birth: date | None = None
+    cid: str | None = Field(None, pattern=r"^[0-9]{11}$")
+    nationality_country_id: uuid.UUID | None = None
+    cid_status: Literal["HAS_CID", "NO_CID"] | None = None
     gender: GenderCode | None = None
     phone: RegistrationPhone | None = None
     country_id: uuid.UUID | None = Field(None, description="Current-address country")
@@ -108,6 +114,7 @@ class PortfolioPersonalUpdate(PatchInput):
 
 
 class PortfolioSetupPersonal(PortfolioPersonalUpdate):
+    nationality_country_id: uuid.UUID
     first_name: str = Field(min_length=1, max_length=100)
     middle_name: str | None = Field(None, max_length=100)
     last_name: str | None = Field(None, max_length=100)

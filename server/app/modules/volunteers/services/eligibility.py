@@ -64,7 +64,12 @@ async def calculate(
     needed = "VOLUNTEER" in roles and requires_consent(settings, age)
     active = bool(user and user.status == UserStatus.ACTIVE)
     email = bool(user and user.email_verified_at)
-    complete = bool(profile and profile.first_name and profile.date_of_birth)
+    complete = bool(
+        profile
+        and profile.first_name
+        and profile.date_of_birth
+        and profile.nationality_country_id
+    )
     reasons = []
     for condition, reason in [
         (active, "ACCOUNT_NOT_ACTIVE"),

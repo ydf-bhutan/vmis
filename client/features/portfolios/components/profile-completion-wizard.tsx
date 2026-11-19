@@ -92,6 +92,9 @@ function hydrate(
     },
     personal: {
       ...value.personal,
+      cid: value.personal.cid ?? "",
+      nationalityCountryId: value.personal.nationalityCountryId ?? "",
+      cidStatus: value.personal.cidStatus ?? "",
       phoneCountry: validPhoneCountry(value.personal.phoneCountry),
     },
     organization: {
@@ -407,6 +410,8 @@ function SetupEditor({
         consent: {},
       } as typeof errors
       const personalAliases: Record<string, string> = {
+        nationality_country_id: "nationality",
+        cid_status: "cidStatus",
         first_name: "firstName",
         middle_name: "middleName",
         last_name: "lastName",
@@ -787,6 +792,7 @@ function SetupEditor({
                     .filter(Boolean)
                     .join(" "),
                   "Date of birth": form.personal.dateOfBirth,
+                  "CID number": form.personal.cid,
                   Gender: form.personal.gender,
                   "Contact number": form.personal.phone,
                   "Highest qualification":

@@ -70,6 +70,9 @@ export type SetupPersonal = {
   firstName: string
   middleName: string
   lastName: string
+  cid: string
+  nationalityCountryId: string
+  cidStatus: string
   dateOfBirth: string
   gender: string
   phone: string
@@ -144,6 +147,9 @@ export function initialSetup(data: Portfolio): SetupData {
       firstName: data.account.first_name ?? p?.firstName ?? "",
       middleName: data.account.middle_name ?? p?.middleName ?? "",
       lastName: data.account.last_name ?? p?.lastName ?? "",
+      cid: data.profile?.cid ?? "",
+      nationalityCountryId: data.profile?.nationality_country_id ?? "",
+      cidStatus: data.profile?.cid_status ?? "",
       dateOfBirth: p?.dateOfBirth ?? "",
       gender: p?.gender ?? "",
       phone: p?.phone ?? "",
@@ -187,6 +193,10 @@ export function setupErrors(
   requestId: string | null
 ) {
   const personal = validatePersonal({ ...initialDraft, ...data.personal })
+  if (!data.personal.nationalityCountryId)
+    personal.nationality = "Select your nationality country."
+  if (data.personal.cid && !/^[0-9]{11}$/.test(data.personal.cid))
+    personal.cid = "Enter an 11-digit CID number."
   const org = data.organization
   const organization: Record<string, string> =
     org.mode === "existing"

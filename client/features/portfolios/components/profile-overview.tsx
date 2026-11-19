@@ -1,5 +1,7 @@
 "use client"
 
+import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
+
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Badge } from "@/components/ui/badge"
 import Link from "next/link"
@@ -78,6 +80,7 @@ export function ProfileOverview({
   data: Portfolio
   application?: ProfileApplication
 }) {
+  const nationalityCountries = useCountryOptions()
   const p = data.profile,
     programme = data.participation
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -237,6 +240,20 @@ export function ProfileOverview({
             edit={editable ? personalHref : undefined}
           >
             <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              <Field
+                label="Nationality (country)"
+                value={
+                  nationalityCountries.data?.find(
+                    (country) => country.id === p?.nationality_country_id
+                  )?.name
+                }
+              />
+              {(p?.cid || p?.cid_status) && (
+                <Field
+                  label="CID number"
+                  value={p?.cid_status === "NO_CID" ? "No CID" : p?.cid}
+                />
+              )}
               <Field label="Date of birth" value={date(p?.date_of_birth)} />
               <Field label="Gender" value={displayLabel(p?.gender)} />
               <Field label="Phone number" value={p?.phone} />

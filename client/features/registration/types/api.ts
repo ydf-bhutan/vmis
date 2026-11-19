@@ -21,6 +21,9 @@ export type RegistrationOptions = {
   coordinator_email_verification_required: boolean
 }
 export type PersonalProfile = {
+  cid?: string | null
+  nationality_country_id?: string | null
+  cid_status?: string | null
   address_text: string | null
   country_id: string | null
   first_name: string | null

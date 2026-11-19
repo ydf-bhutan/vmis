@@ -317,6 +317,10 @@ async def verify_certificate_cid(
     if row is None:
         raise HTTPException(404, "Certificate not found")
     candidate_hash = _cid_digest(cid)
+    if len(_normalized_cid(cid)) != 11 or hmac.compare_digest(
+        row.cid_hash, _cid_digest(None)
+    ):
+        return False
     return hmac.compare_digest(candidate_hash, row.cid_hash)
 
 

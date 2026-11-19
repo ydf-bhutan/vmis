@@ -15,6 +15,9 @@ class PersonalDraftFields(Input):
     firstName: str = Field("", max_length=100)
     middleName: str = Field("", max_length=100)
     lastName: str = Field("", max_length=100)
+    cid: str = Field("", max_length=11)
+    nationalityCountryId: str = Field("", max_length=36)
+    cidStatus: Literal["", "HAS_CID", "NO_CID"] = ""
     dateOfBirth: str = Field("", max_length=10)
     gender: str = Field("", max_length=30)
     phone: str = Field("", max_length=30)

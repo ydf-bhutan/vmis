@@ -35,7 +35,7 @@ from app.modules.users.schemas.account import (
 from app.modules.users.schemas.management import UserRoleRead
 from app.modules.users.services.identity import current_identity
 from app.modules.volunteers.schemas import (
-    PersonalProfileResponse,
+    OwnPersonalProfileResponse,
     PersonalProfileUpdate,
     VolunteerProfileResponse,
 )
@@ -232,7 +232,7 @@ async def portfolio_view(
             set(actor.permissions) if actor.user_id == user.id else set(),
         ),
         roles=[UserRoleRead.model_validate(role) for role in roles],
-        profile=PersonalProfileResponse.model_validate(profile) if profile else None,
+        profile=OwnPersonalProfileResponse.model_validate(profile) if profile else None,
         participation=VolunteerProfileResponse.model_validate(volunteer)
         if volunteer
         else None,

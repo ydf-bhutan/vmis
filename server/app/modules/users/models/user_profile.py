@@ -3,6 +3,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    CheckConstraint,
     Date,
     DateTime,
     Enum,
@@ -31,6 +32,10 @@ class UserProfile(Base):
     )
     full_name: Mapped[str | None] = mapped_column(String(200))
     cid: Mapped[str | None] = mapped_column(String(11))
+    nationality_country_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("countries.id", ondelete="RESTRICT")
+    )
+    cid_status: Mapped[str | None] = mapped_column(String(20))
     first_name: Mapped[str | None] = mapped_column(String(100))
     middle_name: Mapped[str | None] = mapped_column(String(100))
     last_name: Mapped[str | None] = mapped_column(String(100))
@@ -73,6 +78,10 @@ class UserProfile(Base):
 
     __table_args__ = (
         Index("uq_user_profiles_cid", cid, unique=True),
+        CheckConstraint(
+            "((cid_status IS NULL AND cid IS NULL) OR (cid_status = 'HAS_CID' AND cid IS NOT NULL AND cid ~ '^[0-9]{11}$') OR (cid_status = 'NO_CID' AND cid IS NULL)) IS TRUE",
+            name="ck_user_profile_cid_state",
+        ),
         ForeignKeyConstraint(
             ["current_location_id", "current_country_id"],
             ["locations.id", "locations.country_id"],

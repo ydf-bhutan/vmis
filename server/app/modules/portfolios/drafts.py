@@ -39,7 +39,7 @@ from app.modules.portfolios.models import (
 from app.modules.portfolios.schemas import PortfolioRead, PortfolioSetupPersonal
 from app.modules.portfolios.services import portfolio_view
 from app.modules.qualifications.models.qualification import Qualification
-from app.modules.users.models import User
+from app.modules.users.models import User, UserProfile
 from app.modules.volunteers import repositories as volunteer_repo
 from app.modules.volunteers.models import VolunteerConsent
 from app.modules.volunteers.schemas import (
@@ -69,6 +69,21 @@ async def own(
 async def detail(db: AsyncSession, row: Draft) -> ProfileDraftRead:
     raw_data = dict(row.data)
     raw_personal = dict(raw_data.get("personal", {}))
+    if "nationalityCountryId" not in raw_personal:
+        identity = await db.get(UserProfile, row.user_id)
+        raw_personal["nationalityCountryId"] = (
+            str(identity.nationality_country_id)
+            if identity and identity.nationality_country_id
+            else ""
+        )
+        raw_personal["cidStatus"] = (
+            identity.cid_status if identity and identity.cid_status else ""
+        )
+        raw_data["personal"] = raw_personal
+    if "cid" not in raw_personal:
+        profile = await db.get(UserProfile, row.user_id)
+        raw_personal["cid"] = profile.cid if profile and profile.cid else ""
+        raw_data["personal"] = raw_personal
     if "highestQualificationId" not in raw_personal:
         existing = (
             await db.execute(
@@ -135,6 +150,9 @@ async def save(
         row = await own(db, actor, lock=True)
         values = data.data.model_dump(exclude_none=True, mode="json")
         personal = values["personal"]
+        if "cid" not in data.data.personal.model_fields_set:
+            profile = await db.get(UserProfile, actor.user_id)
+            personal["cid"] = profile.cid if profile and profile.cid else ""
         if "highestQualificationId" not in data.data.personal.model_fields_set:
             existing = (
                 await db.execute(
@@ -291,8 +309,17 @@ async def finish(
             validated = PortfolioSetupPersonal.model_validate(
                 {
                     "first_name": personal.firstName,
+                    "nationality_country_id": identifier(
+                        personal.nationalityCountryId, "nationality country"
+                    ),
+                    "cid_status": personal.cidStatus or None,
                     "middle_name": personal.middleName.strip() or None,
                     "last_name": personal.lastName.strip() or None,
+                    **(
+                        {"cid": personal.cid.strip() or None}
+                        if "cid" in row.data.get("personal", {})
+                        else {}
+                    ),
                     "date_of_birth": personal.dateOfBirth,
                     "gender": personal.gender.upper().replace(" ", "_"),
                     "phone": personal.phone,
@@ -308,7 +335,9 @@ async def finish(
                 }
             )
             await apply_personal_update(
-                db, actor, PersonalProfileUpdate(**validated.model_dump())
+                db,
+                actor,
+                PersonalProfileUpdate(**validated.model_dump(exclude_unset=True)),
             )
             qualification_id = identifier(
                 personal.highestQualificationId, "qualification"
