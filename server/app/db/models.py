@@ -36,6 +36,7 @@ def register_models() -> None:
         "sdgs",
         "testimonials",
         "events",
+        "reports",
         "service_hours",
         "feedback",
     ):

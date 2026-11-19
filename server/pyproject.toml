@@ -84,5 +84,5 @@ skip_empty = true
 directory = "htmlcov"
 
 [[tool.mypy.overrides]]
-module = ["qrcode", "qrcode.*", "filetype", "filetype.*", "defusedxml", "defusedxml.*", "celery", "celery.*", "kombu", "kombu.*"]
+module = ["qrcode", "qrcode.*", "filetype", "filetype.*", "defusedxml", "defusedxml.*", "celery", "celery.*", "kombu", "kombu.*", "openpyxl", "openpyxl.*"]
 ignore_missing_imports = true

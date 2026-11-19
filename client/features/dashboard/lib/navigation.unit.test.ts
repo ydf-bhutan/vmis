@@ -145,23 +145,28 @@ describe("workspace navigation", () => {
 
     expect(itemsFor("ADMIN")).toEqual([
       "Reports Overview",
-      "Dzongkhag Reports",
-      "Cluster Reports",
+      "Volunteer Reports",
       "Event & Activity Reports",
-      "Volunteer Participation",
-      "Report Submissions",
-      "Consolidated Reports",
+      "School & Institution Reports",
+      "Skills & Achievements",
+      "Cluster & Dzongkhag Reports",
+      "System Reports",
     ])
     expect(itemsFor("DZONGKHAG_COORDINATOR")).toEqual([
       "Reports Overview",
+      "Volunteer Reports",
+      "Event & Activity Reports",
+      "School Reports",
+      "Skills & Achievements",
       "Cluster Reports",
-      "Event Reports",
-      "Consolidated Reports",
-      "Report Submissions",
+      "My Reports",
     ])
     expect(itemsFor("CLUSTER_COORDINATOR")).toEqual([
       "Reports Overview",
-      "Event Reports",
+      "Volunteer Reports",
+      "Event & Activity Reports",
+      "School Reports",
+      "Skills & Achievements",
       "My Reports",
     ])
     expect(itemsFor("VOLUNTEER")).toEqual([])

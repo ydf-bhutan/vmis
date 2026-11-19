@@ -3,13 +3,16 @@ import type { PaginatedApiResponse } from "@/lib/api/types"
 export type ReportKind =
   | "volunteers"
   | "events"
+  | "schools"
+  | "skills"
   | "clusters"
   | "dzongkhags"
   | "submissions"
   | "consolidated"
   | "mine"
 
-export type ReportPageKind = Exclude<ReportKind, "mine"> | "my-reports"
+export type ReportPageKind =
+  Exclude<ReportKind, "mine"> | "my-reports" | "system"
 
 export type ReportFilters = {
   period: "daily" | "weekly" | "monthly" | "yearly"
@@ -38,23 +41,20 @@ export type ReportsOverview = {
     participation: number
     events: number
   }[]
-  volunteer_distribution: { label: string; value: number }[]
   events_by_category: { label: string; value: number }[]
   top_organizations: { label: string; value: number }[]
+  school_attendance_rates: { label: string; value: number }[]
   top_dzongkhags: { label: string; value: number }[]
-  event_statuses: { label: string; value: number }[]
-  report_statuses: { label: string; value: number }[]
   reports_by_organization: { label: string; value: number }[]
-  report_status_by_organization: {
-    label: string
-    draft: number
-    submitted: number
-    returned: number
-    approved: number
-  }[]
   reports_by_dzongkhag: { label: string; value: number }[]
   submission_trends: ReportsOverview["trends"]
   participation_frequency: { label: string; value: number }[]
+  verified_achievements: { label: string; value: number }[]
+  verified_achievement_trends: {
+    period: string
+    skills: number
+    achievements: number
+  }[]
   recent_completed_events: {
     id: string
     title: string
@@ -81,3 +81,77 @@ export type ReportRow = {
 }
 
 export type ReportRows = PaginatedApiResponse<ReportRow>
+
+export type ConsolidatedReport = {
+  id: string
+  dzongkhag_id: string
+  dzongkhag_name: string
+  title: string
+  date_from: string
+  date_to: string
+  activities: string
+  achievements: string
+  challenges: string
+  recommendations: string
+  remarks: string
+  status: string
+  review_comment?: string | null
+  submitted_at?: string | null
+  stats: {
+    relevant_events: number
+    reporting_schools: number
+    unique_participants: number
+    verified_attendance: number
+    source_reports: number
+  }
+  sources: {
+    report_id: string
+    event_id: string
+    event_title: string
+    organization: string
+    event_date: string
+    verified_participants: number
+    status: string
+  }[]
+}
+
+export type ConsolidatedPreview = Omit<ConsolidatedReport, "id"> & {
+  existing_id?: string | null
+  status?: string | null
+}
+
+export type ConsolidatedReportInput = Pick<
+  ConsolidatedReport,
+  | "dzongkhag_id"
+  | "title"
+  | "date_from"
+  | "date_to"
+  | "activities"
+  | "achievements"
+  | "challenges"
+  | "recommendations"
+  | "remarks"
+> & { workflow_action: "SAVE_DRAFT" | "SUBMIT" }
+
+export type SystemReportInput = {
+  title: string
+  period: ReportFilters["period"]
+  date_from: string
+  date_to: string
+  conclusions: string
+}
+
+export type SystemReportListItem = {
+  id: string
+  title: string
+  period: string
+  date_from: string
+  date_to: string
+  conclusions: string
+  generated_at: string
+  updated_at: string
+}
+
+export type SystemReport = SystemReportListItem & {
+  snapshot: ReportsOverview
+}

@@ -4,12 +4,9 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Legend,
   Line,
   LineChart,
-  Pie,
-  PieChart,
   XAxis,
   YAxis,
 } from "recharts"
@@ -25,15 +22,12 @@ import type { ReportingRole } from "@/features/dashboard/lib/navigation"
 
 const config: ChartConfig = {
   registrations: { label: "Registrations", color: "#2563eb" },
-  participation: { label: "Actual participation", color: "#0d9488" },
+  participation: { label: "Participating volunteers", color: "#0d9488" },
   events: { label: "Events", color: "#ea580c" },
+  skills: { label: "Verified skills", color: "#2563eb" },
+  achievements: { label: "Verified achievements", color: "#0d9488" },
   value: { label: "Count", color: "#ea580c" },
-  draft: { label: "Draft", color: "#94a3b8" },
-  submitted: { label: "Submitted", color: "#2563eb" },
-  returned: { label: "Returned", color: "#ea580c" },
-  approved: { label: "Approved", color: "#0d9488" },
 }
-const pieColors = ["#ea580c", "#2563eb", "#0d9488", "#64748b", "#a855f7"]
 
 export function ReportVisualizations({
   kind,
@@ -46,28 +40,48 @@ export function ReportVisualizations({
 }) {
   if (kind === "overview" && role === "DZONGKHAG_COORDINATOR")
     return (
-      <StackedStatusBars
-        title="Cluster report status"
-        data={data.report_status_by_organization}
-      />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <HorizontalBars
+          title="School participation"
+          data={data.top_organizations}
+        />
+        <TimeBars
+          title="Registrations versus verified participation"
+          data={data.trends}
+          keys={["registrations", "participation"]}
+        />
+      </div>
     )
   if (kind === "overview" && role === "CLUSTER_COORDINATOR")
     return (
-      <TimeBars
-        title="Events and participation"
-        data={data.trends}
-        keys={["events", "participation"]}
-      />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <TimeBars
+          title="Event performance over time"
+          data={data.trends}
+          keys={["events", "participation"]}
+        />
+        <HorizontalBars
+          title="Events by category"
+          data={data.events_by_category}
+        />
+      </div>
     )
   if (kind === "overview")
     return (
       <div className="grid gap-4 xl:grid-cols-2">
+        <HorizontalBars
+          title="Dzongkhag-wise participation"
+          data={data.top_dzongkhags}
+        />
         <TimeBars
-          title="Events and participation"
+          title="Events and participation over time"
           data={data.trends}
           keys={["events", "participation"]}
         />
-        <Donut title="Report status" data={data.report_statuses} />
+        <HorizontalBars
+          title="Events by category"
+          data={data.events_by_category}
+        />
       </div>
     )
   if (kind === "events")
@@ -87,6 +101,34 @@ export function ReportVisualizations({
           data={data.trends}
           keys={["registrations", "participation"]}
         />
+      </div>
+    )
+  if (kind === "schools")
+    return (
+      <div className="grid gap-4 xl:grid-cols-2">
+        <PercentageBars
+          title="Verified attendance rate by Organization / Institution"
+          data={data.school_attendance_rates}
+        />
+        <HorizontalBars
+          title="Participating volunteers by Organization / Institution"
+          data={data.top_organizations}
+        />
+        <TimeBars
+          title="School event and participation trends"
+          data={data.trends}
+          keys={["events", "participation"]}
+        />
+      </div>
+    )
+  if (kind === "skills")
+    return (
+      <div className="grid gap-4 xl:grid-cols-2">
+        <HorizontalBars
+          title="Verified skills and achievements"
+          data={data.verified_achievements}
+        />
+        <AchievementTrend data={data.verified_achievement_trends} />
       </div>
     )
   if (kind === "volunteers")
@@ -110,14 +152,19 @@ export function ReportVisualizations({
   if (kind === "clusters" || kind === "my-reports")
     return (
       <div className="grid gap-4 xl:grid-cols-2">
-        <StackedStatusBars
-          title="Report status by Organization / Institution"
-          data={data.report_status_by_organization}
+        <HorizontalBars
+          title="School participation"
+          data={data.top_organizations}
         />
         <TimeBars
           title="Submission activity"
           data={data.submission_trends}
           keys={["events"]}
+        />
+        <TimeBars
+          title="Registrations versus verified participation"
+          data={data.trends}
+          keys={["registrations", "participation"]}
         />
       </div>
     )
@@ -133,22 +180,39 @@ export function ReportVisualizations({
           data={data.submission_trends}
           keys={["events"]}
         />
+        <HorizontalBars
+          title="Dzongkhag-wise participation"
+          data={data.top_dzongkhags}
+        />
       </div>
     )
   if (kind === "submissions")
     return (
       <div className="grid gap-4 xl:grid-cols-2">
+        <HorizontalBars
+          title="Reports by Organization / Institution"
+          data={data.reports_by_organization}
+        />
         <TimeBars
           title="Submission trend"
           data={data.submission_trends}
           keys={["events"]}
         />
-        <Donut title="Report status" data={data.report_statuses} />
       </div>
     )
   if (kind === "consolidated" && role === "DZONGKHAG_COORDINATOR")
     return (
-      <Donut title="Consolidation completion" data={data.report_statuses} />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <HorizontalBars
+          title="School participation"
+          data={data.top_organizations}
+        />
+        <TimeBars
+          title="Event and participation trend"
+          data={data.trends}
+          keys={["events", "participation"]}
+        />
+      </div>
     )
   return (
     <div className="grid gap-4 xl:grid-cols-2">
@@ -164,54 +228,76 @@ export function ReportVisualizations({
   )
 }
 
-function StackedStatusBars({
+function PercentageBars({
   title,
   data,
 }: {
   title: string
-  data: ReportsOverview["report_status_by_organization"]
+  data: { label: string; value: number }[]
 }) {
+  if (!data.length) return null
   return (
     <Shell title={title}>
-      {data.length ? (
-        <ChartContainer config={config} className="h-72 w-full">
-          <BarChart data={data} layout="vertical" margin={{ left: 16 }}>
-            <CartesianGrid horizontal={false} />
-            <XAxis type="number" allowDecimals={false} />
-            <YAxis
-              type="category"
-              dataKey="label"
-              width={120}
-              tickLine={false}
-            />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Legend />
-            {(["draft", "submitted", "returned", "approved"] as const).map(
-              (key) => (
-                <Bar
-                  key={key}
-                  dataKey={key}
-                  stackId="status"
-                  fill={`var(--color-${key})`}
-                />
-              )
-            )}
-          </BarChart>
-        </ChartContainer>
-      ) : (
-        <EmptyChart />
-      )}
+      <ChartContainer
+        config={config}
+        className="w-full"
+        style={{ height: Math.max(256, data.length * 32) }}
+      >
+        <BarChart data={data} layout="vertical" margin={{ left: 16 }}>
+          <CartesianGrid horizontal={false} />
+          <XAxis
+            type="number"
+            domain={[0, 100]}
+            tickFormatter={(value: number) => `${value}%`}
+          />
+          <YAxis type="category" dataKey="label" width={110} tickLine={false} />
+          <ChartTooltip
+            content={
+              <ChartTooltipContent
+                formatter={(value) => [`${value}%`, "Verified attendance"]}
+              />
+            }
+          />
+          <Bar dataKey="value" fill="var(--color-value)" radius={3} />
+        </BarChart>
+      </ChartContainer>
     </Shell>
   )
 }
 
-function EmptyChart() {
+function AchievementTrend({
+  data,
+}: {
+  data: ReportsOverview["verified_achievement_trends"]
+}) {
+  if (!data.length) return null
   return (
-    <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
-      No records match this reporting period.
-    </div>
+    <Shell title="Verified skills and achievements over time">
+      <ChartContainer config={config} className="h-64 w-full">
+        <LineChart data={data}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="period" />
+          <YAxis allowDecimals={false} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          <Legend />
+          <Line
+            dataKey="skills"
+            stroke="var(--color-skills)"
+            strokeWidth={2}
+            dot
+          />
+          <Line
+            dataKey="achievements"
+            stroke="var(--color-achievements)"
+            strokeWidth={2}
+            dot
+          />
+        </LineChart>
+      </ChartContainer>
+    </Shell>
   )
 }
+
 function Shell({
   title,
   children,
@@ -237,30 +323,27 @@ function Trend({
   data: ReportsOverview["trends"]
   lines: ("registrations" | "participation" | "events")[]
 }) {
+  if (!data.some((row) => lines.some((key) => row[key] > 0))) return null
   return (
     <Shell title={title}>
-      {data.some((row) => lines.some((key) => row[key] > 0)) ? (
-        <ChartContainer config={config} className="h-64 w-full">
-          <LineChart data={data}>
-            <CartesianGrid vertical={false} />
-            <XAxis dataKey="period" />
-            <YAxis allowDecimals={false} />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Legend />
-            {lines.map((key) => (
-              <Line
-                key={key}
-                dataKey={key}
-                stroke={`var(--color-${key})`}
-                strokeWidth={2}
-                dot={false}
-              />
-            ))}
-          </LineChart>
-        </ChartContainer>
-      ) : (
-        <EmptyChart />
-      )}
+      <ChartContainer config={config} className="h-64 w-full">
+        <LineChart data={data}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="period" />
+          <YAxis allowDecimals={false} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          <Legend />
+          {lines.map((key) => (
+            <Line
+              key={key}
+              dataKey={key}
+              stroke={`var(--color-${key})`}
+              strokeWidth={2}
+              dot={false}
+            />
+          ))}
+        </LineChart>
+      </ChartContainer>
     </Shell>
   )
 }
@@ -273,29 +356,26 @@ function TimeBars({
   data: ReportsOverview["trends"]
   keys: ("registrations" | "participation" | "events")[]
 }) {
+  if (!data.some((row) => keys.some((key) => row[key] > 0))) return null
   return (
     <Shell title={title}>
-      {data.some((row) => keys.some((key) => row[key] > 0)) ? (
-        <ChartContainer config={config} className="h-64 w-full">
-          <BarChart data={data}>
-            <CartesianGrid vertical={false} />
-            <XAxis dataKey="period" />
-            <YAxis allowDecimals={false} />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Legend />
-            {keys.map((key) => (
-              <Bar
-                key={key}
-                dataKey={key}
-                fill={`var(--color-${key})`}
-                radius={3}
-              />
-            ))}
-          </BarChart>
-        </ChartContainer>
-      ) : (
-        <EmptyChart />
-      )}
+      <ChartContainer config={config} className="h-64 w-full">
+        <BarChart data={data}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="period" />
+          <YAxis allowDecimals={false} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          <Legend />
+          {keys.map((key) => (
+            <Bar
+              key={key}
+              dataKey={key}
+              fill={`var(--color-${key})`}
+              radius={3}
+            />
+          ))}
+        </BarChart>
+      </ChartContainer>
     </Shell>
   )
 }
@@ -306,62 +386,22 @@ function HorizontalBars({
   title: string
   data: { label: string; value: number }[]
 }) {
+  if (!data.length) return null
   return (
     <Shell title={title}>
-      {data.length ? (
-        <ChartContainer config={config} className="h-64 w-full">
-          <BarChart data={data} layout="vertical" margin={{ left: 16 }}>
-            <CartesianGrid horizontal={false} />
-            <XAxis type="number" allowDecimals={false} />
-            <YAxis
-              type="category"
-              dataKey="label"
-              width={110}
-              tickLine={false}
-            />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Bar dataKey="value" fill="var(--color-value)" radius={3} />
-          </BarChart>
-        </ChartContainer>
-      ) : (
-        <EmptyChart />
-      )}
-    </Shell>
-  )
-}
-function Donut({
-  title,
-  data,
-}: {
-  title: string
-  data: { label: string; value: number }[]
-}) {
-  return (
-    <Shell title={title}>
-      {data.length ? (
-        <ChartContainer config={config} className="h-64 w-full">
-          <PieChart>
-            <ChartTooltip content={<ChartTooltipContent nameKey="label" />} />
-            <Legend />
-            <Pie
-              data={data}
-              dataKey="value"
-              nameKey="label"
-              innerRadius={55}
-              outerRadius={85}
-            >
-              {data.map((row, index) => (
-                <Cell
-                  key={row.label}
-                  fill={pieColors[index % pieColors.length]}
-                />
-              ))}
-            </Pie>
-          </PieChart>
-        </ChartContainer>
-      ) : (
-        <EmptyChart />
-      )}
+      <ChartContainer
+        config={config}
+        className="w-full"
+        style={{ height: Math.max(256, data.length * 32) }}
+      >
+        <BarChart data={data} layout="vertical" margin={{ left: 16 }}>
+          <CartesianGrid horizontal={false} />
+          <XAxis type="number" allowDecimals={false} />
+          <YAxis type="category" dataKey="label" width={110} tickLine={false} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          <Bar dataKey="value" fill="var(--color-value)" radius={3} />
+        </BarChart>
+      </ChartContainer>
     </Shell>
   )
 }

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 import qrcode
 from fastapi import HTTPException
-from sqlalchemy import delete, distinct, func, or_, select
+from sqlalchemy import delete, distinct, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -106,6 +106,7 @@ from app.modules.locations.models.location_type import LocationType
 from app.modules.notifications.models import NotificationMessage
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.organizations.models.organization import Organization
 from app.modules.organizations.models.organization_type import OrganizationType
@@ -1895,6 +1896,7 @@ async def save_event_report(
     from app.modules.onboarding.services.common import active_roles
 
     roles = await active_roles(db, actor_id)
+    await _require_event_report_contributor_scope(db, event_id, actor_id, roles)
 
     report = await repo.get_event_report(db, event_id)
     if report is not None and report.status in {"SUBMITTED", "APPROVED"}:
@@ -2028,6 +2030,49 @@ async def save_event_report(
     saved = await repo.get_event_report(db, event_id)
     assert saved is not None
     return event_report_read(saved)
+
+
+async def delete_event_report_draft(
+    db: AsyncSession, event_id: uuid.UUID, actor: WorkflowActor
+) -> None:
+    event = await get_event(db, event_id, lock=True)
+    if event is None or event.created_by_user_id != actor.user_id:
+        raise HTTPException(404, "Event report not found")
+    await _require_event_report_contributor_scope(
+        db, event_id, actor.user_id, set(actor.roles)
+    )
+    report = await repo.get_event_report(db, event_id)
+    if report is None:
+        raise HTTPException(404, "Event report not found")
+    if report.submitted_by_user_id != actor.user_id:
+        raise HTTPException(404, "Event report not found")
+    if report.status != "DRAFT":
+        raise HTTPException(409, "Only a draft report can be deleted")
+    async with mutation(db):
+        await db.delete(report)
+        await emit(db, actor, "event_report", report.id, "delete_draft")
+
+
+async def _require_event_report_contributor_scope(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    roles: set[str],
+) -> None:
+    if "ADMIN" in roles:
+        return
+    if "CLUSTER_COORDINATOR" not in roles:
+        raise HTTPException(403, "An active Cluster Coordinator role is required")
+    assigned = await db.scalar(
+        select(
+            exists().where(
+                EventOrganization.event_id == event_id,
+                EventOrganization.organization_id.in_(organization_scope(actor_id)),
+            )
+        )
+    )
+    if not assigned:
+        raise HTTPException(404, "Event report not found")
 
 
 async def get_submission_policy(

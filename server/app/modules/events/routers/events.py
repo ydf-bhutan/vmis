@@ -67,6 +67,10 @@ from app.modules.files.routers.dependencies import (
 )
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    require_actor_permission,
+)
 from app.modules.permissions.services import require_permission
 from app.modules.permissions.services.authorization import get_current_user
 from app.modules.users.models import User
@@ -995,6 +999,16 @@ async def save_event_report(
         message="Event report submitted successfully",
         data=await service.save_event_report(session, event_id, data, actor.id),
     )
+
+
+@router.delete("/{event_id}/report", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_event_report_draft(
+    event_id: uuid.UUID,
+    actor: WorkflowActor = Depends(require_actor_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    await service.delete_event_report_draft(session, event_id, actor)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{event_id}/report/export")

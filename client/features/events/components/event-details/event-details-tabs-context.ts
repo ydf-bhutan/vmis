@@ -71,6 +71,8 @@ export type EventDetailsTabsContext = {
   validateReportImage: (file: File) => string | null
   submitReport: (event: React.FormEvent<HTMLFormElement>) => void
   saveReportDraft: () => void
+  deleteReportDraft: () => void
+  reportDeletePending: boolean
   downloadReportAttachment: (fileId: string) => Promise<void>
   downloadingReportFileId: string | null
   downloadReportDocument: (format: "docx" | "pdf") => Promise<void>

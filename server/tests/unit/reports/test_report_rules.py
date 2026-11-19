@@ -1,9 +1,14 @@
 import uuid
+from datetime import date
 
 import pytest
 from fastapi import HTTPException
 
 from app.modules.onboarding.services.common import WorkflowActor
+from app.modules.reports.consolidation import (
+    assert_submittable,
+    decide_consolidated_status,
+)
 from app.modules.reports.repositories import attendance_rate, search_pattern
 from app.modules.reports.routers import ROLE_KINDS, report_scope
 
@@ -48,9 +53,53 @@ def test_report_scope_uses_role_precedence_and_kind_boundaries():
 
 def test_coordinator_report_pages_match_their_workflow():
     assert ROLE_KINDS["DZONGKHAG_COORDINATOR"] == {
+        "volunteers",
         "events",
+        "schools",
+        "skills",
         "clusters",
         "submissions",
         "consolidated",
     }
-    assert ROLE_KINDS["CLUSTER_COORDINATOR"] == {"events", "mine"}
+    assert ROLE_KINDS["CLUSTER_COORDINATOR"] == {
+        "volunteers",
+        "events",
+        "schools",
+        "skills",
+        "mine",
+    }
+
+
+def test_dzongkhag_consolidated_report_workflow():
+    assert (
+        decide_consolidated_status("DRAFT", "DZONGKHAG_COORDINATOR", "SUBMIT")
+        == "SUBMITTED"
+    )
+    assert decide_consolidated_status("SUBMITTED", "ADMIN", "RETURN") == "RETURNED"
+    assert decide_consolidated_status("SUBMITTED", "ADMIN", "APPROVE") == "APPROVED"
+    with pytest.raises(ValueError):
+        decide_consolidated_status("APPROVED", "ADMIN", "RETURN")
+
+
+def test_consolidated_submission_requires_sources_and_narrative():
+    narrative = {
+        "activities": "Activities delivered",
+        "achievements": "Outcomes achieved",
+        "challenges": "Constraints observed",
+        "recommendations": "Follow-up action",
+    }
+    assert_submittable(
+        submitting=True,
+        date_from=date(2026, 1, 1),
+        today=date(2026, 1, 31),
+        source_count=1,
+        narrative=narrative,
+    )
+    with pytest.raises(ValueError, match="at least one"):
+        assert_submittable(
+            submitting=True,
+            date_from=date(2026, 1, 1),
+            today=date(2026, 1, 31),
+            source_count=0,
+            narrative=narrative,
+        )

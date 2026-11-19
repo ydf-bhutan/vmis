@@ -20,7 +20,8 @@ export function useReportRows(
   pageSize: number,
   search: string,
   sortOrder: "asc" | "desc",
-  filters: ReportFilters
+  filters: ReportFilters,
+  active = true
 ) {
   const account = useCurrentUser().data?.id ?? "signed-out"
   return useQuery({
@@ -36,6 +37,6 @@ export function useReportRows(
     ],
     queryFn: ({ signal }) =>
       getReportRows(kind, page, pageSize, search, sortOrder, filters, signal),
-    enabled: account !== "signed-out",
+    enabled: account !== "signed-out" && active,
   })
 }

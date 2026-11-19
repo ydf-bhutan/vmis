@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Download, FileText, Search } from "lucide-react"
 import { ListEmptyState } from "@/components/empty-state"
@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Select,
   SelectContent,
@@ -52,7 +53,14 @@ import {
   ReportFiltersBar,
 } from "../components/report-filters"
 import { ReportVisualizations } from "../components/report-visualizations"
-import { exportReportRows, transitionReport } from "../api"
+import { ConsolidatedReportEditor } from "../components/consolidated-report-editor"
+import { SystemReportsSection } from "../components/system-reports-section"
+import {
+  exportReportRows,
+  getConsolidatedReport,
+  transitionConsolidatedReport,
+  transitionReport,
+} from "../api"
 import { useReportRows, useReportsOverview } from "../hooks"
 import type {
   ReportFilters,
@@ -69,75 +77,82 @@ const definitions = {
       "See event activity, volunteer participation, and available coordinator reports across VMIS.",
     metrics: [
       "total_events",
-      "unique_participants",
-      "submitted_reports",
-      "pending_reports",
+      "completed_events",
+      "reports_due",
+      "attendance_rate",
     ],
   },
   volunteers: {
     title: "Volunteer Participation",
     description:
       "Review event participation without duplicating volunteer profile management.",
-    metrics: [
-      "unique_participants",
-      "attendance",
-      "registrations",
-      "attendance_rate",
-    ],
+    metrics: ["total_events", "completed_events", "reports_due"],
+  },
+  schools: {
+    title: "School Reports",
+    description:
+      "Review assigned school activities, verified attendance, achievements and participation gaps.",
+    metrics: ["total_events", "completed_events", "reports_due"],
+  },
+  skills: {
+    title: "Skills & Achievements",
+    description:
+      "Review verified volunteer skills, achievements and issued event certificates.",
+    metrics: ["total_events", "completed_events"],
   },
   clusters: {
     title: "Cluster Reports",
     description:
-      "Review activity evidence submitted by School/Cluster Coordinators.",
-    metrics: ["submitted_reports", "pending_reports", "returned_reports"],
+      "Cluster- and school-wise events, volunteer participation, verified attendance, and reporting completion.",
+    metrics: [
+      "total_events",
+      "completed_events",
+      "participating_organizations",
+      "reports_due",
+    ],
   },
   dzongkhags: {
     title: "Dzongkhag Reports",
     description:
-      "Review activity evidence submitted by Dzongkhag Coordinators.",
-    metrics: ["submitted_reports", "pending_reports", "approved_reports"],
+      "Dzongkhag-wise event activities, participating schools, consolidated submissions, and reporting completion.",
+    metrics: [
+      "total_events",
+      "completed_events",
+      "participating_organizations",
+    ],
   },
   events: {
     title: "Event & Activity Reports",
     description:
       "Verify activities recorded in VMIS and their actual volunteer participation.",
-    metrics: [
-      "total_events",
-      "completed_events",
-      "registrations",
-      "attendance",
-    ],
+    metrics: ["total_events", "completed_events", "reports_due"],
   },
   submissions: {
     title: "Report Submissions",
     description: "Review submitted, pending, approved, and returned reports.",
-    metrics: [
-      "submitted_reports",
-      "pending_reports",
-      "approved_reports",
-      "returned_reports",
-    ],
+    metrics: ["total_events", "completed_events", "reports_due"],
   },
   consolidated: {
     title: "Consolidated Reports",
     description:
       "Review source reports and system records available for an overall YDF report. Narrative content is never generated without evidence.",
-    metrics: [
-      "completed_events",
-      "unique_participants",
-      "submitted_reports",
-      "pending_reports",
-    ],
+    metrics: ["completed_events", "participating_organizations"],
   },
   "my-reports": {
     title: "My Reports",
     description:
       "Create, manage, submit, and track reports for your assigned Schools/Clusters.",
+    metrics: ["total_events", "completed_events", "reports_due"],
+  },
+  system: {
+    title: "System Reports",
+    description:
+      "Generate evidence-based summaries from VMIS records, add Administrator analysis, and save or export reports.",
     metrics: [
-      "submitted_reports",
-      "pending_reports",
-      "returned_reports",
-      "draft_reports",
+      "total_events",
+      "completed_events",
+      "reports_due",
+      "participating_organizations",
     ],
   },
 } as const
@@ -164,11 +179,20 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
   const role = reportingRole(new Set(useCurrentUser().data?.role_codes ?? []))
   const baseDefinition = definitions[kind]
   const definition =
-    kind === "events" && role !== "ADMIN"
-      ? { ...baseDefinition, title: "Event Reports" }
+    kind === "consolidated" && role === "DZONGKHAG_COORDINATOR"
+      ? {
+          ...baseDefinition,
+          title: "My Reports",
+          description:
+            "Write, save, submit, and track your Dzongkhag report using eligible Cluster submissions.",
+        }
       : baseDefinition
   const dataKind: ReportKind =
-    kind === "overview" ? "events" : kind === "my-reports" ? "mine" : kind
+    kind === "overview" || kind === "system"
+      ? "events"
+      : kind === "my-reports"
+        ? "mine"
+        : kind
   const [filters, setFilters] = useState<ReportFilters>(() => {
     if (typeof window === "undefined") return defaultReportFilters()
     try {
@@ -183,14 +207,43 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [search, setSearch] = useState("")
-  const overview = useReportsOverview(filters)
-  const rows = useReportRows(dataKind, page, pageSize, search, "desc", filters)
+  const reportFilters =
+    kind === "skills"
+      ? {
+          ...filters,
+          organization_id: "",
+          dzongkhag_id: "",
+          event_type_id: "",
+          event_status: "",
+        }
+      : filters
+  const overview = useReportsOverview(reportFilters)
+  const rows = useReportRows(
+    dataKind,
+    page,
+    pageSize,
+    search,
+    "desc",
+    reportFilters,
+    kind !== "system"
+  )
+  const consolidatedRows = useReportRows(
+    "consolidated",
+    page,
+    pageSize,
+    search,
+    "desc",
+    filters,
+    kind === "submissions" && role === "ADMIN"
+  )
   const metrics =
-    overview.data?.metrics.filter(
-      (metric) =>
-        !definition.metrics.length ||
-        (definition.metrics as readonly string[]).includes(metric.key)
-    ) ?? []
+    kind === "overview" || kind === "system"
+      ? (overview.data?.metrics.filter(
+          (metric) =>
+            !definition.metrics.length ||
+            (definition.metrics as readonly string[]).includes(metric.key)
+        ) ?? [])
+      : []
   useEffect(() => {
     sessionStorage.setItem("vmis-report-filters", JSON.stringify(filters))
   }, [filters])
@@ -206,17 +259,22 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
       <ReportFiltersBar
         filters={filters}
         options={overview.data?.options}
+        showContextFilters={kind !== "skills"}
         onChange={(next) => {
           setFilters(next)
           setPage(1)
         }}
       />
       {overview.isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className="h-28" />
-          ))}
-        </div>
+        kind === "overview" || kind === "system" ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-28" />
+            ))}
+          </div>
+        ) : (
+          <Skeleton className="h-56 w-full" />
+        )
       ) : overview.isError ? (
         <ListEmptyState
           title="Could not load reports"
@@ -243,15 +301,15 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
                   <p className="text-2xl font-semibold tabular-nums">
                     {formatMetric(metric)}
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {filters.date_from} to {filters.date_to}
-                  </p>
                 </CardContent>
               </Card>
             ))}
           </div>
           <ReportVisualizations kind={kind} data={overview.data} role={role} />
-          <InsightSummary data={overview.data} />
+          {(kind === "overview" || kind === "system") && (
+            <InsightSummary data={overview.data} />
+          )}
+          {kind === "skills" && <SkillsInsightSummary data={overview.data} />}
         </>
       )}
       {kind === "overview" && overview.data && (
@@ -303,26 +361,127 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
           </Card>
         </div>
       )}
-      {kind !== "overview" && (
-        <ReportTableArea
-          kind={dataKind}
-          search={search}
-          setSearch={(value: string) => {
-            setSearch(value)
-            setPage(1)
-          }}
-          pageSize={pageSize}
-          setPageSize={(value: number) => {
-            setPageSize(value)
-            setPage(1)
-          }}
-          query={rows}
-          filters={filters}
-          title={definition.title}
-          setPage={setPage}
-        />
+      {kind === "consolidated" && role === "DZONGKHAG_COORDINATOR" && (
+        <ConsolidatedReportEditor filters={filters} />
       )}
+      {kind === "system" && role === "ADMIN" && (
+        <SystemReportsSection filters={filters} />
+      )}
+      {role === "CLUSTER_COORDINATOR" &&
+        (kind === "overview" || kind === "my-reports") && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Add an event report</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Choose a completed event to write, save, or submit its report.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <Button render={<Link href="/dashboard/events" />}>
+                Choose an event
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+      {kind !== "overview" &&
+        kind !== "system" &&
+        (kind === "submissions" && role === "ADMIN" ? (
+          <Tabs defaultValue="cluster" className="space-y-4">
+            <TabsList>
+              <TabsTrigger value="cluster">Cluster submissions</TabsTrigger>
+              <TabsTrigger value="dzongkhag">Dzongkhag submissions</TabsTrigger>
+            </TabsList>
+            <TabsContent value="cluster">
+              <ReportTableArea
+                kind="submissions"
+                search={search}
+                setSearch={setSearch}
+                pageSize={pageSize}
+                setPageSize={setPageSize}
+                query={rows}
+                filters={reportFilters}
+                title="Cluster reports"
+                setPage={setPage}
+              />
+            </TabsContent>
+            <TabsContent value="dzongkhag">
+              <ReportTableArea
+                kind="consolidated"
+                search={search}
+                setSearch={setSearch}
+                pageSize={pageSize}
+                setPageSize={setPageSize}
+                query={consolidatedRows}
+                filters={reportFilters}
+                title="Dzongkhag reports"
+                setPage={setPage}
+              />
+            </TabsContent>
+          </Tabs>
+        ) : (
+          <ReportTableArea
+            kind={dataKind}
+            search={search}
+            setSearch={(value: string) => {
+              setSearch(value)
+              setPage(1)
+            }}
+            pageSize={pageSize}
+            setPageSize={(value: number) => {
+              setPageSize(value)
+              setPage(1)
+            }}
+            query={rows}
+            filters={reportFilters}
+            title={definition.title}
+            setPage={setPage}
+          />
+        ))}
     </div>
+  )
+}
+
+function SkillsInsightSummary({
+  data,
+}: {
+  data: import("../types").ReportsOverview
+}) {
+  const topRecord = data.verified_achievements[0]
+  const buckets = data.verified_achievement_trends
+  const totals = buckets.reduce(
+    (sum, point) => ({
+      skills: sum.skills + point.skills,
+      achievements: sum.achievements + point.achievements,
+    }),
+    { skills: 0, achievements: 0 }
+  )
+  const first = buckets[0]
+  const last = buckets.at(-1)
+  const insights = [
+    totals.skills + totals.achievements > 0
+      ? `${totals.skills.toLocaleString()} verified skills and ${totals.achievements.toLocaleString()} verified achievements have an earned date in this period.`
+      : null,
+    topRecord
+      ? `${topRecord.label} is the most frequently recorded verified skill or achievement (${topRecord.value.toLocaleString()}).`
+      : null,
+    first && last && first !== last
+      ? `From ${first.period} to ${last.period}, verified records changed from ${first.skills + first.achievements} to ${last.skills + last.achievements}.`
+      : null,
+  ].filter((value): value is string => Boolean(value))
+  if (!insights.length) return null
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Verified skills and achievement insights</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="space-y-2 text-sm text-muted-foreground">
+          {insights.map((insight) => (
+            <li key={insight}>• {insight}</li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -344,27 +503,35 @@ function InsightSummary({
     firstInterval && latestInterval && firstInterval !== latestInterval
       ? latestInterval.participation - firstInterval.participation
       : null
+  const attendanceGap = Math.max(
+    0,
+    (metrics.registrations ?? 0) - (metrics.attendance ?? 0)
+  )
+  const attendanceRate = metrics.attendance_rate
   const insights = [
-    metrics.attendance && metrics.registrations
-      ? `${metrics.attendance.toLocaleString()} of ${metrics.registrations.toLocaleString()} registrations were recorded as present.`
+    metrics.reports_due
+      ? `${metrics.reports_due.toLocaleString()} completed events still require a report.`
       : null,
-    topCategory
-      ? `${topCategory.label} recorded the most events in this period (${topCategory.value.toLocaleString()}).`
+    attendanceGap
+      ? `${attendanceGap.toLocaleString()} registrations do not have verified attendance; review attendance records and follow up on participation barriers.`
+      : null,
+    attendanceRate !== undefined && metrics.registrations
+      ? `Verified attendance was ${attendanceRate.toLocaleString()}% (${metrics.attendance.toLocaleString()} of ${metrics.registrations.toLocaleString()} registered volunteers).`
       : null,
     participationChange !== null
       ? `Participation ${participationChange >= 0 ? "increased" : "decreased"} by ${Math.abs(participationChange).toLocaleString()} from ${firstInterval?.period} to ${latestInterval?.period}.`
       : null,
-    metrics.submitted_reports
-      ? `${metrics.submitted_reports.toLocaleString()} event reports were submitted for the selected period.`
+    topCategory
+      ? `${topCategory.label} recorded the most events in this period (${topCategory.value.toLocaleString()}).`
       : null,
   ]
     .filter((value): value is string => Boolean(value))
-    .slice(0, 3)
+    .slice(0, 4)
   if (!insights.length) return null
   return (
     <Card>
       <CardHeader>
-        <CardTitle>At-a-glance insights</CardTitle>
+        <CardTitle>Insights and improvement areas</CardTitle>
       </CardHeader>
       <CardContent>
         <ul className="space-y-2 text-sm text-muted-foreground">
@@ -401,13 +568,28 @@ function ReportTableArea({
   const [exporting, setExporting] = useState(false)
   const queryClient = useQueryClient()
   const [returning, setReturning] = useState<ReportRow | null>(null)
+  const [viewing, setViewing] = useState<ReportRow | null>(null)
   const [returnReason, setReturnReason] = useState("")
+  const consolidatedDetail = useQuery({
+    queryKey: ["reports", "consolidated-detail", viewing?.report_id],
+    queryFn: ({ signal }) => getConsolidatedReport(viewing!.report_id!, signal),
+    enabled:
+      Boolean(viewing?.report_id) &&
+      (kind === "consolidated" || kind === "dzongkhags"),
+  })
   const workflow = useMutation({
     mutationFn: (input: {
       row: ReportRow
       action: "FORWARD" | "RETURN" | "APPROVE" | "RESUBMIT"
       comment?: string
-    }) => transitionReport(input.row.report_id!, input.action, input.comment),
+    }) =>
+      kind === "consolidated" || kind === "dzongkhags"
+        ? transitionConsolidatedReport(
+            input.row.report_id!,
+            input.action as "APPROVE" | "RETURN",
+            input.comment
+          )
+        : transitionReport(input.row.report_id!, input.action, input.comment),
     onSuccess: async (_result, input) => {
       toast.success(
         input.action === "FORWARD"
@@ -435,16 +617,18 @@ function ReportTableArea({
     anchor.click()
     URL.revokeObjectURL(href)
   }
-  const exportAs = async (format: "csv" | "excel" | "pdf") => {
+  const exportAs = async (format: "csv" | "excel" | "docx" | "pdf") => {
     setExporting(true)
     try {
-      const blob = await exportReportRows(kind, search, filters)
+      const blob = await exportReportRows(
+        kind,
+        search,
+        filters,
+        format === "excel" ? "xlsx" : format === "pdf" ? "csv" : format
+      )
       if (format === "csv") download(blob, `vmis-${kind}-report.csv`)
-      else if (format === "excel")
-        download(
-          new Blob([await blob.text()], { type: "application/vnd.ms-excel" }),
-          `vmis-${kind}-report.xls`
-        )
+      else if (format === "excel") download(blob, `vmis-${kind}-report.xlsx`)
+      else if (format === "docx") download(blob, `vmis-${kind}-report.docx`)
       else {
         const { jsPDF } = await import("jspdf")
         const document = new jsPDF({ orientation: "landscape" })
@@ -452,8 +636,21 @@ function ReportTableArea({
         document.text(title, 14, 16)
         document.setFontSize(9)
         document.text(`${filters.date_from} to ${filters.date_to}`, 14, 23)
-        const lines = document.splitTextToSize(await blob.text(), 265)
-        document.text(lines.slice(0, 45), 14, 31)
+        document.setFont("courier", "normal")
+        document.setFontSize(7)
+        const rows = parseCsv(await blob.text())
+        let y = 31
+        rows.forEach((row, index) => {
+          const lines = document.splitTextToSize(row.join(" | "), 265)
+          if (y + lines.length * 4 > 195) {
+            document.addPage("a4", "landscape")
+            y = 14
+          }
+          if (index === 0) document.setFont("courier", "bold")
+          document.text(lines, 14, y)
+          if (index === 0) document.setFont("courier", "normal")
+          y += lines.length * 4 + 2
+        })
         document.save(`vmis-${kind}-report.pdf`)
       }
     } catch {
@@ -463,9 +660,17 @@ function ReportTableArea({
     }
   }
   const detailHref = (row: ReportRow) =>
-    kind === "volunteers"
-      ? `/dashboard/volunteers/${row.id}`
-      : `/dashboard/events/${row.id}${kind === "events" ? "" : "?tab=report"}`
+    kind === "consolidated" || kind === "dzongkhags" || kind === "schools"
+      ? null
+      : kind === "volunteers"
+        ? `/dashboard/volunteers/${row.id}`
+        : kind === "skills"
+          ? row.values.event_id
+            ? `/dashboard/events/${row.values.event_id}`
+            : row.values.user_id
+              ? `/dashboard/volunteers/${row.values.user_id}`
+              : null
+          : `/dashboard/events/${row.id}${kind === "events" ? "" : "?tab=report"}`
   const content = (
     <>
       <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row">
@@ -507,6 +712,9 @@ function ReportTableArea({
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void exportAs("excel")}>
               Export Excel
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void exportAs("docx")}>
+              Export Word
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void exportAs("csv")}>
               Export CSV
@@ -565,9 +773,19 @@ function ReportTableArea({
                   key={`${row.report_id ?? row.id}-${row.secondary ?? ""}`}
                 >
                   <TableCell className="font-medium">
-                    <Link className="hover:underline" href={detailHref(row)}>
-                      {row.primary}
-                    </Link>
+                    {detailHref(row) ? (
+                      <Link className="hover:underline" href={detailHref(row)!}>
+                        {row.primary}
+                      </Link>
+                    ) : (
+                      <Button
+                        variant="link"
+                        className="h-auto p-0 font-medium"
+                        onClick={() => setViewing(row)}
+                      >
+                        {row.primary}
+                      </Button>
+                    )}
                   </TableCell>
                   <TableCell>{row.secondary ?? "—"}</TableCell>
                   <TableCell>
@@ -693,6 +911,115 @@ function ReportTableArea({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog
+        open={Boolean(viewing)}
+        onOpenChange={(open) => !open && setViewing(null)}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{viewing?.primary}</DialogTitle>
+            <DialogDescription>
+              {viewing?.secondary} consolidated report and its authoritative
+              source records.
+            </DialogDescription>
+          </DialogHeader>
+          {consolidatedDetail.isPending ? (
+            <Skeleton className="h-72" />
+          ) : consolidatedDetail.isError ? (
+            <p className="text-sm text-muted-foreground">
+              The report details could not be loaded.
+            </p>
+          ) : consolidatedDetail.data ? (
+            <div className="space-y-5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  [
+                    "Source reports",
+                    consolidatedDetail.data.stats.source_reports,
+                  ],
+                  ["Events", consolidatedDetail.data.stats.relevant_events],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-lg border p-3">
+                    <p className="text-xs text-muted-foreground">{label}</p>
+                    <p className="mt-1 text-lg font-semibold tabular-nums">
+                      {value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              {[
+                ["Activities", consolidatedDetail.data.activities],
+                ["Outcomes", consolidatedDetail.data.achievements],
+                ["Challenges", consolidatedDetail.data.challenges],
+                ["Recommendations", consolidatedDetail.data.recommendations],
+                ["Additional remarks", consolidatedDetail.data.remarks],
+              ].map(([label, value]) => (
+                <section key={label} className="space-y-1">
+                  <h3 className="text-sm font-medium">{label}</h3>
+                  <p className="text-sm whitespace-pre-wrap text-muted-foreground">
+                    {value || "—"}
+                  </p>
+                </section>
+              ))}
+              <div className="overflow-hidden rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Source event</TableHead>
+                      <TableHead>Organization / Institution</TableHead>
+                      <TableHead className="text-right">Attendance</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {consolidatedDetail.data.sources.map((source) => (
+                      <TableRow key={source.report_id}>
+                        <TableCell>{source.event_title}</TableCell>
+                        <TableCell>{source.organization || "—"}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {source.verified_participants}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge>{source.status}</StatusBadge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </section>
   )
+}
+
+function parseCsv(value: string) {
+  const rows: string[][] = []
+  let row: string[] = []
+  let field = ""
+  let quoted = false
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index]
+    if (character === '"' && quoted && value[index + 1] === '"') {
+      field += '"'
+      index += 1
+    } else if (character === '"') quoted = !quoted
+    else if (character === "," && !quoted) {
+      row.push(field)
+      field = ""
+    } else if ((character === "\n" || character === "\r") && !quoted) {
+      if (character === "\r" && value[index + 1] === "\n") index += 1
+      row.push(field)
+      if (row.some(Boolean)) rows.push(row)
+      row = []
+      field = ""
+    } else field += character
+  }
+  if (field || row.length) {
+    row.push(field)
+    rows.push(row)
+  }
+  return rows
 }

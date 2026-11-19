@@ -30,17 +30,15 @@ class TrendPoint(BaseModel):
     events: int = 0
 
 
+class AchievementTrendPoint(BaseModel):
+    period: str
+    skills: int = 0
+    achievements: int = 0
+
+
 class BreakdownPoint(BaseModel):
     label: str
     value: float
-
-
-class StatusBreakdownPoint(BaseModel):
-    label: str
-    draft: int = 0
-    submitted: int = 0
-    returned: int = 0
-    approved: int = 0
 
 
 class ReportOption(BaseModel):
@@ -73,17 +71,18 @@ class ReportsOverview(BaseModel):
     filters: ReportFilters
     metrics: list[Metric]
     trends: list[TrendPoint]
-    volunteer_distribution: list[BreakdownPoint]
     events_by_category: list[BreakdownPoint]
     top_organizations: list[BreakdownPoint]
+    school_attendance_rates: list[BreakdownPoint] = Field(default_factory=list)
     top_dzongkhags: list[BreakdownPoint]
-    event_statuses: list[BreakdownPoint]
-    report_statuses: list[BreakdownPoint]
     reports_by_organization: list[BreakdownPoint]
-    report_status_by_organization: list[StatusBreakdownPoint]
     reports_by_dzongkhag: list[BreakdownPoint]
     submission_trends: list[TrendPoint]
     participation_frequency: list[BreakdownPoint]
+    verified_achievements: list[BreakdownPoint] = Field(default_factory=list)
+    verified_achievement_trends: list[AchievementTrendPoint] = Field(
+        default_factory=list
+    )
     recent_completed_events: list[RecentEvent]
     attention: list[AttentionItem]
     options: ReportOptions
@@ -113,3 +112,99 @@ class ReportTransitionRead(BaseModel):
 class ReportRows(BaseModel):
     columns: list[str]
     rows: list[ReportRow]
+
+
+class ConsolidatedStats(BaseModel):
+    relevant_events: int = 0
+    reporting_schools: int = 0
+    unique_participants: int = 0
+    verified_attendance: int = 0
+    source_reports: int = 0
+
+
+class ConsolidatedSource(BaseModel):
+    report_id: uuid.UUID
+    event_id: uuid.UUID
+    event_title: str
+    organization: str = ""
+    event_date: str
+    verified_participants: int = 0
+    status: str
+
+
+class ConsolidatedReportInput(BaseModel):
+    dzongkhag_id: uuid.UUID
+    title: str = Field(min_length=1, max_length=200)
+    date_from: date
+    date_to: date
+    activities: str = Field(default="", max_length=20000)
+    achievements: str = Field(default="", max_length=20000)
+    challenges: str = Field(default="", max_length=20000)
+    recommendations: str = Field(default="", max_length=20000)
+    remarks: str = Field(default="", max_length=20000)
+    workflow_action: Literal["SAVE_DRAFT", "SUBMIT"] = "SAVE_DRAFT"
+
+
+class ConsolidatedReportRead(BaseModel):
+    id: uuid.UUID
+    dzongkhag_id: uuid.UUID
+    dzongkhag_name: str = ""
+    title: str
+    date_from: date
+    date_to: date
+    activities: str
+    achievements: str
+    challenges: str
+    recommendations: str
+    remarks: str
+    status: str
+    review_comment: str | None = None
+    submitted_at: datetime | None = None
+    stats: ConsolidatedStats
+    sources: list[ConsolidatedSource]
+
+
+class ConsolidatedPreview(BaseModel):
+    dzongkhag_id: uuid.UUID
+    dzongkhag_name: str = ""
+    date_from: date
+    date_to: date
+    existing_id: uuid.UUID | None = None
+    status: str | None = None
+    review_comment: str | None = None
+    title: str = ""
+    activities: str = ""
+    achievements: str = ""
+    challenges: str = ""
+    recommendations: str = ""
+    remarks: str = ""
+    stats: ConsolidatedStats
+    sources: list[ConsolidatedSource]
+
+
+class ConsolidatedTransitionInput(BaseModel):
+    action: Literal["APPROVE", "RETURN"]
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class SystemReportInput(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    period: Literal["daily", "weekly", "monthly", "yearly"]
+    date_from: date
+    date_to: date
+    conclusions: str = Field(default="", max_length=20000)
+
+
+class SystemReportListItem(BaseModel):
+    id: uuid.UUID
+    title: str
+    period: str
+    date_from: date
+    date_to: date
+    conclusions: str
+    generated_at: datetime
+    updated_at: datetime
+
+
+class SystemReportRead(SystemReportListItem):
+    snapshot: ReportsOverview

@@ -2,11 +2,12 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from sqlalchemy import Date, Uuid, bindparam, text
+from sqlalchemy import Date, String, Uuid, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import BindParameter, TextClause
 
 from app.modules.reports.schemas import (
+    AchievementTrendPoint,
     AttentionItem,
     BreakdownPoint,
     Metric,
@@ -16,7 +17,6 @@ from app.modules.reports.schemas import (
     ReportOptions,
     ReportRow,
     ReportsOverview,
-    StatusBreakdownPoint,
     TrendPoint,
 )
 from app.shared import PaginationMeta, PaginationParams
@@ -26,6 +26,7 @@ from app.shared import PaginationMeta, PaginationParams
 class ReportScope:
     user_id: uuid.UUID
     role: Literal["ADMIN", "DZONGKHAG_COORDINATOR", "CLUSTER_COORDINATOR"]
+    actor: Any | None = None
 
 
 def _params(filters: ReportFilters, scope: ReportScope) -> dict:
@@ -56,6 +57,10 @@ def _statement(sql: str) -> TextClause:
         typed.append(bindparam("event_type_id", type_=Uuid()))
     if ":scope_user_id" in sql:
         typed.append(bindparam("scope_user_id", type_=Uuid()))
+    if ":event_status" in sql:
+        typed.append(bindparam("event_status", type_=String()))
+    if ":scope_role" in sql:
+        typed.append(bindparam("scope_role", type_=String()))
     return statement.bindparams(*typed)
 
 
@@ -65,6 +70,38 @@ async def _one(db: AsyncSession, sql: str, params: dict) -> dict:
 
 async def _all(db: AsyncSession, sql: str, params: dict) -> list[dict]:
     return [dict(row) for row in (await db.execute(_statement(sql), params)).mappings()]
+
+
+def _page_meta(total: int, pagination: PaginationParams) -> PaginationMeta:
+    import math
+
+    pages = math.ceil(total / pagination.page_size)
+    return PaginationMeta(
+        page=pagination.page,
+        page_size=pagination.page_size,
+        total_items=total,
+        total_pages=pages,
+        has_next=pagination.page < pages,
+        has_previous=pagination.page > 1,
+    )
+
+
+def _page_rows(data: list[dict], total: int, pagination: PaginationParams):
+    return [
+        ReportRow(
+            id=r["id"],
+            primary=r["primary"],
+            secondary=r.get("secondary"),
+            status=r.get("status"),
+            values={
+                k: v
+                for k, v in r.items()
+                if k not in {"id", "primary", "secondary", "status"}
+            },
+            actions=[],
+        )
+        for r in data
+    ]
 
 
 EVENT_SCOPE = """
@@ -129,83 +166,32 @@ async def overview(
         db,
         f"""
         WITH scoped_events AS (SELECT e.* FROM events e WHERE {EVENT_SCOPE}),
-        volunteers AS (
-          SELECT DISTINCT u.id, u.status, u.created_at
-          FROM users u JOIN user_roles ur ON ur.user_id=u.id
-          JOIN roles r ON r.id=ur.role_id
-          WHERE r.code='VOLUNTEER' AND r.is_active AND u.deleted_at IS NULL
-            AND (ur.expires_at IS NULL OR ur.expires_at > now())
-            AND (:scope_role = 'ADMIN' OR EXISTS (
-              SELECT 1 FROM event_registrations scoped_er
-              WHERE scoped_er.volunteer_user_id = u.id
-                AND scoped_er.event_id IN (SELECT id FROM scoped_events)
-            ))
-        ),
         registrations AS (
           SELECT er.* FROM event_registrations er
           JOIN scoped_events e ON e.id=er.event_id WHERE er.status='REGISTERED'
         )
         SELECT
-          (SELECT count(*) FROM volunteers) total_volunteers,
-          (SELECT count(*) FROM volunteers WHERE status='ACTIVE') active_volunteers,
-          (SELECT count(*) FROM volunteers WHERE status<>'ACTIVE') inactive_volunteers,
-          (SELECT count(*) FROM volunteers WHERE (:date_from IS NULL OR created_at::date >= :date_from)
-             AND (:date_to IS NULL OR created_at::date <= :date_to)) new_volunteers,
-          (SELECT count(DISTINCT a.user_id) FROM organization_coordinator_assignments a
-            WHERE a.is_active AND (
-              :scope_role = 'ADMIN'
-              OR (:scope_role = 'CLUSTER_COORDINATOR' AND a.user_id = :scope_user_id)
-              OR (:scope_role = 'DZONGKHAG_COORDINATOR' AND EXISTS (
-                SELECT 1 FROM event_organizations eo
-                JOIN event_dzongkhags ed ON ed.event_id = eo.event_id
-                JOIN administrative_area_coordinator_assignments aca
-                  ON aca.administrative_area_id = ed.dzongkhag_id
-                WHERE eo.organization_id = a.organization_id
-                  AND aca.user_id = :scope_user_id AND aca.is_active
-              ))
-            )) school_coordinators,
-          (SELECT count(DISTINCT a.user_id) FROM administrative_area_coordinator_assignments a
-            WHERE a.is_active AND (
-              :scope_role = 'ADMIN'
-              OR (:scope_role = 'DZONGKHAG_COORDINATOR' AND a.user_id = :scope_user_id)
-              OR (:scope_role = 'CLUSTER_COORDINATOR' AND EXISTS (
-                SELECT 1 FROM event_dzongkhags ed
-                JOIN event_organizations eo ON eo.event_id = ed.event_id
-                JOIN organization_coordinator_assignments oca
-                  ON oca.organization_id = eo.organization_id
-                WHERE ed.dzongkhag_id = a.administrative_area_id
-                  AND oca.user_id = :scope_user_id AND oca.is_active
-              ))
-            )) dzongkhag_coordinators,
-          (SELECT count(*) FROM organizations WHERE status='ACTIVE') organizations,
-          (SELECT count(DISTINCT administrative_area_id) FROM administrative_area_coordinator_assignments WHERE is_active) dzongkhags,
-          (SELECT count(*) FROM scoped_events WHERE status='OPEN' AND start_at > now()) upcoming_events,
-          (SELECT count(*) FROM scoped_events WHERE status='OPEN' AND start_at <= now() AND end_at >= now()) ongoing_events,
           (SELECT count(*) FROM scoped_events WHERE status='COMPLETED') completed_events,
-          (SELECT count(*) FROM scoped_events WHERE status='CANCELLED') cancelled_events,
           (SELECT count(*) FROM scoped_events WHERE approval_status='PENDING') pending_events,
           (SELECT count(*) FROM scoped_events) total_events,
-          (SELECT count(*) FROM event_reports rep JOIN scoped_events e ON e.id=rep.event_id
-            WHERE (:date_from IS NULL OR rep.submitted_at::date >= :date_from)
-              AND (:date_to IS NULL OR rep.submitted_at::date <= :date_to)
-              AND rep.status <> 'DRAFT') submitted_reports,
           (SELECT count(*) FROM event_reports rep JOIN scoped_events e ON e.id=rep.event_id
             WHERE rep.status='SUBMITTED' AND (
               (:scope_role='ADMIN' AND rep.workflow_stage='ADMIN_REVIEW')
               OR (:scope_role='DZONGKHAG_COORDINATOR' AND rep.workflow_stage='DZONGKHAG_REVIEW')
               OR (:scope_role='CLUSTER_COORDINATOR')
             )) pending_reports,
-          (SELECT count(*) FROM event_reports rep JOIN scoped_events e ON e.id=rep.event_id
-            WHERE rep.status='APPROVED') approved_reports,
-          (SELECT count(*) FROM event_reports rep JOIN scoped_events e ON e.id=rep.event_id
-            WHERE rep.status='RETURNED') returned_reports,
-          (SELECT count(*) FROM event_reports rep JOIN scoped_events e ON e.id=rep.event_id
-            WHERE rep.status='DRAFT') draft_reports,
           (SELECT count(*) FROM registrations) registrations,
-          (SELECT count(*) FROM registrations WHERE attendance_status='PRESENT') attendance,
+          (SELECT count(*) FROM registrations WHERE attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved)) attendance,
           (SELECT count(DISTINCT volunteer_user_id) FROM registrations
-            WHERE attendance_status='PRESENT') unique_participants,
-          (SELECT count(*) FROM registrations WHERE attendance_review_required AND NOT attendance_review_resolved) pending_attendance
+            WHERE attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved)) unique_participants,
+          (SELECT count(*) FROM registrations WHERE attendance_review_required AND NOT attendance_review_resolved) pending_attendance,
+          (SELECT count(*) FROM scoped_events e
+            WHERE e.status='COMPLETED' AND NOT EXISTS (
+              SELECT 1 FROM event_reports rep
+              WHERE rep.event_id=e.id AND rep.status IN ('SUBMITTED','APPROVED')
+            )) reports_due,
+          (SELECT count(DISTINCT eo.organization_id) FROM event_organizations eo
+            JOIN scoped_events e ON e.id=eo.event_id) participating_organizations
         """,
         params,
     )
@@ -213,60 +199,8 @@ async def overview(
     attendance = int(summary["attendance"])
     rate = attendance_rate(attendance, registrations)
     metric_defs = [
-        (
-            "total_volunteers",
-            "Registered volunteers",
-            "count",
-            "/dashboard/reports/volunteers",
-        ),
-        (
-            "active_volunteers",
-            "Active volunteers",
-            "count",
-            "/dashboard/reports/volunteers",
-        ),
-        (
-            "inactive_volunteers",
-            "Inactive volunteers",
-            "count",
-            "/dashboard/reports/volunteers",
-        ),
-        ("new_volunteers", "New volunteers", "count", "/dashboard/reports/volunteers"),
-        (
-            "school_coordinators",
-            "School/Cluster coordinators",
-            "count",
-            "/dashboard/reports/coordinators",
-        ),
-        (
-            "dzongkhag_coordinators",
-            "Dzongkhag coordinators",
-            "count",
-            "/dashboard/reports/coordinators",
-        ),
-        (
-            "organizations",
-            "Organizations / Institutions",
-            "count",
-            "/dashboard/reports/institutions",
-        ),
-        (
-            "dzongkhags",
-            "Participating Dzongkhags",
-            "count",
-            "/dashboard/reports/institutions",
-        ),
-        ("upcoming_events", "Upcoming events", "count", "/dashboard/reports/events"),
         ("total_events", "Total events", "count", "/dashboard/reports/events"),
-        ("ongoing_events", "Ongoing events", "count", "/dashboard/reports/events"),
         ("completed_events", "Completed events", "count", "/dashboard/reports/events"),
-        ("cancelled_events", "Cancelled events", "count", "/dashboard/reports/events"),
-        (
-            "pending_events",
-            "Events pending approval",
-            "count",
-            "/dashboard/reports/events",
-        ),
         ("registrations", "Event registrations", "count", "/dashboard/reports/events"),
         ("attendance", "Actual participation", "count", "/dashboard/reports/events"),
         (
@@ -275,32 +209,19 @@ async def overview(
             "count",
             "/dashboard/reports/volunteers",
         ),
-        (
-            "submitted_reports",
-            "Submitted reports",
-            "count",
-            "/dashboard/reports/submissions",
-        ),
-        (
-            "pending_reports",
-            "Pending reports",
-            "count",
-            "/dashboard/reports/submissions",
-        ),
-        (
-            "approved_reports",
-            "Approved reports",
-            "count",
-            "/dashboard/reports/submissions",
-        ),
-        (
-            "returned_reports",
-            "Returned reports",
-            "count",
-            "/dashboard/reports/submissions",
-        ),
-        ("draft_reports", "Draft reports", "count", "/dashboard/reports/mine"),
         ("attendance_rate", "Attendance rate", "percent", "/dashboard/reports/events"),
+        (
+            "reports_due",
+            "Event reports requiring submission",
+            "count",
+            "/dashboard/reports/events",
+        ),
+        (
+            "participating_organizations",
+            "Participating schools/clusters",
+            "count",
+            "/dashboard/reports/events",
+        ),
     ]
     values = {**summary, "attendance_rate": rate}
     metrics = [
@@ -328,7 +249,7 @@ async def overview(
           (SELECT count(*) FROM event_registrations er JOIN scoped_events e ON e.id=er.event_id
             WHERE er.status='REGISTERED' AND date_trunc('{unit}',e.start_at)=b.bucket_start) registrations,
           (SELECT count(DISTINCT er.volunteer_user_id) FROM event_registrations er JOIN scoped_events e ON e.id=er.event_id
-            WHERE er.status='REGISTERED' AND er.attendance_status='PRESENT' AND date_trunc('{unit}',e.start_at)=b.bucket_start) participation,
+            WHERE er.status='REGISTERED' AND er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved) AND date_trunc('{unit}',e.start_at)=b.bucket_start) participation,
           (SELECT count(*) FROM scoped_events e WHERE date_trunc('{unit}',e.start_at)=b.bucket_start) events
         FROM buckets b ORDER BY b.bucket_start
         """,
@@ -339,39 +260,39 @@ async def overview(
         f"""SELECT et.name label,count(*) value FROM events e JOIN event_types et ON et.id=e.event_type_id WHERE {EVENT_SCOPE} GROUP BY et.id,et.name ORDER BY value DESC,et.name LIMIT 10""",
         params,
     )
-    distributions = await _all(
-        db,
-        f"""SELECT coalesce(l.name,'Not provided') label,count(DISTINCT u.id) value FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id LEFT JOIN user_profiles up ON up.user_id=u.id LEFT JOIN locations l ON l.id=up.current_location_id WHERE r.code='VOLUNTEER' AND u.deleted_at IS NULL AND (:scope_role='ADMIN' OR EXISTS (SELECT 1 FROM event_registrations scoped_er JOIN events e ON e.id=scoped_er.event_id WHERE scoped_er.volunteer_user_id=u.id AND {EVENT_SCOPE})) GROUP BY l.name ORDER BY value DESC,label LIMIT 12""",
-        params,
-    )
     top_orgs = await _all(
         db,
-        f"""SELECT o.name label,count(DISTINCT er.volunteer_user_id) value FROM organizations o JOIN event_organizations eo ON eo.organization_id=o.id JOIN events e ON e.id=eo.event_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' AND er.attendance_status='PRESENT' WHERE {EVENT_SCOPE} GROUP BY o.id,o.name ORDER BY value DESC,o.name LIMIT 10""",
+        f"""SELECT o.name label,count(DISTINCT er.volunteer_user_id) value FROM organizations o JOIN event_organizations eo ON eo.organization_id=o.id JOIN events e ON e.id=eo.event_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' AND er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved) WHERE {EVENT_SCOPE} GROUP BY o.id,o.name ORDER BY value DESC,o.name LIMIT 10""",
+        params,
+    )
+    school_attendance_rates = await _all(
+        db,
+        f"""SELECT o.name label,
+          CASE WHEN count(DISTINCT er.id)=0 THEN 0 ELSE round(
+            count(DISTINCT er.id) FILTER (
+              WHERE er.attendance_status='PRESENT'
+                AND (NOT er.attendance_review_required OR er.attendance_review_resolved)
+            ) * 100.0 / count(DISTINCT er.id), 1
+          ) END value
+          FROM organizations o
+          JOIN event_organizations eo ON eo.organization_id=o.id
+          JOIN events e ON e.id=eo.event_id
+          LEFT JOIN event_registrations er
+            ON er.event_id=e.id AND er.status='REGISTERED'
+          WHERE {EVENT_SCOPE}
+          GROUP BY o.id,o.name
+          HAVING count(DISTINCT er.id)>0
+          ORDER BY value DESC,o.name LIMIT 20""",
         params,
     )
     top_dz = await _all(
         db,
-        f"""SELECT l.name label,count(DISTINCT er.volunteer_user_id) value FROM locations l JOIN event_dzongkhags ed ON ed.dzongkhag_id=l.id JOIN events e ON e.id=ed.event_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' AND er.attendance_status='PRESENT' WHERE {EVENT_SCOPE} GROUP BY l.id,l.name ORDER BY value DESC,l.name LIMIT 10""",
-        params,
-    )
-    event_statuses = await _all(
-        db,
-        f"""SELECT initcap(lower(e.status)) label,count(*) value FROM events e WHERE {EVENT_SCOPE} GROUP BY e.status ORDER BY value DESC,e.status""",
-        params,
-    )
-    report_statuses = await _all(
-        db,
-        f"""SELECT initcap(lower(rep.status)) label,count(*) value FROM event_reports rep JOIN events e ON e.id=rep.event_id WHERE {EVENT_SCOPE} GROUP BY rep.status ORDER BY value DESC,rep.status""",
+        f"""SELECT l.name label,count(DISTINCT er.volunteer_user_id) value FROM locations l JOIN event_dzongkhags ed ON ed.dzongkhag_id=l.id JOIN events e ON e.id=ed.event_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' AND er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved) WHERE {EVENT_SCOPE} GROUP BY l.id,l.name ORDER BY value DESC,l.name LIMIT 20""",
         params,
     )
     reports_by_org = await _all(
         db,
         f"""SELECT o.name label,count(DISTINCT rep.id) value FROM event_reports rep JOIN events e ON e.id=rep.event_id JOIN event_organizations eo ON eo.event_id=e.id JOIN organizations o ON o.id=eo.organization_id WHERE {EVENT_SCOPE} AND rep.status<>'DRAFT' AND (:date_from IS NULL OR rep.submitted_at::date>=:date_from) AND (:date_to IS NULL OR rep.submitted_at::date<=:date_to) GROUP BY o.id,o.name ORDER BY value DESC,o.name LIMIT 12""",
-        params,
-    )
-    report_status_by_org = await _all(
-        db,
-        f"""SELECT o.name label,count(DISTINCT rep.id) FILTER (WHERE rep.status='DRAFT') draft,count(DISTINCT rep.id) FILTER (WHERE rep.status='SUBMITTED') submitted,count(DISTINCT rep.id) FILTER (WHERE rep.status='RETURNED') returned,count(DISTINCT rep.id) FILTER (WHERE rep.status='APPROVED') approved FROM event_reports rep JOIN events e ON e.id=rep.event_id JOIN event_organizations eo ON eo.event_id=e.id JOIN organizations o ON o.id=eo.organization_id WHERE {EVENT_SCOPE} GROUP BY o.id,o.name ORDER BY (count(DISTINCT rep.id)) DESC,o.name LIMIT 12""",
         params,
     )
     reports_by_dz = await _all(
@@ -386,12 +307,12 @@ async def overview(
     )
     participation_frequency = await _all(
         db,
-        f"""WITH scoped_events AS (SELECT e.* FROM events e WHERE {EVENT_SCOPE}), frequencies AS (SELECT er.volunteer_user_id,count(DISTINCT er.event_id) total FROM event_registrations er JOIN scoped_events e ON e.id=er.event_id WHERE er.status='REGISTERED' AND er.attendance_status='PRESENT' GROUP BY er.volunteer_user_id) SELECT CASE WHEN total=1 THEN '1 event' WHEN total=2 THEN '2 events' WHEN total=3 THEN '3 events' ELSE '4+ events' END label,count(*) value FROM frequencies GROUP BY CASE WHEN total=1 THEN '1 event' WHEN total=2 THEN '2 events' WHEN total=3 THEN '3 events' ELSE '4+ events' END ORDER BY min(total)""",
+        f"""WITH scoped_events AS (SELECT e.* FROM events e WHERE {EVENT_SCOPE}), frequencies AS (SELECT er.volunteer_user_id,count(DISTINCT er.event_id) total FROM event_registrations er JOIN scoped_events e ON e.id=er.event_id WHERE er.status='REGISTERED' AND er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved) GROUP BY er.volunteer_user_id) SELECT CASE WHEN total=1 THEN '1 event' WHEN total=2 THEN '2 events' WHEN total=3 THEN '3 events' ELSE '4+ events' END label,count(*) value FROM frequencies GROUP BY CASE WHEN total=1 THEN '1 event' WHEN total=2 THEN '2 events' WHEN total=3 THEN '3 events' ELSE '4+ events' END ORDER BY min(total)""",
         params,
     )
     recent = await _all(
         db,
-        f"""SELECT e.id,e.title,e.completed_at,count(DISTINCT er.id) registrations,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT') attendance FROM events e LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' WHERE e.status='COMPLETED' AND {EVENT_SCOPE} GROUP BY e.id ORDER BY e.completed_at DESC NULLS LAST,e.id DESC LIMIT 8""",
+        f"""SELECT e.id,e.title,e.completed_at,count(DISTINCT er.id) registrations,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved)) attendance FROM events e LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' WHERE e.status='COMPLETED' AND {EVENT_SCOPE} GROUP BY e.id ORDER BY e.completed_at DESC NULLS LAST,e.id DESC LIMIT 8""",
         params,
     )
     org_options = await _all(
@@ -409,23 +330,104 @@ async def overview(
         "SELECT id,name label FROM event_types WHERE is_active ORDER BY name",
         params,
     )
+    verified_achievements = []
+    verified_achievement_trends = []
+    if scope.actor is not None:
+        from sqlalchemy import DateTime, cast, func, select
+
+        from app.modules.portfolio_records.models import (
+            AchievementCategory,
+            PortfolioRecord,
+        )
+        from app.modules.portfolio_records.repositories import visible
+        from app.modules.skills.models.skill import Skill
+
+        verified_scope = visible(scope.actor, owner=False).where(
+            PortfolioRecord.status == "APPROVED",
+            PortfolioRecord.verification_required.is_(True),
+            PortfolioRecord.achieved_on >= filters.date_from
+            if filters.date_from
+            else True,
+            PortfolioRecord.achieved_on <= filters.date_to if filters.date_to else True,
+        )
+        verified_achievements = list(
+            (
+                await db.execute(
+                    select(
+                        func.coalesce(Skill.name, AchievementCategory.name).label(
+                            "label"
+                        ),
+                        func.count(PortfolioRecord.id).label("value"),
+                    )
+                    .select_from(PortfolioRecord)
+                    .outerjoin(Skill, Skill.id == PortfolioRecord.skill_id)
+                    .outerjoin(
+                        AchievementCategory,
+                        AchievementCategory.id == PortfolioRecord.category_id,
+                    )
+                    .where(
+                        PortfolioRecord.id.in_(
+                            verified_scope.with_only_columns(PortfolioRecord.id)
+                        )
+                    )
+                    .group_by(Skill.name, AchievementCategory.name)
+                    .order_by(func.count(PortfolioRecord.id).desc())
+                    .limit(10)
+                )
+            ).mappings()
+        )
+        achievement_unit, achievement_label = {
+            "daily": ("day", "DD Mon"),
+            "weekly": ("week", "DD Mon"),
+            "monthly": ("day", "DD Mon"),
+            "yearly": ("month", "Mon"),
+        }[filters.period]
+        achievement_bucket = func.date_trunc(
+            achievement_unit, cast(PortfolioRecord.achieved_on, DateTime)
+        )
+        verified_achievement_trends = list(
+            (
+                await db.execute(
+                    select(
+                        func.to_char(achievement_bucket, achievement_label).label(
+                            "period"
+                        ),
+                        func.count(PortfolioRecord.id)
+                        .filter(PortfolioRecord.kind == "SKILL")
+                        .label("skills"),
+                        func.count(PortfolioRecord.id)
+                        .filter(PortfolioRecord.kind == "ACHIEVEMENT")
+                        .label("achievements"),
+                    )
+                    .where(
+                        PortfolioRecord.id.in_(
+                            verified_scope.with_only_columns(PortfolioRecord.id)
+                        ),
+                        PortfolioRecord.achieved_on.is_not(None),
+                    )
+                    .group_by(achievement_bucket)
+                    .order_by(achievement_bucket)
+                )
+            ).mappings()
+        )
     return ReportsOverview(
         filters=filters,
         metrics=metrics,
         trends=[TrendPoint(**r) for r in trends],
-        volunteer_distribution=[BreakdownPoint(**r) for r in distributions],
         events_by_category=[BreakdownPoint(**r) for r in categories],
         top_organizations=[BreakdownPoint(**r) for r in top_orgs],
+        school_attendance_rates=[BreakdownPoint(**r) for r in school_attendance_rates],
         top_dzongkhags=[BreakdownPoint(**r) for r in top_dz],
-        event_statuses=[BreakdownPoint(**r) for r in event_statuses],
-        report_statuses=[BreakdownPoint(**r) for r in report_statuses],
         reports_by_organization=[BreakdownPoint(**r) for r in reports_by_org],
-        report_status_by_organization=[
-            StatusBreakdownPoint(**r) for r in report_status_by_org
-        ],
         reports_by_dzongkhag=[BreakdownPoint(**r) for r in reports_by_dz],
         submission_trends=[TrendPoint(**r) for r in submission_trends],
         participation_frequency=[BreakdownPoint(**r) for r in participation_frequency],
+        verified_achievements=[
+            BreakdownPoint(**dict(r)) for r in verified_achievements
+        ],
+        verified_achievement_trends=[
+            AchievementTrendPoint(**dict(r)) for r in verified_achievement_trends
+        ],
         recent_completed_events=[RecentEvent(**r) for r in recent],
         attention=[
             AttentionItem(
@@ -460,6 +462,8 @@ async def rows(
     kind: Literal[
         "volunteers",
         "events",
+        "schools",
+        "skills",
         "clusters",
         "dzongkhags",
         "submissions",
@@ -475,47 +479,179 @@ async def rows(
 ) -> tuple[list[ReportRow], PaginationMeta]:
     pattern = search_pattern(search)
     direction = "ASC" if sort_order == "asc" else "DESC"
+    if kind in {"dzongkhags", "consolidated"}:
+        return await consolidated_document_rows(
+            db,
+            kind,
+            pagination,
+            filters=filters,
+            search=search,
+            scope=scope,
+        )
+    if kind == "schools":
+        params = {
+            **_params(filters, scope),
+            "pattern": pattern,
+            "limit": pagination.page_size,
+            "offset": pagination.offset,
+        }
+        from_sql = f"""FROM organizations o JOIN event_organizations eo ON eo.organization_id=o.id
+          JOIN events e ON e.id=eo.event_id
+          LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED'
+          WHERE {EVENT_SCOPE} AND o.name ILIKE :pattern ESCAPE '\\'"""
+        grouped = "o.id,o.name"
+        total = int(
+            await db.scalar(
+                _statement(
+                    f"SELECT count(*) FROM (SELECT o.id {from_sql} GROUP BY {grouped}) q"
+                ),
+                params,
+            )
+            or 0
+        )
+        data = await _all(
+            db,
+            f"""SELECT o.id,o.name AS primary, count(DISTINCT e.id)::float events,
+          count(DISTINCT e.id) FILTER (WHERE e.status='COMPLETED')::float completed_events,
+          count(DISTINCT er.id)::float registered_volunteers,
+          count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float verified_attendance,
+          CASE WHEN count(DISTINCT er.id)=0 THEN 0 ELSE round(count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))*100.0/count(DISTINCT er.id),1) END attendance_rate
+          {from_sql} GROUP BY {grouped} ORDER BY events {direction},o.name LIMIT :limit OFFSET :offset""",
+            params,
+        )
+        return _page_rows(data, total, pagination), _page_meta(total, pagination)
+    if kind == "skills":
+        if scope.actor is None:
+            raise ValueError("A reporting actor is required for verified achievements")
+        from sqlalchemy import or_
+        from sqlalchemy.orm import aliased
+
+        from app.modules.portfolio_records.models import (
+            AchievementCategory,
+            PortfolioRecord,
+        )
+        from app.modules.portfolio_records.repositories import visible
+        from app.modules.skills.models.skill import Skill
+        from app.modules.users.models.user import User
+
+        RecordOwner = aliased(User)
+
+        record_query = (
+            visible(scope.actor, owner=False)
+            .where(
+                PortfolioRecord.status == "APPROVED",
+                PortfolioRecord.verification_required.is_(True),
+                PortfolioRecord.achieved_on >= filters.date_from
+                if filters.date_from
+                else True,
+                PortfolioRecord.achieved_on <= filters.date_to
+                if filters.date_to
+                else True,
+            )
+            .outerjoin(Skill, Skill.id == PortfolioRecord.skill_id)
+            .outerjoin(
+                AchievementCategory,
+                AchievementCategory.id == PortfolioRecord.category_id,
+            )
+            .join(RecordOwner, RecordOwner.id == PortfolioRecord.user_id)
+            .where(
+                or_(
+                    PortfolioRecord.title.ilike(pattern),
+                    Skill.name.ilike(pattern),
+                    AchievementCategory.name.ilike(pattern),
+                    RecordOwner.username.ilike(pattern),
+                )
+            )
+        )
+        records = list(
+            (
+                await db.execute(
+                    record_query.add_columns(
+                        RecordOwner.username.label("owner")
+                    ).order_by(
+                        PortfolioRecord.achieved_on.desc().nullslast(),
+                        PortfolioRecord.id,
+                    )
+                )
+            ).all()
+        )
+        result_rows = [
+            ReportRow(
+                id=r.id,
+                primary=r.title,
+                secondary=f"{r.kind.title()} · {owner} · verified record",
+                status="VERIFIED",
+                values={
+                    "type": r.kind.title(),
+                    "achieved_on": r.achieved_on.isoformat() if r.achieved_on else None,
+                    "user_id": str(r.user_id),
+                },
+                actions=[],
+            )
+            for r, owner in records
+        ]
+        certs = await _all(
+            db,
+            f"""SELECT c.id,e.id event_id,e.title primary,'Certificate · '||coalesce(up.full_name,u.username,'Volunteer') secondary,
+          'ISSUED' status,to_char(c.issued_at AT TIME ZONE 'Asia/Thimphu','YYYY-MM-DD') issued_on
+          FROM event_certificates c JOIN events e ON e.id=c.event_id
+          JOIN users u ON u.id=c.volunteer_user_id LEFT JOIN user_profiles up ON up.user_id=u.id
+          WHERE c.status='ISSUED' AND {EVENT_SCOPE} AND (e.title ILIKE :pattern ESCAPE '\\' OR coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\')
+          ORDER BY c.issued_at DESC""",
+            {**_params(filters, scope), "pattern": pattern},
+        )
+        result_rows.extend(
+            ReportRow(
+                id=c["id"],
+                primary=c["primary"],
+                secondary=c["secondary"],
+                status=c["status"],
+                values={
+                    "type": "Certificate",
+                    "achieved_on": c["issued_on"],
+                    "event_id": str(c["event_id"]),
+                },
+                actions=[],
+            )
+            for c in certs
+        )
+        result_rows.sort(
+            key=lambda r: str(r.values.get("achieved_on") or ""), reverse=True
+        )
+        total = len(result_rows)
+        start = pagination.offset
+        return result_rows[start : start + pagination.page_size], _page_meta(
+            total, pagination
+        )
     queries = {
         "volunteers": (
             f"""FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles role ON role.id=ur.role_id LEFT JOIN user_profiles up ON up.user_id=u.id LEFT JOIN event_registrations er ON er.volunteer_user_id=u.id AND er.status='REGISTERED' AND er.event_id IN (SELECT e.id FROM events e WHERE {EVENT_SCOPE}) WHERE role.code='VOLUNTEER' AND u.deleted_at IS NULL AND (:scope_role='ADMIN' OR er.id IS NOT NULL) AND (coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\' OR u.email ILIKE :pattern ESCAPE '\\')""",
-            "u.id,coalesce(up.full_name,u.username) AS \"primary\",u.email secondary,u.status::text status,count(DISTINCT er.event_id)::float events,count(DISTINCT er.event_id) FILTER (WHERE er.attendance_status='PRESENT')::float attendance,max(er.registered_at)::text last_participation",
+            "u.id,coalesce(up.full_name,u.username) AS \"primary\",u.email secondary,u.status::text status,count(DISTINCT er.event_id)::float events,count(DISTINCT er.event_id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float attendance,max(er.registered_at)::text last_participation",
             "u.id,up.full_name,u.username,u.email,u.status",
             '"primary"',
         ),
         "events": (
-            f"""FROM events e JOIN event_types et ON et.id=e.event_type_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' LEFT JOIN event_reports rep ON rep.event_id=e.id LEFT JOIN event_report_files rf ON rf.report_id=rep.id WHERE {EVENT_SCOPE} AND (e.title ILIKE :pattern ESCAPE '\\' OR et.name ILIKE :pattern ESCAPE '\\')""",
-            "e.id,e.title AS \"primary\",et.name secondary,e.status,count(DISTINCT er.id)::float registrations,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT')::float participants,coalesce(rep.status,'NOT_STARTED') report_status,left(regexp_replace(coalesce(nullif(rep.activity_key_outcomes,''),rep.results_challenges),'<[^>]+>','','g'),120) outcomes,left(regexp_replace(coalesce(nullif(rep.challenges_risks,''),rep.results_challenges),'<[^>]+>','','g'),120) challenges,count(DISTINCT rf.file_id)::float attachments,e.start_at::text event_date",
-            "e.id,e.title,et.name,e.status,e.start_at,rep.status,rep.activity_key_outcomes,rep.results_challenges,rep.challenges_risks",
+            f"""FROM events e JOIN event_types et ON et.id=e.event_type_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' LEFT JOIN event_reports rep ON rep.event_id=e.id LEFT JOIN event_report_files rf ON rf.report_id=rep.id LEFT JOIN event_organizations eo ON eo.event_id=e.id LEFT JOIN organizations o ON o.id=eo.organization_id LEFT JOIN event_dzongkhags ed ON ed.event_id=e.id LEFT JOIN locations l ON l.id=ed.dzongkhag_id WHERE {EVENT_SCOPE} AND (e.title ILIKE :pattern ESCAPE '\\' OR et.name ILIKE :pattern ESCAPE '\\' OR coalesce(o.name,'') ILIKE :pattern ESCAPE '\\')""",
+            "e.id,rep.id report_id,e.title AS \"primary\",coalesce(string_agg(DISTINCT o.name,', ' ORDER BY o.name),'') secondary,coalesce(rep.status,'NOT_STARTED') status,rep.workflow_stage,e.status event_status,to_char(e.start_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') event_date,coalesce(string_agg(DISTINCT l.name,', ' ORDER BY l.name),'') dzongkhag,count(DISTINCT er.id)::float registered_volunteers,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float verified_participants,left(regexp_replace(rep.event_summary,'<[^>]+>','','g'),160) activities,left(regexp_replace(coalesce(nullif(rep.activity_key_outcomes,''),rep.results_challenges),'<[^>]+>','','g'),160) outcomes,left(regexp_replace(coalesce(nullif(rep.challenges_risks,''),rep.results_challenges),'<[^>]+>','','g'),160) challenges,left(regexp_replace(coalesce(nullif(rep.upcoming_plans,''),rep.opportunities),'<[^>]+>','','g'),160) recommendations,count(DISTINCT rf.file_id)::float attachments,rep.review_comment,to_char(rep.submitted_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') submitted_at",
+            "e.id,e.title,e.status,e.start_at,rep.id,rep.status,rep.workflow_stage,rep.event_summary,rep.activity_key_outcomes,rep.results_challenges,rep.challenges_risks,rep.upcoming_plans,rep.opportunities,rep.review_comment,rep.submitted_at",
             "e.start_at",
         ),
         "clusters": (
-            f"""FROM event_reports rep JOIN events e ON e.id=rep.event_id JOIN users u ON u.id=rep.submitted_by_user_id LEFT JOIN user_profiles up ON up.user_id=u.id JOIN event_organizations eo ON eo.event_id=e.id JOIN organization_coordinator_assignments a ON a.user_id=u.id AND a.organization_id=eo.organization_id AND a.is_active JOIN organizations o ON o.id=a.organization_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' WHERE {EVENT_SCOPE} AND rep.status<>'DRAFT' AND (e.title ILIKE :pattern ESCAPE '\\' OR o.name ILIKE :pattern ESCAPE '\\' OR coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\')""",
-            "e.id,rep.id report_id,e.title AS \"primary\",string_agg(DISTINCT o.name,', ' ORDER BY o.name) secondary,rep.status,rep.workflow_stage,coalesce(up.full_name,u.username) coordinator,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT')::float participation,rep.submitted_at::text submitted_at",
-            "e.id,rep.id,e.title,up.full_name,u.username,rep.status,rep.workflow_stage,rep.submitted_at",
+            f"""FROM event_reports rep JOIN events e ON e.id=rep.event_id JOIN users u ON u.id=rep.submitted_by_user_id LEFT JOIN user_profiles up ON up.user_id=u.id JOIN event_organizations eo ON eo.event_id=e.id JOIN organizations o ON o.id=eo.organization_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' LEFT JOIN event_report_files rf ON rf.report_id=rep.id WHERE {EVENT_SCOPE} AND rep.status<>'DRAFT' AND (e.title ILIKE :pattern ESCAPE '\\' OR o.name ILIKE :pattern ESCAPE '\\' OR coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\')""",
+            "e.id,rep.id report_id,string_agg(DISTINCT o.name,', ' ORDER BY o.name) AS \"primary\",e.title secondary,rep.status,rep.workflow_stage,to_char(e.start_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') event_date,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float verified_participants,left(regexp_replace(rep.event_summary,'<[^>]+>','','g'),160) activities,left(regexp_replace(coalesce(nullif(rep.activity_key_outcomes,''),rep.results_challenges),'<[^>]+>','','g'),160) outcomes,left(regexp_replace(coalesce(nullif(rep.challenges_risks,''),rep.results_challenges),'<[^>]+>','','g'),160) challenges,left(regexp_replace(coalesce(nullif(rep.upcoming_plans,''),rep.opportunities),'<[^>]+>','','g'),160) recommendations,count(DISTINCT rf.file_id)::float attachments,to_char(rep.submitted_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') submitted_at,rep.review_comment",
+            "e.id,rep.id,e.title,e.start_at,rep.status,rep.workflow_stage,rep.event_summary,rep.activity_key_outcomes,rep.results_challenges,rep.challenges_risks,rep.upcoming_plans,rep.opportunities,rep.submitted_at,rep.review_comment",
             "rep.submitted_at",
         ),
         "submissions": (
             f"""FROM event_reports rep JOIN events e ON e.id=rep.event_id JOIN users u ON u.id=rep.submitted_by_user_id LEFT JOIN user_profiles up ON up.user_id=u.id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' WHERE {EVENT_SCOPE} AND rep.status<>'DRAFT' AND (e.title ILIKE :pattern ESCAPE '\\' OR coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\')""",
-            "e.id,rep.id report_id,e.title AS \"primary\",coalesce(up.full_name,u.username) secondary,rep.status,rep.workflow_stage,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT')::float participation,rep.submitted_at::text submitted_at",
+            "e.id,rep.id report_id,e.title AS \"primary\",coalesce(up.full_name,u.username) secondary,rep.status,rep.workflow_stage,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float participation,rep.submitted_at::text submitted_at",
             "e.id,rep.id,e.title,up.full_name,u.username,rep.status,rep.workflow_stage,rep.submitted_at",
             "rep.submitted_at",
         ),
     }
-    queries["dzongkhags"] = (
-        f"""FROM event_reports rep JOIN events e ON e.id=rep.event_id JOIN users u ON u.id=rep.submitted_by_user_id LEFT JOIN user_profiles up ON up.user_id=u.id JOIN event_dzongkhags ed ON ed.event_id=e.id JOIN administrative_area_coordinator_assignments a ON a.user_id=u.id AND a.administrative_area_id=ed.dzongkhag_id AND a.is_active JOIN locations l ON l.id=a.administrative_area_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' WHERE {EVENT_SCOPE} AND rep.status<>'DRAFT' AND (e.title ILIKE :pattern ESCAPE '\\' OR l.name ILIKE :pattern ESCAPE '\\' OR coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\')""",
-        "e.id,rep.id report_id,e.title AS \"primary\",string_agg(DISTINCT l.name,', ' ORDER BY l.name) secondary,rep.status,rep.workflow_stage,coalesce(up.full_name,u.username) coordinator,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT')::float participation,rep.submitted_at::text submitted_at",
-        "e.id,rep.id,e.title,up.full_name,u.username,rep.status,rep.workflow_stage,rep.submitted_at",
-        "rep.submitted_at",
-    )
-    queries["consolidated"] = (
-        f"""FROM event_reports rep JOIN events e ON e.id=rep.event_id JOIN users u ON u.id=rep.submitted_by_user_id LEFT JOIN user_profiles up ON up.user_id=u.id WHERE {EVENT_SCOPE} AND rep.status<>'DRAFT' AND (e.title ILIKE :pattern ESCAPE '\\' OR coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\')""",
-        "e.id,rep.id report_id,e.title AS \"primary\",coalesce(up.full_name,u.username) secondary,rep.status,rep.workflow_stage,left(regexp_replace(rep.event_summary,'<[^>]+>','','g'),160) activities,left(regexp_replace(coalesce(nullif(rep.activity_key_outcomes,''),rep.results_challenges),'<[^>]+>','','g'),160) achievements,left(regexp_replace(coalesce(nullif(rep.challenges_risks,''),rep.results_challenges),'<[^>]+>','','g'),160) challenges,rep.submitted_at::text submitted_at",
-        "e.id,rep.id,e.title,up.full_name,u.username,rep.status,rep.workflow_stage,rep.event_summary,rep.activity_key_outcomes,rep.results_challenges,rep.challenges_risks,rep.submitted_at",
-        "rep.submitted_at",
-    )
     queries["mine"] = (
         f"""FROM event_reports rep JOIN events e ON e.id=rep.event_id JOIN users u ON u.id=rep.submitted_by_user_id LEFT JOIN user_profiles up ON up.user_id=u.id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' WHERE {EVENT_SCOPE} AND rep.submitted_by_user_id=:scope_user_id AND (e.title ILIKE :pattern ESCAPE '\\' OR coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\')""",
-        "e.id,rep.id report_id,e.title AS \"primary\",coalesce(up.full_name,u.username) secondary,rep.status,rep.workflow_stage,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT')::float participation,rep.submitted_at::text submitted_at",
+        "e.id,rep.id report_id,e.title AS \"primary\",coalesce(up.full_name,u.username) secondary,rep.status,rep.workflow_stage,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float participation,rep.submitted_at::text submitted_at",
         "e.id,rep.id,e.title,up.full_name,u.username,rep.status,rep.workflow_stage,rep.submitted_at",
         "rep.submitted_at",
     )
@@ -579,6 +715,133 @@ async def rows(
 
     pages = math.ceil(total / pagination.page_size)
     return result, PaginationMeta(
+        page=pagination.page,
+        page_size=pagination.page_size,
+        total_items=total,
+        total_pages=pages,
+        has_next=pagination.page < pages,
+        has_previous=pagination.page > 1,
+    )
+
+
+async def consolidated_document_rows(
+    db: AsyncSession,
+    kind: Literal["dzongkhags", "consolidated"],
+    pagination: PaginationParams,
+    *,
+    filters: ReportFilters,
+    search: str | None,
+    scope: ReportScope,
+) -> tuple[list[ReportRow], PaginationMeta]:
+    del kind
+    params = {
+        **_params(filters, scope),
+        "pattern": search_pattern(search),
+        "limit": pagination.page_size,
+        "offset": pagination.offset,
+    }
+    where = """
+      (:date_from IS NULL OR cr.date_to >= :date_from)
+      AND (:date_to IS NULL OR cr.date_from <= :date_to)
+      AND (:dzongkhag_id IS NULL OR cr.dzongkhag_id=:dzongkhag_id)
+      AND (:organization_id IS NULL OR EXISTS (
+        SELECT 1 FROM consolidated_report_sources filter_src
+        JOIN event_reports filter_rep
+          ON filter_rep.id=filter_src.event_report_id
+        JOIN event_organizations filter_eo
+          ON filter_eo.event_id=filter_rep.event_id
+        WHERE filter_src.consolidated_report_id=cr.id
+          AND filter_eo.organization_id=:organization_id
+      ))
+      AND (:event_type_id IS NULL OR EXISTS (
+        SELECT 1 FROM consolidated_report_sources filter_src
+        JOIN event_reports filter_rep
+          ON filter_rep.id=filter_src.event_report_id
+        JOIN events filter_event ON filter_event.id=filter_rep.event_id
+        WHERE filter_src.consolidated_report_id=cr.id
+          AND filter_event.event_type_id=:event_type_id
+      ))
+      AND (:event_status IS NULL OR EXISTS (
+        SELECT 1 FROM consolidated_report_sources filter_src
+        JOIN event_reports filter_rep
+          ON filter_rep.id=filter_src.event_report_id
+        JOIN events filter_event ON filter_event.id=filter_rep.event_id
+        WHERE filter_src.consolidated_report_id=cr.id
+          AND filter_event.status=:event_status
+      ))
+      AND (cr.title ILIKE :pattern ESCAPE '\\' OR l.name ILIKE :pattern ESCAPE '\\')
+      AND (
+        (:scope_role='ADMIN' AND cr.status<>'DRAFT')
+        OR (
+          :scope_role='DZONGKHAG_COORDINATOR'
+          AND EXISTS (
+            SELECT 1 FROM administrative_area_coordinator_assignments a
+            WHERE a.user_id=:scope_user_id
+              AND a.administrative_area_id=cr.dzongkhag_id
+              AND a.is_active
+          )
+        )
+      )
+    """
+    total = int(
+        (
+            await db.scalar(
+                _statement(
+                    f"SELECT count(*) FROM consolidated_reports cr "
+                    f"JOIN locations l ON l.id=cr.dzongkhag_id WHERE {where}"
+                ),
+                params,
+            )
+        )
+        or 0
+    )
+    data = await _all(
+        db,
+        f"""
+        SELECT cr.id,cr.id report_id,cr.title AS "primary",l.name secondary,
+          cr.status,to_char(cr.date_from,'FMDD Mon YYYY') || ' – ' ||
+            to_char(cr.date_to,'FMDD Mon YYYY') period,
+          count(DISTINCT src.event_report_id)::float source_reports,
+          left(cr.activities,160) activities,left(cr.achievements,160) achievements,
+          left(cr.challenges,160) challenges,left(cr.recommendations,160) recommendations,
+          to_char(cr.submitted_at AT TIME ZONE 'Asia/Thimphu',
+            'FMDD Mon YYYY, HH12:MI AM') submitted_at,
+          cr.review_comment
+        FROM consolidated_reports cr
+        JOIN locations l ON l.id=cr.dzongkhag_id
+        LEFT JOIN consolidated_report_sources src
+          ON src.consolidated_report_id=cr.id
+        WHERE {where}
+        GROUP BY cr.id,l.name
+        ORDER BY cr.updated_at DESC,cr.id DESC
+        LIMIT :limit OFFSET :offset
+        """,
+        params,
+    )
+    rows = [
+        ReportRow(
+            id=row["id"],
+            report_id=row["report_id"],
+            primary=row["primary"],
+            secondary=row["secondary"],
+            status=row["status"],
+            values={
+                key: value
+                for key, value in row.items()
+                if key not in {"id", "report_id", "primary", "secondary", "status"}
+            },
+            actions=(
+                ["APPROVE", "RETURN"]
+                if scope.role == "ADMIN" and row["status"] == "SUBMITTED"
+                else []
+            ),
+        )
+        for row in data
+    ]
+    import math
+
+    pages = math.ceil(total / pagination.page_size)
+    return rows, PaginationMeta(
         page=pagination.page,
         page_size=pagination.page_size,
         total_items=total,

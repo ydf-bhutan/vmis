@@ -49,9 +49,12 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
     "clusters",
     "events",
     "volunteers",
+    "schools",
+    "skills",
     "mine",
     "submissions",
     "consolidated",
+    "system",
   ],
   "feedback-settings": [""],
   events: [

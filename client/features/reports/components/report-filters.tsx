@@ -59,10 +59,12 @@ export function ReportFiltersBar({
   filters,
   options,
   onChange,
+  showContextFilters = true,
 }: {
   filters: ReportFilters
   options?: ReportsOverview["options"]
   onChange: (next: ReportFilters) => void
+  showContextFilters?: boolean
 }) {
   const currentYear = new Date().getFullYear()
   const selected =
@@ -101,7 +103,9 @@ export function ReportFiltersBar({
           </Button>
         ))}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6 xl:items-end">
+      <div
+        className={`grid gap-3 sm:grid-cols-2 ${showContextFilters ? "xl:grid-cols-6" : "xl:grid-cols-2"} xl:items-end`}
+      >
         <div className="grid gap-2">
           <Label htmlFor="report-period-value">Selected {filters.period}</Label>
           {filters.period === "yearly" ? (
@@ -119,8 +123,8 @@ export function ReportFiltersBar({
               </SelectTrigger>
               <SelectContent>
                 {Array.from(
-                  { length: 6 },
-                  (_, index) => currentYear - index
+                  { length: 12 },
+                  (_, index) => currentYear + 1 - index
                 ).map((year) => (
                   <SelectItem key={year} value={String(year)}>
                     {year}
@@ -138,8 +142,7 @@ export function ReportFiltersBar({
                     ? "month"
                     : "date"
               }
-              min={`${currentYear - 5}${filters.period === "weekly" ? "-W01" : filters.period === "monthly" ? "-01" : "-01-01"}`}
-              max={`${currentYear}${filters.period === "weekly" ? "-W53" : filters.period === "monthly" ? "-12" : "-12-31"}`}
+              max={`${currentYear + 2}${filters.period === "weekly" ? "-W53" : filters.period === "monthly" ? "-12" : "-12-31"}`}
               value={selected}
               onChange={(event) =>
                 event.target.value &&
@@ -151,42 +154,49 @@ export function ReportFiltersBar({
             />
           )}
         </div>
-        <FilterSelect
-          label="Dzongkhag"
-          value={filters.dzongkhag_id}
-          allLabel="All Dzongkhags"
-          items={options?.dzongkhags}
-          onValue={(value) => set("dzongkhag_id", value)}
-        />
-        <FilterSelect
-          label="Organization / Institution"
-          value={filters.organization_id}
-          allLabel="All Organizations / Institutions"
-          items={options?.organizations}
-          onValue={(value) => set("organization_id", value)}
-        />
-        <FilterSelect
-          label="Event category"
-          value={filters.event_type_id}
-          allLabel="All categories"
-          items={options?.event_types}
-          onValue={(value) => set("event_type_id", value)}
-        />
-        <FilterSelect
-          label="Event status"
-          value={filters.event_status}
-          allLabel="All statuses"
-          items={[
-            "DRAFT",
-            "PENDING_APPROVAL",
-            "OPEN",
-            "REJECTED",
-            "COMPLETED",
-            "CANCELLED",
-            "ARCHIVED",
-          ].map((id) => ({ id, label: id.replaceAll("_", " ").toLowerCase() }))}
-          onValue={(value) => set("event_status", value)}
-        />
+        {showContextFilters && (
+          <>
+            <FilterSelect
+              label="Dzongkhag"
+              value={filters.dzongkhag_id}
+              allLabel="All Dzongkhags"
+              items={options?.dzongkhags}
+              onValue={(value) => set("dzongkhag_id", value)}
+            />
+            <FilterSelect
+              label="Organization / Institution"
+              value={filters.organization_id}
+              allLabel="All Organizations / Institutions"
+              items={options?.organizations}
+              onValue={(value) => set("organization_id", value)}
+            />
+            <FilterSelect
+              label="Event category"
+              value={filters.event_type_id}
+              allLabel="All categories"
+              items={options?.event_types}
+              onValue={(value) => set("event_type_id", value)}
+            />
+            <FilterSelect
+              label="Event status"
+              value={filters.event_status}
+              allLabel="All statuses"
+              items={[
+                "DRAFT",
+                "PENDING_APPROVAL",
+                "OPEN",
+                "REJECTED",
+                "COMPLETED",
+                "CANCELLED",
+                "ARCHIVED",
+              ].map((id) => ({
+                id,
+                label: id.replaceAll("_", " ").toLowerCase(),
+              }))}
+              onValue={(value) => set("event_status", value)}
+            />
+          </>
+        )}
         <Button
           variant="outline"
           onClick={() => onChange(defaultReportFilters())}

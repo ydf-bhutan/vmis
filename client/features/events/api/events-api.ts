@@ -738,6 +738,12 @@ export async function saveEventReport(
     )
   ).data
 }
+export async function deleteEventReportDraft(id: string) {
+  await authenticatedApiRequest<void>(
+    `/api/v1/events/${encodeURIComponent(id)}/report`,
+    { method: "DELETE" }
+  )
+}
 export async function downloadEventReportDocument(
   id: string,
   format: "docx" | "pdf" = "docx"

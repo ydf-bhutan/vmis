@@ -44,6 +44,7 @@ import {
   getEventChangeRequest,
   getEventReportAttachmentDownloadUrl,
   downloadEventReportDocument,
+  deleteEventReportDraft,
   issueEventCertificates,
   reviewEvent,
   reviewEventChangeRequest,
@@ -418,7 +419,23 @@ function EventDetailsContent({
       )
     },
   })
-
+  const reportDeleteMutation = useMutation({
+    mutationFn: () => deleteEventReportDraft(eventId),
+    onSuccess: async () => {
+      setReportSummary("")
+      setReportResults("")
+      setReportAdditionalFields({})
+      setReportInitiativeStatus("")
+      setReportBudget({ funds_raised: "", funds_received: "", expenditure: "" })
+      setEvidenceFiles([])
+      toast.success("Report draft deleted.")
+      await queryClient.invalidateQueries({
+        queryKey: eventKeys.report(eventId, currentUser.data?.id ?? "signed-out"),
+      })
+    },
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : "Could not delete the draft."),
+  })
   async function downloadAttachment(fileId: string) {
     const tab = window.open("about:blank", "_blank")
     if (!tab) {
@@ -673,6 +690,8 @@ function EventDetailsContent({
     validateReportImage: validateEventReportImage,
     submitReport,
     saveReportDraft: () => reportMutation.mutate("SAVE_DRAFT"),
+    deleteReportDraft: () => reportDeleteMutation.mutate(),
+    reportDeletePending: reportDeleteMutation.isPending,
     downloadReportAttachment,
     downloadingReportFileId,
     downloadReportDocument,

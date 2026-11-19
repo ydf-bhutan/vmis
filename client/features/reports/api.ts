@@ -8,7 +8,14 @@ import type {
   ReportKind,
   ReportRows,
   ReportsOverview,
+  ConsolidatedPreview,
+  ConsolidatedReport,
+  ConsolidatedReportInput,
+  SystemReport,
+  SystemReportInput,
+  SystemReportListItem,
 } from "./types"
+import type { PaginatedApiResponse } from "@/lib/api/types"
 
 function query(values: Record<string, string | number>) {
   const params = new URLSearchParams()
@@ -48,10 +55,11 @@ export function getReportRows(
 export function exportReportRows(
   kind: ReportKind,
   search: string,
-  filters: ReportFilters
+  filters: ReportFilters,
+  format: "csv" | "xlsx" | "docx" = "csv"
 ) {
   return authenticatedApiBlobRequest(
-    `/api/v1/admin/reports/export/${kind}.csv?${query({ search, sort_order: "desc", ...filters })}`
+    `/api/v1/admin/reports/export/${kind}.${format}?${query({ search, sort_order: "desc", ...filters })}`
   )
 }
 
@@ -66,5 +74,119 @@ export function transitionReport(
       method: "POST",
       body: JSON.stringify({ action, ...(comment ? { comment } : {}) }),
     }
+  )
+}
+
+export async function getConsolidatedPreview(
+  filters: Pick<ReportFilters, "dzongkhag_id" | "date_from" | "date_to">,
+  signal?: AbortSignal
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<ConsolidatedPreview>>(
+      `/api/v1/admin/reports/consolidated/preview?${query(filters)}`,
+      { signal }
+    )
+  ).data
+}
+
+export async function saveConsolidatedReport(
+  input: ConsolidatedReportInput,
+  reportId?: string | null
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<ConsolidatedReport>>(
+      reportId
+        ? `/api/v1/admin/reports/consolidated/${encodeURIComponent(reportId)}`
+        : "/api/v1/admin/reports/consolidated",
+      { method: reportId ? "PUT" : "POST", body: JSON.stringify(input) }
+    )
+  ).data
+}
+
+export async function getConsolidatedReport(
+  reportId: string,
+  signal?: AbortSignal
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<ConsolidatedReport>>(
+      `/api/v1/admin/reports/consolidated/${encodeURIComponent(reportId)}`,
+      { signal }
+    )
+  ).data
+}
+
+export function deleteConsolidatedReport(reportId: string) {
+  return authenticatedApiRequest(
+    `/api/v1/admin/reports/consolidated/${encodeURIComponent(reportId)}`,
+    { method: "DELETE" }
+  )
+}
+
+export function transitionConsolidatedReport(
+  reportId: string,
+  action: "APPROVE" | "RETURN",
+  comment?: string
+) {
+  return authenticatedApiRequest(
+    `/api/v1/admin/reports/consolidated/${encodeURIComponent(reportId)}/transition`,
+    {
+      method: "POST",
+      body: JSON.stringify({ action, ...(comment ? { comment } : {}) }),
+    }
+  )
+}
+
+export function getSystemReports(
+  page: number,
+  pageSize: number,
+  search: string,
+  filters: ReportFilters,
+  signal?: AbortSignal
+) {
+  return authenticatedApiRequest<PaginatedApiResponse<SystemReportListItem>>(
+    `/api/v1/admin/reports/system?${query({ page, page_size: pageSize, search, date_from: filters.date_from, date_to: filters.date_to })}`,
+    { signal }
+  )
+}
+
+export async function saveSystemReport(
+  input: SystemReportInput,
+  reportId?: string
+) {
+  return (
+    await authenticatedApiRequest<ApiResponse<SystemReport>>(
+      reportId
+        ? `/api/v1/admin/reports/system/${encodeURIComponent(reportId)}`
+        : "/api/v1/admin/reports/system",
+      { method: reportId ? "PUT" : "POST", body: JSON.stringify(input) }
+    )
+  ).data
+}
+
+export async function getSystemReport(reportId: string, signal?: AbortSignal) {
+  return (
+    await authenticatedApiRequest<ApiResponse<SystemReport>>(
+      `/api/v1/admin/reports/system/${encodeURIComponent(reportId)}`,
+      { signal }
+    )
+  ).data
+}
+
+export function deleteSystemReport(reportId: string) {
+  return authenticatedApiRequest(
+    `/api/v1/admin/reports/system/${encodeURIComponent(reportId)}`,
+    { method: "DELETE" }
+  )
+}
+
+export function exportSystemReportXlsx(reportId: string) {
+  return authenticatedApiBlobRequest(
+    `/api/v1/admin/reports/system/${encodeURIComponent(reportId)}/export.xlsx`
+  )
+}
+
+export function exportSystemReportDocx(reportId: string) {
+  return authenticatedApiBlobRequest(
+    `/api/v1/admin/reports/system/${encodeURIComponent(reportId)}/export.docx`
   )
 }
