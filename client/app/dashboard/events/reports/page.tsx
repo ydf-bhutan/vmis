@@ -1,5 +1,5 @@
-import { EventReportsPage } from "@/features/events/pages/event-reports-page"
+import { redirect } from "next/navigation"
 
 export default function Page() {
-  return <EventReportsPage />
+  redirect("/dashboard/reports/events")
 }

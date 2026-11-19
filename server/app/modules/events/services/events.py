@@ -23,7 +23,7 @@ from openpyxl.utils.exceptions import (
     InvalidFileException,  # type: ignore[import-untyped]
 )
 from PIL import Image, ImageDraw
-from sqlalchemy import delete, distinct, func, or_, select
+from sqlalchemy import delete, distinct, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -123,6 +123,7 @@ from app.modules.locations.models.location_type import LocationType
 from app.modules.notifications.models import NotificationMessage
 from app.modules.notifications.schemas import NotificationSend
 from app.modules.notifications.services.notifications import NotificationService
+from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.organizations.models.organization import Organization
 from app.modules.organizations.models.organization_type import OrganizationType
@@ -2349,6 +2350,9 @@ def event_report_read(report: EventReport) -> EventReportRead:
             "expenditure": report.expenditure,
             "balance": report.funds_raised + report.funds_received - report.expenditure,
             "submitted_at": report.submitted_at,
+            "status": report.status,
+            "workflow_stage": report.workflow_stage,
+            "review_comment": report.review_comment,
             "attachments": [
                 {
                     "id": link.file.id,
@@ -3027,7 +3031,17 @@ async def save_event_report(
     if not completed:
         raise HTTPException(409, "The event report is available after completion")
 
+    from app.modules.onboarding.services.common import active_roles
+
+    roles = await active_roles(db, actor_id)
+    await _require_event_report_contributor_scope(db, event_id, actor_id, roles)
+
     report = await repo.get_event_report(db, event_id)
+    if report is not None and report.status in {"SUBMITTED", "APPROVED"}:
+        raise HTTPException(
+            409,
+            "A submitted report cannot be changed unless it is returned",
+        )
     current_file_ids = (
         {link.file_id for link in report.attachments} if report else set()
     )
@@ -3090,6 +3104,14 @@ async def save_event_report(
             funds_received=data.funds_received,
             expenditure=data.expenditure,
             submitted_at=now,
+            status="DRAFT" if data.workflow_action == "SAVE_DRAFT" else "SUBMITTED",
+            workflow_stage=(
+                "DRAFT"
+                if data.workflow_action == "SAVE_DRAFT"
+                else "DZONGKHAG_REVIEW"
+                if "CLUSTER_COORDINATOR" in roles and "ADMIN" not in roles
+                else "ADMIN_REVIEW"
+            ),
             attachments=[],
         )
         db.add(report)
@@ -3115,6 +3137,20 @@ async def save_event_report(
         report.funds_received = data.funds_received
         report.expenditure = data.expenditure
         report.submitted_at = now
+        if data.workflow_action == "SAVE_DRAFT":
+            report.status = "DRAFT"
+            report.workflow_stage = "DRAFT"
+        else:
+            report.status = "SUBMITTED"
+            report.workflow_stage = report.returned_from_stage or (
+                "DZONGKHAG_REVIEW"
+                if "CLUSTER_COORDINATOR" in roles and "ADMIN" not in roles
+                else "ADMIN_REVIEW"
+            )
+            report.returned_from_stage = None
+            report.review_comment = None
+            report.reviewed_by_user_id = None
+            report.reviewed_at = None
         requested_file_ids = set(data.attachment_file_ids)
         report.attachments[:] = [
             link for link in report.attachments if link.file_id in requested_file_ids
@@ -3132,6 +3168,49 @@ async def save_event_report(
     saved = await repo.get_event_report(db, event_id)
     assert saved is not None
     return event_report_read(saved)
+
+
+async def delete_event_report_draft(
+    db: AsyncSession, event_id: uuid.UUID, actor: WorkflowActor
+) -> None:
+    event = await get_event(db, event_id, lock=True)
+    if event is None or event.created_by_user_id != actor.user_id:
+        raise HTTPException(404, "Event report not found")
+    await _require_event_report_contributor_scope(
+        db, event_id, actor.user_id, set(actor.roles)
+    )
+    report = await repo.get_event_report(db, event_id)
+    if report is None:
+        raise HTTPException(404, "Event report not found")
+    if report.submitted_by_user_id != actor.user_id:
+        raise HTTPException(404, "Event report not found")
+    if report.status != "DRAFT":
+        raise HTTPException(409, "Only a draft report can be deleted")
+    async with mutation(db):
+        await db.delete(report)
+        await emit(db, actor, "event_report", report.id, "delete_draft")
+
+
+async def _require_event_report_contributor_scope(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    roles: set[str],
+) -> None:
+    if "ADMIN" in roles:
+        return
+    if "CLUSTER_COORDINATOR" not in roles:
+        raise HTTPException(403, "An active Cluster Coordinator role is required")
+    assigned = await db.scalar(
+        select(
+            exists().where(
+                EventOrganization.event_id == event_id,
+                EventOrganization.organization_id.in_(organization_scope(actor_id)),
+            )
+        )
+    )
+    if not assigned:
+        raise HTTPException(404, "Event report not found")
 
 
 async def get_submission_policy(

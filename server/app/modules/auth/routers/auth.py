@@ -23,7 +23,11 @@ from app.modules.auth.services.verification_session import (
     VERIFICATION_COOKIE_NAME,
     VERIFICATION_SECONDS,
 )
-from app.modules.onboarding.services.common import WorkflowActor, get_actor
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    active_roles,
+    get_actor,
+)
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
 from app.modules.users.models import User, UserProfile
@@ -186,7 +190,10 @@ async def me_endpoint(
     permissions = await get_user_permission_codes(session, user.id)
     response.headers["Cache-Control"] = "no-store"
     current_user = current_identity(
-        user, await session.get(UserProfile, user.id), permissions
+        user,
+        await session.get(UserProfile, user.id),
+        permissions,
+        await active_roles(session, user.id),
     )
     return ApiResponse[CurrentUserRead](
         message="Current user retrieved successfully",

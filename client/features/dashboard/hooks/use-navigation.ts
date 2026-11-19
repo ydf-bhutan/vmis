@@ -21,8 +21,9 @@ export function useNavigation() {
   const permissions = new Set(access.isError ? [] : access.permissions)
   const membershipReview =
     directory.data?.policies.membership_requires_verification === true
+  const roleCodes = new Set(user.data?.role_codes ?? [])
   const visible = (item: Parameters<typeof navigationItemVisible>[0]) =>
-    navigationItemVisible(item, permissions, membershipReview)
+    navigationItemVisible(item, permissions, membershipReview, roleCodes)
   const groups = navigationGroups
     .map((group) => ({
       ...group,

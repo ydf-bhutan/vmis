@@ -227,6 +227,7 @@ ROLE_PERMISSIONS.update(
             "events.create",
             "events.update",
             "events.publish",
+            "reports.read",
         },
         "DZONGKHAG_COORDINATOR": OWN_FILE_PERMISSIONS
         | SCOPED_CONSENT_PERMISSIONS

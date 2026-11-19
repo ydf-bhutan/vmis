@@ -15,10 +15,18 @@ from PIL import Image
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.modules.coordinators.models.area_assignment import (
+    AdministrativeAreaCoordinatorAssignment,
+)
+from app.modules.coordinators.models.organization_assignment import (
+    OrganizationCoordinatorAssignment,
+)
 from app.modules.event_types.models import EventType
 from app.modules.events.models import (
     Event,
     EventCertificateTemplateAsset,
+    EventDzongkhag,
+    EventOrganization,
     EventRegistration,
     EventSession,
     EventSessionAttendance,
@@ -152,6 +160,227 @@ async def test_shortlist_owner_scope_and_membership(events):
     assert any(
         item["id"] == row["id"] and item["volunteer_count"] == 1 for item in listed
     )
+async def test_cluster_dzongkhag_admin_report_handoff(events):
+    w = events
+    db = w["db"]
+    cluster_id = w["users"]["other_volunteer"]
+    dzongkhag_id = w["users"]["other_applicant"]
+    cluster_role = await db.scalar(
+        select(Role).where(Role.code == "CLUSTER_COORDINATOR")
+    )
+    dzongkhag_role = await db.scalar(
+        select(Role).where(Role.code == "DZONGKHAG_COORDINATOR")
+    )
+    db.add_all(
+        [
+            UserRole(user_id=cluster_id, role_id=cluster_role.id),
+            UserRole(user_id=dzongkhag_id, role_id=dzongkhag_role.id),
+            OrganizationCoordinatorAssignment(
+                user_id=cluster_id,
+                organization_id=uuid.UUID((await flows.organization(w))["id"]),
+                started_at=datetime.now(UTC),
+                assigned_by_user_id=w["users"]["admin"],
+                source="ADMIN_MANUAL",
+            ),
+            AdministrativeAreaCoordinatorAssignment(
+                user_id=dzongkhag_id,
+                administrative_area_id=uuid.UUID(w["area"]),
+                started_at=datetime.now(UTC),
+                assigned_by_user_id=w["users"]["admin"],
+                source="ADMIN_MANUAL",
+            ),
+        ]
+    )
+    await db.flush()
+    assignment = await db.scalar(
+        select(OrganizationCoordinatorAssignment).where(
+            OrganizationCoordinatorAssignment.user_id == cluster_id
+        )
+    )
+    published = await published_event(w)
+    event = await db.get(Event, uuid.UUID(published["id"]))
+    now = datetime.now(UTC)
+    event.created_by_user_id = cluster_id
+    event.start_at = now - timedelta(days=1)
+    event.end_at = now - timedelta(hours=1)
+    event.registration_closes_at = now - timedelta(days=2)
+    event.completed_at = now
+    event.status = "COMPLETED"
+    db.add_all(
+        [
+            EventOrganization(
+                event_id=event.id, organization_id=assignment.organization_id
+            ),
+            EventDzongkhag(event_id=event.id, dzongkhag_id=uuid.UUID(w["area"])),
+            EventRegistration(
+                event_id=event.id, volunteer_user_id=w["users"]["volunteer"]
+            ),
+        ]
+    )
+    await db.commit()
+    school_rows = await flows.call(
+        w,
+        "GET",
+        "/admin/reports/schools?search=Workflow+Organization",
+    )
+    assert any(row["primary"] == "Workflow Organization" for row in school_rows)
+    period_filter = event.start_at.date().isoformat()
+    school_overview = await flows.call(
+        w,
+        "GET",
+        f"/admin/reports/overview?date_from={period_filter}&date_to={period_filter}",
+    )
+    assert any(
+        row["label"] == "Workflow Organization" and row["value"] == 0
+        for row in school_overview["school_attendance_rates"]
+    )
+    school_docx = await w["client"].get(
+        "/api/v1/admin/reports/export/schools.docx?search=Workflow+Organization",
+        headers=w["headers"]["admin"],
+    )
+    assert school_docx.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(school_docx.content)) as document:
+        assert b"Workflow Organization" in document.read("word/document.xml")
+    draft = await flows.call(
+        w,
+        "PUT",
+        f"/events/{event.id}/report",
+        {
+            "event_summary": "Draft for review.",
+            "results_challenges": "Draft outcome notes.",
+            "workflow_action": "SAVE_DRAFT",
+        },
+        as_user="other_volunteer",
+    )
+    assert draft["status"] == "DRAFT"
+    deleted_draft = await w["client"].delete(
+        f"/api/v1/events/{event.id}/report",
+        headers=w["headers"]["other_volunteer"],
+    )
+    assert deleted_draft.status_code == 204
+    report = await flows.call(
+        w,
+        "PUT",
+        f"/events/{event.id}/report",
+        {
+            "event_summary": "Delivered the activity.",
+            "results_challenges": "Participants completed the activity.",
+        },
+        as_user="other_volunteer",
+    )
+    assert report["status"] == "SUBMITTED"
+    assert report["workflow_stage"] == "DZONGKHAG_REVIEW"
+    transition_path = f"/admin/reports/{report['id']}/transition"
+    returned = await flows.call(
+        w,
+        "POST",
+        transition_path,
+        {"action": "RETURN", "comment": "Add the outcome evidence."},
+        as_user="other_applicant",
+    )
+    assert returned["status"] == "RETURNED"
+    await flows.call(
+        w,
+        "PUT",
+        f"/events/{event.id}/report",
+        {
+            "event_summary": "Delivered the activity.",
+            "results_challenges": "Participants completed the activity with verified attendance.",
+        },
+        as_user="other_volunteer",
+    )
+    await flows.call(
+        w,
+        "POST",
+        transition_path,
+        {"action": "FORWARD"},
+        as_user="other_applicant",
+    )
+    returned_again = await flows.call(
+        w,
+        "POST",
+        transition_path,
+        {"action": "RETURN", "comment": "Clarify the final outcome."},
+    )
+    assert returned_again["status"] == "RETURNED"
+    await flows.call(
+        w,
+        "PUT",
+        f"/events/{event.id}/report",
+        {
+            "event_summary": "Delivered the activity.",
+            "results_challenges": "The final outcome was documented and checked.",
+        },
+        as_user="other_volunteer",
+    )
+    approved = await flows.call(
+        w,
+        "POST",
+        transition_path,
+        {"action": "APPROVE"},
+    )
+    assert approved["status"] == "APPROVED"
+
+    period = event.start_at.date().isoformat()
+    preview = await flows.call(
+        w,
+        "GET",
+        f"/admin/reports/consolidated/preview?dzongkhag_id={w['area']}&date_from={period}&date_to={period}",
+        as_user="other_applicant",
+    )
+    assert preview["stats"]["source_reports"] == 1
+    consolidated = await flows.call(
+        w,
+        "POST",
+        "/admin/reports/consolidated",
+        {
+            "dzongkhag_id": w["area"],
+            "title": "Thimphu monthly report",
+            "date_from": period,
+            "date_to": period,
+            "activities": "Schools completed the activity.",
+            "achievements": "The outcomes were documented.",
+            "challenges": "No unresolved challenges recorded.",
+            "recommendations": "Continue tracking participation.",
+            "remarks": "Based on accepted Cluster report submissions.",
+            "workflow_action": "SUBMIT",
+        },
+        as_user="other_applicant",
+    )
+    assert consolidated["status"] == "SUBMITTED"
+    reviewed = await flows.call(
+        w,
+        "POST",
+        f"/admin/reports/consolidated/{consolidated['id']}/transition",
+        {"action": "RETURN", "comment": "Add an improvement action."},
+    )
+    assert reviewed["status"] == "RETURNED"
+    corrected = await flows.call(
+        w,
+        "PUT",
+        f"/admin/reports/consolidated/{consolidated['id']}",
+        {
+            "dzongkhag_id": w["area"],
+            "title": "Thimphu monthly report",
+            "date_from": period,
+            "date_to": period,
+            "activities": "Schools completed the activity.",
+            "achievements": "The outcomes were documented.",
+            "challenges": "No unresolved challenges recorded.",
+            "recommendations": "Track attendance and provide follow-up support.",
+            "remarks": "Corrected after Administrator feedback.",
+            "workflow_action": "SUBMIT",
+        },
+        as_user="other_applicant",
+    )
+    assert corrected["status"] == "SUBMITTED"
+    accepted = await flows.call(
+        w,
+        "POST",
+        f"/admin/reports/consolidated/{consolidated['id']}/transition",
+        {"action": "APPROVE"},
+    )
+    assert accepted["status"] == "APPROVED"
 
 
 async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
@@ -302,6 +531,58 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
             EventCertificate.registration_id == registration.id
         )
     )
+    skills = await flows.call(
+        w,
+        "GET",
+        f"/admin/reports/skills?date_from={now.date().isoformat()}&date_to={now.date().isoformat()}",
+    )
+    assert any(row["id"] == str(issued.id) for row in skills)
+    overview = await flows.call(
+        w,
+        "GET",
+        f"/admin/reports/overview?date_from={now.date().isoformat()}&date_to={now.date().isoformat()}",
+    )
+    assert "verified_achievements" in overview
+    assert "verified_achievement_trends" in overview
+    assert "school_attendance_rates" in overview
+    report = await flows.call(
+        w,
+        "POST",
+        "/admin/reports/system",
+        {
+            "title": "Integration system report",
+            "period": "monthly",
+            "date_from": now.date().isoformat(),
+            "date_to": now.date().isoformat(),
+            "conclusions": "The event generated one issued certificate.",
+        },
+        expected=200,
+    )
+    docx = await w["client"].get(
+        f"/api/v1/admin/reports/system/{report['id']}/export.docx",
+        headers=w["headers"]["admin"],
+    )
+    assert docx.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(docx.content)) as document:
+        assert b"Integration system report" in document.read("word/document.xml")
+    updated = await flows.call(
+        w,
+        "PUT",
+        f"/admin/reports/system/{report['id']}",
+        {
+            "title": "Updated system report",
+            "period": "monthly",
+            "date_from": now.date().isoformat(),
+            "date_to": now.date().isoformat(),
+            "conclusions": "Analysis updated using the source records.",
+        },
+    )
+    assert updated["title"] == "Updated system report"
+    removed = await w["client"].delete(
+        f"/api/v1/admin/reports/system/{report['id']}",
+        headers=w["headers"]["admin"],
+    )
+    assert removed.status_code == 204
     with pytest.raises(IntegrityError, match="fk_certificate_registration_identity"):
         async with db.begin_nested():
             await db.execute(

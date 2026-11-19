@@ -172,4 +172,67 @@ describe("workspace navigation", () => {
     })
     expect(personalizeItem(item, new Set(["testimonials.read_all"]))).toBe(item)
   })
+
+  it("shows the role-specific report pages between communication and administration", () => {
+    const reportIndex = navigationGroups.findIndex(
+      (group) => group.id === "reports"
+    )
+    expect(navigationGroups[reportIndex - 1].id).toBe("communication")
+    expect(navigationGroups[reportIndex + 1].id).toBe("administration")
+    const itemsFor = (role: string) =>
+      navigationGroups[reportIndex].items
+        .filter((item) =>
+          navigationItemVisible(
+            item,
+            new Set(["reports.read"]),
+            false,
+            new Set([role])
+          )
+        )
+        .map((item) => item.label)
+
+    expect(itemsFor("ADMIN")).toEqual([
+      "Reports Overview",
+      "Volunteer Reports",
+      "Event & Activity Reports",
+      "School & Institution Reports",
+      "Skills & Achievements",
+      "Cluster & Dzongkhag Reports",
+      "System Reports",
+    ])
+    expect(itemsFor("DZONGKHAG_COORDINATOR")).toEqual([
+      "Reports Overview",
+      "Volunteer Reports",
+      "Event & Activity Reports",
+      "School Reports",
+      "Skills & Achievements",
+      "Cluster Reports",
+      "My Reports",
+    ])
+    expect(itemsFor("CLUSTER_COORDINATOR")).toEqual([
+      "Reports Overview",
+      "Volunteer Reports",
+      "Event & Activity Reports",
+      "School Reports",
+      "Skills & Achievements",
+      "My Reports",
+    ])
+    expect(itemsFor("VOLUNTEER")).toEqual([])
+  })
+
+  it("uses the most privileged reports menu for multi-role accounts", () => {
+    const reportItems = navigationGroups.find(
+      (group) => group.id === "reports"
+    )!.items
+    const visible = reportItems.filter((item) =>
+      navigationItemVisible(
+        item,
+        new Set(["reports.read"]),
+        false,
+        new Set(["ADMIN", "CLUSTER_COORDINATOR"])
+      )
+    )
+    expect(visible).toHaveLength(7)
+    expect(visible.every((item) => item.reportRole === "ADMIN")).toBe(true)
+  })
 })

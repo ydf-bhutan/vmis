@@ -13,4 +13,5 @@ export type User = {
   avatar_file_id?: string | null
   status: UserStatus
   permissions: PermissionCode[]
+  role_codes?: string[]
 }

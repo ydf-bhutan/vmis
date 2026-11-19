@@ -327,8 +327,8 @@
       "description": "View operational reports.",
       "module": "reports",
       "module_name": "Reports",
-      "category": "Unavailable features",
-      "active": false,
+      "category": "Organization & Administration",
+      "active": true,
       "risk": "standard"
     },
     {
@@ -3098,6 +3098,15 @@
       ],
       "description": "Review service hours within your authorized event scope.",
       "risk": "sensitive"
+    },
+    {
+      "id": "reports.view",
+      "name": "View reports",
+      "codes": [
+        "reports.read"
+      ],
+      "description": "View operational reports within the user's assigned reporting scope.",
+      "risk": "standard"
     }
   ]
 }
