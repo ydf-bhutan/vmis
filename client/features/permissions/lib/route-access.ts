@@ -37,6 +37,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "organization-requests": ["", ":id"],
   "coordinator-applications": ["", ":id"],
   volunteers: ["", ":id"],
+  "volunteer-shortlisting": ["", "new", ":id", ":id/edit"],
   "volunteer-consents": ["", ":id"],
   "organization-memberships": ["", ":id"],
   "onboarding-settings": [""],
@@ -185,6 +186,7 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
       }
     case "coordinator-applications":
       return { all: ["coordinators.applications.read_all"] }
+    case "volunteer-shortlisting":
     case "volunteers":
       return { any: ["volunteers.read_all", "volunteers.read_scoped"] }
     case "volunteer-consents":
