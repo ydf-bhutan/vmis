@@ -221,7 +221,10 @@ function EventDetailsContent({
   const canSubmitReport = Boolean(
     event &&
     access.can("events.update") &&
-    currentUser.data?.id === event.created_by_user_id
+    currentUser.data?.id === event.created_by_user_id &&
+    (!reportQuery.data ||
+      reportQuery.data.status === "DRAFT" ||
+      reportQuery.data.status === "RETURNED")
   )
   const canEdit =
     event &&
@@ -319,7 +322,7 @@ function EventDetailsContent({
       ),
   })
   const reportMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (workflowAction: "SAVE_DRAFT" | "SUBMIT") => {
       const uploadedIds: string[] = []
       for (const file of evidenceFiles)
         uploadedIds.push(await uploadEventReportImage(file))
@@ -369,9 +372,10 @@ function EventDetailsContent({
           ...(reportQuery.data?.attachments.map((file) => file.id) ?? []),
           ...uploadedIds,
         ],
+        workflow_action: workflowAction,
       })
     },
-    onSuccess: async (saved) => {
+    onSuccess: async (saved, workflowAction) => {
       setReportSummary(saved.event_summary)
       setReportResults(saved.results_challenges)
       setReportAdditionalFields({
@@ -396,7 +400,11 @@ function EventDetailsContent({
       })
       setEvidenceFiles([])
       setReportError("")
-      toast.success("Event report submitted.")
+      toast.success(
+        workflowAction === "SAVE_DRAFT"
+          ? "Report draft saved."
+          : "Event report submitted."
+      )
       await queryClient.invalidateQueries({
         queryKey: eventKeys.report(
           eventId,
@@ -538,7 +546,7 @@ function EventDetailsContent({
       oversizedField
     )
       return
-    reportMutation.mutate()
+    reportMutation.mutate("SUBMIT")
   }
 
   function submitRejection() {
@@ -664,6 +672,7 @@ function EventDetailsContent({
     reportPending: reportMutation.isPending,
     validateReportImage: validateEventReportImage,
     submitReport,
+    saveReportDraft: () => reportMutation.mutate("SAVE_DRAFT"),
     downloadReportAttachment,
     downloadingReportFileId,
     downloadReportDocument,

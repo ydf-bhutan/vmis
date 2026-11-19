@@ -289,6 +289,9 @@ export type EventReportRecord = {
   expenditure: number | string
   balance: number | string
   submitted_at: string
+  status: "DRAFT" | "SUBMITTED" | "RETURNED" | "APPROVED"
+  workflow_stage: string
+  review_comment: string | null
   attachments: EventReportAttachment[]
 }
 export type EventReportListRecord = {
@@ -725,6 +728,7 @@ export async function saveEventReport(
     funds_received: number
     expenditure: number
     attachment_file_ids: string[]
+    workflow_action: "SAVE_DRAFT" | "SUBMIT"
   }
 ) {
   return (

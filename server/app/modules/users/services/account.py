@@ -32,7 +32,9 @@ async def settings_view(
         .all()
     )
     return AccountSettingsRead(
-        account=current_identity(user, profile, set(actor.permissions)),
+        account=current_identity(
+            user, profile, set(actor.permissions), set(actor.roles)
+        ),
         roles=[UserRoleRead.model_validate(role) for role in roles],
         email_verified_at=user.email_verified_at,
         last_login_at=user.last_login_at,

@@ -1,10 +1,14 @@
 # Workspace navigation
 
 The dashboard sidebar groups pages by task: People, Events, Categories & Frameworks,
-Reviews & Requests, Communication and Administration, with Dashboard and Vimo Assistant
+Reviews & Requests, Communication, Reports and Administration, with Dashboard and Vimo Assistant
 always visible as sibling links. Notifications, Vimo and account settings also
 remain available from the header and navigation search.
 Placeholder destinations are not displayed.
+
+Reports is a main sidebar group for Administrators, Dzongkhag Coordinators and
+School/Cluster Coordinators. Its subpages follow the active reporting role, with
+Administrator taking precedence for accounts that hold multiple reporting roles.
 
 The dashboard home reuses permitted sidebar destinations for management shortcuts.
 Personal event discovery and public content do not by themselves make an account a

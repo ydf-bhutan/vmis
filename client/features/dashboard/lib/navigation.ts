@@ -38,6 +38,19 @@ export type NavigationItem = {
   description?: string
   aliases?: readonly string[]
   membershipReview?: boolean
+  reportRole?: ReportingRole
+}
+
+export type ReportingRole =
+  "ADMIN" | "DZONGKHAG_COORDINATOR" | "CLUSTER_COORDINATOR"
+
+export function reportingRole(
+  roleCodes: ReadonlySet<string>
+): ReportingRole | null {
+  if (roleCodes.has("ADMIN")) return "ADMIN"
+  if (roleCodes.has("DZONGKHAG_COORDINATOR")) return "DZONGKHAG_COORDINATOR"
+  if (roleCodes.has("CLUSTER_COORDINATOR")) return "CLUSTER_COORDINATOR"
+  return null
 }
 
 export type NavigationGroup = {
@@ -260,12 +273,6 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["events.read"],
       },
       {
-        label: "Event Reports",
-        href: "/dashboard/events/reports",
-        icon: FileText,
-        permissions: ["events.read"],
-      },
-      {
         label: "Event Calendar",
         href: "/dashboard/event-calendar",
         icon: CalendarDays,
@@ -351,6 +358,118 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/feedback",
         icon: MessageSquareText,
         description: "Submit or analyze overall VMIS feedback.",
+      },
+    ],
+  },
+  {
+    id: "reports",
+    label: "Reports",
+    icon: FileText,
+    items: [
+      {
+        label: "Reports Overview",
+        href: "/dashboard/reports",
+        icon: FileText,
+        permissions: ["reports.read"],
+        reportRole: "ADMIN",
+      },
+      {
+        label: "Dzongkhag Reports",
+        href: "/dashboard/reports/dzongkhags",
+        icon: MapPinned,
+        permissions: ["reports.read"],
+        reportRole: "ADMIN",
+      },
+      {
+        label: "Cluster Reports",
+        href: "/dashboard/reports/clusters",
+        icon: Network,
+        permissions: ["reports.read"],
+        reportRole: "ADMIN",
+      },
+      {
+        label: "Event & Activity Reports",
+        href: "/dashboard/reports/events",
+        icon: CalendarDays,
+        permissions: ["reports.read"],
+        reportRole: "ADMIN",
+      },
+      {
+        label: "Volunteer Participation",
+        href: "/dashboard/reports/volunteers",
+        icon: UserRound,
+        permissions: ["reports.read"],
+        reportRole: "ADMIN",
+      },
+      {
+        label: "Report Submissions",
+        href: "/dashboard/reports/submissions",
+        icon: ClipboardList,
+        permissions: ["reports.read"],
+        reportRole: "ADMIN",
+      },
+      {
+        label: "Consolidated Reports",
+        href: "/dashboard/reports/consolidated",
+        icon: FileText,
+        permissions: ["reports.read"],
+        reportRole: "ADMIN",
+      },
+      {
+        label: "Reports Overview",
+        href: "/dashboard/reports",
+        icon: FileText,
+        permissions: ["reports.read"],
+        reportRole: "DZONGKHAG_COORDINATOR",
+      },
+      {
+        label: "Cluster Reports",
+        href: "/dashboard/reports/clusters",
+        icon: Network,
+        permissions: ["reports.read"],
+        reportRole: "DZONGKHAG_COORDINATOR",
+      },
+      {
+        label: "Event Reports",
+        href: "/dashboard/reports/events",
+        icon: CalendarDays,
+        permissions: ["reports.read"],
+        reportRole: "DZONGKHAG_COORDINATOR",
+      },
+      {
+        label: "Consolidated Reports",
+        href: "/dashboard/reports/consolidated",
+        icon: FileText,
+        permissions: ["reports.read"],
+        reportRole: "DZONGKHAG_COORDINATOR",
+      },
+      {
+        label: "Report Submissions",
+        href: "/dashboard/reports/submissions",
+        icon: ClipboardList,
+        permissions: ["reports.read"],
+        reportRole: "DZONGKHAG_COORDINATOR",
+      },
+      {
+        label: "Reports Overview",
+        href: "/dashboard/reports",
+        icon: FileText,
+        permissions: ["reports.read"],
+        reportRole: "CLUSTER_COORDINATOR",
+      },
+      {
+        label: "Event Reports",
+        href: "/dashboard/reports/events",
+        icon: CalendarDays,
+        permissions: ["reports.read"],
+        reportRole: "CLUSTER_COORDINATOR",
+      },
+      {
+        label: "My Reports",
+        href: "/dashboard/reports/mine",
+        icon: ClipboardList,
+        permissions: ["reports.read"],
+        reportRole: "CLUSTER_COORDINATOR",
       },
     ],
   },
@@ -505,12 +624,14 @@ export function navigationItemActive(pathname: string, item: NavigationItem) {
 export function navigationItemVisible(
   item: NavigationItem,
   permissions: ReadonlySet<string>,
-  membershipReview: boolean
+  membershipReview: boolean,
+  roleCodes: ReadonlySet<string> = new Set()
 ) {
   return (
     (!item.permissions ||
       item.permissions.some((code) => permissions.has(code))) &&
-    (!item.membershipReview || membershipReview)
+    (!item.membershipReview || membershipReview) &&
+    (!item.reportRole || item.reportRole === reportingRole(roleCodes))
   )
 }
 

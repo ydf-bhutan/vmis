@@ -1036,6 +1036,50 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/reports/export/{kind}.csv",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.export_report_rows",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/overview",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.get_overview",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/{kind}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.list_report_rows",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/reports/{report_id}/transition",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.change_report_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/testimonials",
     "authenticated": true,
     "all": [

@@ -410,10 +410,9 @@ class EventAttendanceQrs(BaseModel):
 
 class EventReportInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    event_summary: str = Field(min_length=1, max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
-    results_challenges: str = Field(
-        min_length=1, max_length=EVENT_RICH_TEXT_MARKUP_LIMIT
-    )
+    event_summary: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    results_challenges: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
+    workflow_action: Literal["SAVE_DRAFT", "SUBMIT"] = "SUBMIT"
     activity_partners: str = Field(default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT)
     activity_key_outcomes: str = Field(
         default="", max_length=EVENT_RICH_TEXT_MARKUP_LIMIT
@@ -477,8 +476,9 @@ class EventReportInput(BaseModel):
 
     @model_validator(mode="after")
     def validate_unique_attachments(self):
-        if not visible_text(self.event_summary) or not visible_text(
-            self.results_challenges
+        if self.workflow_action == "SUBMIT" and (
+            not visible_text(self.event_summary)
+            or not visible_text(self.results_challenges)
         ):
             raise ValueError("Enter the event summary and results or challenges")
         if len(self.attachment_file_ids) != len(set(self.attachment_file_ids)):
@@ -517,6 +517,9 @@ class EventReportRead(BaseModel):
     expenditure: Decimal
     balance: Decimal
     submitted_at: datetime
+    status: Literal["DRAFT", "SUBMITTED", "RETURNED", "APPROVED"]
+    workflow_stage: str
+    review_comment: str | None
     attachments: list[EventReportAttachmentRead]
 
 

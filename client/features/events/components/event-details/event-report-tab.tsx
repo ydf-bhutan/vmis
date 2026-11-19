@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import {
@@ -179,6 +180,7 @@ export function EventReportTab({
     evidenceFiles,
     setEvidenceFiles,
     submitReport,
+    saveReportDraft,
     reportPending,
     validateReportImage,
     downloadReportAttachment,
@@ -478,9 +480,21 @@ export function EventReportTab({
               <>
                 {reportQuery.data && (
                   <div className="mb-5 rounded-lg border bg-muted/30 p-4">
-                    <p className="text-sm text-muted-foreground">
-                      Last submitted {formatDate(reportQuery.data.submitted_at)}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge>
+                        {reportQuery.data.status.replaceAll("_", " ")}
+                      </StatusBadge>
+                      <p className="text-sm text-muted-foreground">
+                        Last saved {formatDate(reportQuery.data.submitted_at)}
+                      </p>
+                    </div>
+                    {reportQuery.data.status === "RETURNED" &&
+                      reportQuery.data.review_comment && (
+                        <p className="mt-3 text-sm">
+                          <span className="font-medium">Return reason:</span>{" "}
+                          {reportQuery.data.review_comment}
+                        </p>
+                      )}
                     {reportQuery.data.attachments.length > 0 && (
                       <ul className="mt-3 space-y-2">
                         {reportQuery.data.attachments.map((file) => (
@@ -1025,20 +1039,30 @@ export function EventReportTab({
                           Continue <ArrowRight className="size-4" />
                         </Button>
                       ) : (
-                        <Button
-                          type="submit"
-                          disabled={reportPending}
-                          className="gap-2"
-                        >
-                          {!reportPending && (
-                            <Send aria-hidden="true" className="size-4" />
-                          )}
-                          {reportPending
-                            ? "Submitting…"
-                            : reportQuery.data
-                              ? "Update report"
-                              : "Submit report"}
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={reportPending}
+                            onClick={saveReportDraft}
+                          >
+                            Save draft
+                          </Button>
+                          <Button
+                            type="submit"
+                            disabled={reportPending}
+                            className="gap-2"
+                          >
+                            {!reportPending && (
+                              <Send aria-hidden="true" className="size-4" />
+                            )}
+                            {reportPending
+                              ? "Saving…"
+                              : reportQuery.data?.status === "RETURNED"
+                                ? "Resubmit report"
+                                : "Submit report"}
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </form>

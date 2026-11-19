@@ -1243,6 +1243,9 @@ def event_report_read(report: EventReport) -> EventReportRead:
             "expenditure": report.expenditure,
             "balance": report.funds_raised + report.funds_received - report.expenditure,
             "submitted_at": report.submitted_at,
+            "status": report.status,
+            "workflow_stage": report.workflow_stage,
+            "review_comment": report.review_comment,
             "attachments": [
                 {
                     "id": link.file.id,
@@ -1889,7 +1892,16 @@ async def save_event_report(
     if not completed:
         raise HTTPException(409, "The event report is available after completion")
 
+    from app.modules.onboarding.services.common import active_roles
+
+    roles = await active_roles(db, actor_id)
+
     report = await repo.get_event_report(db, event_id)
+    if report is not None and report.status in {"SUBMITTED", "APPROVED"}:
+        raise HTTPException(
+            409,
+            "A submitted report cannot be changed unless it is returned",
+        )
     current_file_ids = (
         {link.file_id for link in report.attachments} if report else set()
     )
@@ -1952,6 +1964,14 @@ async def save_event_report(
             funds_received=data.funds_received,
             expenditure=data.expenditure,
             submitted_at=now,
+            status="DRAFT" if data.workflow_action == "SAVE_DRAFT" else "SUBMITTED",
+            workflow_stage=(
+                "DRAFT"
+                if data.workflow_action == "SAVE_DRAFT"
+                else "DZONGKHAG_REVIEW"
+                if "CLUSTER_COORDINATOR" in roles and "ADMIN" not in roles
+                else "ADMIN_REVIEW"
+            ),
             attachments=[],
         )
         db.add(report)
@@ -1977,6 +1997,20 @@ async def save_event_report(
         report.funds_received = data.funds_received
         report.expenditure = data.expenditure
         report.submitted_at = now
+        if data.workflow_action == "SAVE_DRAFT":
+            report.status = "DRAFT"
+            report.workflow_stage = "DRAFT"
+        else:
+            report.status = "SUBMITTED"
+            report.workflow_stage = report.returned_from_stage or (
+                "DZONGKHAG_REVIEW"
+                if "CLUSTER_COORDINATOR" in roles and "ADMIN" not in roles
+                else "ADMIN_REVIEW"
+            )
+            report.returned_from_stage = None
+            report.review_comment = None
+            report.reviewed_by_user_id = None
+            report.reviewed_at = None
         requested_file_ids = set(data.attachment_file_ids)
         report.attachments[:] = [
             link for link in report.attachments if link.file_id in requested_file_ids

@@ -5,7 +5,10 @@ from app.modules.users.models import User, UserProfile
 
 
 def current_identity(
-    user: User, profile: UserProfile | None, permissions: set[str]
+    user: User,
+    profile: UserProfile | None,
+    permissions: set[str],
+    role_codes: set[str] | frozenset[str] = frozenset(),
 ) -> CurrentUserRead:
     names = {
         field: getattr(profile, field, None)
@@ -20,6 +23,7 @@ def current_identity(
         username=user.username,
         status=user.status,
         permissions=sorted(permissions),
+        role_codes=sorted(role_codes),
         **names,
         full_name=joined
         or ((profile.full_name or "").strip() if profile else None)
