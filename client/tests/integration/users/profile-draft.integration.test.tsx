@@ -200,6 +200,84 @@ beforeEach(() => {
 })
 
 describe("resumable profile setup tabs", () => {
+  it("shows an existing affiliation without asking the member to join again", async () => {
+    current.membership = {
+      organization_id: organization.id,
+      organization_name: organization.name,
+      status: "ACTIVE",
+    }
+    const user = userEvent.setup()
+    renderWithProviders(<ProfilePage view="complete" />)
+    await screen.findByLabelText(/First name/)
+    await user.click(
+      screen.getByRole("button", { name: "Organization / Institution" })
+    )
+    const section = screen.getByRole("region", {
+      name: "Organization / Institution step",
+    })
+    expect(within(section).getByText(organization.name)).toBeVisible()
+    expect(within(section).getByText("Active membership")).toBeVisible()
+    expect(
+      within(section).queryByLabelText("Message to the reviewer")
+    ).not.toBeInTheDocument()
+    expect(
+      within(section).queryByRole("combobox", {
+        name: "Organization / Institution",
+      })
+    ).not.toBeInTheDocument()
+  })
+  it("offers an independent option even when participation requires affiliation", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ProfilePage view="complete" />)
+    await screen.findByLabelText(/First name/)
+    await user.click(
+      screen.getByRole("button", { name: "Organization / Institution" })
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Continue without an Organization / Institution",
+      })
+    )
+    expect(
+      screen.getByText(/You can complete your profile without an Organization/)
+    ).toBeVisible()
+    expect(
+      screen.getByText(/current participation policy may require/)
+    ).toBeVisible()
+  })
+  it("saves each step as a volunteer advances and includes consent", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ProfilePage view="complete" />)
+    await screen.findByLabelText(/First name/)
+    expect(
+      screen.getByRole("navigation", { name: "Profile completion progress" })
+    ).toHaveTextContent("Consent")
+    await user.click(screen.getByRole("button", { name: "Next" }))
+    await waitFor(() => expect(draft?.step).toBe("organization"))
+    await user.click(screen.getByRole("button", { name: "Next" }))
+    await waitFor(() => expect(draft?.step).toBe("consent"))
+  })
+
+  it("omits consent for a coordinator who is not a volunteer", async () => {
+    current.roles = [
+      {
+        id: "coordinator",
+        code: "CLUSTER_COORDINATOR",
+        name: "Cluster Coordinator",
+      },
+    ]
+    const user = userEvent.setup()
+    renderWithProviders(<ProfilePage view="complete" />)
+    await screen.findByLabelText(/First name/)
+    expect(
+      screen.getByRole("navigation", { name: "Profile completion progress" })
+    ).not.toHaveTextContent("Consent")
+    await user.click(screen.getByRole("button", { name: "Next" }))
+    await waitFor(() => expect(draft?.step).toBe("organization"))
+    await user.click(screen.getByRole("button", { name: "Next" }))
+    await waitFor(() => expect(draft?.step).toBe("review"))
+    expect(screen.queryByText("Guardian consent")).not.toBeInTheDocument()
+  })
   it("retains partial guardian details and the consent tab in a saved draft", async () => {
     current.account = {
       ...current.account,
@@ -218,7 +296,7 @@ describe("resumable profile setup tabs", () => {
     )
     const user = userEvent.setup()
     const view = renderWithProviders(<ProfilePage view="complete" />)
-    await user.click(await screen.findByRole("tab", { name: "Consent" }))
+    await user.click(await screen.findByRole("button", { name: "Consent" }))
     await user.type(
       await screen.findByLabelText(/Parent or guardian name/),
       "Saved guardian"
@@ -234,9 +312,9 @@ describe("resumable profile setup tabs", () => {
     view.unmount()
     renderWithProviders(<ProfilePage view="complete" />)
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Consent" })).toHaveAttribute(
-        "aria-selected",
-        "true"
+      expect(screen.getByRole("button", { name: "Consent" })).toHaveAttribute(
+        "aria-current",
+        "step"
       )
     )
     expect(await screen.findByLabelText(/Parent or guardian name/)).toHaveValue(
@@ -329,9 +407,11 @@ describe("resumable profile setup tabs", () => {
       "12"
     )
     await user.click(
-      screen.getByRole("tab", { name: "Organization / Institution" })
+      screen.getByRole("button", { name: "Organization / Institution" })
     )
-    const organizationPanel = within(screen.getByRole("tabpanel"))
+    const organizationPanel = within(
+      screen.getByRole("region", { name: "Organization / Institution step" })
+    )
     for (const label of [/Country/, /Dzongkhag/, /Gewog/, /Chiwog/])
       expect(organizationPanel.queryByLabelText(label)).not.toBeInTheDocument()
     await user.click(
@@ -343,19 +423,19 @@ describe("resumable profile setup tabs", () => {
       screen.getByLabelText(/Organization \/ Institution name/i),
       "Unfinished school"
     )
-    await user.click(screen.getByRole("tab", { name: "Review" }))
+    await user.click(screen.getByRole("button", { name: "Review" }))
     expect(
       await screen.findByText(
         "Some required details are still missing. You can save this draft now and finish later."
       )
     ).toBeVisible()
-    await user.click(screen.getByRole("tab", { name: /Personal/ }))
+    await user.click(screen.getByRole("button", { name: /Personal/ }))
     expect(firstName).toHaveValue("Updated")
     expect(
       screen.getByLabelText(/Contact number/, { selector: "input" })
     ).toHaveValue("12")
     await user.click(
-      screen.getByRole("tab", { name: "Organization / Institution" })
+      screen.getByRole("button", { name: "Organization / Institution" })
     )
     expect(
       screen.getByLabelText(/Organization \/ Institution name/i)
@@ -381,13 +461,13 @@ describe("resumable profile setup tabs", () => {
     ui.rerender(<ProfilePage view="complete" />)
     await waitFor(() =>
       expect(
-        screen.getByRole("tab", { name: "Organization / Institution" })
-      ).toHaveAttribute("aria-selected", "true")
+        screen.getByRole("button", { name: "Organization / Institution" })
+      ).toHaveAttribute("aria-current", "step")
     )
     expect(
       await screen.findByLabelText(/Organization \/ Institution name/i)
     ).toHaveValue("Unfinished school")
-    await user.click(screen.getByRole("tab", { name: /Personal/ }))
+    await user.click(screen.getByRole("button", { name: /Personal/ }))
     expect(screen.getByLabelText(/First name/)).toHaveValue("Updated")
     expect(screen.getByLabelText(/Date of birth/)).toHaveValue("")
   }, 20_000)
@@ -396,12 +476,12 @@ describe("resumable profile setup tabs", () => {
     finishFailures = 1
     const user = userEvent.setup()
     renderWithProviders(<ProfilePage view="complete" application="cluster" />)
-    await screen.findByRole("tab", { name: "Review" })
-    await user.click(screen.getByRole("tab", { name: "Review" }))
+    await screen.findByRole("button", { name: "Review" })
+    await user.click(screen.getByRole("button", { name: "Review" }))
     await user.click(screen.getByRole("button", { name: "Finish profile" }))
-    expect(screen.getByRole("tab", { name: /Personal/ })).toHaveAttribute(
-      "aria-selected",
-      "true"
+    expect(screen.getByRole("button", { name: /Personal/ })).toHaveAttribute(
+      "aria-current",
+      "step"
     )
     expect(finishes).toEqual([])
     fireEvent.change(screen.getByLabelText(/Date of birth/), {
@@ -414,7 +494,7 @@ describe("resumable profile setup tabs", () => {
       "17123456"
     )
     await user.click(
-      screen.getByRole("tab", { name: "Organization / Institution" })
+      screen.getByRole("button", { name: "Organization / Institution" })
     )
     await user.click(
       screen.getByRole("combobox", { name: "Organization / Institution" })
@@ -422,9 +502,11 @@ describe("resumable profile setup tabs", () => {
     await user.click(
       await screen.findByRole("option", { name: organization.name })
     )
-    await user.click(screen.getByRole("tab", { name: "Review" }))
+    await user.click(screen.getByRole("button", { name: "Review" }))
     expect(
-      within(screen.getByRole("tabpanel")).getByText(organization.name)
+      within(screen.getByRole("region", { name: "Review step" })).getByText(
+        organization.name
+      )
     ).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Finish profile" }))
     expect(
@@ -483,7 +565,7 @@ describe("resumable profile setup tabs", () => {
     renderWithProviders(<ProfilePage view="complete" />)
     const firstName = await screen.findByLabelText(/First name/)
     await user.clear(firstName)
-    await user.click(screen.getByRole("tab", { name: "Review" }))
+    await user.click(screen.getByRole("button", { name: "Review" }))
     await user.click(screen.getByRole("button", { name: "Cancel" }))
     const dialog = await screen.findByRole("alertdialog")
     await user.click(

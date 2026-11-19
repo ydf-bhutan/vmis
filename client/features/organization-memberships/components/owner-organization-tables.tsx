@@ -19,12 +19,154 @@ import {
   membershipLabel,
   organizationDate,
   type OwnMembership,
+  type OwnOrganizationEntry,
 } from "../api/owner-api"
+import { Button } from "@/components/ui/button"
+import { OrganizationLogo } from "@/features/organizations/components/organization-logo"
 
 type Paging = {
   page: number
   totalItems: number
   onPageChange: (page: number) => void
+}
+
+export function OwnOrganizationsTable({
+  rows,
+  hrefFor,
+  onOpen,
+  onAction,
+  editable,
+  ...paging
+}: Paging & {
+  rows: OwnOrganizationEntry[]
+  hrefFor: (id: string) => string
+  onOpen: (id: string) => void
+  onAction: (row: OwnMembership, action: "leave" | "make-primary") => void
+  editable: boolean
+}) {
+  return (
+    <div className="min-w-0 overflow-x-auto rounded-lg border bg-card">
+      <Table
+        aria-label="My Organizations / Institutions"
+        className="min-w-[700px]"
+      >
+        <TableHeader>
+          <TableRow>
+            <TableHead>Organization / Institution</TableHead>
+            <TableHead>Relationship</TableHead>
+            <TableHead>Membership status</TableHead>
+            <TableHead>Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((entry) => {
+            const row = entry.membership
+            const actions = row
+              ? [
+                  { label: "View membership", run: () => onOpen(row.id) },
+                  ...(editable && row.status === "ACTIVE" && !row.is_primary
+                    ? [
+                        {
+                          label: "Make primary",
+                          run: () => onAction(row, "make-primary" as const),
+                        },
+                      ]
+                    : []),
+                  ...(editable &&
+                  ["ACTIVE", "PENDING", "REVISION_REQUIRED"].includes(
+                    row.status
+                  )
+                    ? [
+                        {
+                          label:
+                            row.status === "ACTIVE"
+                              ? "Leave organization / institution"
+                              : "Withdraw request",
+                          run: () => onAction(row, "leave" as const),
+                          destructive: true,
+                        },
+                      ]
+                    : []),
+                ]
+              : []
+            return (
+              <TableRow key={entry.organization_id}>
+                <TableCell className="font-medium">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <OrganizationLogo
+                      fileId={entry.logo_file_id}
+                      path={`/api/v1/organizations/${encodeURIComponent(entry.organization_id)}/logo-url`}
+                      className="size-9 shrink-0"
+                      decorative
+                    />
+                    {row ? (
+                      <Link href={hrefFor(row.id)} className="hover:underline">
+                        {entry.organization_name}
+                      </Link>
+                    ) : (
+                      entry.organization_name
+                    )}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap gap-1.5">
+                    {entry.coordinator && (
+                      <Badge variant="secondary">Coordinator</Badge>
+                    )}
+                    {row && (
+                      <Badge variant="secondary">
+                        {row.status === "ACTIVE"
+                          ? "Member"
+                          : "Membership request"}
+                      </Badge>
+                    )}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  {row ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      <StatusBadge>{membershipLabel(row)}</StatusBadge>
+                      {row.is_primary && row.status === "ACTIVE" && (
+                        <Badge variant="secondary">Primary</Badge>
+                      )}
+                    </div>
+                  ) : (
+                    "—"
+                  )}
+                </TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    {entry.can_manage && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        nativeButton={false}
+                        role="link"
+                        render={
+                          <Link
+                            href={`/dashboard/my-organizations/manage/${encodeURIComponent(entry.organization_id)}`}
+                          />
+                        }
+                      >
+                        Manage
+                      </Button>
+                    )}
+                    {actions.length > 0 && (
+                      <ActionMenu
+                        name={entry.organization_name}
+                        actions={actions}
+                      />
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+      <DataTablePagination {...paging} pageSize={20} />
+    </div>
+  )
 }
 
 export function OwnerMembershipTable({

@@ -5,7 +5,10 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.coordinators.services.scope import require_organization_scope
+from app.modules.coordinators.services.scope import (
+    managed_membership_scope,
+    require_organization_scope,
+)
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -250,6 +253,56 @@ async def review(
             data={
                 "from": previous,
                 "to": row.status,
+                "organization_id": str(row.organization_id),
+            },
+        )
+    return row
+
+
+async def remove_member(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    identifier: uuid.UUID,
+    comment: str,
+    version: int,
+) -> Membership:
+    actor.require("organizations.memberships.review")
+    existing = found(await repo.get(db, Membership, identifier), "Membership")
+    async with mutation(db):
+        await lock_users(db, existing.user_id, actor.user_id)
+        row = found(await repo.get(db, Membership, identifier, lock=True), "Membership")
+        if row.user_id == actor.user_id:
+            raise HTTPException(403, "You cannot remove your own membership")
+        if (
+            await db.scalar(
+                select(Membership.id).where(
+                    Membership.id == identifier, managed_membership_scope(actor)
+                )
+            )
+            is None
+        ):
+            raise HTTPException(404, "Membership not found")
+        if row.version != version:
+            raise HTTPException(
+                409, "This membership changed. Reload it before removing the member."
+            )
+        await active_organization(db, row.organization_id, lock=True)
+        require_comment("REMOVED", comment)
+        html = review_reason(comment)
+        previous = transition(row, "REMOVED", allowed={"ACTIVE"})
+        row.left_at, row.is_primary = now(), False
+        row.version += 1
+        await record_action(db, actor, row, "REMOVED", html)
+        await emit(
+            db,
+            actor,
+            "organization_membership",
+            row.id,
+            "REMOVED",
+            recipient=row.user_id,
+            data={
+                "from": previous,
+                "to": "REMOVED",
                 "organization_id": str(row.organization_id),
             },
         )

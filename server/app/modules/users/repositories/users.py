@@ -122,7 +122,7 @@ async def list_managed_users(
     if scoped_ids is not None:
         statement = statement.where(User.id.in_(scoped_ids))
     if search or dzongkhag is not None or organization is not None:
-        statement = statement.join(UserProfile, UserProfile.user_id == User.id)
+        statement = statement.outerjoin(UserProfile, UserProfile.user_id == User.id)
     if search:
         pattern = (
             "%"
@@ -136,15 +136,13 @@ async def list_managed_users(
         statement = statement.where(
             or_(
                 func.lower(User.email).like(pattern, escape="\\"),
+                func.lower(UserProfile.full_name).like(pattern, escape="\\"),
                 func.lower(
-                    func.coalesce(
-                        UserProfile.full_name,
-                        func.concat_ws(
-                            " ",
-                            UserProfile.first_name,
-                            UserProfile.middle_name,
-                            UserProfile.last_name,
-                        ),
+                    func.concat_ws(
+                        " ",
+                        UserProfile.first_name,
+                        UserProfile.middle_name,
+                        UserProfile.last_name,
                     )
                 ).like(pattern, escape="\\"),
                 func.lower(User.username).like(pattern, escape="\\"),

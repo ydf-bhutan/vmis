@@ -1,12 +1,13 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.coordinators.services.scope import authorized_volunteers as authorized
+from app.modules.coordinators.services.scope import managed_organization_scope
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
@@ -18,6 +19,7 @@ from app.modules.onboarding.services.common import (
 from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
+from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.users.models import User, UserProfile
 from app.modules.users.services.avatars import avatar_download
 from app.modules.volunteers.models import VolunteerProfile
@@ -53,6 +55,7 @@ router = APIRouter(prefix="/api/v1", tags=["Scoped Volunteer directory"])
 )
 async def directory(
     search: str | None = Query(None, max_length=150),
+    organization_id: uuid.UUID | None = None,
     actor: WorkflowActor = Depends(
         require_any_actor_permission("volunteers.read_all", "volunteers.read_scoped")
     ),
@@ -60,10 +63,31 @@ async def directory(
     pagination: PaginationParams = Depends(pagination_params),
 ):
     statement = authorized(actor).outerjoin(UserProfile, UserProfile.user_id == User.id)
+    if organization_id:
+        if "volunteers.read_all" not in actor.permissions and (
+            await db.scalar(
+                select(Organization.id).where(
+                    Organization.id == organization_id,
+                    managed_organization_scope(actor.user_id),
+                )
+            )
+            is None
+        ):
+            raise HTTPException(404, "Organization / Institution not found")
+        statement = statement.where(
+            exists(
+                select(OrganizationMembership.id).where(
+                    OrganizationMembership.user_id == User.id,
+                    OrganizationMembership.organization_id == organization_id,
+                    OrganizationMembership.status == "ACTIVE",
+                )
+            )
+        )
     if search:
         statement = statement.where(
             or_(
                 User.username.icontains(search, autoescape=True),
+                UserProfile.full_name.icontains(search, autoescape=True),
                 func.concat_ws(
                     " ",
                     UserProfile.first_name,
@@ -86,6 +110,7 @@ async def directory(
         "data": [
             VolunteerDirectoryEntry(
                 user_id=u.id,
+                full_name=profiles[u.id].full_name if u.id in profiles else None,
                 avatar_file_id=profiles[u.id].profile_image_file_id
                 if u.id in profiles
                 else None,
@@ -136,6 +161,7 @@ async def detail(
     return {
         "data": VolunteerDirectoryDetail(
             user_id=user.id,
+            full_name=profile.full_name if profile else None,
             avatar_file_id=profile.profile_image_file_id if profile else None,
             username=user.username,
             first_name=profile.first_name if profile else None,

@@ -6,15 +6,15 @@ Volunteers and coordinators manage submissions at **My Skills & Achievements**
 (`/dashboard/my-skills-achievements`). Skills come from the active administrator
 Skills catalog under Categories & Frameworks. Each submission requires a private
 PDF certificate or supporting document, up to 10 MiB. Achievements also require a
-category, title, issuer and date; descriptions are optional. A skill's displayed
+category and title. Issuer, date and description are optional for both skills and
+achievements. A skill's displayed
 title comes from the catalog, never from an owner-supplied claim name.
 
 My profile and authorized staff portfolio views show **approved entries and entries published when verification is not required**. The latter are explicitly marked as not reviewed; pending, returned, rejected and withdrawn entries stay off the profile.
 The profile links to the workspace for adding evidence and following feedback.
-Experience/interests editing cannot add skills. The old free-text skills input
+Experience editing cannot add skills. The old free-text skills input
 is rejected by the API, and the former JSON skills column is removed by migration
 `20261102_0064`. This development migration does not endorse or migrate old claims.
-Interests remain informal profile information.
 
 ## Review and routing
 
@@ -111,6 +111,8 @@ Owner list/create/detail live under `/api/v1/me/portfolio-records`; resubmit use
 `/api/v1/portfolio-records`; `POST /{id}/decision` accepts version, action and optional
 approval/required return/rejection feedback. Catalog options are owner-authenticated
 and paginated for skills; category options include the owner's usage.
+Staff can retrieve an applicant avatar through `GET /{id}/avatar-url`; the
+submission's current read scope is checked before the private avatar URL is issued.
 `/api/v1/achievement-categories` supports bounded list/create, detail and update.
 
 Relevant checks are the backend integration suite
@@ -123,7 +125,7 @@ Apply the migration to the intended application environment before using the new
 
 ## Administrator verification settings
 
-**Administration -> Skills & Achievement Verification** opens
+**Settings -> Skills & Achievement Verification** opens
 `/dashboard/portfolio-review-settings`. Skills and achievements have independent
 **Require verification** switches and reviewer destinations:
 

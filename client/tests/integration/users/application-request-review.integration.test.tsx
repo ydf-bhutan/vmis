@@ -2,13 +2,19 @@ import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { CoordinatorApplicationDetails } from "@/features/coordinators/pages/coordinator-applications-page"
+import {
+  CoordinatorApplicationDetails,
+  CoordinatorApplicationsPage,
+} from "@/features/coordinators/pages/coordinator-applications-page"
 import { OrganizationRequestDetails } from "@/features/organization-requests/pages/organization-requests-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useParams: () => ({}),
+}))
 const origin = "https://api.vmis.test/api/v1"
 const date = "2026-11-01T06:00:00Z"
 type Kind = "coordinator" | "organization"
@@ -38,6 +44,7 @@ let reason: string | null
 let writes: { path: string; body: Record<string, unknown> }[]
 let requestReads: number
 let documentReads: number
+let documentQueries: string[]
 const paged = (data: unknown[]) => ({
   data,
   meta: {
@@ -112,6 +119,7 @@ beforeEach(() => {
   status = "PENDING"
   reason = null
   requestReads = documentReads = 0
+  documentQueries = []
   writes = []
   server.use(
     http.get(`${origin}/auth/me`, () =>
@@ -149,6 +157,11 @@ beforeEach(() => {
         data: { id: "organization", name: "Community School" },
       })
     ),
+    http.get(`${origin}/organizations/:id`, () =>
+      HttpResponse.json({
+        data: { id: "organization", name: "Community School" },
+      })
+    ),
     http.get(`${origin}/admin/organizations`, () =>
       HttpResponse.json(paged([{ id: "existing", name: "Existing School" }]))
     ),
@@ -160,12 +173,16 @@ beforeEach(() => {
     http.get(`${origin}/admin/coordinator-applications/:id`, () =>
       HttpResponse.json({ data: applicationRecord() })
     ),
+    http.get(`${origin}/admin/coordinator-applications`, () =>
+      HttpResponse.json(paged([applicationRecord()]))
+    ),
     http.get(`${origin}/admin/organization-registration-requests/:id`, () => {
       requestReads++
       return HttpResponse.json({ data: requestRecord() })
     }),
-    http.get(`${origin}/:family/:id/supporting-document-url`, () => {
+    http.get(`${origin}/:family/:id/supporting-document-url`, ({ request }) => {
       documentReads++
+      documentQueries.push(new URL(request.url).search)
       return HttpResponse.json({
         data: { download_url: "https://storage.vmis.test/document.pdf" },
       })
@@ -238,7 +255,7 @@ describe.each<Kind>(["coordinator", "organization"])(
       ).toBeVisible()
       await user.click(historyTrigger)
       expect(screen.getByRole("list")).toBeVisible()
-      expect(documentReads).toBe(0)
+      if (kind === "organization") expect(documentReads).toBe(0)
     })
 
     it.each(["approve", "request-revision", "reject"])(
@@ -364,6 +381,38 @@ describe.each<Kind>(["coordinator", "organization"])(
     })
   }
 )
+
+describe("coordinator document previews", () => {
+  it("previews both documents within the review page", async () => {
+    const user = userEvent.setup()
+    renderReview("coordinator")
+    const first = await screen.findByTitle("Expression of interest preview")
+    expect(first).toHaveAttribute("referrerpolicy", "no-referrer")
+    expect(first).toHaveAttribute(
+      "src",
+      expect.stringContaining("storage.vmis.test")
+    )
+    await user.click(screen.getByRole("button", { name: "Select document" }))
+    await user.click(
+      await screen.findByRole("menuitem", { name: "PSEA certificate" })
+    )
+    expect(await screen.findByTitle("PSEA certificate preview")).toBeVisible()
+    expect(documentReads).toBeGreaterThanOrEqual(2)
+    expect(documentQueries).toContain("?preview=true")
+    expect(documentQueries).toContain("?document_kind=psea&preview=true")
+  })
+})
+
+it("shows useful coordinator list details without the application statement", async () => {
+  renderWithProviders(<CoordinatorApplicationsPage />)
+  const table = await screen.findByRole("table")
+  expect(await within(table).findByText("Pema Wangmo")).toBeVisible()
+  expect(await within(table).findByText("Community School")).toBeVisible()
+  expect(within(table).getByText("Cluster Coordinator")).toBeVisible()
+  expect(
+    within(table).queryByText("Help volunteers in my community")
+  ).not.toBeInTheDocument()
+})
 
 it("keeps coordinator self-review unavailable", async () => {
   applicantId = "reviewer"

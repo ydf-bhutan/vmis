@@ -30,6 +30,7 @@ from app.modules.portfolio_records.schemas import (
 )
 from app.modules.skills.models import Skill
 from app.modules.skills.schemas.named_catalog import SkillRead
+from app.modules.users.services.avatars import avatar_download
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -313,6 +314,25 @@ async def decision(
 ):
     row = await services.decide(db, actor, identifier, data)
     return {"data": (await repo.read_rows(db, [row], actor, detail=True))[0]}
+
+
+@router.get(
+    "/portfolio-records/{identifier}/avatar-url",
+    response_model=ApiResponse[DownloadResponse | None],
+)
+async def staff_avatar(
+    identifier: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
+):
+    row = found(
+        await db.scalar(
+            repo.visible(actor, owner=False).where(Record.id == identifier)
+        ),
+        "Submission",
+    )
+    return {"data": await avatar_download(files, actor, user_id=row.user_id)}
 
 
 @router.get(

@@ -144,7 +144,7 @@ async def test_active_coordinator_assignment_must_be_ended_before_deletion(delet
     await w["db"].commit()
     result = await remove(w, expected=409)
     assert "coordinator assignments" in result.json()["detail"]
-    assignment.is_active = assignment.is_primary = False
+    assignment.is_active = False
     assignment.ended_at = now()
     await w["db"].commit()
     await remove(w)

@@ -107,11 +107,6 @@ class PersonalProfileResponse(Input):
     bio: str | None
 
 
-Skill = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
-]
-
-
 class VolunteerProfileUpdate(PatchInput):
     nullable_fields: ClassVar[frozenset[str]] = frozenset(
         {
@@ -123,7 +118,6 @@ class VolunteerProfileUpdate(PatchInput):
         }
     )
     qualification_id: uuid.UUID | None = None
-    interests: list[Skill] | None = Field(None, max_length=50)
     education_details: str | None = Field(None, max_length=2000)
     motivation: str | None = Field(None, max_length=2000)
     volunteer_term: str | None = Field(None, min_length=1, max_length=150)
@@ -135,7 +129,6 @@ class VolunteerProfileResponse(Read):
     qualification: str | None
     user_id: uuid.UUID
     skills: list[str]
-    interests: list[str]
     education_details: str | None
     motivation: str | None
     volunteer_term: str | None
@@ -198,6 +191,7 @@ class ConsentResponse(ConsentSummary):
 
 
 class VolunteerDirectoryEntry(Input):
+    full_name: str | None = None
     avatar_file_id: uuid.UUID | None = None
     user_id: uuid.UUID
     username: str

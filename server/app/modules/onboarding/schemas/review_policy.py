@@ -14,8 +14,10 @@ class ReviewPolicyValues(Input):
 
 
 class ReviewPolicyUpdate(ReviewPolicyValues):
+    allow_manual_coordinator_assignment: bool | None = None
     version: int = Field(ge=0)
 
 
 class ReviewPolicyRead(ReviewPolicyUpdate):
+    allow_manual_coordinator_assignment: bool
     updated_at: datetime | None = None

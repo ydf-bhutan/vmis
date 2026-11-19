@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 
@@ -14,6 +15,7 @@ Provider = Literal[
     "openrouter",
     "groq",
 ]
+
 
 class AssistantSettingsBase(Input):
     version: int = Field(ge=0)
@@ -86,6 +88,7 @@ class ChatMessage(Input):
 
 class ChatRequest(Input):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
+    session_id: UUID | None = None
 
     @model_validator(mode="after")
     def validate_conversation(self):

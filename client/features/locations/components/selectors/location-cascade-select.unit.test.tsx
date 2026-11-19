@@ -78,7 +78,6 @@ describe("LocationCascadeSelect", () => {
         <LocationCascadeSelect
           countryId="bt"
           value={value}
-          clearMode="option"
           onValueChange={(id, path) => {
             setValue(id)
             changed(id, path)

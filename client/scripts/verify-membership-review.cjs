@@ -113,6 +113,7 @@ async function main() {
         membership_requires_verification: true,
         consent_policy: "ALL",
         consent_age_threshold: 18,
+        allow_manual_coordinator_assignment: false,
       }
       let failReview = true,
         failSettings = true
@@ -156,7 +157,6 @@ async function main() {
         volunteering: {
           qualification: "Secondary school",
           skills: ["Teamwork"],
-          interests: ["Community service"],
           education_details: "Class XII",
           motivation: "Support my community",
           volunteer_term: "One year",

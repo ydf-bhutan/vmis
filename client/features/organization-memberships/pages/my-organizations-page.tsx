@@ -10,6 +10,7 @@ import { PageTitle } from "@/components/page-title"
 import { ListEmptyState } from "@/components/empty-state"
 import { FilterBar } from "@/features/management/components/management-layout"
 import { Button } from "@/components/ui/button"
+import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
   AlertDialog,
@@ -27,6 +28,7 @@ import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-valu
 import {
   OwnerMembershipTable,
   OwnerOrganizationRequestsTable,
+  OwnOrganizationsTable,
 } from "../components/owner-organization-tables"
 import { QueryState } from "@/features/locations/components/management-controls"
 import { usePortfolio } from "@/features/portfolios/hooks"
@@ -39,6 +41,8 @@ import { managementError } from "@/features/management/lib/workflow"
 import { useRefreshOwnOrganizations } from "../hooks/use-refresh-own-organizations"
 import {
   myMemberships,
+  myOrganizations,
+  myCoordinatorAreas,
   myOrganizationRequests,
   membershipAction,
   organizationOwnerKey,
@@ -62,6 +66,7 @@ export function MyOrganizationsPage({
   const [tab, setTab] = useState(initialTab)
   const [current, setCurrent] = useState(true)
   const [memberPage, setMemberPage] = useState(1)
+  const [areaPage, setAreaPage] = useState(1)
   const [memberSearch, setMemberSearch] = useState("")
   const [memberStatus, setMemberStatus] = useState<OwnMembershipStatus | "">("")
   const [requestPage, setRequestPage] = useState(1)
@@ -95,7 +100,39 @@ export function MyOrganizationsPage({
         },
         signal
       ),
-    enabled: Boolean(ownerId) && tab === "memberships",
+    enabled: Boolean(ownerId) && tab === "memberships" && !current,
+    refetchInterval: 30_000,
+  })
+  const organizations = useQuery({
+    queryKey: [
+      ...organizationOwnerKey(ownerId),
+      "combined",
+      memberPage,
+      memberSearchTerm,
+      memberStatus,
+    ],
+    queryFn: ({ signal }) =>
+      myOrganizations(
+        memberPage,
+        {
+          search: memberSearchTerm || undefined,
+          status: memberStatus || undefined,
+        },
+        signal
+      ),
+    enabled: Boolean(ownerId) && tab === "memberships" && current,
+    refetchInterval: 30_000,
+  })
+  const areas = useQuery({
+    queryKey: [...organizationOwnerKey(ownerId), "coordinator-areas", areaPage],
+    queryFn: ({ signal }) => myCoordinatorAreas(areaPage, signal),
+    enabled:
+      Boolean(ownerId) &&
+      Boolean(
+        profile.data?.roles.some(
+          (role) => role.code === "DZONGKHAG_COORDINATOR"
+        )
+      ),
     refetchInterval: 30_000,
   })
   const requests = useQuery({
@@ -135,8 +172,9 @@ export function MyOrganizationsPage({
   })
   const suffix = application ? `?application=${application}` : ""
   const requestRows = requests.data?.data ?? []
+  const activeQuery = current ? organizations : memberships
   const membershipsEmpty =
-    memberships.isSuccess && !memberships.data.data.length
+    activeQuery.isSuccess && !activeQuery.data.data.length
   const memberFiltersCount =
     Number(Boolean(memberSearch.trim())) + Number(Boolean(memberStatus))
   const membershipsFilteredEmpty = membershipsEmpty && memberFiltersCount > 0
@@ -145,11 +183,11 @@ export function MyOrganizationsPage({
     Number(Boolean(requestSearch.trim())) + Number(Boolean(requestStatus))
   const requestsFilteredEmpty = requestsEmpty && requestFiltersCount > 0
   if (
-    memberships.isSuccess &&
-    !memberships.isFetching &&
-    memberPage > Math.max(1, memberships.data.meta.total_pages)
+    activeQuery.isSuccess &&
+    !activeQuery.isFetching &&
+    memberPage > Math.max(1, activeQuery.data.meta.total_pages)
   )
-    setMemberPage(Math.max(1, memberships.data.meta.total_pages))
+    setMemberPage(Math.max(1, activeQuery.data.meta.total_pages))
   const joinAction = editable ? (
     <Button
       nativeButton={false}
@@ -189,8 +227,8 @@ export function MyOrganizationsPage({
       </div>
       <PageTitle icon={Building2}>My Organizations / Institutions</PageTitle>
       <p className="mt-1 text-sm text-muted-foreground">
-        Manage your affiliations, join existing Organizations / Institutions,
-        and track requests to add one.
+        View your affiliations and coordinator assignments, join existing
+        Organizations / Institutions, and track requests to add one.
       </p>
       <QueryState
         loading={profile.isPending}
@@ -218,6 +256,62 @@ export function MyOrganizationsPage({
             </TabsTrigger>
           </TabsList>
           <TabsContent value="memberships" className="space-y-4 pt-4">
+            {profile.data?.roles.some(
+              (role) => role.code === "DZONGKHAG_COORDINATOR"
+            ) && (
+              <section className="space-y-3" aria-label="Dzongkhag assignments">
+                <h2 className="text-base font-semibold">
+                  Dzongkhag assignments
+                </h2>
+                <QueryState
+                  loading={areas.isPending}
+                  error={areas.error}
+                  retry={() => void areas.refetch()}
+                >
+                  {areas.data?.data.length ? (
+                    <div className="space-y-3 rounded-lg border bg-card p-4">
+                      {areas.data.data.map((area) => (
+                        <div
+                          key={area.id}
+                          className="flex flex-wrap items-center justify-between gap-3"
+                        >
+                          <span>{area.name}</span>
+                          {profile.data?.account.permissions.some(
+                            (permission) =>
+                              [
+                                "organizations.read",
+                                "organizations.read_scoped",
+                              ].includes(permission)
+                          ) && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              nativeButton={false}
+                              role="link"
+                              render={<Link href="/dashboard/organizations" />}
+                            >
+                              View Organizations / Institutions
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                      {areas.data.meta.total_items > 20 && (
+                        <DataTablePagination
+                          page={areaPage}
+                          pageSize={20}
+                          totalItems={areas.data.meta.total_items}
+                          onPageChange={setAreaPage}
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      No active Dzongkhag assignments.
+                    </p>
+                  )}
+                </QueryState>
+              </section>
+            )}
             <FilterBar
               activeCount={memberFiltersCount}
               onClear={() => {
@@ -225,8 +319,8 @@ export function MyOrganizationsPage({
                 setMemberStatus("")
                 setMemberPage(1)
               }}
-              onRefresh={() => void memberships.refetch()}
-              refreshing={memberships.isFetching}
+              onRefresh={() => void activeQuery.refetch()}
+              refreshing={activeQuery.isFetching}
               action={
                 !membershipsEmpty || membershipsFilteredEmpty
                   ? joinAction
@@ -287,9 +381,9 @@ export function MyOrganizationsPage({
               />
             </FilterBar>
             <QueryState
-              loading={memberships.isPending}
-              error={memberships.error}
-              retry={() => void memberships.refetch()}
+              loading={activeQuery.isPending}
+              error={activeQuery.error}
+              retry={() => void activeQuery.refetch()}
             >
               {membershipsEmpty ? (
                 <ListEmptyState
@@ -315,6 +409,20 @@ export function MyOrganizationsPage({
                     setMemberPage(1)
                   }}
                   createAction={joinAction}
+                />
+              ) : current ? (
+                <OwnOrganizationsTable
+                  rows={organizations.data?.data ?? []}
+                  hrefFor={membershipHref}
+                  onOpen={(id) => router.push(membershipHref(id))}
+                  editable={editable}
+                  page={memberPage}
+                  totalItems={organizations.data?.meta.total_items ?? 0}
+                  onPageChange={setMemberPage}
+                  onAction={(row, action) => {
+                    mutation.reset()
+                    setConfirmation({ row, action })
+                  }}
                 />
               ) : (
                 <OwnerMembershipTable

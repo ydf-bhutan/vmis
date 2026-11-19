@@ -447,6 +447,7 @@ class FileService:
             if file.purpose not in {
                 "GUARDIAN_CONSENT",
                 "PORTFOLIO_EVIDENCE",
+                "COORDINATOR_DOCUMENT",
             } or file.detected_mime_type not in {
                 "application/pdf",
                 "image/jpeg",

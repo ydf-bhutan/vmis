@@ -53,7 +53,6 @@ const portfolio = {
     volunteer_term: "One year",
     volunteer_term_id: "term-1",
     skills: ["Teamwork"],
-    interests: [],
     education_details: null,
   },
   country: null,
@@ -102,6 +101,59 @@ beforeEach(() => {
 })
 
 describe("combined owner profile and separate settings", () => {
+  it("combines membership and coordinator appointment and links to applications", async () => {
+    server.use(
+      http.get(`${origin}/api/v1/me/portfolio`, () =>
+        HttpResponse.json({
+          data: {
+            ...portfolio,
+            roles: [
+              ...roles,
+              {
+                id: "coordinator",
+                code: "CLUSTER_COORDINATOR",
+                name: "Cluster Coordinator",
+              },
+            ],
+            membership: {
+              organization_id: "school",
+              organization_name: "Community school",
+              status: "ACTIVE",
+            },
+            organization_assignments: [
+              {
+                id: "assignment",
+                organization_id: "school",
+                scope_name: "Community school",
+                is_current: true,
+                is_active: true,
+                started_at: "2026-01-01T00:00:00Z",
+                ended_at: null,
+              },
+            ],
+          },
+        })
+      )
+    )
+    renderWithProviders(<ProfilePage />)
+    const heading = await screen.findByRole("heading", {
+      name: "Organizations / Institutions",
+    })
+    const card = heading.closest('[data-slot="card"]')!
+    expect(
+      within(card as HTMLElement).getAllByText("Community school")
+    ).toHaveLength(1)
+    expect(within(card as HTMLElement).getByText("Member")).toBeVisible()
+    expect(within(card as HTMLElement).getByText("Coordinator")).toBeVisible()
+    expect(
+      within(card as HTMLElement).getByRole("link", {
+        name: "View coordinator applications",
+      })
+    ).toHaveAttribute("href", "/dashboard/my-coordinator-applications")
+    expect(
+      screen.getByRole("heading", { name: "Guardian consent" })
+    ).toBeVisible()
+  })
   it("selects a calling code, validates its number and retains edits after a failed save", async () => {
     let saved: Record<string, unknown> | undefined
     let attempts = 0
@@ -237,8 +289,9 @@ describe("combined owner profile and separate settings", () => {
     expect(
       screen.queryByRole("textbox", { name: /address/i })
     ).not.toBeInTheDocument()
+    await user.click(await screen.findByRole("combobox", { name: "Chiwog" }))
     await user.click(
-      await screen.findByRole("button", { name: "Clear Chiwog" })
+      await screen.findByRole("option", { name: "Clear selection" })
     )
     await user.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(saved).toEqual({ location_id: "tsholingkhar" }))
@@ -340,7 +393,7 @@ describe("combined owner profile and separate settings", () => {
       screen.getByRole("link", { name: "Complete details" })
     ).toHaveAttribute("href", "/dashboard/profile/complete?application=cluster")
     expect(
-      screen.getByRole("link", { name: "Edit experience & interests" })
+      screen.getByRole("link", { name: "Edit experience & education" })
     ).toHaveAttribute(
       "href",
       "/dashboard/profile/programme?application=cluster"
@@ -348,6 +401,20 @@ describe("combined owner profile and separate settings", () => {
     expect(
       screen.queryByRole("tab", { name: "Volunteer registration" })
     ).not.toBeInTheDocument()
+  })
+  it("edits programme information without an interests field or payload", async () => {
+    let saved: Record<string, unknown> | undefined
+    server.use(http.patch(`${origin}/api/v1/me/portfolio/participation`, async ({ request }) => {
+      saved = (await request.json()) as Record<string, unknown>
+      return HttpResponse.json({ data: {} })
+    }))
+    const user = userEvent.setup()
+    renderWithProviders(<ProfilePage view="programme" />)
+    expect(await screen.findByLabelText("Education and experience")).toBeVisible()
+    expect(screen.queryByLabelText("Interests")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Save programme details" }))
+    await waitFor(() => expect(saved).toBeDefined())
+    expect(saved).not.toHaveProperty("interests")
   })
   it("saves names without sending username, programme fields or another user ID", async () => {
     let saved: Record<string, unknown> | undefined

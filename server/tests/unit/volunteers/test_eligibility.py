@@ -76,5 +76,23 @@ async def test_missing_prerequisites_report_all_blocking_reasons(monkeypatch):
         "VOLUNTEER_ROLE_NOT_ASSIGNED",
         "PROFILE_INCOMPLETE",
         "ORGANIZATION_MEMBERSHIP_NOT_ACTIVE",
-        "PARENT_GUARDIAN_CONSENT_NOT_VERIFIED",
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "roles, expected",
+    [({"CLUSTER_COORDINATOR"}, False), ({"CLUSTER_COORDINATOR", "VOLUNTEER"}, True)],
+)
+async def test_consent_depends_on_volunteer_participation(monkeypatch, roles, expected):
+    db = AsyncMock()
+    db.get.return_value = None
+    db.scalar.return_value = None
+    monkeypatch.setattr(eligibility, "active_roles", AsyncMock(return_value=roles))
+    monkeypatch.setattr(eligibility, "current_consent", AsyncMock(return_value=None))
+    settings = get_settings().model_copy(update={"onboarding_consent_policy": "ALL"})
+    result = await eligibility.calculate(db, settings, uuid.uuid4())
+    assert result.consent_required is expected
+    assert (
+        "PARENT_GUARDIAN_CONSENT_NOT_VERIFIED" in result.blocking_reasons
+    ) is expected

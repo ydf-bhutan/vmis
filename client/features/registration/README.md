@@ -56,10 +56,30 @@ or invalid credentials offer login recovery on the session error screen. Choosin
 **Log in again** there clears the pending cookie first.
 
 Coordinator intent is signed into the verification credential, so refreshing OTP
-also preserves the intended application. The private editor has three steps:
-personal details, organization/Dzongkhag, and supporting information. It prefills
-the account profile, saves completed steps with **Save and continue**, and allows
-incomplete entries with **Save and close**. My coordinator applications lists
+also preserves the intended application. My coordinator applications offers one
+Apply action followed by a coordinator-role choice. Applying requires the profile's
+first name, date of birth, gender and phone, and verified email when the onboarding
+policy requires it. Direct editor links show the same profile requirement; existing
+drafts remain available. The server validates these requirements on submission.
+The private editor collects application details, supporting documents and the
+appointment selection on one page for direct submission. A Cluster Coordinator selects a listed
+Organization / Institution without entering their address again; requesting a
+new one requires that Organization / Institution's address. A Dzongkhag
+Coordinator selects the Dzongkhag they want to coordinate, independently of
+their profile address. The editor prefills the account profile and allows
+incomplete entries to be saved with **Save and close**.
+Cluster applicants may optionally indicate that they are staff or part of the
+selected Organization / Institution. This self-reported answer is shown to
+reviewers and does not create or verify membership.
+An expression of interest / appointment letter and a PSEA test certificate are
+required to submit, while incomplete drafts can be saved without them.
+Applicants and reviewers can preview submitted documents in the coordinator
+application details using the authorized private-document preview.
+My coordinator applications presents drafts and submitted applications in one
+table, with drafts on the first page. Submitted application details show the
+target, statement, documents, reviewer feedback and available actions. Applicants
+can filter by status and coordinator type; submitted application filters are
+applied by the server before pagination. My coordinator applications lists
 drafts with **Continue application** and a confirmed **Discard draft** action;
 the dashboard homepage has no applications card.
 
@@ -126,9 +146,7 @@ The script imports the project's Playwright dependency and uses installed Chrome
 
 Run `pnpm test:unit features/registration/lib/phone.unit.test.ts` for phone and wizard-validation unit cases. From `server/`, `uv run pytest tests/unit/onboarding/test_registration_phones.py` checks schema boundaries; `uv run pytest tests/integration/onboarding/test_registration_phones.py` additionally requires a migrated disposable `TEST_DATABASE_URL` as described in [testing](../../../docs/TESTING.md). The database tests exercise invalid registration requests and authenticated profile updates with normalized persistence; server CI runs them alongside auth integration.
 
-
 Organization requests use their selected country and deepest location as **Organization address**, with no separate address textarea. Optional logos use the shared private upload service under `ORGANIZATION_LOGO`: static JPEG/PNG only, at most 2 MiB and 2048 × 2048 pixels, no SVG/GIF/animation. The server fully decodes the image, verifies ownership/READY/purpose and promotes it in the same transaction as the draft or domain reference. Profile and coordinator drafts restore logo references. Request approval carries the logo to a new organization; private logo URL endpoints authorize the exact organization/request. Administration can replace/remove the logo. Migration `0059` adds logo foreign keys, explicitly names organization address columns and preserves old free-text notes as legacy data. Existing-organization selection still requires only name selection; its request flow retains the structured address fields.
-
 
 Organization / Institution requests include optional establishment year, acronym,
 website, vision and mission. Registration status is explicit: Registered reveals a
@@ -142,7 +160,6 @@ appear on owner, reviewer and official detail pages. See the
 
 Private profile/coordinator drafts are bounded to 128 KiB to accommodate the new
 Unicode vision/mission values; oversize drafts receive a readable 422 response.
-
 
 ### Organization / Institution form validation
 

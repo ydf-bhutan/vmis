@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.modules.coordinators.services.scope import require_managed_organization
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services import FileService
@@ -15,7 +16,7 @@ from app.modules.onboarding.services.common import (
     found,
     get_actor,
     mutation,
-    require_actor_permission,
+    require_any_actor_permission,
 )
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import (
@@ -53,11 +54,13 @@ async def download(
 )
 async def organization_certificate(
     organization_id: uuid.UUID,
-    actor: WorkflowActor = Depends(require_actor_permission("organizations.read")),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("organizations.read", "organizations.read_scoped")
+    ),
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
 ):
-    actor.require("organizations.read")
+    await require_managed_organization(db, actor, organization_id)
     row = found(
         await repo.get(db, Organization, organization_id), "Organization / Institution"
     )

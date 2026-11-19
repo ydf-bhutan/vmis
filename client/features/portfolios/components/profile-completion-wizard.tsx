@@ -10,10 +10,9 @@ import {
 
 import { useEffect, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { UserRound } from "lucide-react"
+import { ArrowLeft, ArrowRight, UserRound } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   AlertDialog,
   AlertDialogPortal,
@@ -111,7 +110,6 @@ function fingerprint(
 ) {
   return JSON.stringify({ data, requestId, fileId, consentFileId })
 }
-const order: SetupTab[] = ["personal", "organization", "consent", "review"]
 
 export function ProfileCompletionWizard({
   data,
@@ -206,9 +204,25 @@ function SetupEditor({
     staleTime: 60_000,
   })
   const cache = useQueryClient()
-  const [form, setForm] = useState(() =>
-    hydrate(initial?.data ?? initialSetup(data), initialConsentRecord)
-  )
+  const [form, setForm] = useState(() => {
+    const saved = initial?.data ?? initialSetup(data)
+    const organization = saved.organization
+    const reconciled =
+      data.membership &&
+      ["existing", "independent"].includes(organization.mode) &&
+      !organization.organizationId
+        ? {
+            ...saved,
+            organization: {
+              ...organization,
+              mode: "existing" as const,
+              organizationId: data.membership.organization_id,
+              organizationName: data.membership.organization_name,
+            },
+          }
+        : saved
+    return hydrate(reconciled, initialConsentRecord)
+  })
   const needsConsent =
     volunteer &&
     (policy.data?.consent_policy
@@ -231,7 +245,20 @@ function SetupEditor({
   ]
     .filter(Boolean)
     .join(" / ")
-  const [tab, setTab] = useState<SetupTab>(initial?.step ?? startingTab(data))
+  const [tab, setTab] = useState<SetupTab>(() => {
+    const initialTab = initial?.step ?? startingTab(data)
+    return !volunteer && initialTab === "consent" ? "review" : initialTab
+  })
+  const steps: { id: SetupTab; label: string }[] = [
+    { id: "personal", label: "Personal details" },
+    { id: "organization", label: "Organization / Institution" },
+    ...(volunteer ? [{ id: "consent" as const, label: "Consent" }] : []),
+    { id: "review", label: "Review" },
+  ]
+  const stepIndex = Math.max(
+    0,
+    steps.findIndex((step) => step.id === tab)
+  )
   const [version, setVersion] = useState(initial?.version ?? 0)
   const [requestId, setRequestId] = useState(
     initial?.organization_request_id ??
@@ -569,7 +596,7 @@ function SetupEditor({
       <RecordPage
         title="Complete your profile"
         icon={UserRound}
-        description="Move between tabs freely. Save unfinished progress and return whenever you are ready. Fields marked * are needed to finish."
+        description="Complete each step and review your details. You can save your progress and return later."
         onClose={close}
         pending={busy}
       >
@@ -581,227 +608,258 @@ function SetupEditor({
           }}
           className="space-y-5"
         >
-          <Tabs
-            value={tab}
-            onValueChange={(value) => {
-              if (!busy && order.includes(value as SetupTab))
-                setTab(value as SetupTab)
-            }}
+          <nav
+            aria-label="Profile completion progress"
+            className="@container rounded-lg border bg-card px-4 py-5 sm:px-6"
           >
-            <div className="max-w-full overflow-x-auto">
-              <TabsList aria-label="Profile completion">
-                <TabsTrigger value="personal" disabled={busy}>
-                  Personal<span className="hidden sm:inline"> details</span>
-                </TabsTrigger>
-                <TabsTrigger value="organization" disabled={busy}>
-                  Organization / Institution
-                </TabsTrigger>
-                <TabsTrigger value="consent" disabled={busy}>
-                  Consent
-                </TabsTrigger>
-                <TabsTrigger value="review" disabled={busy}>
-                  Review
-                </TabsTrigger>
-              </TabsList>
-            </div>
-            <TabsContent value="personal" keepMounted className="pt-4">
-              <SetupPersonalFields
-                value={form.personal}
-                onChange={(update) => {
-                  setForm((current) => ({
-                    ...current,
-                    personal: update(current.personal),
-                  }))
-                  setErrors((current) => ({ ...current, personal: {} }))
-                }}
-                errors={errors.personal}
-                disabled={busy}
-                data={account}
-              />
-            </TabsContent>
-            <TabsContent value="organization" keepMounted className="pt-4">
-              <SetupOrganizationFields
-                value={form.organization}
-                onChange={(update) => {
-                  setForm((current) => ({
-                    ...current,
-                    organization: update(current.organization),
-                  }))
-                  setErrors((current) => ({
-                    ...current,
-                    organization: clearChangedOrganizationErrors(
-                      current.organization,
-                      organizationRequestDraft(form.organization),
-                      organizationRequestDraft(update(form.organization))
-                    ),
-                  }))
-                }}
-                errors={errors.organization}
-                disabled={busy}
-                data={account}
-                file={file}
-                fileName={fileName || undefined}
-                onLogoBusyChange={setLogoBusy}
-                onFileChange={(file) => {
-                  setFile(file)
-                  setErrors((current) => ({
-                    ...current,
-                    organization: {
-                      ...current.organization,
-                      registrationCertificate: "",
-                    },
-                  }))
-                }}
-                onFileRemove={() => {
-                  setFile(null)
-                  setFileId(null)
-                  setFileName("")
-                }}
-              />
-            </TabsContent>
-            <TabsContent value="consent" keepMounted className="space-y-5 pt-4">
-              {volunteer && policy.isPending && (
-                <p role="status" className="text-sm text-muted-foreground">
-                  Checking consent requirements…
-                </p>
-              )}
-              {volunteer && policy.isError && (
-                <div
-                  role="alert"
-                  className="space-y-2 text-sm text-destructive"
+            <ol className="flex">
+              {steps.map((step, index) => (
+                <li
+                  key={step.id}
+                  className="flex min-w-0 flex-1 items-start @md:flex-[1_1_auto] @md:items-center @md:last:flex-none"
                 >
-                  <p>Consent requirements could not be loaded.</p>
                   <Button
                     type="button"
-                    variant="outline"
-                    onClick={() => void policy.refetch()}
+                    variant="ghost"
                     disabled={busy}
+                    aria-label={step.label}
+                    aria-current={index === stepIndex ? "step" : undefined}
+                    onClick={() => setTab(step.id)}
+                    className="h-auto min-w-0 flex-1 flex-col gap-2 px-1 py-1 text-center @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left"
                   >
-                    Try again
+                    <span
+                      aria-hidden="true"
+                      className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${index <= stepIndex ? "bg-primary-button text-primary-button-foreground" : "bg-muted text-muted-foreground"}`}
+                    >
+                      {index + 1}
+                    </span>
+                    <span
+                      className={`text-xs leading-snug @md:text-sm @md:whitespace-nowrap ${index <= stepIndex ? "font-semibold text-primary-text" : "font-medium text-muted-foreground"}`}
+                    >
+                      <span className="sr-only">Step {index + 1}: </span>
+                      {step.label}
+                    </span>
                   </Button>
-                </div>
-              )}
-              {errors.consent.policy && (
-                <p role="alert" className="text-sm text-destructive">
-                  {errors.consent.policy}
-                </p>
-              )}
-              <SetupConsentFields
-                value={form.consent}
-                onChange={(update) => {
-                  setForm((previous) => ({
-                    ...previous,
-                    consent:
-                      typeof update === "function"
-                        ? update(previous.consent)
-                        : update,
-                  }))
-                  setErrors((previous) => ({ ...previous, consent: {} }))
-                }}
-                current={currentConsent}
-                required={needsConsent}
-                volunteer={volunteer}
-                canUpload={account.account.permissions.includes("files.upload")}
-                disabled={busy}
-                file={consentFile}
-                fileName={consentFileName}
-                onFileChange={setConsentFile}
-                onRemoveSaved={() => {
-                  setConsentFile(null)
-                  setConsentFileId(null)
-                  setConsentFileName("")
-                }}
-                errors={errors.consent}
-              />
-            </TabsContent>
-            <TabsContent value="review" keepMounted className="space-y-6 pt-4">
-              <h2 className="font-semibold">Review your profile</h2>
-              {!complete && (
-                <p className="text-sm text-muted-foreground">
-                  Some required details are still missing. You can save this
-                  draft now and finish later.
-                </p>
-              )}
-              <section className="space-y-3">
-                <h3 className="font-medium">Personal details</h3>
-                <dl className="grid gap-4 sm:grid-cols-2">
-                  {Object.entries({
-                    Name: [
-                      form.personal.firstName,
-                      form.personal.middleName,
-                      form.personal.lastName,
-                    ]
-                      .filter(Boolean)
-                      .join(" "),
-                    "Date of birth": form.personal.dateOfBirth,
-                    Gender: form.personal.gender,
-                    "Contact number": form.personal.phone,
-                    "Highest qualification":
-                      form.personal.highestQualificationName,
-                    "Current address":
-                      address ||
-                      (form.personal.country
-                        ? "Address details unavailable"
-                        : ""),
-                  }).map(([label, value]) => (
-                    <div key={label} className="min-w-0">
-                      <dt className="text-sm text-muted-foreground">{label}</dt>
-                      <dd className="mt-1 text-sm [overflow-wrap:anywhere]">
-                        {value || "Not provided"}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setTab("personal")}
-                >
-                  Change personal details
-                </Button>
-              </section>
-              <section className="space-y-3 border-t pt-5">
-                <h3 className="font-medium">Organization / Institution</h3>
-                {form.organization.mode === "request" && (
-                  <>
-                    {form.organization.organizationLogoFileId && (
-                      <OrganizationLogo
-                        fileId={form.organization.organizationLogoFileId}
-                      />
-                    )}
-                    <OrganizationAddress
-                      countryId={form.organization.requestLocation?.country}
-                      locationId={
-                        form.organization.requestLocation?.chiwog ||
-                        form.organization.requestLocation?.gewog ||
-                        form.organization.requestLocation?.dzongkhag
-                      }
+                  {index < steps.length - 1 && (
+                    <span
+                      aria-hidden="true"
+                      className={`mx-4 hidden h-px min-w-0 flex-1 @md:block @lg:mx-6 ${index < stepIndex ? "bg-primary-button" : "bg-border"}`}
                     />
-                  </>
-                )}
-                <p className="[overflow-wrap:anywhere]">
-                  {form.organization.mode === "independent"
-                    ? "No organization / institution affiliation"
-                    : form.organization.organizationName || "Not selected"}
-                </p>
-                {form.organization.mode === "pending" && (
-                  <StatusBadge>Pending review</StatusBadge>
-                )}
-                <p className="text-sm text-muted-foreground">
-                  Saving progress keeps a private draft. Finish profile submits
-                  the details under the current organization / institution
-                  approval policy.
-                </p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <div hidden={tab !== "personal"} className="pt-4">
+            <SetupPersonalFields
+              value={form.personal}
+              onChange={(update) => {
+                setForm((current) => ({
+                  ...current,
+                  personal: update(current.personal),
+                }))
+                setErrors((current) => ({ ...current, personal: {} }))
+              }}
+              errors={errors.personal}
+              disabled={busy}
+              data={account}
+            />
+          </div>
+          <div
+            role="region"
+            aria-label="Organization / Institution step"
+            hidden={tab !== "organization"}
+            className="pt-4"
+          >
+            <SetupOrganizationFields
+              value={form.organization}
+              onChange={(update) => {
+                setForm((current) => ({
+                  ...current,
+                  organization: update(current.organization),
+                }))
+                setErrors((current) => ({
+                  ...current,
+                  organization: clearChangedOrganizationErrors(
+                    current.organization,
+                    organizationRequestDraft(form.organization),
+                    organizationRequestDraft(update(form.organization))
+                  ),
+                }))
+              }}
+              errors={errors.organization}
+              disabled={busy}
+              data={account}
+              file={file}
+              fileName={fileName || undefined}
+              onLogoBusyChange={setLogoBusy}
+              onFileChange={(file) => {
+                setFile(file)
+                setErrors((current) => ({
+                  ...current,
+                  organization: {
+                    ...current.organization,
+                    registrationCertificate: "",
+                  },
+                }))
+              }}
+              onFileRemove={() => {
+                setFile(null)
+                setFileId(null)
+                setFileName("")
+              }}
+            />
+          </div>
+          <div hidden={tab !== "consent"} className="space-y-5 pt-4">
+            {volunteer && policy.isPending && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Checking consent requirements…
+              </p>
+            )}
+            {volunteer && policy.isError && (
+              <div role="alert" className="space-y-2 text-sm text-destructive">
+                <p>Consent requirements could not be loaded.</p>
                 <Button
                   type="button"
                   variant="outline"
+                  onClick={() => void policy.refetch()}
                   disabled={busy}
-                  onClick={() => setTab("organization")}
                 >
-                  Change Organization / Institution
+                  Try again
                 </Button>
-              </section>
+              </div>
+            )}
+            {errors.consent.policy && (
+              <p role="alert" className="text-sm text-destructive">
+                {errors.consent.policy}
+              </p>
+            )}
+            <SetupConsentFields
+              value={form.consent}
+              onChange={(update) => {
+                setForm((previous) => ({
+                  ...previous,
+                  consent:
+                    typeof update === "function"
+                      ? update(previous.consent)
+                      : update,
+                }))
+                setErrors((previous) => ({ ...previous, consent: {} }))
+              }}
+              current={currentConsent}
+              required={needsConsent}
+              volunteer={volunteer}
+              canUpload={account.account.permissions.includes("files.upload")}
+              disabled={busy}
+              file={consentFile}
+              fileName={consentFileName}
+              onFileChange={setConsentFile}
+              onRemoveSaved={() => {
+                setConsentFile(null)
+                setConsentFileId(null)
+                setConsentFileName("")
+              }}
+              errors={errors.consent}
+            />
+          </div>
+          <div
+            role="region"
+            aria-label="Review step"
+            hidden={tab !== "review"}
+            className="space-y-6 pt-4"
+          >
+            <h2 className="font-semibold">Review your profile</h2>
+            {!complete && (
+              <p className="text-sm text-muted-foreground">
+                Some required details are still missing. You can save this draft
+                now and finish later.
+              </p>
+            )}
+            <section className="space-y-3">
+              <h3 className="font-medium">Personal details</h3>
+              <dl className="grid gap-4 sm:grid-cols-2">
+                {Object.entries({
+                  Name: [
+                    form.personal.firstName,
+                    form.personal.middleName,
+                    form.personal.lastName,
+                  ]
+                    .filter(Boolean)
+                    .join(" "),
+                  "Date of birth": form.personal.dateOfBirth,
+                  Gender: form.personal.gender,
+                  "Contact number": form.personal.phone,
+                  "Highest qualification":
+                    form.personal.highestQualificationName,
+                  "Current address":
+                    address ||
+                    (form.personal.country
+                      ? "Address details unavailable"
+                      : ""),
+                }).map(([label, value]) => (
+                  <div key={label} className="min-w-0">
+                    <dt className="text-sm text-muted-foreground">{label}</dt>
+                    <dd className="mt-1 text-sm [overflow-wrap:anywhere]">
+                      {value || "Not provided"}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setTab("personal")}
+              >
+                Change personal details
+              </Button>
+            </section>
+            <section className="space-y-3 border-t pt-5">
+              <h3 className="font-medium">Organization / Institution</h3>
+              {form.organization.mode === "request" && (
+                <>
+                  {form.organization.organizationLogoFileId && (
+                    <OrganizationLogo
+                      fileId={form.organization.organizationLogoFileId}
+                    />
+                  )}
+                  <OrganizationAddress
+                    countryId={form.organization.requestLocation?.country}
+                    locationId={
+                      form.organization.requestLocation?.chiwog ||
+                      form.organization.requestLocation?.gewog ||
+                      form.organization.requestLocation?.dzongkhag
+                    }
+                  />
+                </>
+              )}
+              <p className="[overflow-wrap:anywhere]">
+                {form.organization.mode === "independent" ||
+                (form.organization.mode === "existing" &&
+                  !form.organization.organizationId)
+                  ? "No organization / institution affiliation"
+                  : form.organization.organizationName || "Not selected"}
+              </p>
+              {form.organization.mode === "pending" && (
+                <StatusBadge>Pending review</StatusBadge>
+              )}
+              <p className="text-sm text-muted-foreground">
+                {form.organization.mode === "independent" ||
+                (form.organization.mode === "existing" &&
+                  !form.organization.organizationId)
+                  ? "No affiliation request will be submitted."
+                  : "Affiliation and Organization / Institution requests follow the current review policy."}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setTab("organization")}
+              >
+                Change Organization / Institution
+              </Button>
+            </section>
+            {volunteer && (
               <section className="space-y-3 border-t pt-5">
                 <h3 className="font-medium">Guardian consent</h3>
                 <p className="text-sm text-muted-foreground">
@@ -831,8 +889,8 @@ function SetupEditor({
                   Review consent details
                 </Button>
               </section>
-            </TabsContent>
-          </Tabs>
+            )}
+          </div>
           <p
             role="status"
             aria-live="polite"
@@ -871,9 +929,33 @@ function SetupEditor({
             >
               Cancel
             </Button>
-            <Button type="button" disabled={busy} onClick={() => run(tab)}>
+            {stepIndex > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setTab(steps[stepIndex - 1].id)}
+              >
+                <ArrowLeft /> Previous
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => run(tab)}
+            >
               Save progress
             </Button>
+            {tab !== "review" && (
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => run(steps[stepIndex + 1].id)}
+              >
+                Next <ArrowRight />
+              </Button>
+            )}
             {tab === "review" && (
               <Button
                 type="button"

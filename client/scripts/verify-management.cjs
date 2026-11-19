@@ -531,7 +531,6 @@ async function browserChecks() {
     },
     volunteering: {
       skills: ["Teaching"],
-      interests: ["Community"],
       volunteer_term: "1 Year",
     },
     eligibility: {

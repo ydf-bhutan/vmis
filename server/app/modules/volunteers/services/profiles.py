@@ -132,7 +132,7 @@ async def apply_programme_update(
         select(VolunteerProfile).where(VolunteerProfile.user_id == actor.user_id)
     )
     if row is None:
-        row = VolunteerProfile(user_id=actor.user_id, interests=[])
+        row = VolunteerProfile(user_id=actor.user_id)
         db.add(row)
         await db.flush()
     if {"volunteer_term", "volunteer_term_id"} & data.model_fields_set:

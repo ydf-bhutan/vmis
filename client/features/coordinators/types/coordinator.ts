@@ -21,13 +21,14 @@ export type Assignment = RecordMetadata & {
   administrative_area_id: string | null
   started_at: string
   ended_at: string | null
-  is_primary: boolean
   is_active: boolean
   assigned_by_user_id: string | null
   source_application_id: string | null
   source: string
 }
 export type Coordinator = {
+  account_status?: string | null
+  full_name?: string | null
   id: string
   username: string
   email: string

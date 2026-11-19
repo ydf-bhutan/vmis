@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw/http"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { PortfolioSubmissionPage } from "@/features/portfolio-records/pages/submission-page"
 import { PortfolioRecordDetailPage } from "@/features/portfolio-records/pages/record-detail-page"
+import { PortfolioRecordsPage } from "@/features/portfolio-records/pages/records-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
@@ -48,6 +49,7 @@ const record = {
   review_comment_html: null,
   applicant_name: "Pema Dorji",
   applicant_email: "pema@example.com",
+  applicant_avatar_file_id: "avatar",
   can_review: false,
   actions: [],
 }
@@ -99,6 +101,34 @@ beforeEach(() => {
   )
 })
 describe("evidence-backed skills and achievements", () => {
+  it("loads applicant avatars in the review table without underlined links", async () => {
+    let avatarReads = 0
+    server.use(
+      http.get(`${origin}/portfolio-records`, () =>
+        HttpResponse.json({
+          data: [{ ...record, kind: "SKILL", status: "PENDING" }],
+          meta: { page: 1, page_size: 20, total_items: 1, total_pages: 1 },
+        })
+      ),
+      http.get(`${origin}/portfolio-records/record/avatar-url`, () => {
+        avatarReads++
+        return HttpResponse.json({
+          data: {
+            file_id: "avatar",
+            download_url: "https://storage.vmis.test/avatar.png",
+            expires_at: new Date(Date.now() + 600_000).toISOString(),
+          },
+        })
+      })
+    )
+    renderWithProviders(<PortfolioRecordsPage staff />)
+    expect(await screen.findAllByText("Pema Dorji")).not.toHaveLength(0)
+    await waitFor(() => expect(avatarReads).toBe(1))
+    const applicantLink = screen
+      .getAllByRole("link")
+      .find((link) => link.textContent?.includes("Pema Dorji"))
+    expect(applicantLink).toHaveClass("hover:no-underline")
+  })
   it("submits a catalog-selected skill with a completed private evidence upload", async () => {
     let submitted: Record<string, unknown> | undefined
     const skillId = "22222222-2222-4222-8222-222222222222"

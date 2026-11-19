@@ -65,6 +65,25 @@ const organization = {
 } as unknown as Organization
 
 describe("OrganizationForm editing", () => {
+  it("validates earlier steps when selecting a later step and allows returning", async () => {
+    const user = userEvent.setup()
+    render(<OrganizationForm organization={organization} onClose={vi.fn()} />)
+    const name = screen.getByRole("textbox", {
+      name: /Organization \/ Institution name/i,
+    })
+    await user.clear(name)
+    await user.click(screen.getByRole("button", { name: "Address and logo" }))
+    expect(
+      await screen.findByText("Enter an Organization / Institution name.")
+    ).toBeVisible()
+    await user.type(name, "Updated institution")
+    await user.click(screen.getByRole("button", { name: "Registration" }))
+    expect(
+      screen.getByRole("button", { name: "Registration" }).closest("li")
+    ).toHaveAttribute("aria-current", "step")
+    await user.click(screen.getByRole("button", { name: "Details" }))
+    expect(name).toHaveValue("Updated institution")
+  })
   it("keeps an invalid edit on the current step", async () => {
     const user = userEvent.setup()
     render(<OrganizationForm organization={organization} onClose={vi.fn()} />)

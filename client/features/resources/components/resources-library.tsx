@@ -263,7 +263,7 @@ export function ResourcesLibrary() {
                 aria-hidden="true"
                 className={
                   query.isFetching
-                    ? "animate-spin motion-reduce:animate-none"
+                    ? "motion-safe:animate-spin motion-safe:[animation-direction:reverse]"
                     : undefined
                 }
               />

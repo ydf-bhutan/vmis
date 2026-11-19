@@ -111,6 +111,13 @@ export function SetupOrganizationFields({
     name: keyof Omit<SetupOrganization, "requestLocation">,
     next: string
   ) => onChange((current) => ({ ...current, [name]: next }))
+  const existingMembership =
+    !requestOnly &&
+    value.mode === "existing" &&
+    Boolean(
+      data.membership &&
+      value.organizationId === data.membership.organization_id
+    )
   const field = (
     name: keyof Omit<SetupOrganization, "requestLocation">,
     label: string,
@@ -145,7 +152,22 @@ export function SetupOrganizationFields({
       {!requestOnly && (
         <h2 className="font-semibold">Organization / Institution</h2>
       )}
-      {value.mode === "pending" ? (
+      {existingMembership && data.membership ? (
+        <div className="space-y-3">
+          <p className="font-medium">{data.membership.organization_name}</p>
+          <StatusBadge>
+            {data.membership.status === "ACTIVE"
+              ? "Active membership"
+              : data.membership.status === "PENDING"
+                ? "Membership awaiting review"
+                : "Membership changes requested"}
+          </StatusBadge>
+          <p className="text-sm text-muted-foreground">
+            Your existing affiliation is already on your profile. You can manage
+            it from My Organizations / Institutions.
+          </p>
+        </div>
+      ) : value.mode === "pending" ? (
         <div className="space-y-3">
           <p>
             {value.organizationName ||
@@ -169,8 +191,10 @@ export function SetupOrganizationFields({
       ) : value.mode === "independent" ? (
         <div className="space-y-3">
           <p>
-            No organization / institution selected. This choice follows the
-            current participation policy.
+            You can complete your profile without an Organization / Institution.
+            {options.data &&
+              !options.data.policy.allow_independent_volunteers &&
+              " The current participation policy may require an approved affiliation before you can join activities."}
           </p>
           <Button
             type="button"
@@ -192,9 +216,20 @@ export function SetupOrganizationFields({
           }}
         >
           {!requestOnly && (
-            <p className="text-sm text-muted-foreground">
-              Select your organization / institution or request to add it.
-            </p>
+            <div className="space-y-1 text-sm text-muted-foreground">
+              <p>
+                Optional: select your Organization / Institution, request to add
+                it, or continue without one.
+              </p>
+              {!value.organizationId &&
+                options.data &&
+                !options.data.policy.allow_independent_volunteers && (
+                  <p>
+                    The current participation policy may require an approved
+                    affiliation before you can join activities.
+                  </p>
+                )}
+            </div>
           )}
           {options.data && (
             <CoordinatorScope
@@ -257,54 +292,54 @@ export function SetupOrganizationFields({
           {errors.organizationId}
         </p>
       )}
-      {!requestOnly && value.mode === "existing" && value.organizationId && (
-        <div className="space-y-2">
-          <Label id="membership-message-label" htmlFor="membership-message">
-            Message to the reviewer{" "}
-            <span className="text-muted-foreground">(optional)</span>
-          </Label>
-          <p className="text-sm text-muted-foreground">
-            Introduce yourself and share why you would like to join. If the
-            request needs review, the reviewer will see this message.
-          </p>
-          <ReviewReasonEditor
-            value={value.applicationMessageHtml}
-            onChange={(applicationMessageHtml) =>
-              change("applicationMessageHtml", applicationMessageHtml)
-            }
-            id="membership-message"
-            errorId="membership-message-error"
-            invalid={Boolean(errors.applicationMessageHtml)}
-            required={false}
-            disabled={disabled}
-            placeholder="Write a short message for the reviewer…"
-          />
-          {errors.applicationMessageHtml && (
-            <p
-              id="membership-message-error"
-              role="alert"
-              className="text-sm text-destructive"
-            >
-              {errors.applicationMessageHtml}
-            </p>
-          )}
-        </div>
-      )}
       {!requestOnly &&
-        options.data?.policy.allow_independent_volunteers &&
-        value.mode !== "independent" &&
-        !data.membership && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={disabled}
-            onClick={() =>
-              onChange((current) => ({ ...current, mode: "independent" }))
-            }
-          >
-            Continue without an Organization / Institution
-          </Button>
+        !existingMembership &&
+        value.mode === "existing" &&
+        value.organizationId && (
+          <div className="space-y-2">
+            <Label id="membership-message-label" htmlFor="membership-message">
+              Message to the reviewer{" "}
+              <span className="text-muted-foreground">(optional)</span>
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              Introduce yourself and share why you would like to join. If the
+              request needs review, the reviewer will see this message.
+            </p>
+            <ReviewReasonEditor
+              value={value.applicationMessageHtml}
+              onChange={(applicationMessageHtml) =>
+                change("applicationMessageHtml", applicationMessageHtml)
+              }
+              id="membership-message"
+              errorId="membership-message-error"
+              invalid={Boolean(errors.applicationMessageHtml)}
+              required={false}
+              disabled={disabled}
+              placeholder="Write a short message for the reviewer…"
+            />
+            {errors.applicationMessageHtml && (
+              <p
+                id="membership-message-error"
+                role="alert"
+                className="text-sm text-destructive"
+              >
+                {errors.applicationMessageHtml}
+              </p>
+            )}
+          </div>
         )}
+      {!requestOnly && value.mode !== "independent" && !data.membership && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          onClick={() =>
+            onChange((current) => ({ ...current, mode: "independent" }))
+          }
+        >
+          Continue without an Organization / Institution
+        </Button>
+      )}
     </div>
   )
 }

@@ -100,7 +100,7 @@ export function PortfolioBioForm({
               disabled={mutation.isPending}
               aria-invalid={Boolean(error)}
               aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`}
-              placeholder="Share a little about yourself, your interests or what motivates you."
+              placeholder="Share a little about yourself and what motivates you."
             />
             <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
               <p id={`${id}-help`}>

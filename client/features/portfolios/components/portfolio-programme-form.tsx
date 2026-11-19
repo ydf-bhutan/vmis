@@ -35,7 +35,7 @@ export function PortfolioProgrammeForm({
   return (
     <RecordPage
       title="Edit experience & involvement"
-      description="Tell us about your interests, experience and availability."
+      description="Update your education and involvement."
       onClose={onClose}
       pending={mutation.isPending}
     >

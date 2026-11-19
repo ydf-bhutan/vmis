@@ -6,7 +6,10 @@ import { ArrowLeft, HeartHandshake } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
@@ -25,26 +28,55 @@ import {
   Person,
 } from "@/features/management/components/workflow-ui"
 import type { ConsentMode } from "@/features/management/lib/workflow"
-export function VolunteersPage() {
+export function VolunteersPage({
+  organizationId,
+  organizationName,
+}: { organizationId?: string; organizationName?: string } = {}) {
   return (
     <PermissionGate
       permissions={["volunteers.read_all", "volunteers.read_scoped"]}
       mode="any"
     >
-      <VolunteerList />
+      <VolunteerList
+        organizationId={organizationId}
+        organizationName={organizationName}
+      />
     </PermissionGate>
   )
 }
-function VolunteerList() {
+function VolunteerList({
+  organizationId,
+  organizationName,
+}: {
+  organizationId?: string
+  organizationName?: string
+}) {
   const access = usePermissions(),
     mode: ConsentMode = access.can("volunteers.read_all")
       ? "admin"
       : "coordinator",
     [search, setSearch] = useState(""),
     [page, setPage] = useState(1),
-    [selected, setSelected] = useRecordRoute("/dashboard/volunteers")
+    [selected] = useRecordRoute("/dashboard/volunteers")
+  const router = useRouter()
+  const currentUser = useCurrentUser()
+  const params = new URLSearchParams()
+  if (organizationId) params.set("organization_id", organizationId)
+  if (organizationId && organizationName)
+    params.set("organization_name", organizationName)
+  const suffix = params.size ? `?${params}` : ""
+  function setSelected(id: string) {
+    router.push(
+      `/dashboard/volunteers${id ? `/${encodeURIComponent(id)}` : ""}${suffix}`
+    )
+  }
   const term = useDebouncedValue(search.trim()),
-    query = useVolunteers(mode, { search: term, page, page_size: 20 })
+    query = useVolunteers(mode, {
+      search: term,
+      page,
+      page_size: 20,
+      organization_id: organizationId,
+    })
   if (selected)
     return (
       <main className="mx-auto w-full max-w-[1150px] min-w-0 p-5 sm:p-7 lg:p-8">
@@ -59,7 +91,11 @@ function VolunteerList() {
   return (
     <ManagementPage
       title="Volunteers"
-      description="Browse volunteer profiles and review their readiness to participate."
+      description={
+        organizationId
+          ? `Active volunteer members of ${organizationName || "this Organization / Institution"}.`
+          : "Browse volunteer profiles and review their readiness to participate."
+      }
     >
       <FilterBar
         activeCount={[search.trim()].filter(Boolean).length}
@@ -69,6 +105,21 @@ function VolunteerList() {
         }}
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
+        action={
+          organizationId &&
+          access.can("organizations.memberships.read_scoped") ? (
+            <Button
+              variant="outline"
+              nativeButton={false}
+              role="link"
+              render={
+                <Link href={`/dashboard/organization-memberships?${params}`} />
+              }
+            >
+              Manage memberships and requests
+            </Button>
+          ) : undefined
+        }
       >
         <SearchField
           label="Search Volunteers"
@@ -119,24 +170,33 @@ function VolunteerList() {
           {query.data?.data.map((row) => (
             <TableRow key={row.user_id}>
               <TableCell>
-                <Person
-                  avatar={
-                    <ReviewAvatar
-                      name={
-                        [row.first_name, row.middle_name, row.last_name]
-                          .filter(Boolean)
-                          .join(" ") || row.username
-                      }
-                      fileId={row.avatar_file_id}
-                      path={`/api/v1/${mode}/volunteers/${encodeURIComponent(row.user_id)}/avatar-url`}
-                    />
-                  }
-                  name={
-                    [row.first_name, row.middle_name, row.last_name]
-                      .filter(Boolean)
-                      .join(" ") || row.username
-                  }
-                />
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Person
+                    avatar={
+                      <ReviewAvatar
+                        name={
+                          [row.first_name, row.middle_name, row.last_name]
+                            .filter(Boolean)
+                            .join(" ") ||
+                          row.full_name ||
+                          row.username
+                        }
+                        fileId={row.avatar_file_id}
+                        path={`/api/v1/${mode}/volunteers/${encodeURIComponent(row.user_id)}/avatar-url`}
+                      />
+                    }
+                    name={
+                      [row.first_name, row.middle_name, row.last_name]
+                        .filter(Boolean)
+                        .join(" ") ||
+                      row.full_name ||
+                      row.username
+                    }
+                  />
+                  {currentUser.data?.id === row.user_id && (
+                    <Badge variant="secondary">You</Badge>
+                  )}
+                </div>
               </TableCell>
               <TableCell>{row.username}</TableCell>
               <TableCell>

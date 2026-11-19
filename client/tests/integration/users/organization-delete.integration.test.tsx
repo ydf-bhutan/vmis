@@ -3,12 +3,14 @@ import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { OrganizationDetails } from "@/features/organizations/pages/organizations-page"
+import { ManagedOrganizationPage } from "@/features/organization-memberships/pages/managed-organization-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
 
+const navigation = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => navigation,
   usePathname: () => "/dashboard/organizations/org",
 }))
 const origin = "https://api.vmis.test/api/v1"
@@ -42,6 +44,7 @@ const organization = {
   updated_at: "2026-11-01T00:00:00Z",
 }
 beforeEach(() => {
+  navigation.push.mockClear()
   setAccessToken("synthetic-access")
   permissions = ["organizations.read", "organizations.delete"]
   attempts = 0
@@ -85,6 +88,29 @@ async function openDelete() {
 }
 
 describe("Organization deletion", () => {
+  it("opens the organization-filtered volunteer list from Manage members", async () => {
+    permissions = ["organizations.read_scoped", "volunteers.read_scoped"]
+    renderWithProviders(
+      <OrganizationDetails id="org" onClose={vi.fn()} onEdit={vi.fn()} />
+    )
+    expect(
+      await screen.findByRole("link", { name: "Manage members" })
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/volunteers?organization_id=org&organization_name=Community%20School"
+    )
+  })
+  it("keeps coordinator detail and edit navigation under My Organizations / Institutions", async () => {
+    permissions = ["organizations.read_scoped", "organizations.update_scoped"]
+    renderWithProviders(<ManagedOrganizationPage id="org" />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Edit" }))
+    expect(navigation.push).toHaveBeenCalledWith(
+      "/dashboard/my-organizations/manage/org/edit"
+    )
+    await user.click(screen.getByRole("button", { name: "Back" }))
+    expect(navigation.push).toHaveBeenCalledWith("/dashboard/my-organizations")
+  })
   it("requires confirmation and closes the detail after a successful deletion", async () => {
     const close = vi.fn()
     renderWithProviders(

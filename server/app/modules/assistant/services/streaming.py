@@ -6,7 +6,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from time import perf_counter
 
 from fastapi import HTTPException, Request
@@ -23,7 +23,7 @@ from app.modules.assistant.providers import (
     ThinkingDelta,
 )
 from app.modules.assistant.schemas import ChatRequest
-from app.modules.assistant.services import admission
+from app.modules.assistant.services import admission, observability
 from app.modules.permissions.services.authorization import get_current_user
 
 # Use the application's Uvicorn logger so aggregate outcomes are emitted with
@@ -80,15 +80,54 @@ async def stream_events(
     )
 
     async def produce() -> None:
-        try:
-            async for chunk in provider_stream:
-                await queue.put(chunk)
-        except Exception as exc:  # noqa: BLE001 - Propagate sanitized errors to the consumer.
-            await queue.put(exc)
-        else:
-            await queue.put(None)
-        finally:
-            await provider_stream.aclose()
+        tracer = getattr(runtime, "observability", None)
+        context = (
+            tracer.turn(
+                user_id,
+                data.session_id,
+                data.messages[-1].content,
+                config.provider,
+                config.model,
+            )
+            if tracer
+            else nullcontext(None)
+        )
+        with context as trace:
+            span = trace[0] if trace else None
+            answer = []
+            thinking = []
+            proposals = []
+            status = "interrupted"
+            try:
+                async for chunk in provider_stream:
+                    if span is not None:
+                        if isinstance(chunk, ThinkingDelta):
+                            thinking.append(chunk)
+                        elif isinstance(chunk, NameProposalEvent):
+                            proposals.append(chunk.proposal)
+                        elif isinstance(chunk, str):
+                            answer.append(chunk)
+                    await queue.put(chunk)
+                status = "complete"
+            except Exception as exc:  # noqa: BLE001 - Propagate sanitized errors to the consumer.
+                status = "error"
+                await queue.put(exc)
+            else:
+                await queue.put(None)
+            finally:
+                observability.update(
+                    span,
+                    output="".join(answer)[:48000],
+                    metadata={
+                        "outcome": status,
+                        "provider": config.provider,
+                        "model": config.model,
+                        "thinking": "".join(thinking)[:48000],
+                        "name_proposals": proposals,
+                    },
+                    level="ERROR" if status == "error" else "DEFAULT",
+                )
+                await provider_stream.aclose()
 
     producer: asyncio.Task[None] | None = None
     pending: asyncio.Task[str | NameProposalEvent | Exception | None] | None = None

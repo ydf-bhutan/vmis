@@ -4,7 +4,6 @@ export type ProgrammeProfile = {
   volunteer_term_id: string | null
   volunteer_term: string | null
   skills: string[]
-  interests: string[]
   education_details: string | null
   motivation: string | null
 }
@@ -53,6 +52,7 @@ export type Portfolio = {
   }
   eligibility: OnboardingStatus["volunteer"] & { email_verified: boolean }
   organization_assignments: {
+    organization_id?: string | null
     id: string
     scope_name: string
     is_current: boolean

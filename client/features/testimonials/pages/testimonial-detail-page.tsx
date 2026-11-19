@@ -5,10 +5,16 @@ import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, MessageSquareQuote } from "lucide-react"
+import {
+  ArrowLeft,
+  ClipboardList,
+  History,
+  MessageSquareQuote,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { PageTitle } from "@/components/page-title"
+import { ProfileSection } from "@/components/profile-section"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -304,109 +310,115 @@ export function TestimonialDetailPage({
         </p>
       )}
 
-      <section aria-label="Testimonial" className="mt-8 space-y-6">
-        <header>
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge>
-              {record.deleted_at ? "Deleted" : statusLabel(record.status)}
-            </StatusBadge>
-            <span className="text-xs text-muted-foreground">
-              {record.user_type}
-            </span>
-          </div>
-          <h2 className="mt-3 text-xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
-            {record.title}
-          </h2>
-          <p className="mt-3 text-sm leading-6 text-muted-foreground">
-            {record.deleted_at
-              ? "The author deleted this testimonial. It is retained here for review history and cannot be published again."
-              : publicationMessage(record.status, mode)}
-          </p>
-        </header>
-        <div className="space-y-6">
-          <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-            <Field label="Submitter" value={record.submitter_name} />
-            <Field label="Email" value={record.submitter_email} />
-            <Field label="Related Activity" value={record.related_activity} />
-            {record.deleted_at && (
-              <>
-                <Field
-                  label="Deleted by author"
-                  value={formatDateTime(record.deleted_at)}
-                />
-                <Field
-                  label="Status before deletion"
-                  value={statusLabel(record.status)}
-                />
-              </>
-            )}
-            <Field
-              label="Last Status Change"
-              value={formatDateTime(record.status_changed_at)}
-            />
-            <Field label="Changed By" value={record.status_changed_by_name} />
-            <Field
-              label="Published"
-              value={formatDateTime(record.published_at)}
-            />
-          </dl>
-
-          <section>
-            <h3 className="text-sm font-semibold">Experience / Description</h3>
-            <p className="mt-3 text-sm leading-6 whitespace-pre-wrap">
-              {record.experience_description}
-            </p>
-          </section>
-
-          <section>
-            <h3 className="text-sm font-semibold">Lessons Learned</h3>
-            <p className="mt-3 text-sm leading-6 whitespace-pre-wrap">
-              {record.lessons_learned}
-            </p>
-          </section>
-
-          {mode === "admin" && (
-            <section>
-              <h3 className="text-sm font-semibold">Status History</h3>
-              {record.status_events.length ? (
-                <ol className="mt-4 space-y-5">
-                  {record.status_events.map((event) => (
-                    <li key={event.id} className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 text-sm">
-                        {event.from_status && (
-                          <>
-                            <StatusBadge>
-                              {statusLabel(event.from_status)}
-                            </StatusBadge>
-                            <span>to</span>
-                          </>
-                        )}
-                        <StatusBadge>
-                          {statusLabel(event.to_status)}
-                        </StatusBadge>
-                      </div>
-                      <time
-                        dateTime={event.created_at}
-                        className="block text-xs leading-5 text-muted-foreground"
-                      >
-                        {formatDateTime(event.created_at)}
-                      </time>
-                      {event.actor_name ? (
-                        <p className="text-xs leading-5 text-muted-foreground">
-                          {event.actor_name}
-                        </p>
-                      ) : null}
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="mt-3 text-sm text-muted-foreground">
-                  No status history was returned.
+      <section
+        aria-label="Testimonial"
+        className={`mt-8 grid items-start gap-6 ${mode === "admin" ? "lg:grid-cols-[minmax(0,1fr)_280px]" : ""}`}
+      >
+        <div className="min-w-0 space-y-6">
+          <ProfileSection title="Testimonial" icon={MessageSquareQuote}>
+            <header>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge>
+                  {record.deleted_at ? "Deleted" : statusLabel(record.status)}
+                </StatusBadge>
+                <span className="text-xs text-muted-foreground">
+                  {record.user_type}
+                </span>
+              </div>
+              <h2 className="mt-3 text-xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
+                {record.title}
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                {record.deleted_at
+                  ? "The author deleted this testimonial. It is retained here for review history and cannot be published again."
+                  : publicationMessage(record.status, mode)}
+              </p>
+            </header>
+            <div className="mt-6 space-y-6 border-t pt-6">
+              <section>
+                <h3 className="text-sm font-semibold">
+                  Experience / Description
+                </h3>
+                <p className="mt-3 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
+                  {record.experience_description}
                 </p>
+              </section>
+
+              <section>
+                <h3 className="text-sm font-semibold">Lessons Learned</h3>
+                <p className="mt-3 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
+                  {record.lessons_learned}
+                </p>
+              </section>
+            </div>
+          </ProfileSection>
+          <ProfileSection title="Submission details" icon={ClipboardList}>
+            <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+              <Field label="Submitter" value={record.submitter_name} />
+              <Field label="Email" value={record.submitter_email} />
+              <Field label="Related Activity" value={record.related_activity} />
+              {record.deleted_at && (
+                <>
+                  <Field
+                    label="Deleted by author"
+                    value={formatDateTime(record.deleted_at)}
+                  />
+                  <Field
+                    label="Status before deletion"
+                    value={statusLabel(record.status)}
+                  />
+                </>
               )}
-            </section>
-          )}
+              <Field
+                label="Last Status Change"
+                value={formatDateTime(record.status_changed_at)}
+              />
+              <Field label="Changed By" value={record.status_changed_by_name} />
+              <Field
+                label="Published"
+                value={formatDateTime(record.published_at)}
+              />
+            </dl>
+          </ProfileSection>
         </div>
+        {mode === "admin" && (
+          <ProfileSection title="Status History" icon={History}>
+            {record.status_events.length ? (
+              <ol className="mt-4 space-y-5">
+                {record.status_events.map((event) => (
+                  <li key={event.id} className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      {event.from_status && (
+                        <>
+                          <StatusBadge>
+                            {statusLabel(event.from_status)}
+                          </StatusBadge>
+                          <span>to</span>
+                        </>
+                      )}
+                      <StatusBadge>{statusLabel(event.to_status)}</StatusBadge>
+                    </div>
+                    <time
+                      dateTime={event.created_at}
+                      className="block text-xs leading-5 text-muted-foreground"
+                    >
+                      {formatDateTime(event.created_at)}
+                    </time>
+                    {event.actor_name ? (
+                      <p className="text-xs leading-5 text-muted-foreground">
+                        {event.actor_name}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No status history was returned.
+              </p>
+            )}
+          </ProfileSection>
+        )}
       </section>
       {confirmWithdrawal && canWithdraw && (
         <ReviewConfirmation

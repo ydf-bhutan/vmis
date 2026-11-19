@@ -1,7 +1,7 @@
 import {
   validateOrganization,
+  validateOrganizationDetails,
   validId,
-  validateGeography,
 } from "@/features/registration/lib/validation"
 import type {
   ApplicationErrors,
@@ -35,15 +35,12 @@ export function validateCoordinatorStep(
     }
   if (step === "scope")
     return kind === "cluster"
-      ? validateOrganization(draft, request)
-      : draft.countryCode !== "BT"
-        ? {
-            country:
-              "Dzongkhag coordination is available in Bhutan. Select Bhutan to apply.",
-          }
-        : validId(draft.dzongkhag) && validId(draft.country)
-          ? {}
-          : validateGeography(draft)
+      ? request
+        ? validateOrganization(draft, true)
+        : validateOrganizationDetails(draft, false)
+      : validId(draft.dzongkhag)
+        ? {}
+        : { dzongkhag: "Select a Dzongkhag to coordinate." }
   if (step === "application" && !draft.reason.trim())
     return { reason: "Tell us why you would like to apply." }
   return {}

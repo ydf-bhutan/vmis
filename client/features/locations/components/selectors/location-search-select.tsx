@@ -143,38 +143,49 @@ export function LocationSearchSelect(props: LocationSearchSelectProps) {
         label={`Select ${label.toLowerCase()}`}
         value={value?.id ?? ""}
         onChange={(id) =>
-          onValueChange(selectedOptions.find((item) => item.id === id) ?? null)
+          onValueChange(
+            id === "__clear_location__"
+              ? null
+              : (selectedOptions.find((item) => item.id === id) ?? null)
+          )
         }
         disabled={
-          disabled || query.isPending || query.isError || (!admin && !term)
+          disabled ||
+          ((query.isPending || query.isError || (!admin && !term)) &&
+            !(allowNone && value))
         }
         placeholder={
           !disabled && query.isPending && (admin || term)
             ? "Loading locations…"
             : "Select a location"
         }
-        options={selectedOptions.map((item) => {
-          const path =
-            paths[ambiguous.findIndex((row) => row.id === item.id)]?.data
-          const context = path?.locations
-            .slice(0, -1)
-            .map((row) => row.name)
-            .join(" / ")
-          return {
-            value: item.id,
-            label: [
-              item.name,
-              types.find((type) => type.id === item.location_type_id)?.name ??
-                "Location",
-              context ||
-                (ambiguous.some((row) => row.id === item.id)
-                  ? item.id.slice(0, 8)
-                  : ""),
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          }
-        })}
+        options={[
+          ...(allowNone && value
+            ? [{ value: "__clear_location__", label: "Clear selection" }]
+            : []),
+          ...selectedOptions.map((item) => {
+            const path =
+              paths[ambiguous.findIndex((row) => row.id === item.id)]?.data
+            const context = path?.locations
+              .slice(0, -1)
+              .map((row) => row.name)
+              .join(" / ")
+            return {
+              value: item.id,
+              label: [
+                item.name,
+                types.find((type) => type.id === item.location_type_id)?.name ??
+                  "Location",
+                context ||
+                  (ambiguous.some((row) => row.id === item.id)
+                    ? item.id.slice(0, 8)
+                    : ""),
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            }
+          }),
+        ]}
       />
       {admin && (adminQuery.data?.meta.total_pages ?? 0) > 1 && (
         <DataTablePagination
@@ -183,17 +194,6 @@ export function LocationSearchSelect(props: LocationSearchSelectProps) {
           totalItems={adminQuery.data?.meta.total_items ?? 0}
           onPageChange={setPage}
         />
-      )}
-      {allowNone && value && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={() => onValueChange(null)}
-        >
-          Clear selection
-        </Button>
       )}
       <QueryState
         error={query.error}

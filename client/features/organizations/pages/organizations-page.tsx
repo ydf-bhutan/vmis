@@ -7,6 +7,7 @@ import { ArrowLeft, Building2, ChevronDown, Pencil } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useEffect, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
+import Link from "next/link"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -55,7 +56,10 @@ import {
 import { formatDate } from "@/features/management/lib/workflow"
 export function OrganizationsPage() {
   return (
-    <PermissionGate permissions="organizations.read">
+    <PermissionGate
+      permissions={["organizations.read", "organizations.read_scoped"]}
+      mode="any"
+    >
       <OrganizationList />
     </PermissionGate>
   )
@@ -73,7 +77,11 @@ function OrganizationList() {
   const creating = pathname.endsWith("/new"),
     editing = creating || pathname.endsWith("/edit")
   const editQuery = useOrganization(
-    editing && !creating && access.can("organizations.update") ? selected : ""
+    editing &&
+      !creating &&
+      access.can(["organizations.update", "organizations.update_scoped"], "any")
+      ? selected
+      : ""
   )
   function setEditing(row: Organization | "new" | null) {
     router.push(
@@ -117,8 +125,11 @@ function OrganizationList() {
       <main className="mx-auto w-full max-w-[900px] min-w-0 p-5 sm:p-7 lg:p-8">
         <PermissionGate
           permissions={
-            creating ? "organizations.create" : "organizations.update"
+            creating
+              ? ["organizations.create"]
+              : ["organizations.update", "organizations.update_scoped"]
           }
+          mode="any"
         >
           {creating ? (
             <OrganizationForm onClose={() => setEditing(null)} />
@@ -293,7 +304,7 @@ function OrganizationList() {
     </ManagementPage>
   )
 }
-function RecordEditorLoader({
+export function RecordEditorLoader({
   query,
   onClose,
 }: {
@@ -392,7 +403,27 @@ export function OrganizationDetails({
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {access.can("organizations.update") && (
+                  {access.can(
+                    ["volunteers.read_all", "volunteers.read_scoped"],
+                    "any"
+                  ) && (
+                    <Button
+                      variant="outline"
+                      nativeButton={false}
+                      role="link"
+                      render={
+                        <Link
+                          href={`/dashboard/volunteers?organization_id=${encodeURIComponent(row.id)}&organization_name=${encodeURIComponent(row.name)}`}
+                        />
+                      }
+                    >
+                      Manage members
+                    </Button>
+                  )}
+                  {access.can(
+                    ["organizations.update", "organizations.update_scoped"],
+                    "any"
+                  ) && (
                     <Button variant="outline" onClick={() => onEdit(row)}>
                       <Pencil /> Edit
                     </Button>
@@ -451,8 +482,13 @@ export function OrganizationDetails({
                     />
                   </CardContent>
                 </Card>
+                {access.can("coordinators.assignments.read") && (
+                  <OrganizationAssignments organizationId={id} />
+                )}
+              </div>
+              <div className="min-w-0 space-y-6">
                 <Card>
-                  <CardContent className="space-y-5">
+                  <CardContent className="space-y-5 [&_dl]:grid-cols-1">
                     <h2 className="text-base font-semibold">
                       Contact and address
                     </h2>
@@ -473,37 +509,34 @@ export function OrganizationDetails({
                     />
                   </CardContent>
                 </Card>
+                <Card>
+                  <CardContent className="space-y-5 [&_dl]:grid-cols-1">
+                    <h2 className="text-base font-semibold">
+                      Record information
+                    </h2>
+                    <DetailFields
+                      surface="plain"
+                      fields={[
+                        ["Approved", formatDate(row.approved_at)],
+                        [
+                          "Approved by",
+                          row.approved_by_user_id ? (
+                            <RelatedPerson
+                              key="approver"
+                              id={row.approved_by_user_id}
+                            />
+                          ) : (
+                            "—"
+                          ),
+                        ],
+                        ["Created", formatDate(row.created_at)],
+                        ["Updated", formatDate(row.updated_at)],
+                      ]}
+                    />
+                  </CardContent>
+                </Card>
               </div>
-              <Card>
-                <CardContent className="space-y-5 [&_dl]:grid-cols-1">
-                  <h2 className="text-base font-semibold">
-                    Record information
-                  </h2>
-                  <DetailFields
-                    surface="plain"
-                    fields={[
-                      ["Approved", formatDate(row.approved_at)],
-                      [
-                        "Approved by",
-                        row.approved_by_user_id ? (
-                          <RelatedPerson
-                            key="approver"
-                            id={row.approved_by_user_id}
-                          />
-                        ) : (
-                          "—"
-                        ),
-                      ],
-                      ["Created", formatDate(row.created_at)],
-                      ["Updated", formatDate(row.updated_at)],
-                    ]}
-                  />
-                </CardContent>
-              </Card>
             </div>
-            {access.can("coordinators.assignments.read") && (
-              <OrganizationAssignments organizationId={id} />
-            )}
             {action && (
               <ReviewConfirmation
                 withComment={false}

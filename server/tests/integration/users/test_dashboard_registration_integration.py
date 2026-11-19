@@ -181,7 +181,6 @@ async def test_dzongkhag_dashboard_requires_live_scope_and_cannot_assign_admin(
         administrative_area_id=sarpang.id,
         started_at=now(),
         is_active=True,
-        is_primary=True,
         source="ADMIN_MANUAL",
     )
     w["db"].add(assignment)

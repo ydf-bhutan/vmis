@@ -44,12 +44,19 @@ export function CoordinatorReview({
     ["Date of birth", draft.dateOfBirth],
     ["Marital status", draft.maritalStatus],
     ["Qualification", qualificationName],
-    ["Country", countryName],
     ["Designation", draft.designation],
-    ["Dzongkhag", districtName],
+    ...(kind === "dzongkhag"
+      ? [["Dzongkhag to coordinate", districtName]]
+      : []),
     ...(kind === "cluster"
       ? [
           ["Organization / Institution", draft.organizationName],
+          [
+            "Organization / Institution affiliation",
+            draft.organizationAffiliationConfirmed
+              ? "Confirmed by applicant"
+              : "Not indicated",
+          ],
           ...(requestOrganization
             ? [
                 ["Organization / Institution type", organizationTypeName],
@@ -87,7 +94,6 @@ export function CoordinatorReview({
         ]
       : []),
     ["Reason", draft.reason],
-    ["Experience", draft.experience],
     ...(requestOrganization && draft.registrationStatus === "REGISTERED"
       ? [
           [

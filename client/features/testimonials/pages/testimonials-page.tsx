@@ -341,7 +341,7 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
       </div>
 
       <ListToolbar
-        className="mt-7 mb-4 items-end"
+        className="mt-7 mb-4"
         actions={!showEmptyCreate ? submitAction : undefined}
       >
         <div className="relative w-full sm:max-w-xs">
@@ -358,23 +358,27 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
             className="bg-card pl-9"
           />
         </div>
-        <Choice
-          label="Status"
-          value={filters.status}
-          onChange={(value) =>
-            setFilter("status", value as TestimonialFilters["status"])
-          }
-          options={[
-            { value: "ALL", label: "All statuses" },
-            { value: "PENDING", label: "Pending" },
-            { value: "PUBLISHED", label: "Published" },
-            { value: "REJECTED", label: "Rejected" },
-            { value: "UNPUBLISHED", label: "Unpublished" },
-            { value: "WITHDRAWN", label: "Withdrawn" },
-          ]}
-        />
-        <div className="space-y-2">
-          <Label htmlFor="testimonial-activity-filter">Related activity</Label>
+        <div className="w-full sm:w-40 [&_label]:sr-only">
+          <Choice
+            label="Status"
+            value={filters.status}
+            onChange={(value) =>
+              setFilter("status", value as TestimonialFilters["status"])
+            }
+            options={[
+              { value: "ALL", label: "All statuses" },
+              { value: "PENDING", label: "Pending" },
+              { value: "PUBLISHED", label: "Published" },
+              { value: "REJECTED", label: "Rejected" },
+              { value: "UNPUBLISHED", label: "Unpublished" },
+              { value: "WITHDRAWN", label: "Withdrawn" },
+            ]}
+          />
+        </div>
+        <div className="w-full sm:w-48">
+          <Label htmlFor="testimonial-activity-filter" className="sr-only">
+            Related activity
+          </Label>
           <Input
             id="testimonial-activity-filter"
             value={filters.related_activity}
@@ -386,40 +390,46 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
           />
         </div>
         {mode === "admin" && (
-          <Choice
-            label="User Type"
-            value={filters.user_type}
-            onChange={(value) =>
-              setFilter("user_type", value as TestimonialFilters["user_type"])
-            }
-            options={[
-              { value: "ALL", label: "All users" },
-              { value: "VOLUNTEER", label: "Volunteer" },
-              { value: "CLUSTER_COORDINATOR", label: "Cluster Coordinator" },
-              {
-                value: "DZONGKHAG_COORDINATOR",
-                label: "Dzongkhag Coordinator",
-              },
-            ]}
-          />
+          <div className="w-full sm:w-44 [&_label]:sr-only">
+            <Choice
+              label="User Type"
+              value={filters.user_type}
+              onChange={(value) =>
+                setFilter("user_type", value as TestimonialFilters["user_type"])
+              }
+              options={[
+                { value: "ALL", label: "All users" },
+                { value: "VOLUNTEER", label: "Volunteer" },
+                { value: "CLUSTER_COORDINATOR", label: "Cluster Coordinator" },
+                {
+                  value: "DZONGKHAG_COORDINATOR",
+                  label: "Dzongkhag Coordinator",
+                },
+              ]}
+            />
+          </div>
         )}
         {mode === "admin" && (
-          <Choice
-            label="Sort by date"
-            value={filters.sort_order}
-            onChange={(value) =>
-              setFilter("sort_order", value as "asc" | "desc")
-            }
-            options={[
-              { value: "desc", label: "Newest first" },
-              { value: "asc", label: "Oldest first" },
-            ]}
-          />
+          <div className="w-full sm:w-40 [&_label]:sr-only">
+            <Choice
+              label="Sort by date"
+              value={filters.sort_order}
+              onChange={(value) =>
+                setFilter("sort_order", value as "asc" | "desc")
+              }
+              options={[
+                { value: "desc", label: "Newest first" },
+                { value: "asc", label: "Oldest first" },
+              ]}
+            />
+          </div>
         )}
         {mode === "admin" && (
           <>
-            <div className="space-y-2">
-              <Label htmlFor="testimonial-from">Submitted from</Label>
+            <div className="w-full sm:w-40">
+              <Label htmlFor="testimonial-from" className="sr-only">
+                Submitted from
+              </Label>
               <Input
                 id="testimonial-from"
                 type="date"
@@ -430,8 +440,10 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                 }
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="testimonial-to">Submitted to</Label>
+            <div className="w-full sm:w-40">
+              <Label htmlFor="testimonial-to" className="sr-only">
+                Submitted to
+              </Label>
               <Input
                 id="testimonial-to"
                 type="date"

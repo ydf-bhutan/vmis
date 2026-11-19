@@ -19,6 +19,7 @@ FIELDS = {
     "membership_requires_verification": "organization_membership_requires_verification",
     "consent_policy": "onboarding_consent_policy",
     "consent_age_threshold": "onboarding_consent_age_threshold",
+    "allow_manual_coordinator_assignment": "onboarding_allow_manual_coordinator_assignment",
 }
 
 
@@ -26,7 +27,9 @@ async def read_policy(db: AsyncSession, settings: Settings) -> ReviewPolicyRead:
     row = await db.get(ReviewPolicy, 1, populate_existing=True)
     return ReviewPolicyRead(
         **{
-            key: getattr(row, key) if row else getattr(settings, setting)
+            key: getattr(row, key)
+            if row and getattr(row, key) is not None
+            else getattr(settings, setting)
             for key, setting in FIELDS.items()
         },
         version=row.version if row else 0,
@@ -77,9 +80,15 @@ async def update_policy(
             raise HTTPException(409, "Settings changed; reload and try again")
         if data.version != (0 if inserted else row.version):
             raise HTTPException(409, "Settings changed; reload before saving")
-        changed = [key for key in FIELDS if getattr(row, key) != getattr(data, key)]
+        changed = [
+            key
+            for key in FIELDS
+            if getattr(data, key) is not None
+            and getattr(row, key) != getattr(data, key)
+        ]
         for key in FIELDS:
-            setattr(row, key, getattr(data, key))
+            if getattr(data, key) is not None:
+                setattr(row, key, getattr(data, key))
         row.version = 1 if inserted else row.version + 1
         row.updated_at = now()
         row.updated_by_user_id = actor.user_id
@@ -92,7 +101,12 @@ async def update_policy(
             data={"changed_fields": changed},
         )
         result = ReviewPolicyRead(
-            **{key: getattr(row, key) for key in FIELDS},
+            **{
+                key: getattr(row, key)
+                if getattr(row, key) is not None
+                else getattr(settings, setting)
+                for key, setting in FIELDS.items()
+            },
             version=row.version,
             updated_at=row.updated_at,
         )

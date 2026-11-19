@@ -13,8 +13,33 @@ import {
 } from "./navigation"
 
 describe("workspace navigation", () => {
-  it("exposes owner organizations directly and only to profile readers", () => {
-    expect(primaryItems).toContain(myOrganizationsItem)
+  it("shows the full organization directory only to users with unscoped access", () => {
+    const directory = navigationGroups
+      .flatMap((group) => group.items)
+      .find((item) => item.href === "/dashboard/organizations")!
+    expect(
+      navigationItemVisible(
+        directory,
+        new Set(["organizations.read_scoped", "profile.read"]),
+        false
+      )
+    ).toBe(false)
+    expect(
+      navigationItemVisible(directory, new Set(["organizations.read"]), false)
+    ).toBe(true)
+    expect(
+      navigationItemVisible(
+        myOrganizationsItem,
+        new Set(["profile.read", "organizations.read_scoped"]),
+        false
+      )
+    ).toBe(true)
+  })
+  it("groups owner organizations under People and only shows them to profile readers", () => {
+    expect(primaryItems).not.toContain(myOrganizationsItem)
+    expect(
+      navigationGroups.find((group) => group.id === "people")?.items
+    ).toContain(myOrganizationsItem)
     expect(
       navigationItemVisible(
         myOrganizationsItem,
@@ -63,6 +88,29 @@ describe("workspace navigation", () => {
       }
     }
   )
+
+  it("groups administrator settings separately and preserves permission checks", () => {
+    const settings = navigationGroups.find((group) => group.id === "settings")!
+    const administration = navigationGroups.find(
+      (group) => group.id === "administration"
+    )!
+    expect(settings.label).toBe("Settings")
+    expect(settings.items.map((item) => item.href)).toEqual([
+      "/dashboard/assistant-settings",
+      "/dashboard/onboarding-settings",
+      "/dashboard/portfolio-review-settings",
+    ])
+    for (const item of settings.items) {
+      expect(
+        administration.items.some((candidate) => candidate.href === item.href)
+      ).toBe(false)
+      expect(navigationItemVisible(item, new Set(), false)).toBe(false)
+      expect(
+        navigationItemVisible(item, new Set(item.permissions), false)
+      ).toBe(true)
+      expect(navigationItemActive(item.href, item)).toBe(true)
+    }
+  })
 
   it("does not confuse similarly prefixed routes or highlight Dashboard on every page", () => {
     expect(routeMatches("/dashboard/users-archive", "/dashboard/users")).toBe(

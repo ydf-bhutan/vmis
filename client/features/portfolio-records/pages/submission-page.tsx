@@ -192,11 +192,17 @@ function SubmissionForm({
   return (
     <CatalogEditorSection
       title={`${row ? "Update" : "Add"} ${kind === "SKILL" ? "skill" : "achievement"}`}
-      description={
+      description={[
         kind === "SKILL"
           ? "Choose a skill from the catalog and provide evidence for review."
-          : "Share a certificate or award with supporting evidence."
-      }
+          : "Share a certificate or award with supporting evidence.",
+        rules &&
+          (verificationRequired
+            ? `This entry appears on your profile after verification by ${rules.review_destination === "ADMIN" ? "an administrator" : rules.review_destination === "AREA_COORDINATOR" ? "your Dzongkhag coordinator (or an administrator if unavailable)" : rules.review_destination === "ORGANIZATION_COORDINATOR" ? "your Organization / Institution coordinator (or an administrator if unavailable)" : "your relevant coordinator (or an administrator if unavailable)"}.`
+            : "Verification is not required. This entry will appear on your profile immediately and be marked as not reviewed."),
+      ]
+        .filter(Boolean)
+        .join(" ")}
       icon={kind === "SKILL" ? BadgeCheck : Trophy}
       onClose={close}
       pending={mutation.isPending}
@@ -216,21 +222,11 @@ function SubmissionForm({
               />
             </section>
           )}
-          <p className="text-xs text-muted-foreground">
-            Fields marked * are required. Your evidence is private.
-          </p>
           <QueryState
             loading={policies.isPending}
             error={policies.error}
             retry={() => void policies.refetch()}
           />
-          {rules && (
-            <p className="text-sm leading-6 text-muted-foreground">
-              {verificationRequired
-                ? `This entry appears on your profile after verification by ${rules.review_destination === "ADMIN" ? "an administrator" : rules.review_destination === "AREA_COORDINATOR" ? "your Dzongkhag coordinator (or an administrator if unavailable)" : rules.review_destination === "ORGANIZATION_COORDINATOR" ? "your Organization / Institution coordinator (or an administrator if unavailable)" : "your relevant coordinator (or an administrator if unavailable)"}.`
-                : "Verification is not required. This entry will appear on your profile immediately and be marked as not reviewed."}
-            </p>
-          )}
           {kind === "SKILL" ? (
             <SkillPicker
               value={form.skill_id}
@@ -296,11 +292,9 @@ function SubmissionForm({
             <RegistrationField
               name="issuer"
               label={kind === "ACHIEVEMENT" ? "Awarded by" : "Issued by"}
-              description="Organization / Institution or person named on your certificate."
               value={form.issuer}
               onChange={change}
-              required={kind === "ACHIEVEMENT"}
-              optional={kind === "SKILL"}
+              optional
               maxLength={200}
               error={errors.issuer}
               disabled={mutation.isPending}
@@ -311,8 +305,7 @@ function SubmissionForm({
               value={form.achieved_on}
               onChange={change}
               type="date"
-              required={kind === "ACHIEVEMENT"}
-              optional={kind === "SKILL"}
+              optional
               error={errors.achieved_on}
               disabled={mutation.isPending}
             />
@@ -325,7 +318,6 @@ function SubmissionForm({
             type="textarea"
             optional
             maxLength={2000}
-            description="Briefly explain what you learned or achieved."
             error={errors.description}
             disabled={mutation.isPending}
           />

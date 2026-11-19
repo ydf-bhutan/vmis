@@ -131,6 +131,7 @@ async def test_single_name_eligibility_and_middle_name_directory_search(workflow
     directory = await flows.call(w, "GET", "/admin/volunteers?search=Pema%20Dorji")
     assert len(directory) == 1
     assert directory[0]["middle_name"] == "Dorji" and directory[0]["last_name"] is None
+    assert "email" not in directory[0]
 
 
 async def test_single_name_coordinator_application_still_works(workflow):
@@ -157,3 +158,36 @@ async def test_single_name_coordinator_application_still_works(workflow):
         expected=201,
     )
     assert result["status"] == "PENDING"
+
+
+async def test_user_search_finds_split_names_and_accounts_without_profiles(workflow):
+    from app.modules.users.repositories.users import list_managed_users
+    from app.shared import PaginationParams
+
+    w = workflow
+    profile = await w["db"].get(UserProfile, w["users"]["applicant"])
+    profile.first_name, profile.middle_name, profile.last_name = "Purna", None, "Bdr"
+    profile.full_name = "Different display name"
+    other = await w["db"].get(User, w["users"]["other_applicant"])
+    other.username = "profileless-coordinator-search"
+    other_profile = await w["db"].get(UserProfile, other.id)
+    await w["db"].delete(other_profile)
+    await w["db"].commit()
+
+    async def search(term):
+        rows, _ = await list_managed_users(
+            w["db"],
+            PaginationParams(),
+            term,
+            None,
+            None,
+            None,
+            None,
+            "created_at",
+            "desc",
+        )
+        return {row.id for row in rows}
+
+    assert w["users"]["applicant"] in await search("Purna")
+    assert other.id in await search("profileless-coordinator-search")
+    assert other.id in await search(other.email)

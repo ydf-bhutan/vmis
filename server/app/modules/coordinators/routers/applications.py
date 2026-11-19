@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AwareDatetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.coordinators import repositories as repo
 from app.modules.coordinators.models import CoordinatorApplication
@@ -24,6 +24,9 @@ from app.modules.onboarding.services.common import (
     found,
     get_actor,
     require_actor_permission,
+)
+from app.modules.onboarding.services.review_policy import (
+    get_programme_settings as get_settings,
 )
 from app.modules.organizations import repositories as org_repo
 from app.shared import (
@@ -64,12 +67,21 @@ async def submit(
     description=operation_description("/api/v1/me/coordinator-applications", "GET"),
 )
 async def own(
+    status: Literal[
+        "DRAFT", "PENDING", "REVISION_REQUIRED", "APPROVED", "REJECTED", "CANCELLED"
+    ]
+    | None = None,
+    application_type: Literal["ORGANIZATION", "ADMINISTRATIVE_AREA"] | None = None,
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
     rows, meta = await repo.applications(
-        db, pagination, applicant_user_id=actor.user_id
+        db,
+        pagination,
+        applicant_user_id=actor.user_id,
+        status=status,
+        application_type=application_type,
     )
     return {"data": rows, "meta": meta}
 
@@ -314,6 +326,7 @@ async def reject(
 async def document(
     application_id: uuid.UUID,
     document_kind: Literal["supporting", "psea"] = "supporting",
+    preview: bool = False,
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
@@ -337,6 +350,6 @@ async def document(
 
     return {
         "data": await files.create_domain_download_url(
-            file_id, actor=actor, authorize=allowed
+            file_id, actor=actor, authorize=allowed, preview=preview
         )
     }

@@ -1,6 +1,5 @@
 import { emptyOrganizationDetails } from "@/features/organizations/types/details"
 import type {
-  ApplicationStep,
   CoordinatorDraft,
   CoordinatorKind,
 } from "@/features/registration/types/coordinator-application"
@@ -33,42 +32,6 @@ export const coordinatorPages = {
   }
 >
 
-export function applicationSteps(kind: CoordinatorKind): {
-  id: ApplicationStep
-  label: string
-  title: string
-  description: string
-}[] {
-  return [
-    {
-      id: "details",
-      label: "Your details",
-      title: "Introduce yourself.",
-      description:
-        "Add your professional and contact details so YDF can get to know you.",
-    },
-    {
-      id: "scope",
-      label: kind === "cluster" ? "Organization / Institution" : "Dzongkhag",
-      title:
-        kind === "cluster"
-          ? "Connect with your organization / institution."
-          : "Where would you like to serve?",
-      description:
-        kind === "cluster"
-          ? "Find your organization / institution or request to add it without leaving your application."
-          : "Select the existing Dzongkhag you are applying to coordinate.",
-    },
-    {
-      id: "application",
-      label: "Application",
-      title: "Tell us about your application.",
-      description:
-        "Share your motivation, relevant experience and any supporting documents.",
-    },
-  ]
-}
-
 export const initialCoordinatorDraft: CoordinatorDraft = {
   firstName: "",
   middleName: "",
@@ -84,6 +47,7 @@ export const initialCoordinatorDraft: CoordinatorDraft = {
   maritalStatus: "",
   qualification: "",
   designation: "",
+  organizationAffiliationConfirmed: false,
   dzongkhag: "",
   country: "",
   countryCode: "",
@@ -98,5 +62,4 @@ export const initialCoordinatorDraft: CoordinatorDraft = {
   organizationPhoneCountry: "BT",
   ...emptyOrganizationDetails,
   reason: "",
-  experience: "",
 }

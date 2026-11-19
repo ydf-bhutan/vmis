@@ -195,7 +195,7 @@ export function LocationCascadeSelect({
   layout = "stack",
   showPath = true,
   className,
-  clearMode = "button",
+  clearMode = "option",
 }: LocationCascadeSelectProps) {
   const hierarchy = useCountryHierarchy(countryId),
     existingPath = useLocationPath(value ?? "")

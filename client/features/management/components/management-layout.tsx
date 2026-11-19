@@ -68,7 +68,7 @@ export function FilterBar({
               title="Refresh records"
             >
               <RotateCcw
-                className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
+                className={`size-3.5 ${refreshing ? "motion-safe:animate-spin motion-safe:[animation-direction:reverse]" : ""}`}
               />
             </Button>
             {action}

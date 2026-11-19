@@ -30,14 +30,8 @@ export const submissionSchema = z
           path: ["category_id"],
           message: "Choose an achievement category.",
         })
-      if (!v.issuer)
-        ctx.addIssue({
-          code: "custom",
-          path: ["issuer"],
-          message: "Enter the awarding Organization / Institution or issuer.",
-        })
     }
-    if (v.kind === "ACHIEVEMENT" || v.achieved_on) {
+    if (v.achieved_on) {
       const today = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Thimphu",
         year: "numeric",

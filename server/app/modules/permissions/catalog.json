@@ -1352,6 +1352,26 @@
       "risk": "standard"
     },
     {
+      "code": "organizations.read_scoped",
+      "name": "View assigned organizations",
+      "description": "Read Organizations / Institutions within a live coordinator assignment.",
+      "module": "organizations",
+      "module_name": "Organizations",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "organizations.update_scoped",
+      "name": "Edit assigned organizations",
+      "description": "Edit Organizations / Institutions within a live coordinator assignment.",
+      "module": "organizations",
+      "module_name": "Organizations",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
       "code": "organizations.read",
       "name": "View organizations",
       "description": "Read canonical organizations including inactive lifecycle states.",
@@ -2629,6 +2649,24 @@
         "files.manage"
       ],
       "description": "Manage upload sessions, purge deleted files and inspect storage health.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.read_scoped",
+      "name": "View assigned organizations",
+      "codes": [
+        "organizations.read_scoped"
+      ],
+      "description": "View Organizations / Institutions within current coordinator assignments.",
+      "risk": "standard"
+    },
+    {
+      "id": "organizations.update_scoped",
+      "name": "Edit assigned organizations",
+      "codes": [
+        "organizations.update_scoped"
+      ],
+      "description": "Edit Organizations / Institutions within current coordinator assignments.",
       "risk": "standard"
     },
     {

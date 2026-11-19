@@ -1,6 +1,7 @@
 "use client"
 
 import { FileText, ExternalLink, RefreshCw } from "lucide-react"
+import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { getDocumentUrl } from "@/features/management/api/management-api"
@@ -15,11 +16,13 @@ export function PrivateDocumentPreview({
   label,
   fileId,
   version,
+  headerControl,
 }: {
   path: string
   label: string
   fileId: string
   version: string | number
+  headerControl?: ReactNode
 }) {
   const query = useManagementQuery({
     queryKey: ["management", "document-preview", path, fileId, version],
@@ -38,7 +41,8 @@ export function PrivateDocumentPreview({
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <FileText className="size-4 text-muted-foreground" /> {label}
+          <FileText className="size-4 text-muted-foreground" />{" "}
+          {headerControl ?? label}
         </div>
         <div className="flex items-center gap-1">
           <Button

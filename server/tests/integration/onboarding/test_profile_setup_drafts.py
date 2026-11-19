@@ -43,6 +43,67 @@ def payload(organization_id=""):
     }
 
 
+@pytest.mark.parametrize("mode", ["independent", "existing"])
+async def test_finish_without_organization_preserves_participation_policy(
+    workflow, mode
+):
+    w = workflow
+    w["settings"].onboarding_allow_independent_volunteers = False
+    w["settings"].onboarding_consent_policy = "NONE"
+    body = payload()
+    body["data"]["organization"] = {"mode": mode, "organizationId": ""}
+    draft = await flows.call(w, "PUT", BASE, body, as_user="volunteer")
+    result = await flows.call(
+        w, "POST", BASE + "/finish", {"version": draft["version"]}, as_user="volunteer"
+    )
+    assert result["organization_setup"]["complete"] is True
+    assert result["organization_setup"]["required"] is False
+    assert result["membership"] is None
+    assert (
+        "ORGANIZATION_MEMBERSHIP_NOT_ACTIVE"
+        in result["eligibility"]["blocking_reasons"]
+    )
+    assert (
+        await w["db"].scalar(
+            select(func.count())
+            .select_from(OrganizationMembership)
+            .where(OrganizationMembership.user_id == w["users"]["volunteer"])
+        )
+        == 0
+    )
+
+
+async def test_finish_preserves_existing_secondary_affiliation(workflow):
+    w = workflow
+    organization = await flows.organization(w, "Existing secondary affiliation")
+    membership = OrganizationMembership(
+        user_id=w["users"]["applicant"],
+        organization_id=uuid.UUID(organization["id"]),
+        status="ACTIVE",
+        is_primary=False,
+    )
+    w["db"].add(membership)
+    await w["db"].commit()
+    view = await flows.call(w, "GET", "/me/portfolio", as_user="applicant")
+    assert view["membership"]["organization_id"] == organization["id"]
+    draft = await flows.call(
+        w, "PUT", BASE, payload(organization["id"]), as_user="applicant"
+    )
+    await flows.call(
+        w, "POST", BASE + "/finish", {"version": draft["version"]}, as_user="applicant"
+    )
+    await w["db"].refresh(membership)
+    assert membership.is_primary is False
+    assert (
+        await w["db"].scalar(
+            select(func.count())
+            .select_from(OrganizationMembership)
+            .where(OrganizationMembership.user_id == w["users"]["applicant"])
+        )
+        == 1
+    )
+
+
 async def test_incomplete_draft_resumes_privately_without_changing_the_profile_or_notifying(
     workflow,
 ):

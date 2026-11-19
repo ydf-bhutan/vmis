@@ -15,6 +15,7 @@ class ReviewPolicy(Base):
     membership_requires_verification: Mapped[bool]
     consent_policy: Mapped[str] = mapped_column(String(20))
     consent_age_threshold: Mapped[int]
+    allow_manual_coordinator_assignment: Mapped[bool | None]
     updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )

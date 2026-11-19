@@ -23,12 +23,12 @@ class CoordinatorApplication(IdentityTimestamps, ReviewFields, Base):
         ForeignKey("organization_registration_requests.id", ondelete="RESTRICT")
     )
     designation: Mapped[str | None] = mapped_column(String(255))
+    organization_affiliation_confirmed: Mapped[bool | None] = mapped_column()
     reason: Mapped[str] = mapped_column(Text)
-    experience: Mapped[str | None] = mapped_column(Text)
-    supporting_file_id: Mapped[uuid.UUID | None] = mapped_column(
+    supporting_file_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("files.id", ondelete="RESTRICT")
     )
-    psea_certificate_file_id: Mapped[uuid.UUID | None] = mapped_column(
+    psea_certificate_file_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey(
             "files.id",
             ondelete="RESTRICT",

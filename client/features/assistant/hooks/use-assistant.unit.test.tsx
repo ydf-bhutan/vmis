@@ -21,6 +21,7 @@ describe("Vimo conversation", () => {
     })
     await waitFor(() => expect(result.current.busy).toBe(false))
     const firstId = result.current.conversationId
+    expect(stream.mock.calls[0][5]).toBe(firstId)
     act(() => result.current.reset())
     expect(result.current.messages).toHaveLength(0)
     act(() => {
@@ -37,6 +38,7 @@ describe("Vimo conversation", () => {
       result.current.send("Follow-up")
     })
     await waitFor(() => expect(stream).toHaveBeenCalledTimes(3))
+    expect(stream.mock.calls[2][5]).toBe(firstId)
     expect(stream.mock.calls[2][0]).toEqual([
       { role: "user", content: "First conversation" },
       { role: "assistant", content: "A response" },

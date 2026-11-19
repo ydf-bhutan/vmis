@@ -66,10 +66,11 @@ export type Application = SavedRecord & {
   administrative_area_id: string | null
   reason: string
   designation: string | null
-  experience: string | null
-  supporting_file_id: string | null
-  psea_certificate_file_id: string | null
+  organization_affiliation_confirmed: boolean | null
+  supporting_file_id: string
+  psea_certificate_file_id: string
   submitted_at?: string
+  updated_at?: string
   review_comment?: string | null
 }
 export type Membership = SavedRecord & {

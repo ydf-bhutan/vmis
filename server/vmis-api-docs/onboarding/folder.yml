@@ -57,7 +57,6 @@ docs:
     | ONBOARDING_CONSENT_FALLBACK | ADMIN | ADMIN or ADMIN_AND_AREA. Area fallback applies only without an eligible Cluster Coordinator and within the assigned area. |
     | ONBOARDING_AREA_CAN_REVIEW_ORGANIZATIONS | false | Optional area-scoped organization proposal approval; Admin review remains default. |
     | ONBOARDING_ALLOW_MULTIPLE_COORDINATORS | false | One active coordinator per organization/area by default; enabling allows secondary coordinators, with one active primary. |
-    | ONBOARDING_REQUIRE_COORDINATOR_DOCUMENTS | false | Supporting coordinator document optional by default. |
     | ONBOARDING_REQUIRE_VERIFIED_EMAIL_FOR_APPLICATIONS | true | Coordinator submission and approval require verified email by default. |
     | ONBOARDING_ALLOW_MANUAL_COORDINATOR_ASSIGNMENT | false | Controlled Admin exception to application-based appointment. |
     | EMAIL_VERIFICATION_TTL_SECONDS | 3600 | Expiry of the one-time email challenge; request cooldown is 60 seconds. |

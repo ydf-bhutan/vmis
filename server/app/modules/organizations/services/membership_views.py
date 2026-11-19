@@ -1,11 +1,14 @@
 import uuid
 
 from fastapi import HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.coordinators.services.scope import membership_scope
+from app.modules.coordinators.services.scope import (
+    managed_membership_scope,
+    membership_scope,
+)
 from app.modules.onboarding.services.common import WorkflowActor, found
 from app.modules.organizations.models import MembershipAction, Organization
 from app.modules.organizations.models import OrganizationMembership as Membership
@@ -107,7 +110,16 @@ async def reviewer_record(
     return found(
         await db.scalar(
             select(Membership).where(
-                Membership.id == identifier, membership_scope(actor, settings)
+                Membership.id == identifier,
+                or_(
+                    membership_scope(actor, settings),
+                    and_(
+                        Membership.status.in_(
+                            ["ACTIVE", "INACTIVE", "LEFT", "REMOVED"]
+                        ),
+                        managed_membership_scope(actor),
+                    ),
+                ),
             )
         ),
         "Membership",
@@ -144,6 +156,11 @@ async def reviewer_detail(
         applicant=applicant,
         consent=consent,
         consent_required=needed,
+        can_remove=bool(
+            row.status == "ACTIVE"
+            and row.user_id != actor.user_id
+            and "organizations.memberships.review" in actor.permissions
+        ),
         can_review=bool(
             applicant
             and applicant.account_status == "ACTIVE"

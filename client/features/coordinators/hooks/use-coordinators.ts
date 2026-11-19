@@ -57,3 +57,9 @@ export const useAssignCoordinator = () =>
     coordinatorKeys.all,
     ...scopeKeys,
   ])
+
+export const useReplaceAssignment = () =>
+  useManagementMutation(api.replaceAssignment, [
+    coordinatorKeys.all,
+    ...scopeKeys,
+  ])

@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     vimo_compatible_api_key: SecretStr | None = Field(default=None, repr=False)
     vimo_compatible_base_url: str | None = None
     vimo_ollama_base_url: str = "http://127.0.0.1:11434"
+    vimo_qdrant_url: str = "http://127.0.0.1:6333"
+    vimo_qdrant_api_key: SecretStr | None = Field(default=None, repr=False)
+    langfuse_enabled: bool = False
+    langfuse_public_key: SecretStr | None = Field(default=None, repr=False)
+    langfuse_secret_key: SecretStr | None = Field(default=None, repr=False)
+    langfuse_base_url: str = "https://cloud.langfuse.com"
     vimo_chat_requests_per_minute: int = Field(default=20, ge=1, le=500)
     vimo_max_active_streams: int = Field(default=50, ge=1, le=10000)
     vimo_redis_max_connections: int = Field(default=50, ge=1, le=10000)
@@ -81,8 +87,6 @@ class Settings(BaseSettings):
     onboarding_allow_independent_volunteers: bool = False
     onboarding_consent_fallback: Literal["ADMIN", "ADMIN_AND_AREA"] = "ADMIN"
     onboarding_area_can_review_organizations: bool = False
-    onboarding_allow_multiple_coordinators: bool = False
-    onboarding_require_coordinator_documents: bool = False
     onboarding_require_verified_email_for_applications: bool = True
     onboarding_allow_manual_coordinator_assignment: bool = False
     email_verification_ttl_seconds: int = Field(default=600, ge=60, le=86400)

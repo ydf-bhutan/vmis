@@ -222,7 +222,7 @@ async def test_personal_profile_cannot_select_inactive_country(monkeypatch):
 async def test_programme_profile_requires_profile_update_permission():
     with pytest.raises(HTTPException) as error:
         await profiles.update_volunteer(
-            db_stub(), actor(), VolunteerProfileUpdate(interests=["Teaching"])
+            db_stub(), actor(), VolunteerProfileUpdate(education_details="Teaching")
         )
     assert error.value.status_code == 403
 
@@ -237,10 +237,10 @@ async def test_volunteer_profile_creation_updates_fields_and_audits(monkeypatch)
     result = await profiles.update_volunteer(
         db,
         actor("VOLUNTEER"),
-        VolunteerProfileUpdate(interests=["Outdoors"]),
+        VolunteerProfileUpdate(education_details="Outdoors"),
     )
 
-    assert result.interests == ["Outdoors"]
+    assert result.education_details == "Outdoors"
     profiles.emit.assert_awaited_once()
     db.commit.assert_awaited_once()
 
@@ -267,7 +267,7 @@ async def test_volunteer_profile_resolves_term_by_name(monkeypatch):
 async def test_volunteer_profile_resolves_term_by_id(monkeypatch):
     db = db_stub()
     term = SimpleNamespace(id=uuid.uuid4(), name="One Year", is_active=True)
-    db.scalar.return_value = SimpleNamespace(id=uuid.uuid4(), skills=[], interests=[])
+    db.scalar.return_value = SimpleNamespace(id=uuid.uuid4(), skills=[])
     db.get.return_value = term
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
     monkeypatch.setattr(profiles, "emit", AsyncMock())
@@ -285,7 +285,7 @@ async def test_volunteer_profile_resolves_term_by_id(monkeypatch):
 @pytest.mark.asyncio
 async def test_volunteer_profile_rejects_inactive_term_id(monkeypatch):
     db = db_stub()
-    db.scalar.return_value = SimpleNamespace(id=uuid.uuid4(), skills=[], interests=[])
+    db.scalar.return_value = SimpleNamespace(id=uuid.uuid4(), skills=[])
     db.get.return_value = SimpleNamespace(is_active=False)
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
 
@@ -302,7 +302,7 @@ async def test_volunteer_profile_rejects_inactive_term_id(monkeypatch):
 @pytest.mark.asyncio
 async def test_volunteer_profile_rejects_term_id_name_mismatch(monkeypatch):
     db = db_stub()
-    db.scalar.return_value = SimpleNamespace(id=uuid.uuid4(), skills=[], interests=[])
+    db.scalar.return_value = SimpleNamespace(id=uuid.uuid4(), skills=[])
     db.get.return_value = SimpleNamespace(name="One Year", is_active=True)
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
 

@@ -7,7 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.session import get_db
-from app.modules.coordinators.services.scope import membership_scope
+from app.modules.coordinators.services.scope import (
+    area_scope,
+    managed_membership_scope,
+    membership_scope,
+    organization_scope,
+)
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services import FileService
@@ -33,7 +38,9 @@ from app.modules.organizations.schemas.membership_review import (
     MembershipReviewDetail,
     MembershipSummary,
     MembershipVersion,
+    OwnCoordinatorArea,
     OwnerMembershipDetail,
+    OwnOrganizationEntry,
 )
 from app.modules.organizations.services import membership_views
 from app.modules.organizations.services import memberships as service
@@ -48,6 +55,143 @@ from app.shared import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["organization memberships"])
+
+
+@router.get(
+    "/me/coordinator-areas", response_model=PaginatedApiResponse[OwnCoordinatorArea]
+)
+async def own_coordinator_areas(
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    from app.modules.locations.models import Location
+
+    actor.require("profile.read")
+    rows, meta = await paginate_statement(
+        db,
+        select(Location)
+        .where(Location.id.in_(area_scope(actor.user_id)), Location.is_active.is_(True))
+        .order_by(Location.name, Location.id),
+        pagination,
+    )
+    return {"data": [{"id": row.id, "name": row.name} for row in rows], "meta": meta}
+
+
+@router.get(
+    "/me/organizations", response_model=PaginatedApiResponse[OwnOrganizationEntry]
+)
+async def own_organizations(
+    search: str | None = Query(None, max_length=255),
+    status: str | None = Query(None, max_length=20),
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    actor.require("profile.read")
+    current = ["PENDING", "REVISION_REQUIRED", "REJECTED", "ACTIVE"]
+    membership_id = (
+        select(Membership.id)
+        .where(
+            Membership.user_id == actor.user_id,
+            Membership.organization_id == Organization.id,
+            Membership.status.in_(current),
+        )
+        .order_by(
+            (Membership.status == "ACTIVE").desc(),
+            Membership.created_at.desc(),
+            Membership.id,
+        )
+        .limit(1)
+        .correlate(Organization)
+        .scalar_subquery()
+    )
+    coordinated = Organization.id.in_(organization_scope(actor.user_id))
+    statement = select(Organization).where(or_(membership_id.is_not(None), coordinated))
+    if search and search.strip():
+        term = (
+            search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
+        statement = statement.where(
+            or_(
+                Organization.name.ilike(f"%{term}%", escape="\\"),
+                Organization.acronym.ilike(f"%{term}%", escape="\\"),
+            )
+        )
+    if status:
+        statement = statement.where(
+            select(Membership.id)
+            .where(
+                Membership.user_id == actor.user_id,
+                Membership.organization_id == Organization.id,
+                Membership.id == membership_id,
+                Membership.status == status,
+            )
+            .exists()
+        )
+    rows, meta = await paginate_statement(
+        db, statement.order_by(Organization.name, Organization.id), pagination
+    )
+    ids = [row.id for row in rows]
+    memberships = (
+        (
+            await db.scalars(
+                select(Membership)
+                .where(
+                    Membership.user_id == actor.user_id,
+                    Membership.organization_id.in_(ids),
+                    Membership.status.in_(current),
+                )
+                .order_by(
+                    (Membership.status == "ACTIVE").desc(),
+                    Membership.created_at.desc(),
+                    Membership.id,
+                )
+            )
+        ).all()
+        if ids
+        else []
+    )
+    by_org = {}
+    for membership in memberships:
+        by_org.setdefault(membership.organization_id, membership)
+    coordinated_ids = (
+        set(
+            (
+                await db.scalars(
+                    organization_scope(actor.user_id).where(Organization.id.in_(ids))
+                )
+            ).all()
+        )
+        if ids
+        else set()
+    )
+    may_read = bool(
+        {"organizations.read", "organizations.read_scoped"} & actor.permissions
+    )
+    return {
+        "data": [
+            {
+                "organization_id": row.id,
+                "organization_name": row.name,
+                "logo_file_id": row.logo_file_id,
+                "membership": OwnMembershipResponse.model_validate(
+                    {
+                        **MembershipResponse.model_validate(
+                            by_org[row.id]
+                        ).model_dump(),
+                        "organization_name": row.name,
+                    }
+                )
+                if row.id in by_org
+                else None,
+                "coordinator": row.id in coordinated_ids,
+                "can_manage": may_read and row.id in coordinated_ids,
+            }
+            for row in rows
+        ],
+        "meta": meta,
+    }
 
 
 @router.get(
@@ -214,7 +358,10 @@ async def scoped(
 ):
     actor.require("organizations.memberships.read_scoped")
     stmt = select(Membership).where(
-        Membership.status == status, membership_scope(actor, settings)
+        Membership.status == status,
+        managed_membership_scope(actor)
+        if status in {"ACTIVE", "INACTIVE", "LEFT", "REMOVED"}
+        else membership_scope(actor, settings),
     )
     if organization_id:
         stmt = stmt.where(Membership.organization_id == organization_id)
@@ -248,6 +395,25 @@ async def scoped(
         pagination,
     )
     return {"data": await membership_views.summaries(db, rows), "meta": meta}
+
+
+@router.post(
+    "/coordinator/organization-memberships/{membership_id}/remove",
+    response_model=ApiResponse[MembershipResponse],
+)
+async def remove_member(
+    membership_id: uuid.UUID,
+    data: MembershipReason,
+    actor: WorkflowActor = Depends(
+        require_actor_permission("organizations.memberships.review")
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    return {
+        "data": await service.remove_member(
+            db, actor, membership_id, data.comment, data.version
+        )
+    }
 
 
 @router.post(

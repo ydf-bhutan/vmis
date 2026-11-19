@@ -398,7 +398,7 @@
   --info: oklch(0.97 0.014 254.604);
   --info-foreground: oklch(0.424 0.199 265.638);
   --error: oklch(0.971 0.013 17.38);
-  --error-foreground: oklch(0.444 0.177 26.899);
+  --error-foreground: var(--destructive);
   --chart-1: #f08a24;
   --chart-2: #496d89;
   --chart-3: #4d806a;
@@ -450,7 +450,7 @@
   --info: oklch(0.623 0.214 259.815 / 15%);
   --info-foreground: oklch(0.809 0.105 251.813);
   --error: oklch(0.637 0.237 25.331 / 15%);
-  --error-foreground: oklch(0.808 0.114 19.571);
+  --error-foreground: var(--destructive);
   --chart-1: #f08a24;
   --chart-2: #8fb5d0;
   --chart-3: #85b99d;

@@ -30,12 +30,14 @@ export function ProfileSection({
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>
-          <h2 className="flex items-center gap-2">
-            <Icon
-              className="size-4 shrink-0 text-muted-foreground"
+          <h2 className="flex min-w-0 items-start gap-2">
+            <span
+              className="flex h-[1.375rem] shrink-0 items-center"
               aria-hidden
-            />
-            {title}
+            >
+              <Icon className="size-5 text-muted-foreground" />
+            </span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
           </h2>
         </CardTitle>
         {description && <CardDescription>{description}</CardDescription>}

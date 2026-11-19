@@ -115,7 +115,8 @@ export function useAssistant() {
                 message.id === assistantId ? { ...message, proposal } : message
               )
             )
-          }
+          },
+          conversationId
         )
         if (generation.current !== current) return
         setMessages((previous) =>

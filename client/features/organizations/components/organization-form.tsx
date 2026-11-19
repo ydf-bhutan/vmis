@@ -7,7 +7,7 @@ import { DocumentUpload } from "@/features/registration/components/document-uplo
 import { uploadRegistrationCertificate } from "../api/registration-certificates-api"
 import { OrganizationProfileFields } from "./organization-profile-fields"
 import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
-import { ArrowRight, Building2, Check } from "lucide-react"
+import { ArrowRight, Building2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   organizationDetailsDraft,
@@ -179,6 +179,22 @@ export function OrganizationForm({
     setStep(next)
     requestAnimationFrame(() => stepHeading.current?.focus())
   }
+  function selectStep(next: number) {
+    if (next > step) {
+      const skipped: readonly string[] = stepFields
+        .slice(step, next)
+        .flatMap((fields) => [...fields])
+      const nextErrors = Object.fromEntries(
+        Object.entries(allErrors()).filter(([name]) => skipped.includes(name))
+      )
+      if (Object.keys(nextErrors).length) {
+        showErrors(nextErrors)
+        return
+      }
+    }
+    setErrors({})
+    goToStep(next)
+  }
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (mutation.isPending || logoBusy || uploadingCertificate || lock.current)
@@ -320,9 +336,18 @@ export function OrganizationForm({
               <li
                 key={label}
                 aria-current={step === index ? "step" : undefined}
-                className="flex min-w-0 flex-1 items-start @md:items-center @md:last:flex-none"
+                className="flex min-w-0 flex-1 items-start @md:flex-[1_1_auto] @md:items-center @md:last:flex-none"
               >
-                <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={
+                    mutation.isPending || logoBusy || uploadingCertificate
+                  }
+                  aria-label={label}
+                  onClick={() => selectStep(index)}
+                  className="h-auto min-w-0 flex-1 flex-col gap-2 px-1 py-1 text-center @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left"
+                >
                   <span
                     aria-hidden="true"
                     className={cn(
@@ -332,11 +357,7 @@ export function OrganizationForm({
                         : "bg-muted text-muted-foreground"
                     )}
                   >
-                    {index < step ? (
-                      <Check className="size-3.5" strokeWidth={2.5} />
-                    ) : (
-                      index + 1
-                    )}
+                    {index + 1}
                   </span>
                   <span
                     className={cn(
@@ -346,18 +367,15 @@ export function OrganizationForm({
                         : "font-medium text-muted-foreground"
                     )}
                   >
-                    <span className="sr-only">
-                      Step {index + 1}
-                      {index < step ? ", completed" : ""}:{" "}
-                    </span>
+                    <span className="sr-only">Step {index + 1}: </span>
                     {label}
                   </span>
-                </div>
+                </Button>
                 {index < steps.length - 1 && (
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "mx-3 hidden h-px min-w-4 flex-1 @md:block @lg:mx-5",
+                      "mx-4 hidden h-px min-w-0 flex-1 @md:block @lg:mx-6",
                       index < step ? "bg-primary-button" : "bg-border"
                     )}
                   />

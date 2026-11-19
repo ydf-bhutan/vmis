@@ -54,7 +54,6 @@ export function ReviewApplicantDetails({
         ["Education details", programme?.education_details],
         ["Volunteer term", programme?.volunteer_term],
         ["Skills", programme?.skills.join(", ")],
-        ["Interests", programme?.interests.join(", ")],
       ]}
     />
   )

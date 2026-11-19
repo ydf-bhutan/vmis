@@ -17,7 +17,10 @@ from app.modules.onboarding.services.common import (
     lock_users,
     mutation,
 )
-from app.modules.organizations.models import OrganizationRegistrationRequest
+from app.modules.organizations.models import (
+    OrganizationMembership,
+    OrganizationRegistrationRequest,
+)
 from app.modules.organizations.schemas import OrganizationRequestCreate
 from app.modules.organizations.services.logos import attach_logo
 from app.modules.organizations.services.memberships import apply_profile_affiliation
@@ -326,17 +329,31 @@ async def finish(
             validation_section = "organization"
             if org.mode == "existing":
                 organization_id = identifier(org.organizationId, "organization")
-                if organization_id is None:
-                    raise HTTPException(
-                        422, "Select an organization or request to add it"
+                if organization_id is not None:
+                    current = await db.scalar(
+                        select(OrganizationMembership)
+                        .where(
+                            OrganizationMembership.user_id == actor.user_id,
+                            OrganizationMembership.status.in_(
+                                ["ACTIVE", "PENDING", "REVISION_REQUIRED"]
+                            ),
+                        )
+                        .order_by(
+                            (OrganizationMembership.status == "ACTIVE").desc(),
+                            OrganizationMembership.is_primary.desc(),
+                            OrganizationMembership.created_at.desc(),
+                            OrganizationMembership.id,
+                        )
+                        .limit(1)
                     )
-                await apply_profile_affiliation(
-                    db,
-                    actor,
-                    settings,
-                    organization_id,
-                    org.applicationMessageHtml or None,
-                )
+                    if current is None or current.organization_id != organization_id:
+                        await apply_profile_affiliation(
+                            db,
+                            actor,
+                            settings,
+                            organization_id,
+                            org.applicationMessageHtml or None,
+                        )
                 consent_organization_id = organization_id
             elif org.mode == "request":
                 location = org.requestLocation
@@ -406,10 +423,6 @@ async def finish(
                         409,
                         "Your organization request changed. Choose the listed organization or update your organization details.",
                     )
-            elif not settings.onboarding_allow_independent_volunteers:
-                raise HTTPException(
-                    422, "An organization is required under the current policy"
-                )
             validation_section = "consent"
             await apply_draft_consent(
                 db,

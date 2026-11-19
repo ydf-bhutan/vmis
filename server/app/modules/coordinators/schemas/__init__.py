@@ -15,10 +15,10 @@ class CoordinatorApplicationCreate(Input):
     organization_registration_request_id: uuid.UUID | None = None
     administrative_area_id: uuid.UUID | None = None
     designation: str | None = Field(None, min_length=1, max_length=255)
+    organization_affiliation_confirmed: bool | None = None
     reason: Annotated[str, StringConstraints(min_length=1, max_length=4000)]
-    experience: str | None = Field(None, max_length=4000)
-    supporting_file_id: uuid.UUID | None = None
-    psea_certificate_file_id: uuid.UUID | None = None
+    supporting_file_id: uuid.UUID
+    psea_certificate_file_id: uuid.UUID
 
     @model_validator(mode="after")
     def target_shape(self) -> Self:
@@ -39,18 +39,28 @@ class CoordinatorApplicationCreate(Input):
             raise ValueError(
                 "Administrative-area application requires only its area target"
             )
+        if (
+            self.application_type != "ORGANIZATION"
+            and self.organization_affiliation_confirmed is not None
+        ):
+            raise ValueError(
+                "Organization affiliation applies only to organization applications"
+            )
         return self
 
 
 class CoordinatorApplicationUpdate(PatchInput):
     nullable_fields = frozenset(
-        {"designation", "experience", "supporting_file_id", "psea_certificate_file_id"}
+        {
+            "designation",
+            "organization_affiliation_confirmed",
+        }
     )
     designation: str | None = Field(None, min_length=1, max_length=255)
+    organization_affiliation_confirmed: bool | None = None
     reason: Annotated[str, StringConstraints(min_length=1, max_length=4000)] | None = (
         None
     )
-    experience: str | None = Field(None, max_length=4000)
     supporting_file_id: uuid.UUID | None = None
     psea_certificate_file_id: uuid.UUID | None = None
 
@@ -62,10 +72,10 @@ class CoordinatorApplicationResponse(Read):
     organization_registration_request_id: uuid.UUID | None
     administrative_area_id: uuid.UUID | None
     designation: str | None
+    organization_affiliation_confirmed: bool | None
     reason: str
-    experience: str | None
-    supporting_file_id: uuid.UUID | None
-    psea_certificate_file_id: uuid.UUID | None
+    supporting_file_id: uuid.UUID
+    psea_certificate_file_id: uuid.UUID
     status: str
     submitted_at: datetime
     reviewed_by_user_id: uuid.UUID | None
@@ -80,18 +90,19 @@ class AssignmentResponse(Read):
     administrative_area_id: uuid.UUID | None = None
     started_at: datetime
     ended_at: datetime | None
-    is_primary: bool
     is_active: bool
     assigned_by_user_id: uuid.UUID | None
     source_application_id: uuid.UUID | None
     source: str
 
 
-class ManualAssignment(Input):
-    is_primary: bool = True
+class ReplacementAssignment(Input):
+    user_id: uuid.UUID
 
 
 class CoordinatorSummary(Input):
+    account_status: str | None = None
+    full_name: str | None = None
     avatar_file_id: uuid.UUID | None = None
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID

@@ -11,6 +11,7 @@ import { ReviewContent } from "@/features/management/components/review-reason"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
+import { CoordinatorDocumentPreview } from "@/features/coordinators/components/coordinator-document-preview"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -38,7 +39,6 @@ import {
   DetailFields,
   RelatedPerson,
   WorkflowHistory,
-  DocumentAction,
   ReviewActions,
   SubmittedDates,
   submittedRange,
@@ -106,7 +106,7 @@ function ApplicationList() {
   }
   if (selected)
     return (
-      <main className="mx-auto w-full max-w-[900px] min-w-0 p-5 sm:p-7 lg:p-8">
+      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
         <CoordinatorApplicationDetails
           key={selected}
           id={selected}
@@ -257,9 +257,9 @@ function ApplicationList() {
       >
         <RecordsTable
           headers={[
-            "Application",
+            "Applicant",
             "Applying as",
-            "Designation",
+            "Organization / Institution or Dzongkhag",
             "Submitted",
             "Status",
             "Actions",
@@ -276,22 +276,18 @@ function ApplicationList() {
           {query.data?.data.map((row) => (
             <TableRow key={row.id}>
               <TableCell>
-                <Button
-                  variant="ghost"
-                  className="h-auto p-0 text-left whitespace-normal"
-                  onClick={() => setSelected(row.id)}
-                >
-                  Review application
-                </Button>
-                <p className="mt-1 line-clamp-2 max-w-64 text-xs text-muted-foreground">
-                  {applicant?.id === row.applicant_user_id
-                    ? `${applicant.name}: `
-                    : ""}
-                  {row.reason}
-                </p>
+                <RelatedPerson id={row.applicant_user_id} />
               </TableCell>
               <TableCell>{workflowLabel(row.application_type)}</TableCell>
-              <TableCell>{row.designation ?? "—"}</TableCell>
+              <TableCell>
+                {row.application_type === "ADMINISTRATIVE_AREA" ? (
+                  <LocationName id={row.administrative_area_id} />
+                ) : row.organization_id ? (
+                  <OrganizationName id={row.organization_id} />
+                ) : (
+                  "Organization / Institution request"
+                )}
+              </TableCell>
               <TableCell className="whitespace-nowrap">
                 {formatDate(row.submitted_at)}
               </TableCell>
@@ -344,6 +340,7 @@ export function CoordinatorApplicationDetails({
     )
   return (
     <CatalogEditorSection
+      wide
       title="Review coordinator application"
       description="Review the applicant and documents, then record your decision."
       icon={UserRoundCheck}
@@ -356,163 +353,159 @@ export function CoordinatorApplicationDetails({
         retry={() => void query.refetch()}
       >
         {row && (
-          <div className="space-y-6">
-            <section className="space-y-4 rounded-xl border bg-card p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <RelatedPerson id={row.applicant_user_id} />
-                <WorkflowStatus status={row.status} />
-              </div>
-              <div className="space-y-1">
-                <h2 className="text-base font-semibold">
-                  {workflowLabel(row.application_type)}
-                </h2>
-                <div className="text-sm text-muted-foreground">
-                  {row.application_type === "ADMINISTRATIVE_AREA" ? (
-                    <LocationName id={row.administrative_area_id} />
-                  ) : row.organization_id ? (
-                    <OrganizationName id={row.organization_id} />
-                  ) : (
-                    (organizationRequest.data?.organization_name ??
-                    "Organization / Institution registration request")
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Submitted {formatDate(row.submitted_at)}
-                </p>
-              </div>
-              <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
-                {row.reason}
-              </p>
-            </section>
-            {row.applicant_user_id !== currentUser.data?.id ? (
-              <ReviewActions
-                key={row.id}
-                compact
-                heading="Application decision"
-                positiveLabel="Approve application"
-                status={row.status}
-                prefix="coordinators.applications"
-                pending={mutation.isPending}
-                description={`Approving this application assigns the ${workflowLabel(row.application_type)} role and creates an active assignment for the target shown on this page.`}
-                mutate={(action, comment) => {
-                  if (action === "verify")
-                    throw new Error("Invalid application action")
-                  return mutation.mutateAsync({
-                    id,
-                    action,
-                    comment: comment || undefined,
-                  })
-                }}
+          <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)]">
+            <section aria-label="Application documents" className="min-w-0">
+              <CoordinatorDocumentPreview
+                id={id}
+                supportingFileId={row.supporting_file_id}
+                pseaFileId={row.psea_certificate_file_id}
+                version={row.updated_at}
               />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Another reviewer must review your own application.
-              </p>
-            )}
-            {requestId && (
-              <section className="space-y-3 rounded-xl border bg-card p-5">
-                <h2 className="text-base font-semibold">
-                  Organization request
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  {organizationRequest.data?.status === "APPROVED"
-                    ? "The organization / institution request has been approved."
-                    : canReadRequest
-                      ? "Approve the organization / institution request before approving this application."
-                      : "This application includes an organization / institution registration request."}
-                </p>
-                {canReadRequest && (
-                  <>
-                    <QueryState
-                      error={organizationRequest.error}
-                      retry={() => void organizationRequest.refetch()}
-                    />
-                    <Button
-                      variant="outline"
-                      onClick={() => setShowRequest(true)}
-                    >
-                  View Organization / Institution request
-                    </Button>
-                  </>
-                )}
-              </section>
-            )}
-            {(row.supporting_file_id || row.psea_certificate_file_id) && (
+            </section>
+            <div className="min-w-0 space-y-6">
               <section className="space-y-4 rounded-xl border bg-card p-5">
-                <h2 className="text-base font-semibold">Documents</h2>
-                <div className="flex flex-wrap gap-2">
-                  {row.supporting_file_id && (
-                    <DocumentAction
-                      metadataSurface="plain"
-                      fileId={row.supporting_file_id}
-                      path={`/api/v1/coordinator-applications/${encodeURIComponent(id)}/supporting-document-url`}
-                      label="View supporting document"
-                    />
-                  )}
-                  {row.psea_certificate_file_id && (
-                    <DocumentAction
-                      metadataSurface="plain"
-                      fileId={row.psea_certificate_file_id}
-                      path={`/api/v1/coordinator-applications/${encodeURIComponent(id)}/supporting-document-url?document_kind=psea`}
-                      label="View PSEA certificate"
-                    />
-                  )}
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <RelatedPerson id={row.applicant_user_id} />
+                  <WorkflowStatus status={row.status} />
                 </div>
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold">
+                    {workflowLabel(row.application_type)}
+                  </h2>
+                  <div className="text-sm text-muted-foreground">
+                    {row.application_type === "ADMINISTRATIVE_AREA" ? (
+                      <LocationName id={row.administrative_area_id} />
+                    ) : row.organization_id ? (
+                      <OrganizationName id={row.organization_id} />
+                    ) : (
+                      (organizationRequest.data?.organization_name ??
+                      "Organization / Institution registration request")
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Submitted {formatDate(row.submitted_at)}
+                  </p>
+                </div>
+                <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
+                  {row.reason}
+                </p>
               </section>
-            )}
-            <Accordion className="rounded-xl border bg-card px-4">
-              <AccordionItem value="application">
-                <AccordionTrigger>Application details</AccordionTrigger>
-                <AccordionContent>
+              {row.applicant_user_id !== currentUser.data?.id ? (
+                <ReviewActions
+                  key={row.id}
+                  compact
+                  heading="Application decision"
+                  positiveLabel="Approve application"
+                  status={row.status}
+                  prefix="coordinators.applications"
+                  pending={mutation.isPending}
+                  description={`Approving this application assigns the ${workflowLabel(row.application_type)} role and creates an active assignment for the target shown on this page.`}
+                  mutate={(action, comment) => {
+                    if (action === "verify")
+                      throw new Error("Invalid application action")
+                    return mutation.mutateAsync({
+                      id,
+                      action,
+                      comment: comment || undefined,
+                    })
+                  }}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Another reviewer must review your own application.
+                </p>
+              )}
+              {requestId && (
+                <section className="space-y-3 rounded-xl border bg-card p-5">
+                  <h2 className="text-base font-semibold">
+                    Organization request
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    {organizationRequest.data?.status === "APPROVED"
+                      ? "The organization / institution request has been approved."
+                      : canReadRequest
+                        ? "Approve the organization / institution request before approving this application."
+                        : "This application includes an organization / institution registration request."}
+                  </p>
+                  {canReadRequest && (
+                    <>
+                      <QueryState
+                        error={organizationRequest.error}
+                        retry={() => void organizationRequest.refetch()}
+                      />
+                      <Button
+                        variant="outline"
+                        onClick={() => setShowRequest(true)}
+                      >
+                        View Organization / Institution request
+                      </Button>
+                    </>
+                  )}
+                </section>
+              )}
+              <Accordion className="rounded-xl border bg-card px-4">
+                <AccordionItem value="application">
+                  <AccordionTrigger>Application details</AccordionTrigger>
+                  <AccordionContent>
+                    <DetailFields
+                      surface="plain"
+                      fields={[
+                        ["Designation", row.designation],
+                        ...(row.application_type === "ORGANIZATION"
+                          ? [
+                              [
+                                "Organization / Institution affiliation",
+                                row.organization_affiliation_confirmed
+                                  ? "Confirmed by applicant"
+                                  : "Not indicated",
+                              ] as [string, string],
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
+              {(row.review_comment ||
+                row.reviewed_at ||
+                row.reviewed_by_user_id) && (
+                <section className="space-y-3 rounded-xl border bg-card p-5">
+                  <h2 className="text-base font-semibold">Latest review</h2>
                   <DetailFields
                     surface="plain"
                     fields={[
-                      ["Designation", row.designation],
-                      ["Experience", row.experience],
+                      ...(row.reviewed_at
+                        ? [
+                            ["Reviewed", formatDate(row.reviewed_at)] as [
+                              string,
+                              string,
+                            ],
+                          ]
+                        : []),
+                      ...(row.reviewed_by_user_id
+                        ? [
+                            [
+                              "Reviewed by",
+                              <RelatedPerson
+                                key="reviewer"
+                                id={row.reviewed_by_user_id}
+                              />,
+                            ] as [string, ReactNode],
+                          ]
+                        : []),
                     ]}
                   />
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
-            {(row.review_comment ||
-              row.reviewed_at ||
-              row.reviewed_by_user_id) && (
-              <section className="space-y-3 rounded-xl border bg-card p-5">
-                <h2 className="text-base font-semibold">Latest review</h2>
-                <DetailFields
-                  surface="plain"
-                  fields={[
-                    ...(row.reviewed_at
-                      ? [
-                          ["Reviewed", formatDate(row.reviewed_at)] as [
-                            string,
-                            string,
-                          ],
-                        ]
-                      : []),
-                    ...(row.reviewed_by_user_id
-                      ? [
-                          [
-                            "Reviewed by",
-                            <RelatedPerson
-                              key="reviewer"
-                              id={row.reviewed_by_user_id}
-                            />,
-                          ] as [string, ReactNode],
-                        ]
-                      : []),
-                  ]}
-                />
-                {row.review_comment && (
-                  <ReviewContent text={row.review_comment} />
-                )}
-              </section>
-            )}
-            <WorkflowHistory
-              actions={row.actions}
-              collapsible
-              title="Review history"
-            />
+                  {row.review_comment && (
+                    <ReviewContent text={row.review_comment} />
+                  )}
+                </section>
+              )}
+              <WorkflowHistory
+                actions={row.actions}
+                collapsible
+                title="Review history"
+              />
+            </div>
           </div>
         )}
       </QueryState>

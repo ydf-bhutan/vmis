@@ -65,6 +65,7 @@ async def test_role_grant_creates_or_renews_relation(monkeypatch, existing):
         granted = db.add.call_args.args[0]
         assert isinstance(granted, UserRole)
         assert granted.assigned_by_user_id == reviewer.user_id
+        assert granted.granted_by_assignment is True
     elif existing == "expired":
         assert relation.expires_at is None
         assert relation.assigned_by_user_id == reviewer.user_id
@@ -122,7 +123,6 @@ async def test_new_assignment_grants_matching_role_and_emits_event(monkeypatch, 
     )
 
     assert row.user_id == user_id
-    assert row.is_primary is True
     assert row.source == "APPLICATION"
     expected_role = (
         "CLUSTER_COORDINATOR" if scope == "organization" else "DZONGKHAG_COORDINATOR"
@@ -135,50 +135,27 @@ async def test_new_assignment_grants_matching_role_and_emits_event(monkeypatch, 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("case", ["same_user", "single_coordinator", "primary_taken"])
-async def test_assignment_rejects_conflicting_active_target(monkeypatch, case):
+@pytest.mark.parametrize("area", [False, True])
+@pytest.mark.parametrize("same_user", [False, True])
+async def test_assignment_rejects_an_existing_active_target(
+    monkeypatch, area, same_user
+):
     user_id = uuid.uuid4()
-    existing = SimpleNamespace(
-        user_id=user_id if case == "same_user" else uuid.uuid4(),
-        is_primary=case == "primary_taken",
-    )
+    existing = SimpleNamespace(user_id=user_id if same_user else uuid.uuid4())
     db = db_with_user(active=[existing])
     monkeypatch.setattr(service, "active_organization", AsyncMock())
-    settings = get_settings().model_copy(
-        update={"onboarding_allow_multiple_coordinators": case == "primary_taken"}
-    )
+    monkeypatch.setattr(service, "validate_area", AsyncMock())
     with pytest.raises(HTTPException) as error:
         await service.create_assignment(
             db,
             actor(),
-            settings,
+            get_settings(),
             user_id,
-            organization_id=uuid.uuid4(),
-            requested_primary=True,
+            organization_id=None if area else uuid.uuid4(),
+            area_id=uuid.uuid4() if area else None,
         )
     assert error.value.status_code == 409
     db.add.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_secondary_manual_assignment_keeps_primary_flag_false(monkeypatch):
-    db = db_with_user(active=[SimpleNamespace(user_id=uuid.uuid4(), is_primary=True)])
-    monkeypatch.setattr(service, "active_organization", AsyncMock())
-    monkeypatch.setattr(service, "ensure_role", AsyncMock())
-    monkeypatch.setattr(service, "emit", AsyncMock())
-    settings = get_settings().model_copy(
-        update={"onboarding_allow_multiple_coordinators": True}
-    )
-    row = await service.create_assignment(
-        db,
-        actor(),
-        settings,
-        uuid.uuid4(),
-        organization_id=uuid.uuid4(),
-        requested_primary=False,
-    )
-    assert row.is_primary is False
-    assert row.source == "ADMIN_MANUAL"
 
 
 @pytest.mark.asyncio
@@ -192,7 +169,6 @@ async def test_manual_assignment_requires_permission_before_policy_check():
             uuid.uuid4(),
             uuid.uuid4(),
             area=True,
-            primary=True,
         )
     assert error.value.status_code == 403
     db.commit.assert_not_awaited()
@@ -212,7 +188,6 @@ async def test_manual_assignment_respects_policy_switch():
             uuid.uuid4(),
             uuid.uuid4(),
             area=True,
-            primary=True,
         )
     assert error.value.status_code == 403
     db.commit.assert_not_awaited()
@@ -233,7 +208,7 @@ async def test_manual_assignment_passes_selected_target(monkeypatch, area):
 
     assert (
         await service.manual_assign(
-            db, reviewer, settings, user_id, target_id, area=area, primary=False
+            db, reviewer, settings, user_id, target_id, area=area
         )
         == "assigned"
     )
@@ -260,7 +235,6 @@ async def test_deactivation_rechecks_live_assignment_under_lock(monkeypatch, act
         id=uuid.uuid4(),
         user_id=uuid.uuid4(),
         is_active=active,
-        is_primary=True,
         ended_at=None,
     )
     monkeypatch.setattr(service.repo, "get", AsyncMock(return_value=row))
@@ -271,7 +245,6 @@ async def test_deactivation_rechecks_live_assignment_under_lock(monkeypatch, act
     if active:
         assert await service.deactivate(db, reviewer, row.id, area=False) is row
         assert row.is_active is False
-        assert row.is_primary is False
         assert row.ended_at is not None
         emit.assert_awaited_once()
         db.commit.assert_awaited_once()
@@ -280,3 +253,33 @@ async def test_deactivation_rechecks_live_assignment_under_lock(monkeypatch, act
             await service.deactivate(db, reviewer, row.id, area=False)
         assert error.value.status_code == 409
         db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("area", [False, True])
+@pytest.mark.parametrize("case", ["remaining", "independent", "managed", "missing"])
+async def test_only_unused_assignment_managed_coordinator_role_is_revoked(
+    monkeypatch, area, case
+):
+    db = AsyncMock()
+    user_id = uuid.uuid4()
+    role = SimpleNamespace(id=uuid.uuid4())
+    db.scalar.side_effect = [uuid.uuid4()] if case == "remaining" else [None, role]
+    relation = (
+        None
+        if case == "missing"
+        else SimpleNamespace(granted_by_assignment=case == "managed")
+    )
+    db.get.return_value = relation
+    emit = AsyncMock()
+    monkeypatch.setattr(service, "emit", emit)
+    await service.revoke_assignment_role_if_unused(db, actor(), user_id, area=area)
+    if case == "managed":
+        db.delete.assert_awaited_once_with(relation)
+        assert emit.await_args.args[4] == "ROLE_REVOKED"
+        assert emit.await_args.kwargs["data"]["role"] == (
+            "DZONGKHAG_COORDINATOR" if area else "CLUSTER_COORDINATOR"
+        )
+    else:
+        db.delete.assert_not_awaited()
+        emit.assert_not_awaited()

@@ -25,8 +25,8 @@ export function CoordinatorApplicationEditorPage({
           {kind === "cluster" ? "Cluster" : "Dzongkhag"} coordinator application
         </PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
-          Complete each step and review your information before submitting. You
-          can save and return later; an appointment begins only after approval.
+          Complete and submit the form, or save it and return later. An
+          appointment begins only after approval.
         </p>
       </header>
       <CoordinatorApplicationForm key={kind} kind={kind} />

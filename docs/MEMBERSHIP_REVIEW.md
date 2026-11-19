@@ -28,9 +28,13 @@ Both reviewer tables include nullable `avatar_file_id` metadata in their existin
 
 The reviewer consent detail includes nullable `related_membership_id`. This is populated only with membership-read permission and the existing membership scope for the exact consent owner and organization. It prefers a current affiliation, then the latest retained historical affiliation; it never selects another user or organization. Null also covers independent consent and unavailable membership access. Loading the linked membership rechecks its own authorization. Review writes keep their separate permissions, version/timestamp checks, histories and transactions; both query families refresh after either decision. No database migration is required for these linked review pages.
 
+## Scoped coordinator management
+
+Cluster coordinators can edit their assigned active Organization / Institution; Dzongkhag coordinators can edit active Organizations / Institutions located within their assigned area. Coordinators can open **Manage members** from the Organization / Institution page, inspect active memberships and remove another member with a reason. Removal is version-checked and retains history; self-removal through this control is forbidden. Pending requests remain subject to the review routing policy. Access is rechecked against the live assignment on the server.
+
 ## Administration settings
 
-**Administration → Membership & Consent Settings** (`/dashboard/onboarding-settings`) controls:
+**Administration → Onboarding Settings** (`/dashboard/onboarding-settings`) controls:
 
 - Review destination: organization coordinator, with admin fallback, or admin only. Admin oversight remains available in either mode.
 - Whether new affiliations require approval or activate immediately.

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { DocumentUpload } from "@/features/registration/components/document-upload"
 import { OrganizationPicker } from "@/features/registration/components/organization-picker"
 import type { RegistrationFieldProps } from "@/features/registration/components/registration-field"
+import { RegistrationField } from "@/features/registration/components/registration-field"
 import type { OrganizationDraft } from "@/features/registration/types/registration"
 import type {
   DirectoryItem,
@@ -69,7 +70,7 @@ export function CoordinatorScope({
   disabled?: boolean
   savedSupportingFileName?: string
   onRemoveSavedSupporting?: () => void
-  context?: "application" | "profile"
+  context?: "application" | "profile" | "registration"
   showSupportingDocument?: boolean
   onLogoChange?: (id: string) => void
   onLogoBusyChange?: (busy: boolean) => void
@@ -85,10 +86,19 @@ export function CoordinatorScope({
     })
   return (
     <div className="flex flex-col gap-5">
-      {(context !== "profile" || requestOrganization) && (
+      {(context === "registration" ||
+        (requestOrganization && kind === "cluster")) && (
         <section className="space-y-3">
           {requestOrganization && (
-            <h3 className="font-medium">Organization / Institution address</h3>
+            <div className="space-y-1">
+              <h3 className="font-medium">
+                Organization / Institution address
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                Enter the Organization / Institution’s address. Check any
+                prefilled details before continuing.
+              </p>
+            </div>
           )}
           <RegistrationLocationFields
             draft={draft}
@@ -101,11 +111,21 @@ export function CoordinatorScope({
         </section>
       )}
       {kind === "dzongkhag" ? (
-        <p className="rounded-lg bg-muted/35 px-4 py-3 text-xs leading-6 text-muted-foreground">
-          Dzongkhag coordination is available in Bhutan. Your application will
-          be reviewed before any coordinator role or district assignment is
-          granted.
-        </p>
+        <RegistrationField
+          name="dzongkhag"
+          label="Dzongkhag to coordinate"
+          value={draft.dzongkhag}
+          onChange={onLocationChange}
+          options={districts.map((district) => ({
+            value: district.id,
+            label: district.name,
+          }))}
+          required
+          searchable
+          disabled={disabled}
+          error={errors.dzongkhag}
+          placeholder="Select a Dzongkhag"
+        />
       ) : requestOrganization ? (
         <>
           {allowExistingOrganization && (
@@ -194,7 +214,7 @@ export function CoordinatorScope({
         <OrganizationPicker
           label={organizationLabel}
           organizationTypes={organizationTypes}
-          unfiltered={context === "profile"}
+          unfiltered={context !== "registration"}
           key={`${draft.country}:${draft.dzongkhag}`}
           countryId={draft.country}
           locationId={draft.dzongkhag}

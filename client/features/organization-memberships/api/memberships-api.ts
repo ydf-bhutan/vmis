@@ -37,7 +37,7 @@ export const reviewMembership = async ({
   version,
 }: {
   id: string
-  action: "approve" | "reject" | "request-revision"
+  action: "approve" | "reject" | "request-revision" | "remove"
   comment?: string
   version: number
 }) =>

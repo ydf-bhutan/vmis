@@ -60,7 +60,7 @@ async def registration_options(settings: Settings = Depends(get_settings)):
             consent_age_threshold=settings.onboarding_consent_age_threshold,
             allow_independent_volunteers=settings.onboarding_allow_independent_volunteers,
             membership_requires_verification=settings.organization_membership_requires_verification,
-            coordinator_documents_required=settings.onboarding_require_coordinator_documents,
+            coordinator_documents_required=True,
             coordinator_email_verification_required=settings.onboarding_require_verified_email_for_applications,
         )
     }

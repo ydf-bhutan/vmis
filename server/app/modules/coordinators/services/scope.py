@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import HTTPException
-from sqlalchemy import SQLColumnExpression, exists, literal, select
+from sqlalchemy import SQLColumnExpression, exists, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -68,7 +68,7 @@ def area_descendants(user_id: uuid.UUID):
     tree = (
         select(Location.id, literal(0).label("depth"))
         .where(Location.id.in_(area_scope(user_id)), Location.is_active.is_(True))
-        .cte("authorized_area_nodes", recursive=True)
+        .cte(recursive=True)
     )
     tree = tree.union_all(
         select(Location.id, tree.c.depth + 1)
@@ -175,12 +175,61 @@ def consent_scope(actor: WorkflowActor, settings: Settings, *, review: bool = Fa
     return allowed
 
 
+def managed_organization_scope(user_id: uuid.UUID):
+    return (Organization.status == "ACTIVE") & or_(
+        Organization.id.in_(organization_scope(user_id)),
+        Organization.location_id.in_(area_descendants(user_id)),
+    )
+
+
+async def require_managed_organization(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    organization_id: uuid.UUID,
+    *,
+    write: bool = False,
+):
+    global_permission = "organizations.update" if write else "organizations.read"
+    scoped_permission = (
+        "organizations.update_scoped" if write else "organizations.read_scoped"
+    )
+    if global_permission in actor.permissions:
+        return
+    actor.require(scoped_permission)
+    if (
+        await db.scalar(
+            select(Organization.id).where(
+                Organization.id == organization_id,
+                managed_organization_scope(actor.user_id),
+            )
+        )
+        is None
+    ):
+        raise HTTPException(404, "Organization / Institution not found")
+
+
+def managed_membership_scope(actor: WorkflowActor):
+    if "organizations.memberships.manage" in actor.permissions:
+        return literal(True)
+    return Membership.organization_id.in_(
+        select(Organization.id).where(managed_organization_scope(actor.user_id))
+    )
+
+
 def membership_scope(actor: WorkflowActor, settings: Settings):
     if "organizations.memberships.manage" in actor.permissions:
         return literal(True)
     if settings.onboarding_review_destination == "ADMIN":
         return literal(False)
-    return Membership.organization_id.in_(organization_scope(actor.user_id))
+    return or_(
+        Membership.organization_id.in_(organization_scope(actor.user_id)),
+        Membership.organization_id.in_(
+            select(Organization.id).where(
+                Organization.status == "ACTIVE",
+                Organization.location_id.in_(area_descendants(actor.user_id)),
+            )
+        ),
+    )
 
 
 async def require_consent_scope(
@@ -254,7 +303,11 @@ async def require_organization_scope(
         await db.scalar(
             select(Organization.id).where(
                 Organization.id == organization_id,
-                Organization.id.in_(organization_scope(actor.user_id)),
+                or_(
+                    Organization.id.in_(organization_scope(actor.user_id)),
+                    (Organization.status == "ACTIVE")
+                    & Organization.location_id.in_(area_descendants(actor.user_id)),
+                ),
             )
         )
         is None

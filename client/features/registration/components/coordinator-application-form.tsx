@@ -3,26 +3,23 @@
 import { apiFieldErrors, focusFormError } from "@/lib/api/form-errors"
 import { organizationDraftErrorAliases } from "@/features/organizations/types/details"
 import { organizationCertificateErrors } from "@/features/organizations/schemas/organization-details-schema"
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, ArrowRight, Info } from "lucide-react"
+import { ArrowRight, Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Label } from "@/components/ui/label"
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert"
 import { Card, CardContent } from "@/components/ui/card"
 import { FieldGroup } from "@/components/ui/field"
-import { ApplicationProgress } from "@/features/registration/components/application-progress"
 import { RegistrationFormSkeleton } from "./registration-form-skeleton"
-import { CoordinatorReview } from "@/features/registration/components/coordinator-review"
 import { CoordinatorScope } from "@/features/registration/components/coordinator-scope"
 import { DocumentUpload } from "@/features/registration/components/document-upload"
 import { RegistrationField } from "@/features/registration/components/registration-field"
 import { phoneCountryField } from "@/features/registration/lib/phone"
 import type { RenderCoordinatorField } from "@/features/registration/components/coordinator-fields"
-import {
-  applicationSteps,
-  initialCoordinatorDraft,
-} from "@/features/registration/data/coordinator-options"
+import { initialCoordinatorDraft } from "@/features/registration/data/coordinator-options"
 import { validateCoordinatorStep } from "@/features/registration/lib/coordinator-validation"
 import { organizationPayload } from "@/features/registration/lib/payloads"
 import {
@@ -35,6 +32,8 @@ import {
 } from "@/features/registration/api/registration-api"
 import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
 import { accountDraft } from "../lib/account-draft"
+import { coordinatorDraftFields } from "../lib/coordinator-draft-fields"
+import { missingCoordinatorProfileFields } from "../lib/coordinator-profile"
 import { useRegistrationAccount } from "@/features/registration/hooks/use-registration-account"
 import { changeLocation } from "../lib/location-draft"
 import type {
@@ -53,7 +52,6 @@ import type {
   ApplicationStep,
   SavedApplicationDraft,
   SavedApplicationFiles,
-  SavedCoordinatorFields,
 } from "../types/coordinator-application"
 const draftFileFields = {
   organizationSupporting: "organization_supporting_file_id",
@@ -68,7 +66,6 @@ export function CoordinatorApplicationForm({
 }) {
   const router = useRouter()
   const queryClient = useQueryClient()
-  const [index, setIndex] = useState(0)
   const [draft, setDraft] = useState<CoordinatorDraft>(initialCoordinatorDraft)
   const [errors, setErrors] = useState<ApplicationErrors>({})
   const [requestOrganization, setRequestOrganization] = useState(false)
@@ -78,44 +75,61 @@ export function CoordinatorApplicationForm({
     pseaCertificate: null,
   })
   const [savedFiles, setSavedFiles] = useState<SavedApplicationFiles>({})
-  const [review, setReview] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [saved, setSaved] = useState<Application | null>(null)
   const [hasOrganizationRequest, setHasOrganizationRequest] = useState(false)
-  const [savedAt, setSavedAt] = useState("")
   const record = useRef<SavedApplicationDraft | null>(null)
   const uploaded = useRef<
     Partial<Record<keyof ApplicationDocuments, { file: File; id: string }>>
   >({})
   const pending = useRef(false)
-  const headingRef = useRef<HTMLHeadingElement>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const shouldFocus = useRef(false)
   const directory = useRegistrationDirectory()
   const session = useRegistrationAccount()
   const [restoring, setRestoring] = useState(true)
   const [restoreAttempt, setRestoreAttempt] = useState(0)
   const [restoreError, setRestoreError] = useState("")
+  const [missingProfile, setMissingProfile] = useState<string[]>([])
   const restore = session.restore
-  const steps = applicationSteps(kind)
-  const current = steps[index]
   useEffect(() => {
     let cancelled = false
     void (async () => {
       const active = await restore()
+      const missing = missingCoordinatorProfileFields(active.profile)
+      if (missing.length) {
+        if (!cancelled) setMissingProfile(missing)
+        return
+      }
       const stored = await registrationRequest<SavedApplicationDraft>(
         `/me/coordinator-application-drafts/${kind}`,
         "POST"
       )
       if (cancelled) return
       record.current = stored
+      const profile = accountDraft(active.details)
+      const prefill = Object.fromEntries(
+        Object.entries(profile).filter(([key]) =>
+          [
+            "firstName",
+            "middleName",
+            "lastName",
+            "dateOfBirth",
+            "gender",
+            "phone",
+            "phoneCountry",
+            "maritalStatus",
+            "qualification",
+            "organizationId",
+            "organizationName",
+          ].includes(key)
+        )
+      )
       setDraft({
         ...initialCoordinatorDraft,
-        ...accountDraft(active.details),
+        ...prefill,
         ...(stored.version > 1 ? stored.data : {}),
         ...Object.fromEntries(
-          Object.entries(accountDraft(active.details)).filter(([key]) =>
+          Object.entries(profile).filter(([key]) =>
             [
               "firstName",
               "middleName",
@@ -153,13 +167,6 @@ export function CoordinatorApplicationForm({
           }
       }
       setSavedFiles(files)
-      setIndex(
-        stored.step === "review"
-          ? 2
-          : ["details", "scope", "application"].indexOf(stored.step)
-      )
-      setReview(stored.step === "review")
-      if (stored.version > 1) setSavedAt(stored.updated_at)
     })()
       .catch((problem: unknown) => {
         if (!cancelled)
@@ -176,32 +183,24 @@ export function CoordinatorApplicationForm({
       cancelled = true
     }
   }, [kind, restore, restoreAttempt])
-  useEffect(() => {
-    if (!shouldFocus.current) return
-    headingRef.current?.focus({ preventScroll: true })
-    containerRef.current?.scrollIntoView({
-      block: "start",
-      behavior: "instant",
-    })
-    shouldFocus.current = false
-  }, [index, review])
   function update(name: keyof CoordinatorDraft, value: string) {
-    setDraft((previous) =>
-      changeLocation(previous, name, value, directory.data?.countries ?? [])
-    )
-    setSavedAt("")
+    setDraft((previous) => {
+      const next = changeLocation(
+        previous,
+        name,
+        value,
+        directory.data?.countries ?? []
+      )
+      return requestOrganization &&
+        name === "organizationName" &&
+        value !== previous.organizationName
+        ? { ...next, organizationAffiliationConfirmed: false }
+        : next
+    })
     setErrors((previous) => ({ ...previous, [name]: undefined }))
   }
-  function goToStep(next: number) {
-    if (pending.current || saved) return
-    setErrors({})
-    setMessage(null)
-    shouldFocus.current = true
-    setReview(false)
-    setIndex(next)
-  }
   function showErrors(next: ApplicationErrors) {
-    if (current.id === "scope" && requestOrganization && kind === "cluster")
+    if (requestOrganization && kind === "cluster")
       Object.assign(
         next,
         organizationCertificateErrors(
@@ -212,17 +211,21 @@ export function CoordinatorApplicationForm({
       )
     setErrors(next)
     const first = Object.keys(next)[0]
-    if (first)
-      document
-        .getElementById(
-          first === "organizationId"
-            ? "organization-search"
-            : first === "registrationCertificate"
-              ? "organizationSupporting-button"
-              : first
-        )
-        ?.focus()
+    if (first) focusFormError(next)
     return Boolean(first)
+  }
+  function requiredDocumentErrors(): ApplicationErrors {
+    return {
+      ...(!documents.expressionOfInterest && !savedFiles.expressionOfInterest
+        ? {
+            expressionOfInterest:
+              "Add your expression of interest / appointment letter.",
+          }
+        : {}),
+      ...(!documents.pseaCertificate && !savedFiles.pseaCertificate
+        ? { pseaCertificate: "Add your PSEA test certificate." }
+        : {}),
+    }
   }
   function removeSavedFile(key: keyof ApplicationDocuments) {
     delete uploaded.current[key]
@@ -231,7 +234,6 @@ export function CoordinatorApplicationForm({
       delete next[key]
       return next
     })
-    setSavedAt("")
   }
   async function persist(
     step: ApplicationStep | "review",
@@ -270,12 +272,7 @@ export function CoordinatorApplicationForm({
         files[key] = { id: upload.id, name: file.name }
       }
     }
-    const fields = Object.fromEntries(
-      Object.entries(draft).filter(
-        ([key]) =>
-          !["username", "email", "password", "confirmPassword"].includes(key)
-      )
-    ) as SavedCoordinatorFields
+    const fields = coordinatorDraftFields(draft)
     const stored = await registrationRequest<SavedApplicationDraft>(
       `/me/coordinator-application-drafts/${current.id}`,
       "PUT",
@@ -297,7 +294,6 @@ export function CoordinatorApplicationForm({
     )
     record.current = stored
     setSavedFiles(files)
-    setSavedAt(stored.updated_at)
     await queryClient.invalidateQueries({
       queryKey: ["my-coordinator-drafts", session.account.id],
     })
@@ -311,71 +307,13 @@ export function CoordinatorApplicationForm({
     setBusy(true)
     setMessage(null)
     try {
-      await persist(review ? "review" : current.id)
+      await persist("details")
       router.push(destination)
     } catch (problem) {
       setMessage(
         problem instanceof Error
           ? problem.message
           : "Could not save your draft. Your entries are still here."
-      )
-    } finally {
-      pending.current = false
-      setBusy(false)
-    }
-  }
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (pending.current || !directory.data) return
-    setMessage(null)
-    if (
-      current.id === "details" &&
-      (!draft.dateOfBirth || !draft.gender || !draft.phone)
-    ) {
-      setMessage(
-        "Complete your date of birth, gender and phone number in your profile before continuing. Use Edit personal details to save this draft and update your details."
-      )
-      return
-    }
-    if (
-      showErrors(
-        validateCoordinatorStep(
-          current.id,
-          draft,
-          kind,
-          requestOrganization,
-          Boolean(
-            documents.organizationSupporting ||
-            savedFiles.organizationSupporting
-          )
-        )
-      )
-    )
-      return
-    if (
-      current.id === "application" &&
-      directory.data.policies.coordinator_documents_required &&
-      !documents.expressionOfInterest &&
-      !savedFiles.expressionOfInterest
-    ) {
-      setErrors({
-        expressionOfInterest: "Add your supporting letter to continue.",
-      })
-      return
-    }
-    pending.current = true
-    setBusy(true)
-    try {
-      const next = index < steps.length - 1 ? steps[index + 1].id : "review"
-      await persist(next)
-      shouldFocus.current = true
-      if (next === "review") setReview(true)
-      else setIndex(index + 1)
-    } catch (problem) {
-      setMessage(
-        problem instanceof Error
-          ? problem.message
-          : "Could not save this step. Your entries are still here."
       )
     } finally {
       pending.current = false
@@ -399,6 +337,7 @@ export function CoordinatorApplicationForm({
         )
       )
     ) as ApplicationErrors
+    Object.assign(allErrors, requiredDocumentErrors())
     if (requestOrganization && kind === "cluster")
       Object.assign(
         allErrors,
@@ -409,18 +348,7 @@ export function CoordinatorApplicationForm({
         )
       )
     if (showErrors(allErrors)) {
-      setReview(false)
-      setIndex(0)
-      return
-    }
-    if (
-      directory.data.policies.coordinator_documents_required &&
-      !documents.expressionOfInterest &&
-      !savedFiles.expressionOfInterest
-    ) {
-      setReview(false)
-      setIndex(2)
-      setErrors({ expressionOfInterest: "Add your supporting letter." })
+      focusFormError(allErrors)
       return
     }
     pending.current = true
@@ -446,8 +374,6 @@ export function CoordinatorApplicationForm({
             const fields = apiFieldErrors(error, organizationDraftErrorAliases)
             if (Object.keys(fields).length) {
               setErrors(fields)
-              setReview(false)
-              setIndex(steps.findIndex((step) => step.id === "scope"))
               focusFormError(fields)
             }
             throw error
@@ -465,8 +391,11 @@ export function CoordinatorApplicationForm({
           kind === "cluster" ? "ORGANIZATION" : "ADMINISTRATIVE_AREA",
         ...target,
         designation: draft.designation.trim(),
+        organization_affiliation_confirmed:
+          kind === "cluster" && draft.organizationAffiliationConfirmed
+            ? true
+            : null,
         reason: draft.reason.trim(),
-        experience: draft.experience.trim() || null,
         supporting_file_id: stored.supporting_file_id,
         psea_certificate_file_id: stored.psea_certificate_file_id,
       })
@@ -497,7 +426,7 @@ export function CoordinatorApplicationForm({
         disabled={busy}
         name={name}
         label={label}
-        value={draft[name]}
+        value={typeof draft[name] === "string" ? (draft[name] as string) : ""}
         error={errors[name]}
         onChange={update}
         phoneCountry={
@@ -535,9 +464,37 @@ export function CoordinatorApplicationForm({
         )}
       </div>
     )
-  const districtName =
-    directory.data?.districts.find((row) => row.id === draft.dzongkhag)?.name ??
-    ""
+  if (
+    missingProfile.length ||
+    (directory.data?.policies.coordinator_email_verification_required &&
+      session.account &&
+      !session.account.verified)
+  )
+    return (
+      <Alert role="note">
+        <Info aria-hidden="true" />
+        <AlertTitle>Complete your profile before applying</AlertTitle>
+        <AlertDescription>
+          {missingProfile.length > 0 && (
+            <p>Add your {missingProfile.join(", ")} in your profile.</p>
+          )}
+          {directory.data?.policies.coordinator_email_verification_required &&
+            session.account &&
+            !session.account.verified && (
+              <p>Verify your email before applying.</p>
+            )}
+          <Button
+            className="mt-3"
+            variant="outline"
+            nativeButton={false}
+            role="link"
+            render={<Link href="/dashboard/profile" />}
+          >
+            Go to my profile
+          </Button>
+        </AlertDescription>
+      </Alert>
+    )
   if (saved)
     return (
       <Card>
@@ -572,38 +529,13 @@ export function CoordinatorApplicationForm({
       </Card>
     )
   return (
-    <div ref={containerRef} className="w-full min-w-0 scroll-mt-28">
-      <p role="status" className="mb-4 text-sm text-muted-foreground">
-        {savedAt
-          ? "Your last save is complete. Save any further changes before leaving."
-          : "Save and continue saves each step. Use Save and close to return later."}
-      </p>
+    <div className="w-full min-w-0">
       {hasOrganizationRequest && (
         <p className="mb-4 text-sm text-muted-foreground">
           Your organization / institution request has been submitted separately.
           Its saved details will be used for this application.
         </p>
       )}
-      <ApplicationProgress
-        steps={steps}
-        current={index}
-        review={review}
-        onChange={goToStep}
-        disabled={busy}
-      />
-      <Alert role="note" className="mb-6">
-        <Info aria-hidden="true" />
-        <AlertTitle>
-          <h2 ref={headingRef} tabIndex={-1} className="outline-none">
-            {review ? "Review your application." : current.title}
-          </h2>
-        </AlertTitle>
-        <AlertDescription>
-          {review
-            ? "Check your details before submitting for review."
-            : current.description}
-        </AlertDescription>
-      </Alert>
       {directory.isPending && (
         <p role="status" className="mb-5 text-sm">
           Loading registration options…
@@ -628,33 +560,139 @@ export function CoordinatorApplicationForm({
           <AlertDescription>{message}</AlertDescription>
         </Alert>
       )}
-      {review ? (
-        <>
-          <CoordinatorReview
-            kind={kind}
-            draft={draft}
-            documents={documents}
-            requestOrganization={requestOrganization}
-            savedDocumentNames={Object.fromEntries(
-              Object.entries(savedFiles).map(([key, file]) => [key, file.name])
-            )}
-            districtName={districtName}
-            countryName={
-              directory.data?.countries.find((row) => row.id === draft.country)
-                ?.name ?? ""
-            }
-            qualificationName={
-              directory.data?.qualifications.find(
-                (row) => row.id === draft.qualification
-              )?.name ?? ""
-            }
-            organizationTypeName={
-              directory.data?.organizationTypes.find(
-                (row) => row.id === draft.organizationType
-              )?.name ?? ""
-            }
-          />
-          <div className="mt-6 flex flex-wrap justify-between gap-3">
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+        aria-busy={busy}
+      >
+        <FieldGroup>
+          {field("designation", "Current designation / position", {
+            required: true,
+            maxLength: 255,
+          })}
+          {directory.data && (
+            <CoordinatorScope
+              kind={kind}
+              draft={draft}
+              errors={errors}
+              requestOrganization={requestOrganization}
+              onRequestChange={(value) => {
+                setRequestOrganization(value)
+                setDraft((previous) => ({
+                  ...previous,
+                  organizationAffiliationConfirmed: false,
+                }))
+                setErrors({})
+              }}
+              onSelectOrganization={(organization) => {
+                if (organization.id !== draft.organizationId)
+                  setDraft((previous) => ({
+                    ...previous,
+                    organizationAffiliationConfirmed: false,
+                  }))
+                update("organizationId", organization.id)
+                update("organizationName", organization.name)
+              }}
+              onLogoChange={(id) => update("organizationLogoFileId", id)}
+              onLogoBusyChange={setBusy}
+              supportingFile={documents.organizationSupporting}
+              onSupportingChange={(file) => {
+                setDocuments((previous) => ({
+                  ...previous,
+                  organizationSupporting: file,
+                }))
+                setErrors((current) => ({
+                  ...current,
+                  registrationCertificate: undefined,
+                }))
+              }}
+              field={field}
+              districts={directory.data.districts}
+              countries={directory.data.countries}
+              onLocationChange={update}
+              organizationTypes={directory.data.organizationTypes}
+              savedSupportingFileName={savedFiles.organizationSupporting?.name}
+              onRemoveSavedSupporting={() =>
+                removeSavedFile("organizationSupporting")
+              }
+              disabled={busy || hasOrganizationRequest}
+            />
+          )}
+          {kind === "cluster" && (
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="organization-affiliation"
+                checked={draft.organizationAffiliationConfirmed}
+                disabled={busy}
+                onCheckedChange={(checked) => {
+                  setDraft((previous) => ({
+                    ...previous,
+                    organizationAffiliationConfirmed: checked,
+                  }))
+                }}
+              />
+              <div className="space-y-1">
+                <Label htmlFor="organization-affiliation">
+                  I am a staff member or part of this Organization / Institution
+                </Label>
+              </div>
+            </div>
+          )}
+          <>
+            {field("reason", "Why would you like to take on this role?", {
+              required: true,
+              type: "textarea",
+              maxLength: 4000,
+            })}
+            <DocumentUpload
+              id="expressionOfInterest"
+              label="Expression of interest / appointment letter"
+              required
+              file={documents.expressionOfInterest}
+              savedFileName={savedFiles.expressionOfInterest?.name}
+              onRemoveSaved={() => removeSavedFile("expressionOfInterest")}
+              helpText="Your document is saved privately when you save this draft."
+              error={errors.expressionOfInterest}
+              onChange={(file) => {
+                setDocuments((previous) => ({
+                  ...previous,
+                  expressionOfInterest: file,
+                }))
+                setErrors((previous) => ({
+                  ...previous,
+                  expressionOfInterest: undefined,
+                }))
+              }}
+              disabled={busy}
+            />
+            <DocumentUpload
+              id="pseaCertificate"
+              label="PSEA test certificate"
+              required
+              error={errors.pseaCertificate}
+              file={documents.pseaCertificate}
+              savedFileName={savedFiles.pseaCertificate?.name}
+              onRemoveSaved={() => removeSavedFile("pseaCertificate")}
+              helpText="Your document is saved privately when you save this draft."
+              onChange={(file) => {
+                setDocuments((previous) => ({
+                  ...previous,
+                  pseaCertificate: file,
+                }))
+                setErrors((previous) => ({
+                  ...previous,
+                  pseaCertificate: undefined,
+                }))
+              }}
+              disabled={busy}
+            />
+          </>
+        </FieldGroup>
+        <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               variant="ghost"
@@ -663,184 +701,17 @@ export function CoordinatorApplicationForm({
             >
               Save and close
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => goToStep(0)}
-            >
-              <ArrowLeft aria-hidden="true" />
-              Edit application
-            </Button>
-            <Button
-              type="button"
-              disabled={busy || !directory.data}
-              onClick={() => void submit()}
-            >
-              {busy ? "Submitting…" : "Submit application"}
-            </Button>
           </div>
-          {hasOrganizationRequest && (
-            <p role="status" className="mt-3 text-xs text-muted-foreground">
-              Your organization / institution request has been saved. Retrying
-              will continue with the same request.
-            </p>
-          )}
-        </>
-      ) : (
-        <form
-          noValidate
-          onSubmit={(event) => void handleSubmit(event)}
-          aria-busy={busy}
-        >
-          <FieldGroup>
-            {current.id === "details" && (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  Your personal and contact details come from your profile. Keep
-                  them up to date before submitting this application.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() =>
-                    void saveAndClose(
-                      `/dashboard/profile/edit?application=${kind}`
-                    )
-                  }
-                >
-                  Edit personal details
-                </Button>
-                {field("designation", "Current designation / position", {
-                  required: true,
-                  maxLength: 255,
-                })}
-              </>
-            )}
-            {current.id === "scope" && directory.data && (
-              <CoordinatorScope
-                kind={kind}
-                draft={draft}
-                errors={errors}
-                requestOrganization={requestOrganization}
-                onRequestChange={(value) => {
-                  setRequestOrganization(value)
-                  setErrors({})
-                }}
-                onSelectOrganization={(organization) => {
-                  update("organizationId", organization.id)
-                  update("organizationName", organization.name)
-                }}
-                onLogoChange={(id) => update("organizationLogoFileId", id)}
-                onLogoBusyChange={setBusy}
-                supportingFile={documents.organizationSupporting}
-                onSupportingChange={(file) => {
-                  setDocuments((previous) => ({
-                    ...previous,
-                    organizationSupporting: file,
-                  }))
-                  setErrors((current) => ({
-                    ...current,
-                    registrationCertificate: undefined,
-                  }))
-                }}
-                field={field}
-                districts={directory.data.districts}
-                countries={directory.data.countries}
-                onLocationChange={update}
-                organizationTypes={directory.data.organizationTypes}
-                savedSupportingFileName={
-                  savedFiles.organizationSupporting?.name
-                }
-                onRemoveSavedSupporting={() =>
-                  removeSavedFile("organizationSupporting")
-                }
-                disabled={busy || hasOrganizationRequest}
-              />
-            )}
-            {current.id === "application" && (
-              <>
-                {field("reason", "Why would you like to take on this role?", {
-                  required: true,
-                  type: "textarea",
-                  maxLength: 4000,
-                })}
-                {field("experience", "Relevant experience", {
-                  type: "textarea",
-                  maxLength: 4000,
-                })}
-                <DocumentUpload
-                  id="expressionOfInterest"
-                  label="Expression of interest / appointment letter"
-                  required={
-                    directory.data?.policies.coordinator_documents_required
-                  }
-                  file={documents.expressionOfInterest}
-                  savedFileName={savedFiles.expressionOfInterest?.name}
-                  onRemoveSaved={() => removeSavedFile("expressionOfInterest")}
-                  helpText="Your document is saved privately when you save this draft."
-                  error={errors.expressionOfInterest}
-                  onChange={(file) =>
-                    setDocuments((previous) => ({
-                      ...previous,
-                      expressionOfInterest: file,
-                    }))
-                  }
-                  disabled={busy}
-                />
-                <DocumentUpload
-                  id="pseaCertificate"
-                  label="PSEA test certificate"
-                  file={documents.pseaCertificate}
-                  savedFileName={savedFiles.pseaCertificate?.name}
-                  onRemoveSaved={() => removeSavedFile("pseaCertificate")}
-                  helpText="Your document is saved privately when you save this draft."
-                  onChange={(file) =>
-                    setDocuments((previous) => ({
-                      ...previous,
-                      pseaCertificate: file,
-                    }))
-                  }
-                  disabled={busy}
-                />
-              </>
-            )}
-          </FieldGroup>
-          <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-            <div className="flex flex-wrap gap-2">
-              {index > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => goToStep(index - 1)}
-                >
-                  <ArrowLeft aria-hidden="true" />
-                  Previous
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => void saveAndClose()}
-              >
-                Save and close
-              </Button>
-            </div>
-            <Button
-              type="submit"
-              disabled={busy || !directory.data}
-              loading={busy}
-            >
-              {current.id === "application"
-                ? "Save and review"
-                : "Save and continue"}
-              <ArrowRight aria-hidden="true" />
-            </Button>
-          </div>
-        </form>
-      )}
+          <Button
+            type="submit"
+            disabled={busy || !directory.data}
+            loading={busy}
+          >
+            Submit application
+            <ArrowRight aria-hidden="true" />
+          </Button>
+        </div>
+      </form>
     </div>
   )
 }

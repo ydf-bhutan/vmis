@@ -8,6 +8,33 @@ export type OwnMembership = Membership & {
   reviewed_at: string | null
   review_comment: string | null
 }
+export type OwnOrganizationEntry = {
+  organization_id: string
+  organization_name: string
+  logo_file_id?: string | null
+  membership: OwnMembership | null
+  coordinator: boolean
+  can_manage: boolean
+}
+export function myCoordinatorAreas(page: number, signal?: AbortSignal) {
+  return request<PaginatedApiResponse<{ id: string; name: string }>>(
+    `/api/v1/me/coordinator-areas?page=${page}&page_size=20`,
+    { signal }
+  )
+}
+export function myOrganizations(
+  page: number,
+  filters: { search?: string; status?: string },
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams({ page: String(page), page_size: "20" })
+  if (filters.search) params.set("search", filters.search)
+  if (filters.status) params.set("status", filters.status)
+  return request<PaginatedApiResponse<OwnOrganizationEntry>>(
+    `/api/v1/me/organizations?${params}`,
+    { signal }
+  )
+}
 export type OwnMembershipStatus =
   | "PENDING"
   | "REVISION_REQUIRED"

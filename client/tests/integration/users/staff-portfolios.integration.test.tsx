@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { VolunteersPage } from "@/features/volunteers/pages/volunteers-page"
-import { CoordinatorsPage } from "@/features/coordinators/pages/coordinators-page"
+import {
+  CoordinatorsPage,
+  OrganizationAssignments,
+} from "@/features/coordinators/pages/coordinators-page"
 import { setAccessToken } from "@/features/auth/lib/access-token"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
@@ -56,7 +59,6 @@ const portfolio = {
     qualification: "Degree",
     education_details: null,
     volunteer_term: null,
-    interests: [],
   },
   country: null,
   location_path: [],
@@ -88,7 +90,6 @@ const assignment = {
   organization_id: "school",
   administrative_area_id: null,
   is_active: true,
-  is_primary: true,
   started_at: "2026-01-01T00:00:00Z",
   ended_at: null,
   source: "MANUAL",
@@ -154,6 +155,50 @@ beforeEach(() => {
 })
 
 describe("Staff portfolio pages", () => {
+  it("shows an Organization / Institution coordinator and retains the end-assignment confirmation", async () => {
+    permissions = [
+      "coordinators.assignments.read",
+      "coordinators.assignments.manage",
+      "users.read",
+    ]
+    server.use(
+      http.get(`${origin}/admin/organizations/school/coordinators`, () =>
+        HttpResponse.json({
+          data: [assignment],
+          meta: { ...paged.meta, total_items: 1 },
+        })
+      ),
+      http.get(`${origin}/users/person`, () =>
+        HttpResponse.json({
+          data: {
+            ...account,
+            first_name: "Pema",
+            middle_name: null,
+            last_name: "Dorji",
+            roles: [],
+            invitation_status: "ACCEPTED",
+            email_verified_at: null,
+            last_login_at: null,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+          },
+        })
+      )
+    )
+    renderWithProviders(<OrganizationAssignments organizationId="school" />)
+    expect(await screen.findByText("Pema Dorji")).toBeVisible()
+    expect(screen.getByText("Cluster Coordinator")).toBeVisible()
+    expect(screen.getByText("Active")).toBeVisible()
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "End Assignment" }))
+    expect(
+      within(screen.getByRole("alertdialog")).getByText(
+        /preserves historical records/
+      )
+    ).toBeVisible()
+  })
+
   it("shows the volunteer profile and permission-gated consent using the scoped avatar", async () => {
     navigation.pathname = "/dashboard/volunteers/person"
     renderWithProviders(<VolunteersPage />)
@@ -201,6 +246,50 @@ describe("Staff portfolio pages", () => {
         "/api/v1/admin/coordinators/person/avatar-url"
       )
     )
+  })
+  it("separates past assignments from current assignments", async () => {
+    navigation.pathname = "/dashboard/coordinators/person"
+    server.use(
+      http.get(`${origin}/admin/coordinators/:id`, () =>
+        HttpResponse.json({
+          data: {
+            user: {
+              id: "person",
+              username: "pema",
+              email: "pema@example.test",
+            },
+            roles: ["CLUSTER_COORDINATOR"],
+            organization_assignments: [
+              assignment,
+              {
+                ...assignment,
+                id: "past-assignment",
+                is_active: false,
+                started_at: "2025-01-01T00:00:00Z",
+                ended_at: "2025-12-01T00:00:00Z",
+              },
+            ],
+            administrative_area_assignments: [],
+          },
+        })
+      )
+    )
+    renderWithProviders(<CoordinatorsPage />)
+    const current = await screen.findByRole("region", {
+      name: "Coordinator assignments",
+    })
+    const history = screen
+      .getByRole("heading", { name: "Assignment history" })
+      .closest("[data-slot=card]")!
+    expect(
+      within(current).getByRole("button", { name: "End Assignment" })
+    ).toBeVisible()
+    expect(within(history as HTMLElement).getByText("Ended")).toBeVisible()
+    expect(
+      within(history as HTMLElement).queryByRole("button", {
+        name: "End Assignment",
+      })
+    ).not.toBeInTheDocument()
   })
   it("does not expose the consent link without consent access", async () => {
     navigation.pathname = "/dashboard/volunteers/person"

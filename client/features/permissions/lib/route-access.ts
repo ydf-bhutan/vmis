@@ -79,7 +79,14 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   settings: ["", "edit", "security", "avatar", "volunteer"],
   "participation-setup": [""],
   "my-coordinator-applications": ["", "cluster", "dzongkhag"],
-  "my-organizations": ["", "organization", "requests/:id", "memberships/:id"],
+  "my-organizations": [
+    "",
+    "organization",
+    "requests/:id",
+    "memberships/:id",
+    "manage/:id",
+    "manage/:id/edit",
+  ],
   "my-skills-achievements": ["", "new", ":id", ":id/edit"],
   "skills-achievements-review": ["", ":id"],
   "achievement-categories": ["", "new", ":id/edit"],
@@ -159,13 +166,11 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
     case "locations":
       return { all: ["locations.read"] }
     case "organizations":
-      return {
-        all: create
-          ? ["organizations.read", "organizations.create"]
-          : edit
-            ? ["organizations.read", "organizations.update"]
-            : ["organizations.read"],
-      }
+      return create
+        ? { all: ["organizations.read", "organizations.create"] }
+        : edit
+          ? { any: ["organizations.update", "organizations.update_scoped"] }
+          : { any: ["organizations.read", "organizations.read_scoped"] }
     case "coordinators":
       return {
         all: create
@@ -252,6 +257,10 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
     case "my-coordinator-applications":
       return { self: true }
     case "my-organizations":
+      if (parts[0] === "manage")
+        return edit
+          ? { any: ["organizations.update", "organizations.update_scoped"] }
+          : { any: ["organizations.read", "organizations.read_scoped"] }
       return {
         all:
           parts[0] === "organization"

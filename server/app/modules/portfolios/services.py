@@ -121,38 +121,36 @@ async def portfolio_view(
         ]
         if country is None and nodes:
             country = await db.get(Country, nodes[0].country_id)
-    membership = None
-    if profile:
-        membership = (
-            (
-                await db.execute(
-                    select(
-                        OrganizationMembership.organization_id,
-                        Organization.name.label("organization_name"),
-                        OrganizationMembership.status,
-                    )
-                    .join(
-                        Organization,
-                        Organization.id == OrganizationMembership.organization_id,
-                    )
-                    .where(
-                        OrganizationMembership.user_id == user.id,
-                        OrganizationMembership.is_primary.is_(True),
-                        OrganizationMembership.status.in_(
-                            ["ACTIVE", "PENDING", "REVISION_REQUIRED"]
-                        ),
-                    )
-                    .order_by(
-                        (OrganizationMembership.status == "ACTIVE").desc(),
-                        OrganizationMembership.created_at.desc(),
-                        OrganizationMembership.id,
-                    )
-                    .limit(1)
+    membership = (
+        (
+            await db.execute(
+                select(
+                    OrganizationMembership.organization_id,
+                    Organization.name.label("organization_name"),
+                    OrganizationMembership.status,
                 )
+                .join(
+                    Organization,
+                    Organization.id == OrganizationMembership.organization_id,
+                )
+                .where(
+                    OrganizationMembership.user_id == user.id,
+                    OrganizationMembership.status.in_(
+                        ["ACTIVE", "PENDING", "REVISION_REQUIRED"]
+                    ),
+                )
+                .order_by(
+                    (OrganizationMembership.status == "ACTIVE").desc(),
+                    OrganizationMembership.is_primary.desc(),
+                    OrganizationMembership.created_at.desc(),
+                    OrganizationMembership.id,
+                )
+                .limit(1)
             )
-            .mappings()
-            .first()
         )
+        .mappings()
+        .first()
+    )
     orgs = await db.execute(
         select(OCA, Organization.name)
         .outerjoin(Organization, Organization.id == OCA.organization_id)
@@ -242,12 +240,8 @@ async def portfolio_view(
         location_path=[AccountLocation.model_validate(node) for node in path],
         membership=AccountMembership.model_validate(membership) if membership else None,
         organization_setup=ProfileOrganizationSetup(
-            complete=bool(
-                membership
-                or pending_request
-                or settings.onboarding_allow_independent_volunteers
-            ),
-            required=not settings.onboarding_allow_independent_volunteers,
+            complete=True,
+            required=False,
             pending_request_id=pending_request.id if pending_request else None,
             pending_request_name=pending_request.organization_name
             if pending_request

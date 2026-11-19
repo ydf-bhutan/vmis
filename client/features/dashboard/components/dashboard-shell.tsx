@@ -78,7 +78,7 @@ const dashboardPages: DashboardPage[] = [
   },
   {
     route: "/dashboard/onboarding-settings",
-    title: "Membership & Consent Settings",
+    title: "Onboarding Settings",
   },
   {
     route: "/dashboard/my-organizations",

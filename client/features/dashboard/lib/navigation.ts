@@ -203,12 +203,28 @@ export const dashboardItem: NavigationItem = {
   icon: LayoutDashboard,
 }
 
+export const myOrganizationsItem: NavigationItem = {
+  label: "My Organizations / Institutions",
+  href: "/dashboard/my-organizations",
+  icon: Network,
+  permissions: ["profile.read"],
+  aliases: [
+    "My institutions",
+    "Affiliations",
+    "Join Organization / Institution",
+    "Membership status",
+  ],
+  description:
+    "Your memberships, coordinator assignments and organization / institution requests.",
+}
+
 export const navigationGroups: NavigationGroup[] = [
   {
     id: "people",
     label: "People",
     icon: UsersRound,
     items: [
+      myOrganizationsItem,
       {
         label: "Volunteers",
         href: "/dashboard/volunteers",
@@ -357,7 +373,7 @@ export const navigationGroups: NavigationGroup[] = [
   {
     id: "administration",
     label: "Administration",
-    icon: Settings2,
+    icon: ShieldCheck,
     items: [
       {
         label: "User Accounts",
@@ -372,6 +388,25 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["roles.read"],
       },
       {
+        label: "Audit Logs",
+        href: "/dashboard/audit-logs",
+        icon: FileClock,
+        permissions: ["audit_logs.read"],
+      },
+      {
+        label: "Certificate Templates",
+        href: "/dashboard/certificate-templates",
+        icon: Award,
+        permissions: ["certificate_templates.read"],
+      },
+    ],
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    icon: Settings2,
+    items: [
+      {
         label: "Vimo Settings",
         href: "/dashboard/assistant-settings",
         icon: Settings2,
@@ -379,7 +414,7 @@ export const navigationGroups: NavigationGroup[] = [
         description: "Configure the Vimo provider and model.",
       },
       {
-        label: "Membership & Consent Settings",
+        label: "Onboarding Settings",
         href: "/dashboard/onboarding-settings",
         icon: Settings2,
         permissions: ["onboarding.settings.read"],
@@ -399,18 +434,6 @@ export const navigationGroups: NavigationGroup[] = [
           "Verification policy",
         ],
       },
-      {
-        label: "Audit Logs",
-        href: "/dashboard/audit-logs",
-        icon: FileClock,
-        permissions: ["audit_logs.read"],
-      },
-      {
-        label: "Certificate Templates",
-        href: "/dashboard/certificate-templates",
-        icon: Award,
-        permissions: ["certificate_templates.read"],
-      },
     ],
   },
 ]
@@ -421,25 +444,9 @@ export const vimoItem: NavigationItem = {
   icon: Sparkles,
 }
 
-export const myOrganizationsItem: NavigationItem = {
-  label: "My Organizations / Institutions",
-  href: "/dashboard/my-organizations",
-  icon: Network,
-  permissions: ["profile.read"],
-  aliases: [
-    "My institutions",
-    "Affiliations",
-    "Join Organization / Institution",
-    "Membership status",
-  ],
-  description:
-    "Memberships, organization / institution requests and review feedback.",
-}
-
 export const primaryItems: NavigationItem[] = [
   dashboardItem,
   vimoItem,
-  myOrganizationsItem,
   {
     label: "My Skills & Achievements",
     href: "/dashboard/my-skills-achievements",
@@ -468,7 +475,6 @@ export const personalItems: NavigationItem[] = [
       "Affiliation",
     ],
   },
-  myOrganizationsItem,
   { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
   vimoItem,
   {

@@ -124,7 +124,7 @@ export async function submitApplication(
           [
             "reason",
             "designation",
-            "experience",
+            "organization_affiliation_confirmed",
             "registration_certificate_file_id",
             "registration_status",
             "registration_exemption_reason",

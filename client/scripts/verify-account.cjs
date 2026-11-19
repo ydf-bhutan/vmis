@@ -75,7 +75,6 @@ const detail = {
     volunteer_term_id: uid(8),
     volunteer_term: "One year",
     skills: ["Communication"],
-    interests: ["Education"],
     education_details: null,
     motivation: null,
   },

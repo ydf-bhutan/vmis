@@ -26,22 +26,44 @@ import { formatDate } from "@/features/management/lib/workflow"
 import { ReviewRecordLink } from "@/features/management/components/review-record-link"
 import { membershipLabel } from "../api/owner-api"
 
-export function MembershipsPage() {
+export function MembershipsPage({
+  organizationId,
+  organizationName,
+}: {
+  organizationId?: string
+  organizationName?: string
+}) {
   return (
     <PermissionGate permissions="organizations.memberships.read_scoped">
-      <MembershipList />
+      <MembershipList
+        organizationId={organizationId}
+        organizationName={organizationName}
+      />
     </PermissionGate>
   )
 }
 
-function MembershipList() {
+function MembershipList({
+  organizationId,
+  organizationName,
+}: {
+  organizationId?: string
+  organizationName?: string
+}) {
   const access = usePermissions()
-  const [status, setStatus] = useState("PENDING")
+  const [status, setStatus] = useState(organizationId ? "ACTIVE" : "PENDING")
   const [search, setSearch] = useState("")
   const [organization, setOrganization] = useState<{
     id: string
     name: string
-  } | null>(null)
+  } | null>(
+    organizationId
+      ? {
+          id: organizationId,
+          name: organizationName || "Selected Organization / Institution",
+        }
+      : null
+  )
   const [page, setPage] = useState(1)
   const debounced = useDebouncedSearch(search.trim())
   const query = useMemberships({
@@ -62,8 +84,16 @@ function MembershipList() {
   }
   return (
     <ManagementPage
-      title="Membership Requests"
-      description="Review applicants, their organization / institution affiliations, and parent or guardian consent."
+      title={
+        organizationId
+          ? "Organization / Institution members"
+          : "Membership requests"
+      }
+      description={
+        organizationId
+          ? "Manage active memberships and review affiliation requests for this Organization / Institution."
+          : "Review and decide on Organization / Institution affiliation requests."
+      }
     >
       <FilterBar
         activeCount={
@@ -74,10 +104,10 @@ function MembershipList() {
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
         advanced={
-          access.can([
-            "organizations.memberships.manage",
-            "organizations.read",
-          ]) ? (
+          access.can(
+            ["organizations.read", "organizations.read_scoped"],
+            "any"
+          ) ? (
             <OrganizationChoice
               value={organization}
               onChange={(next) => {
@@ -121,7 +151,7 @@ function MembershipList() {
         empty={!query.data?.data.length}
         emptyIcon={UsersRound}
         emptyTitle={
-          hasFilters ? "No matching requests" : "No requests awaiting review"
+          hasFilters ? "No matching memberships" : "No requests awaiting review"
         }
         emptyMessage={
           hasFilters

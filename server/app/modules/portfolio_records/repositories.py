@@ -111,6 +111,7 @@ async def read_rows(
                 UserProfile.first_name,
                 UserProfile.middle_name,
                 UserProfile.last_name,
+                UserProfile.profile_image_file_id,
                 Skill.name,
                 AchievementCategory.name,
                 File.original_filename,
@@ -141,14 +142,24 @@ async def read_rows(
         )
     result = []
     for row in rows:
-        _, username, email, first, middle, last, skill, category, filename = labels[
-            row.id
-        ]
+        (
+            _,
+            username,
+            email,
+            first,
+            middle,
+            last,
+            avatar_id,
+            skill,
+            category,
+            filename,
+        ) = labels[row.id]
         item = RecordRead.model_validate(row).model_copy(
             update={
                 "applicant_name": " ".join(p for p in (first, middle, last) if p)
                 or username,
                 "applicant_email": email,
+                "applicant_avatar_file_id": avatar_id,
                 "skill_name": skill,
                 "category_name": category,
                 "document_name": filename,

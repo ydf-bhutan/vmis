@@ -917,6 +917,7 @@ export function VolunteerRegistrationForm() {
                   />
                 ) : (
                   <CoordinatorScope
+                    context="registration"
                     kind="cluster"
                     draft={draft}
                     errors={errors}

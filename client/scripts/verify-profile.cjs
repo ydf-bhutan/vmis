@@ -94,7 +94,6 @@ async function main() {
           volunteer_term_id: null,
           volunteer_term: null,
           skills: ["Teamwork"],
-          interests: [],
           education_details: null,
           motivation: "Serve my community",
         }
@@ -875,7 +874,7 @@ async function main() {
           )
         await page
           .getByRole("link", {
-            name: "Edit experience & interests",
+            name: "Edit experience & education",
             exact: true,
           })
           .click()

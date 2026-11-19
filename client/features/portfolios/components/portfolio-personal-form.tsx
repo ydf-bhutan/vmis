@@ -402,23 +402,34 @@ export function PortfolioPersonalForm({
           </section>
           <section className="space-y-4 border-t pt-5">
             <h2 className="font-semibold">Current address</h2>
-            <CountrySelect
-              value={draft.country_id}
-              onValueChange={(id) =>
-                setDraft((current) => ({
-                  ...current,
-                  country_id: id,
-                  location_id: "",
-                  address_text: "",
-                }))
-              }
-              disabled={mutation.isPending}
-            />
-            {bhutan && (
+            {bhutan ? (
               <LocationCascadeSelect
                 countryId={draft.country_id}
+                includeCountry
+                layout="grid"
+                onCountryChange={(id) =>
+                  setDraft((current) => ({
+                    ...current,
+                    country_id: id,
+                    location_id: "",
+                    address_text: "",
+                  }))
+                }
                 value={draft.location_id || null}
                 onValueChange={(id) => change("location_id", id ?? "")}
+                disabled={mutation.isPending}
+              />
+            ) : (
+              <CountrySelect
+                value={draft.country_id}
+                onValueChange={(id) =>
+                  setDraft((current) => ({
+                    ...current,
+                    country_id: id,
+                    location_id: "",
+                    address_text: "",
+                  }))
+                }
                 disabled={mutation.isPending}
               />
             )}

@@ -6,6 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.modules.coordinators.services.scope import (
+    managed_organization_scope,
+    require_managed_organization,
+)
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.services import FileService
 from app.modules.onboarding.documentation import operation_description
@@ -13,6 +17,7 @@ from app.modules.onboarding.services.common import (
     WorkflowActor,
     found,
     require_actor_permission,
+    require_any_actor_permission,
 )
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import Organization, OrganizationType
@@ -159,15 +164,19 @@ async def organizations(
     organization_type_code: str | None = Query(None, max_length=50),
     location_id: uuid.UUID | None = None,
     status: Literal["ACTIVE", "SUSPENDED", "ARCHIVED"] | None = None,
-    actor: WorkflowActor = Depends(require_actor_permission("organizations.read")),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("organizations.read", "organizations.read_scoped")
+    ),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
-    actor.require("organizations.read")
     rows, meta = await repo.organization_list(
         db,
         pagination,
         public=False,
+        scope=None
+        if "organizations.read" in actor.permissions
+        else managed_organization_scope(actor.user_id),
         search=search,
         type_id=organization_type_id,
         type_code=organization_type_code,
@@ -203,10 +212,12 @@ async def create(
 )
 async def get(
     organization_id: uuid.UUID,
-    actor: WorkflowActor = Depends(require_actor_permission("organizations.read")),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("organizations.read", "organizations.read_scoped")
+    ),
     db: AsyncSession = Depends(get_db),
 ):
-    actor.require("organizations.read")
+    await require_managed_organization(db, actor, organization_id)
     return {
         "data": found(await repo.get(db, Organization, organization_id), "Organization")
     }
@@ -223,7 +234,11 @@ async def get(
 async def update(
     organization_id: uuid.UUID,
     data: OrganizationUpdate,
-    actor: WorkflowActor = Depends(require_actor_permission("organizations.update")),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission(
+            "organizations.update", "organizations.update_scoped"
+        )
+    ),
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
 ):

@@ -67,6 +67,28 @@ describe("Vimo streaming transport", () => {
     )
   })
 
+  it("sends the conversation identifier for trace grouping", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(
+        responseFrom([new TextEncoder().encode("event: done\ndata: {}\n\n")])
+      )
+    vi.stubGlobal("fetch", fetcher)
+    const sessionId = "3b745ecd-cb89-4161-a9fa-8d7b85456677"
+    await streamChat(
+      [{ role: "user", content: "hello" }],
+      new AbortController().signal,
+      () => {},
+      undefined,
+      undefined,
+      sessionId
+    )
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({
+      messages: [{ role: "user", content: "hello" }],
+      session_id: sessionId,
+    })
+  })
+
   it("surfaces provider failures after partial text", async () => {
     const wire =
       'event: delta\ndata: {"text":"partial"}\n\nevent: error\ndata: {"message":"Please retry"}\n\n'

@@ -11,6 +11,7 @@ import { PermissionGate } from "@/features/permissions/components/permission-gat
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useManagementQuery } from "@/features/management/hooks/use-management-mutation"
 import { ReviewRecordLink } from "@/features/management/components/review-record-link"
+import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import {
   Choice,
   SearchField,
@@ -181,12 +182,20 @@ function RecordsList({ staff }: { staff: boolean }) {
                 <TableCell>
                   <Link
                     href={`${workspacePath(staff)}/${row.id}`}
-                    className="font-medium hover:underline"
+                    className="font-medium no-underline hover:no-underline"
                   >
                     {staff ? (
                       <Person
                         name={row.applicant_name}
                         email={row.applicant_email ?? undefined}
+                        avatar={
+                          <ReviewAvatar
+                            name={row.applicant_name}
+                            fileId={row.applicant_avatar_file_id}
+                            path={`/api/v1/portfolio-records/${encodeURIComponent(row.id)}/avatar-url`}
+                            className="size-9 shrink-0"
+                          />
+                        }
                       />
                     ) : (
                       row.title

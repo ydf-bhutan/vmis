@@ -1,11 +1,14 @@
 """Worker-scoped resources for assistant streaming."""
 
+import asyncio
+import logging
 from http.cookiejar import CookieJar
 
 import httpx
 from redis.asyncio import Redis
 
 from app.core.config import Settings
+from app.modules.assistant.services.observability import VimoObservability
 
 
 class _NoResponseCookies(CookieJar):
@@ -17,6 +20,7 @@ class _NoResponseCookies(CookieJar):
 
 class AssistantRuntime:
     def __init__(self, settings: Settings):
+        self.observability = VimoObservability(settings)
         self.http = httpx.AsyncClient(
             timeout=httpx.Timeout(90.0, connect=10.0, pool=5.0),
             limits=httpx.Limits(
@@ -42,4 +46,14 @@ class AssistantRuntime:
         try:
             await self.http.aclose()
         finally:
-            await self.redis.aclose()
+            try:
+                await self.redis.aclose()
+            finally:
+                try:
+                    await asyncio.wait_for(
+                        asyncio.to_thread(self.observability.close), timeout=10
+                    )
+                except Exception:  # noqa: BLE001 - telemetry cannot prevent shutdown.
+                    logging.getLogger("uvicorn.error").warning(
+                        "vimo_langfuse_shutdown_failed"
+                    )

@@ -855,10 +855,13 @@
     "method": "GET",
     "path": "/api/v1/admin/organizations",
     "authenticated": true,
-    "all": [
-      "organizations.read"
+    "all": [],
+    "any": [
+      [
+        "organizations.read",
+        "organizations.read_scoped"
+      ]
     ],
-    "any": [],
     "endpoint": "app.modules.organizations.routers.admin.organizations",
     "policy": "permission-and-domain-scope"
   },
@@ -888,10 +891,13 @@
     "method": "GET",
     "path": "/api/v1/admin/organizations/{organization_id}",
     "authenticated": true,
-    "all": [
-      "organizations.read"
+    "all": [],
+    "any": [
+      [
+        "organizations.read",
+        "organizations.read_scoped"
+      ]
     ],
-    "any": [],
     "endpoint": "app.modules.organizations.routers.admin.get",
     "policy": "permission-and-domain-scope"
   },
@@ -899,10 +905,13 @@
     "method": "PATCH",
     "path": "/api/v1/admin/organizations/{organization_id}",
     "authenticated": true,
-    "all": [
-      "organizations.update"
+    "all": [],
+    "any": [
+      [
+        "organizations.update",
+        "organizations.update_scoped"
+      ]
     ],
-    "any": [],
     "endpoint": "app.modules.organizations.routers.admin.update",
     "policy": "permission-and-domain-scope"
   },
@@ -1227,6 +1236,17 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.portfolios.routers.volunteer_portfolio",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/{kind}-coordinator-assignments/{assignment_id}/replace",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.replace_assignment",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1682,6 +1702,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.organizations.routers.memberships.reject",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/coordinator/organization-memberships/{membership_id}/remove",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.remove_member",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3116,6 +3147,15 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/me/coordinator-areas",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.own_coordinator_areas",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/me/notification-preferences",
     "authenticated": true,
     "all": [],
@@ -3296,6 +3336,15 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.organizations.routers.requests.resubmit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/organizations",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.own_organizations",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -3736,10 +3785,13 @@
     "method": "GET",
     "path": "/api/v1/organizations/{organization_id}/registration-certificate-url",
     "authenticated": true,
-    "all": [
-      "organizations.read"
+    "all": [],
+    "any": [
+      [
+        "organizations.read",
+        "organizations.read_scoped"
+      ]
     ],
-    "any": [],
     "endpoint": "app.modules.organizations.routers.certificates.organization_certificate",
     "policy": "permission-and-domain-scope"
   },

@@ -61,7 +61,7 @@ async def calculate(
         if profile and profile.date_of_birth
         else None
     )
-    needed = requires_consent(settings, age)
+    needed = "VOLUNTEER" in roles and requires_consent(settings, age)
     active = bool(user and user.status == UserStatus.ACTIVE)
     email = bool(user and user.email_verified_at)
     complete = bool(profile and profile.first_name and profile.date_of_birth)

@@ -15,6 +15,7 @@ export type MembershipReviewDetail = MembershipSummary & {
   applicant: ReviewApplicant | null
   consent: MembershipConsentSummary | null
   consent_required: boolean
+  can_remove?: boolean
   can_review: boolean
   actions: WorkflowAction[]
 }

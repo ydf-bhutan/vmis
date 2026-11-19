@@ -106,6 +106,7 @@ beforeEach(() => {
     http.get(`${origin}/api/v1/me/portfolio`, () =>
       HttpResponse.json({ data: portfolio })
     ),
+    http.get(`${origin}/api/v1/me/organizations`, () => page([])),
     http.get(
       `${origin}/api/v1/me/volunteer-consent/document-url`,
       ({ request }) => {
@@ -122,10 +123,70 @@ beforeEach(() => {
 })
 
 describe("owner organization workspace", () => {
+  it("shows a combined member and coordinator entry with a management link", async () => {
+    const logoRequests: string[] = []
+    server.use(
+      http.get(`${origin}/api/v1/organizations/:id/logo-url`, ({ params }) => {
+        logoRequests.push(String(params.id))
+        return HttpResponse.json({
+          data: { download_url: "https://storage.example.test/logo.png" },
+        })
+      }),
+      http.get(`${origin}/api/v1/me/organizations`, () =>
+        page([
+          {
+            organization_id: "org",
+            organization_name: "Community institution",
+            logo_file_id: "logo-id",
+            coordinator: true,
+            can_manage: true,
+            membership: {
+              ...baseMember,
+              id: "membership",
+              status: "ACTIVE",
+              is_primary: true,
+            },
+          },
+        ])
+      )
+    )
+    renderWithProviders(<MyOrganizationsPage />)
+    const table = await screen.findByRole("table", {
+      name: "My Organizations / Institutions",
+    })
+    expect(within(table).getByText("Coordinator")).toBeVisible()
+    expect(within(table).getByText("Member")).toBeVisible()
+    expect(within(table).getByRole("link", { name: "Manage" })).toHaveAttribute(
+      "href",
+      "/dashboard/my-organizations/manage/org"
+    )
+    expect(within(table).getAllByText("Community institution")).toHaveLength(1)
+    await waitFor(() => expect(logoRequests).toContain("org"))
+  })
   it("retains a failed leave action, confirms the retry, and moves memberships into history", async () => {
     let status = "ACTIVE",
       attempts = 0
     server.use(
+      http.get(`${origin}/api/v1/me/organizations`, () =>
+        page(
+          status === "ACTIVE"
+            ? [
+                {
+                  organization_id: "org",
+                  organization_name: "Community institution",
+                  membership: {
+                    ...baseMember,
+                    id: "membership",
+                    status,
+                    is_primary: true,
+                  },
+                  coordinator: false,
+                  can_manage: false,
+                },
+              ]
+            : []
+        )
+      ),
       http.get(`${origin}/api/v1/me/organization-memberships/membership`, () =>
         HttpResponse.json({
           data: {

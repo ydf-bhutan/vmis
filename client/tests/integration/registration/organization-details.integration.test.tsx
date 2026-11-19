@@ -9,9 +9,39 @@ import { initialDraft } from "@/features/registration/data/registration-options"
 vi.mock(
   "@/features/registration/components/registration-location-fields",
   () => ({
-    RegistrationLocationFields: () => null,
+    RegistrationLocationFields: () => (
+      <div data-testid="organization-address-fields" />
+    ),
   })
 )
+vi.mock("@/features/registration/components/organization-picker", () => ({
+  OrganizationPicker: ({ unfiltered }: { unfiltered?: boolean }) => (
+    <div
+      data-testid="organization-picker"
+      data-unfiltered={String(unfiltered)}
+    />
+  ),
+}))
+
+function ExistingScope({ kind }: { kind: "cluster" | "dzongkhag" }) {
+  return (
+    <CoordinatorScope
+      kind={kind}
+      draft={initialDraft}
+      errors={{}}
+      requestOrganization={false}
+      onRequestChange={() => {}}
+      onSelectOrganization={() => {}}
+      supportingFile={null}
+      onSupportingChange={() => {}}
+      field={() => null}
+      countries={[]}
+      districts={[{ id: "district", name: "Thimphu" }]}
+      organizationTypes={[]}
+      onLocationChange={() => {}}
+    />
+  )
+}
 
 function RequestFields() {
   const [draft, setDraft] = useState(initialDraft)
@@ -46,6 +76,25 @@ function RequestFields() {
 }
 
 describe("Organization / Institution request fields", () => {
+  it("does not ask for personal address when selecting an existing organization", () => {
+    render(<ExistingScope kind="cluster" />)
+    expect(
+      screen.queryByTestId("organization-address-fields")
+    ).not.toBeInTheDocument()
+    expect(screen.getByTestId("organization-picker")).toHaveAttribute(
+      "data-unfiltered",
+      "true"
+    )
+  })
+  it("asks only for the target Dzongkhag for a Dzongkhag application", () => {
+    render(<ExistingScope kind="dzongkhag" />)
+    expect(
+      screen.getByRole("combobox", { name: /Dzongkhag to coordinate/ })
+    ).toBeVisible()
+    expect(
+      screen.queryByTestId("organization-address-fields")
+    ).not.toBeInTheDocument()
+  })
   it("shows a certificate only for Registered and an explanation for an exemption", async () => {
     const user = userEvent.setup()
     render(<RequestFields />)

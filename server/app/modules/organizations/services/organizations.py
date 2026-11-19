@@ -6,8 +6,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.coordinators.services.scope import (
+    area_descendants,
+    organization_scope,
+    require_managed_organization,
+)
 from app.modules.files.services import FileService
-from app.modules.locations.models import Country
+from app.modules.locations.models import Country, Location
 from app.modules.locations.repositories.location_repository import (
     get_by_id as get_location,
 )
@@ -16,6 +21,7 @@ from app.modules.onboarding.services.common import (
     changes,
     emit,
     found,
+    lock_users,
     mutation,
     now,
 )
@@ -110,12 +116,36 @@ async def update(
     data: OrganizationUpdate,
     files: FileService,
 ) -> Organization:
-    actor.require("organizations.update")
     async with mutation(db):
+        await lock_users(db, actor.user_id)
         row = found(
             await repo.get(db, Organization, identifier, lock=True), "Organization"
         )
+        await require_managed_organization(db, actor, identifier, write=True)
         values = data.model_dump(exclude_unset=True)
+        if "organizations.update" not in actor.permissions and (
+            "location_id" in values or "country_id" in values
+        ):
+            new_location = values.get("location_id", row.location_id)
+            directly_assigned = await db.scalar(
+                select(Organization.id).where(
+                    Organization.id == identifier,
+                    Organization.id.in_(organization_scope(actor.user_id)),
+                )
+            )
+            if directly_assigned is None and (
+                new_location is None
+                or await db.scalar(
+                    select(Location.id).where(
+                        Location.id == new_location,
+                        Location.id.in_(area_descendants(actor.user_id)),
+                    )
+                )
+                is None
+            ):
+                raise HTTPException(
+                    403, "Location must remain within your assigned Dzongkhag"
+                )
         if "logo_file_id" in values and values["logo_file_id"] != row.logo_file_id:
             await attach_logo(files, actor, values["logo_file_id"])
         previous_certificate = row.registration_certificate_file_id

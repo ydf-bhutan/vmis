@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Building2, Check, ChevronLeft, ChevronRight, Plus } from "lucide-react"
+import { Building2, ChevronLeft, ChevronRight, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -20,6 +20,9 @@ import {
   FieldError,
 } from "@/components/ui/field"
 import { findOrganizations } from "@/features/registration/api/registration-api"
+import { OrganizationLogo } from "@/features/organizations/components/organization-logo"
+import { apiRequest } from "@/lib/api/http"
+import type { ApiResponse } from "@/lib/api/types"
 import type {
   DirectoryItem,
   Organization,
@@ -57,6 +60,21 @@ export function OrganizationPicker({
   const [search, setSearch] = useState("")
   const [debounced, setDebounced] = useState("")
   const [page, setPage] = useState(1)
+  const [selectedOrganization, setSelectedOrganization] =
+    useState<Organization | null>(null)
+  const selectedDetails = useQuery({
+    queryKey: ["registration", "organization-detail", selected],
+    queryFn: async ({ signal }) =>
+      (
+        await apiRequest<ApiResponse<Organization>>(
+          `/api/v1/organizations/${encodeURIComponent(selected)}`,
+          { signal }
+        )
+      ).data,
+    enabled: Boolean(selected) && selectedOrganization?.id !== selected,
+    retry: false,
+    staleTime: 60_000,
+  })
   const [localOnly, setLocalOnly] = useState(Boolean(locationId))
   const searchCountry = unfiltered ? "" : countryId
   const searchLocation = unfiltered || !localOnly ? "" : locationId
@@ -100,6 +118,11 @@ export function OrganizationPicker({
   const selectedLabel = selected
     ? selectedName || "Selected organization / institution"
     : `Search and select an ${fieldLabel.toLowerCase()}`
+  const selectedRow =
+    rows.find((row) => row.id === selected) ??
+    (selectedOrganization?.id === selected
+      ? selectedOrganization
+      : selectedDetails.data)
   return (
     <Field data-invalid={Boolean(error)} className="min-w-0">
       <FieldLabel htmlFor={id}>
@@ -133,7 +156,10 @@ export function OrganizationPicker({
         }}
         onValueChange={(value) => {
           const row = rows.find((item) => item.id === value)
-          if (row) onSelect(row)
+          if (row) {
+            setSelectedOrganization(row)
+            onSelect(row)
+          }
         }}
       >
         <ComboboxTrigger
@@ -150,8 +176,13 @@ export function OrganizationPicker({
             />
           }
         >
-          {selected ? (
-            <Check aria-hidden="true" className="shrink-0 text-primary" />
+          {selected && selectedRow ? (
+            <OrganizationLogo
+              fileId={selectedRow.logo_file_id}
+              path={`/api/v1/organizations/${encodeURIComponent(selectedRow.id)}/logo-url`}
+              className="size-6 shrink-0"
+              decorative
+            />
           ) : (
             <Building2
               aria-hidden="true"
@@ -167,7 +198,7 @@ export function OrganizationPicker({
         </ComboboxTrigger>
         <ComboboxContent
           initialFocus={searchRef}
-          className="flex max-h-[min(26rem,var(--available-height))] max-w-[calc(100vw-2rem)] min-w-0 flex-col"
+          className="flex max-h-[min(26rem,var(--available-height))] w-[var(--anchor-width)] max-w-[calc(100vw-2rem)] min-w-0 flex-col [&>[data-slot=input-group]]:m-2 [&>[data-slot=input-group]]:mb-1 [&>[data-slot=input-group]]:w-auto"
         >
           <ComboboxInput
             ref={searchRef}
@@ -248,7 +279,7 @@ export function OrganizationPicker({
             ref={listRef}
             aria-label="Organization / Institution search results"
             aria-busy={loading}
-            className="max-h-none min-h-0 flex-1"
+            className="max-h-none min-h-0 flex-1 space-y-1 px-2 pt-1 pb-2"
             data-lenis-prevent
           >
             {(value: string) => {
@@ -261,14 +292,16 @@ export function OrganizationPicker({
                 <ComboboxItem
                   key={value}
                   value={value}
-                  className="items-start py-2.5"
+                  className="items-center gap-3 px-3 py-2.5 pr-9"
                   aria-label={row.name}
                 >
-                  <Building2
-                    aria-hidden="true"
-                    className="mt-0.5 shrink-0 text-muted-foreground"
+                  <OrganizationLogo
+                    fileId={row.logo_file_id}
+                    path={`/api/v1/organizations/${encodeURIComponent(row.id)}/logo-url`}
+                    className="size-9 shrink-0"
+                    decorative
                   />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">
                       {row.name}
                     </span>
@@ -283,7 +316,7 @@ export function OrganizationPicker({
             }}
           </ComboboxList>
           {meta && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t p-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-3 py-2.5">
               <p
                 role="status"
                 aria-live="polite"

@@ -37,13 +37,26 @@ export function useMyOnboarding() {
   })
 }
 
-export function useMyApplications(page: number) {
+export function useMyApplications(
+  page: number,
+  filters: { status?: string; applicationType?: string } = {}
+) {
   const { data: user } = useCurrentUser()
+  const params = new URLSearchParams({ page: String(page), page_size: "20" })
+  if (filters.status) params.set("status", filters.status)
+  if (filters.applicationType)
+    params.set("application_type", filters.applicationType)
   return useQuery({
-    queryKey: ["my-coordinator-applications", user?.id, page],
+    queryKey: [
+      "my-coordinator-applications",
+      user?.id,
+      page,
+      filters.status,
+      filters.applicationType,
+    ],
     queryFn: ({ signal }) =>
       authenticatedApiRequest<PaginatedApiResponse<Application>>(
-        `/api/v1/me/coordinator-applications?page=${page}&page_size=20`,
+        `/api/v1/me/coordinator-applications?${params}`,
         { signal }
       ),
     enabled: Boolean(user?.id),

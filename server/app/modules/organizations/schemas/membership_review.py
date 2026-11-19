@@ -13,6 +13,20 @@ class MembershipActionRead(ActionRead):
     comment_html: str | None = None
 
 
+class OwnOrganizationEntry(BaseModel):
+    organization_id: uuid.UUID
+    organization_name: str
+    logo_file_id: uuid.UUID | None = None
+    membership: OwnMembershipResponse | None
+    coordinator: bool
+    can_manage: bool
+
+
+class OwnCoordinatorArea(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
 class MembershipVersion(Input):
     version: int = Field(ge=1)
 
@@ -50,6 +64,7 @@ class MembershipReviewDetail(MembershipSummary):
     consent: MembershipConsentSummary | None
     consent_required: bool
     can_review: bool
+    can_remove: bool = False
     actions: list[MembershipActionRead] = Field(default_factory=list)
 
 

@@ -1,0 +1,12 @@
+name: vmis-vimo
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - vimo_qdrant:/qdrant/storage
+    restart: unless-stopped
+
+volumes:
+  vimo_qdrant:

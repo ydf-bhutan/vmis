@@ -85,16 +85,30 @@ export const assignCoordinator = async ({
   userId,
   targetId,
   area,
-  primary,
 }: {
   userId: string
   targetId: string
   area: boolean
-  primary: boolean
 }) =>
   (
     await request<ApiResponse<Assignment>>(
       `${base}/${area ? "administrative-areas" : "organizations"}/${encodeURIComponent(targetId)}/coordinators/${encodeURIComponent(userId)}/assign`,
-      { method: "POST", body: JSON.stringify({ is_primary: primary }) }
+      { method: "POST" }
+    )
+  ).data
+
+export const replaceAssignment = async ({
+  id,
+  area,
+  userId,
+}: {
+  id: string
+  area: boolean
+  userId: string
+}) =>
+  (
+    await request<ApiResponse<Assignment>>(
+      `${base}/${area ? "administrative-area" : "organization"}-coordinator-assignments/${encodeURIComponent(id)}/replace`,
+      { method: "POST", body: JSON.stringify({ user_id: userId }) }
     )
   ).data

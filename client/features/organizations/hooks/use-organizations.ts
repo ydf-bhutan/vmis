@@ -11,9 +11,13 @@ import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 export const organizationKeys = {
   all: ["management", "organizations"] as const,
 }
-export const useOrganizations = (filters: OrganizationFilters) =>
+export const useOrganizations = (
+  filters: OrganizationFilters,
+  enabled = true
+) =>
   useQuery({
     queryKey: [...organizationKeys.all, "list", filters],
+    enabled,
     queryFn: ({ signal }) => api.getOrganizations(filters, signal),
   })
 export const useOrganization = (id: string) =>

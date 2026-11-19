@@ -271,6 +271,9 @@ async def update_user(
     profile.full_name = None
     if role:
         assignment = next((a for a in user.roles if a.role_id == role.id), None)
+        if assignment is not None:
+            # An explicit administrator role selection is an independent grant.
+            assignment.granted_by_assignment = False
         user.roles = [
             assignment
             or UserRole(role_id=role.id, role=role, assigned_by_user_id=assigned_by.id)

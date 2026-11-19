@@ -24,6 +24,7 @@ class CoordinatorDraftFields(BaseModel):
     maritalStatus: str = Field("", max_length=30)
     qualification: str = Field("", max_length=36)
     designation: str = Field("", max_length=255)
+    organizationAffiliationConfirmed: bool = False
     country: str = Field("", max_length=36)
     countryCode: str = Field("", max_length=2)
     dzongkhag: str = Field("", max_length=36)
@@ -45,7 +46,7 @@ class CoordinatorDraftFields(BaseModel):
     registrationStatus: Literal["", "REGISTERED", "NOT_REGISTERED", "EXEMPT"] = ""
     registrationExemptionReason: str = Field("", max_length=1000)
     reason: str = ""
-    experience: str = ""
+    experience: str = Field("", exclude=True)  # Accept and discard older drafts.
 
 
 class CoordinatorDraftSave(Input):

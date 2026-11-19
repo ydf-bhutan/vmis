@@ -596,6 +596,136 @@ async def test_deactivated_assignment_loses_consent_authority(workflow):
     )
 
 
+async def test_ending_last_assignment_removes_only_assignment_granted_role(workflow):
+    w = workflow
+    w["settings"].onboarding_allow_manual_coordinator_assignment = True
+    first_org = await organization(w)
+    second_org = await organization(w, "Second assignment organization")
+    user_id = w["users"]["applicant"]
+
+    async def assign(org):
+        return await call(
+            w,
+            "POST",
+            f"/admin/organizations/{org['id']}/coordinators/{user_id}/assign",
+            {},
+        )
+
+    first = await assign(first_org)
+    second = await assign(second_org)
+    role = await w["db"].scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
+    relation = await w["db"].get(UserRole, (user_id, role.id), populate_existing=True)
+    assert relation.granted_by_assignment
+    await call(
+        w,
+        "POST",
+        f"/admin/organization-coordinator-assignments/{first['id']}/deactivate",
+    )
+    assert (
+        await w["db"].get(UserRole, (user_id, role.id), populate_existing=True)
+        is not None
+    )
+    await call(
+        w,
+        "POST",
+        f"/admin/organization-coordinator-assignments/{second['id']}/deactivate",
+    )
+    assert (
+        await w["db"].get(UserRole, (user_id, role.id), populate_existing=True) is None
+    )
+    assert await w["db"].get(OCA, uuid.UUID(first["id"])) is not None
+    volunteer = await w["db"].scalar(select(Role).where(Role.code == "VOLUNTEER"))
+    assert await w["db"].get(UserRole, (user_id, volunteer.id)) is not None
+
+
+async def test_independent_coordinator_role_survives_assignment_end(workflow):
+    w = workflow
+    w["settings"].onboarding_allow_manual_coordinator_assignment = True
+    user_id = w["users"]["applicant"]
+    role = await w["db"].scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
+    w["db"].add(UserRole(user_id=user_id, role_id=role.id))
+    await w["db"].commit()
+    org = await organization(w)
+    assigned = await call(
+        w, "POST", f"/admin/organizations/{org['id']}/coordinators/{user_id}/assign", {}
+    )
+    await call(
+        w,
+        "POST",
+        f"/admin/organization-coordinator-assignments/{assigned['id']}/deactivate",
+    )
+    relation = await w["db"].get(UserRole, (user_id, role.id), populate_existing=True)
+    assert relation is not None and not relation.granted_by_assignment
+
+
+async def test_area_and_organization_roles_are_removed_independently(workflow):
+    w = workflow
+    w["settings"].onboarding_allow_manual_coordinator_assignment = True
+    user_id = w["users"]["applicant"]
+    org = await organization(w)
+    await call(
+        w, "POST", f"/admin/organizations/{org['id']}/coordinators/{user_id}/assign", {}
+    )
+    area_assignment = await call(
+        w,
+        "POST",
+        f"/admin/administrative-areas/{w['area']}/coordinators/{user_id}/assign",
+        {},
+    )
+    await call(
+        w,
+        "POST",
+        f"/admin/administrative-area-coordinator-assignments/{area_assignment['id']}/deactivate",
+    )
+    area_role = await w["db"].scalar(
+        select(Role).where(Role.code == "DZONGKHAG_COORDINATOR")
+    )
+    org_role = await w["db"].scalar(
+        select(Role).where(Role.code == "CLUSTER_COORDINATOR")
+    )
+    assert (
+        await w["db"].get(UserRole, (user_id, area_role.id), populate_existing=True)
+        is None
+    )
+    assert (
+        await w["db"].get(UserRole, (user_id, org_role.id), populate_existing=True)
+        is not None
+    )
+
+
+async def test_role_revocation_failure_rolls_back_assignment_end(workflow, monkeypatch):
+    from app.modules.coordinators.services import assignments
+
+    w = workflow
+    w["settings"].onboarding_allow_manual_coordinator_assignment = True
+    user_id = w["users"]["applicant"]
+    org = await organization(w)
+    assigned = await call(
+        w, "POST", f"/admin/organizations/{org['id']}/coordinators/{user_id}/assign", {}
+    )
+    original = assignments.emit
+
+    async def fail(db, actor, kind, identifier, action, **kwargs):
+        if kind == "user_role" and action == "ROLE_REVOKED":
+            raise RuntimeError("Injected audit failure")
+        return await original(db, actor, kind, identifier, action, **kwargs)
+
+    monkeypatch.setattr(assignments, "emit", fail)
+    with pytest.raises(RuntimeError):
+        await call(
+            w,
+            "POST",
+            f"/admin/organization-coordinator-assignments/{assigned['id']}/deactivate",
+        )
+    stored = await w["db"].get(OCA, uuid.UUID(assigned["id"]), populate_existing=True)
+    role = await w["db"].scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
+    assert stored.is_active
+    assert (
+        await w["db"].get(UserRole, (user_id, role.id), populate_existing=True)
+        is not None
+    )
+
+
 async def test_application_approval_rolls_back_role_assignment_and_audit(
     workflow, monkeypatch
 ):
@@ -763,6 +893,26 @@ async def test_volunteer_directory_is_scoped_without_guardian_data(workflow):
     await member(w, other["id"], as_user="other_volunteer")
     rows = await call(w, "GET", "/coordinator/volunteers", as_user="applicant")
     assert [r["user_id"] for r in rows] == [str(w["users"]["volunteer"])]
+    filtered = await call(
+        w,
+        "GET",
+        f"/coordinator/volunteers?organization_id={org['id']}",
+        as_user="applicant",
+    )
+    assert [r["user_id"] for r in filtered] == [str(w["users"]["volunteer"])]
+    await call(
+        w,
+        "GET",
+        f"/coordinator/volunteers?organization_id={other['id']}",
+        as_user="applicant",
+        expected=404,
+    )
+    global_filtered = await call(
+        w, "GET", f"/admin/volunteers?organization_id={other['id']}"
+    )
+    assert [r["user_id"] for r in global_filtered] == [
+        str(w["users"]["other_volunteer"])
+    ]
     assert "guardian_name" not in rows[0] and "email" not in rows[0]
     detail = await call(
         w,
@@ -910,7 +1060,7 @@ async def test_profile_and_independent_membership_policies(workflow):
         w,
         "PATCH",
         "/me/volunteer-profile",
-        {"skills": [" First aid "], "interests": ["Nature"]},
+        {"skills": [" First aid "]},
         as_user="volunteer",
     )
     assert details["skills"] == ["First aid"]
@@ -943,21 +1093,138 @@ async def test_profile_and_independent_membership_policies(workflow):
     assert membership["status"] == "ACTIVE"
 
 
-async def test_multiple_coordinator_policy_keeps_one_primary(workflow):
+async def test_own_organizations_combines_membership_and_live_assignment(workflow):
     w = workflow
-    org = await organization(w)
-    await approve_coordinator(w, org["id"])
-    second = await application(w, org["id"], as_user="other_applicant")
-    path = f"/admin/coordinator-applications/{second['id']}/approve"
-    await call(w, "POST", path, {}, expected=409)
-    w["settings"].onboarding_allow_multiple_coordinators = True
-    await call(w, "POST", path, {})
+    w["settings"].onboarding_allow_manual_coordinator_assignment = True
+    first = await organization(w, "First school")
+    second = await organization(w, "Second school")
+    await member(w, first["id"], as_user="volunteer")
+    assignments = []
+    for org in (first, second):
+        assignments.append(
+            await call(
+                w,
+                "POST",
+                f"/admin/organizations/{org['id']}/coordinators/{w['users']['volunteer']}/assign",
+                {},
+            )
+        )
+    rows = await call(
+        w, "GET", "/me/organizations?page=1&page_size=1", as_user="volunteer"
+    )
+    assert len(rows) == 1
+    assert rows[0]["organization_id"] == first["id"]
+    assert rows[0]["membership"] is not None
+    assert rows[0]["coordinator"] is True
+    second_page = await call(
+        w, "GET", "/me/organizations?page=2&page_size=1", as_user="volunteer"
+    )
+    assert second_page[0]["organization_id"] == second["id"]
+    assert second_page[0]["membership"] is None
+    filtered = await call(
+        w, "GET", "/me/organizations?status=ACTIVE", as_user="volunteer"
+    )
+    assert [row["organization_id"] for row in filtered] == [first["id"]]
+    assert await call(w, "GET", "/me/organizations", as_user="other_applicant") == []
+    await call(
+        w,
+        "POST",
+        f"/admin/organization-coordinator-assignments/{assignments[0]['id']}/deactivate",
+        {},
+    )
+    rows = await call(w, "GET", "/me/organizations", as_user="volunteer")
+    first_row = next(row for row in rows if row["organization_id"] == first["id"])
+    assert first_row["membership"] is not None
+    assert first_row["coordinator"] is False
+    assert first_row["can_manage"] is False
+    area_assignment = await call(
+        w,
+        "POST",
+        f"/admin/administrative-areas/{w['area']}/coordinators/{w['users']['volunteer']}/assign",
+        {},
+    )
+    areas = await call(w, "GET", "/me/coordinator-areas", as_user="volunteer")
+    assert [area["id"] for area in areas] == [w["area"]]
+    assert (
+        await call(w, "GET", "/me/coordinator-areas", as_user="other_applicant") == []
+    )
+    await call(
+        w,
+        "POST",
+        f"/admin/administrative-area-coordinator-assignments/{area_assignment['id']}/deactivate",
+        {},
+    )
+    assert await call(w, "GET", "/me/coordinator-areas", as_user="volunteer") == []
+
+
+async def test_one_coordinator_per_target_and_one_person_can_coordinate_multiple(
+    workflow,
+):
+    w = workflow
+    w["settings"].onboarding_allow_manual_coordinator_assignment = True
+    first = await organization(w)
+    second = await organization(w, "Another Organization")
+    user = w["users"]["applicant"]
+    other = w["users"]["other_applicant"]
+    for org in (first, second):
+        await call(
+            w,
+            "POST",
+            f"/admin/organizations/{org['id']}/coordinators/{user}/assign",
+            {},
+        )
+    await call(
+        w,
+        "POST",
+        f"/admin/organizations/{first['id']}/coordinators/{other}/assign",
+        {},
+        expected=409,
+    )
+    await call(
+        w,
+        "POST",
+        f"/admin/administrative-areas/{w['area']}/coordinators/{user}/assign",
+        {},
+    )
+    await call(
+        w,
+        "POST",
+        f"/admin/administrative-areas/{w['area']}/coordinators/{other}/assign",
+        {},
+        expected=409,
+    )
     rows = list(
         await w["db"].scalars(
-            select(OCA).where(OCA.organization_id == uuid.UUID(org["id"]))
+            select(OCA).where(OCA.user_id == user, OCA.is_active.is_(True))
         )
     )
-    assert len(rows) == 2 and sum(r.is_primary for r in rows) == 1
+    assert len(rows) == 2
+
+    # Exercise the database constraints independently of the assignment service.
+    from datetime import UTC, datetime
+
+    from sqlalchemy.exc import IntegrityError
+
+    from app.modules.coordinators.models.area_assignment import (
+        AdministrativeAreaCoordinatorAssignment,
+    )
+
+    for assignment in (
+        OCA(
+            user_id=other,
+            organization_id=uuid.UUID(first["id"]),
+            started_at=datetime.now(UTC),
+        ),
+        AdministrativeAreaCoordinatorAssignment(
+            user_id=other,
+            administrative_area_id=w["area"],
+            started_at=datetime.now(UTC),
+        ),
+    ):
+        with pytest.raises(IntegrityError):
+            async with w["db"].begin_nested():
+                w["db"].add(assignment)
+                await w["db"].flush()
 
 
 async def test_file_promotion_and_consent_rollback_together(workflow, monkeypatch):
@@ -1102,6 +1369,65 @@ async def test_manual_appointment_requires_explicit_policy(workflow):
         and assigned["source_application_id"] is None
     )
     await call(w, "POST", path, {}, expected=409)
+
+
+async def test_replace_assignment_is_atomic_and_obeys_saved_policy(workflow):
+    w = workflow
+    org = await organization(w)
+    policy = await call(w, "GET", "/admin/onboarding-settings")
+    payload = {
+        key: policy[key]
+        for key in (
+            "version",
+            "review_destination",
+            "membership_requires_verification",
+            "consent_policy",
+            "consent_age_threshold",
+        )
+    }
+    payload.update(allow_manual_coordinator_assignment=True)
+    saved = await call(w, "PUT", "/admin/onboarding-settings", payload)
+    assert saved["allow_manual_coordinator_assignment"] is True
+    path = f"/admin/organizations/{org['id']}/coordinators/{w['users']['applicant']}/assign"
+    original = await call(w, "POST", path, {})
+    replacement_path = (
+        f"/admin/organization-coordinator-assignments/{original['id']}/replace"
+    )
+    await call(
+        w, "POST", replacement_path, {"user_id": str(uuid.uuid4())}, expected=404
+    )
+    old = await w["db"].get(OCA, uuid.UUID(original["id"]), populate_existing=True)
+    assert old.is_active
+    replacement = await call(
+        w, "POST", replacement_path, {"user_id": str(w["users"]["other_applicant"])}
+    )
+    assert replacement["user_id"] == str(w["users"]["other_applicant"])
+    assert replacement["is_active"]
+    assert "is_primary" not in replacement
+    role = await w["db"].scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
+    assert (
+        await w["db"].get(
+            UserRole, (w["users"]["applicant"], role.id), populate_existing=True
+        )
+        is None
+    )
+    assert (
+        await w["db"].get(
+            UserRole, (w["users"]["other_applicant"], role.id), populate_existing=True
+        )
+        is not None
+    )
+    second_path = f"/admin/organizations/{org['id']}/coordinators/{w['users']['volunteer']}/assign"
+    await call(w, "POST", second_path, {}, expected=409)
+    old = await w["db"].get(OCA, uuid.UUID(original["id"]), populate_existing=True)
+    assert not old.is_active and old.ended_at is not None
+    await call(
+        w,
+        "POST",
+        replacement_path,
+        {"user_id": str(w["users"]["volunteer"])},
+        expected=409,
+    )
 
 
 async def test_email_challenge_owner_expiry_and_cooldown(workflow):

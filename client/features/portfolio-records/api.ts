@@ -71,6 +71,7 @@ export type EvidenceRecord = {
   document_name: string
   applicant_name: string
   applicant_email: string | null
+  applicant_avatar_file_id: string | null
   can_review: boolean
   actions: WorkflowAction[]
 }

@@ -8,6 +8,10 @@ import { OrganizationPicker } from "@/features/registration/components/organizat
 import type { Organization } from "@/features/registration/types/api"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
+import {
+  clearAccessToken,
+  setAccessToken,
+} from "@/features/auth/lib/access-token"
 
 const organizations: Organization[] = Array.from(
   { length: 45 },
@@ -79,6 +83,43 @@ beforeEach(() => {
 })
 
 describe("paginated organization combobox", () => {
+  it("loads an available logo through the organization-specific endpoint", async () => {
+    const logoRequests: string[] = []
+    organizations[0].logo_file_id = "logo-id"
+    setAccessToken("synthetic-logo-token")
+    server.use(
+      http.get("https://api.vmis.test/api/v1/auth/me", () =>
+        HttpResponse.json({ data: { id: "owner" } })
+      ),
+      http.get(
+        "https://api.vmis.test/api/v1/organizations/:id/logo-url",
+        ({ params }) => {
+          logoRequests.push(String(params.id))
+          return HttpResponse.json({
+            data: { download_url: "https://storage.example.test/logo.png" },
+          })
+        }
+      )
+    )
+    try {
+      const user = userEvent.setup()
+      renderWithProviders(<Harness />)
+      await user.click(
+        screen.getByRole("combobox", { name: "Organization / Institution" })
+      )
+      await screen.findByRole("option", { name: organizations[0].name })
+      await waitFor(() => expect(logoRequests).toContain(organizations[0].id))
+      await user.click(
+        screen.getByRole("option", { name: organizations[0].name })
+      )
+      expect(
+        screen.getByRole("combobox", { name: "Organization / Institution" })
+      ).toHaveTextContent(organizations[0].name)
+    } finally {
+      organizations[0].logo_file_id = undefined
+      clearAccessToken()
+    }
+  })
   it("loads on demand, pages on the server and keeps selection when reopening", async () => {
     const user = userEvent.setup()
     renderWithProviders(<Harness />)

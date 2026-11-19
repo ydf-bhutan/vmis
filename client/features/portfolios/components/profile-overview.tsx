@@ -10,7 +10,6 @@ import {
   Camera,
   CheckCircle2,
   CircleDashed,
-  ClipboardList,
   GraduationCap,
   HeartHandshake,
   LockKeyhole,
@@ -58,35 +57,6 @@ function LinkButton({
     </Button>
   )
 }
-function Tags({ values }: { values: string[] }) {
-  const [expanded, setExpanded] = useState(false)
-  if (!values.length)
-    return <span className="text-muted-foreground">Not added yet</span>
-  return (
-    <div className="flex flex-wrap items-start gap-1.5">
-      {(expanded ? values : values.slice(0, 8)).map((value, i) => (
-        <Badge
-          variant="secondary"
-          className="max-w-full [overflow-wrap:anywhere] whitespace-normal"
-          key={`${i}-${value}`}
-        >
-          {value}
-        </Badge>
-      ))}
-      {values.length > 8 && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? "Show less" : "Show all"}
-        </Button>
-      )}
-    </div>
-  )
-}
 function displayLabel(value?: string | null) {
   if (!value) return null
   const text = workflowLabel(value)
@@ -125,7 +95,20 @@ export function ProfileOverview({
     ...data.organization_assignments,
     ...data.administrative_area_assignments,
   ]
-  const currentAppointments = appointments.filter((a) => a.is_current)
+  const currentOrganizations = data.organization_assignments.filter(
+    (a) => a.is_current
+  )
+  const currentAreas = data.administrative_area_assignments.filter(
+    (a) => a.is_current
+  )
+  const membershipAssignment = currentOrganizations.find(
+    (a) =>
+      a.organization_id &&
+      a.organization_id === data.membership?.organization_id
+  )
+  const otherOrganizations = currentOrganizations.filter(
+    (a) => a.id !== membershipAssignment?.id
+  )
   const otherAppointments = appointments.filter((a) => !a.is_current)
   const ParticipationIcon =
     !data.eligibility.consent_required ||
@@ -184,6 +167,48 @@ export function ProfileOverview({
           )}
         </CardContent>
       </Card>
+      {(((volunteer || coordinator) && missing.length > 0) || application) && (
+        <Card className="border-primary/30 bg-accent/50">
+          <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <span
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-text"
+                aria-hidden="true"
+              >
+                <UserRound className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="font-semibold">
+                  {missing.length
+                    ? "Complete your profile"
+                    : "Your profile is ready"}
+                </h2>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                  {missing.length
+                    ? `Complete your ${missing.map((item) => item.label).join(", ")} step by step. You can edit each section afterwards.`
+                    : "Your personal and organization / institution details are saved."}
+                  {application &&
+                    ` Then continue your ${application === "cluster" ? "cluster" : "dzongkhag"} coordinator application.`}
+                </p>
+              </div>
+            </div>
+            {editable && missing.length ? (
+              <LinkButton primary href={profileHref("complete", application)}>
+                Complete details
+                <ArrowRight />
+              </LinkButton>
+            ) : application ? (
+              <LinkButton
+                primary
+                href={`/dashboard/my-coordinator-applications/${application}`}
+              >
+                Continue application
+                <ArrowRight />
+              </LinkButton>
+            ) : null}
+          </CardContent>
+        </Card>
+      )}
       {volunteer && <ProfileServiceHours />}
       <ProfileSection
         title="About me"
@@ -203,40 +228,6 @@ export function ProfileOverview({
           </p>
         )}
       </ProfileSection>
-      {(((volunteer || coordinator) && missing.length > 0) || application) && (
-        <Card className="bg-muted/35">
-          <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <h2 className="font-semibold">
-                {missing.length
-                  ? "Complete your profile"
-                  : "Your profile is ready"}
-              </h2>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                {missing.length
-                  ? `Complete your ${missing.map((item) => item.label).join(", ")} step by step. You can edit each section afterwards.`
-                  : "Your personal and organization / institution details are saved."}
-                {application &&
-                  ` Then continue your ${application === "cluster" ? "cluster" : "dzongkhag"} coordinator application.`}
-              </p>
-            </div>
-            {editable && missing.length ? (
-              <LinkButton primary href={profileHref("complete", application)}>
-                Complete details
-                <ArrowRight />
-              </LinkButton>
-            ) : application ? (
-              <LinkButton
-                primary
-                href={`/dashboard/my-coordinator-applications/${application}`}
-              >
-                Continue application
-                <ArrowRight />
-              </LinkButton>
-            ) : null}
-          </CardContent>
-        </Card>
-      )}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-6">
           <ProfileSection
@@ -258,8 +249,8 @@ export function ProfileOverview({
             </dl>
           </ProfileSection>
           <ProfileSection
-            title="Experience & interests"
-            description="Your education, strengths and interests."
+            title="Experience & education"
+            description="Your education and experience."
             icon={GraduationCap}
             edit={editable ? programmeHref : undefined}
           >
@@ -272,10 +263,6 @@ export function ProfileOverview({
                 label="Education and experience"
                 value={programme?.education_details}
                 full
-              />
-              <Field
-                label="Interests"
-                value={<Tags values={programme?.interests ?? []} />}
               />
             </dl>
           </ProfileSection>
@@ -312,42 +299,129 @@ export function ProfileOverview({
           )}
         </div>
         <div className="min-w-0 space-y-6">
-          <ProfileSection title="Organization / Institution" icon={Building2}>
+          <ProfileSection title="Organizations / Institutions" icon={Building2}>
             <div className="space-y-4">
-              {data.membership ? (
-                <>
-                  <p className="font-medium [overflow-wrap:anywhere]">
+              {data.membership && (
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold [overflow-wrap:anywhere]">
                     {data.membership.organization_name}
                   </p>
-                  <StatusBadge>
-                    {displayLabel(data.membership.status)}
-                  </StatusBadge>
-                  <p className="text-sm leading-6 text-muted-foreground">
-                    Your affiliation follows the organization / institution
-                    approval process.
-                  </p>
-                </>
-              ) : data.organization_setup?.pending_request_id ? (
-                <div className="space-y-2">
-                  <p className="font-medium [overflow-wrap:anywhere]">
-                    {data.organization_setup.pending_request_name}
-                  </p>
-                  <StatusBadge>Organization request pending review</StatusBadge>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Badge variant="secondary">
+                      {data.membership.status === "ACTIVE"
+                        ? "Member"
+                        : "Membership request"}
+                    </Badge>
+                    {membershipAssignment && (
+                      <Badge variant="secondary">Coordinator</Badge>
+                    )}
+                    <StatusBadge>
+                      {displayLabel(data.membership.status)}
+                    </StatusBadge>
+                  </div>
+                  {membershipAssignment && (
+                    <p className="text-xs text-muted-foreground">
+                      Coordinator since {date(membershipAssignment.started_at)}
+                    </p>
+                  )}
                 </div>
-              ) : (
-                <p className="text-sm leading-6 text-muted-foreground">
-                  {volunteer
-                    ? "Connect with your organization / institution to complete your participation requirements."
-                    : "Your organization / institution affiliation will appear here when one is on file."}
-                </p>
               )}
+              {otherOrganizations.map((appointment) => (
+                <div key={appointment.id} className="space-y-2">
+                  <p className="text-sm font-semibold [overflow-wrap:anywhere]">
+                    {appointment.scope_name}
+                  </p>
+                  <Badge variant="secondary">Coordinator</Badge>
+                  <p className="text-xs text-muted-foreground">
+                    Active since {date(appointment.started_at)}
+                  </p>
+                </div>
+              ))}
+              {currentAreas.map((appointment) => (
+                <div key={appointment.id} className="space-y-2">
+                  <p className="text-sm font-semibold [overflow-wrap:anywhere]">
+                    {appointment.scope_name}
+                  </p>
+                  <Badge variant="secondary">Dzongkhag Coordinator</Badge>
+                  <p className="text-xs text-muted-foreground">
+                    Active since {date(appointment.started_at)}
+                  </p>
+                </div>
+              ))}
+              {data.organization_setup?.pending_request_id &&
+                !data.membership && (
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium [overflow-wrap:anywhere]">
+                      {data.organization_setup.pending_request_name}
+                    </p>
+                    <StatusBadge>
+                      Organization request pending review
+                    </StatusBadge>
+                  </div>
+                )}
+              {!data.membership &&
+                !currentOrganizations.length &&
+                !currentAreas.length &&
+                !data.organization_setup?.pending_request_id && (
+                  <p className="text-sm leading-6 text-muted-foreground">
+                    {volunteer
+                      ? "Connect with your Organization / Institution to complete your participation requirements."
+                      : "Your affiliations and coordinator appointments will appear here."}
+                  </p>
+                )}
               {data.account.permissions.includes("profile.read") && (
                 <LinkButton href={organizationsHref}>
                   {editable
-                    ? "Manage organizations / institutions"
-                    : "View organizations / institutions"}
+                    ? "Manage Organizations / Institutions"
+                    : "View Organizations / Institutions"}
                   <ArrowRight />
                 </LinkButton>
+              )}
+              {(coordinator || appointments.length > 0) && (
+                <div className="space-y-2 border-t pt-3">
+                  {otherAppointments.length > 0 && (
+                    <div className="space-y-3">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        aria-expanded={historyOpen}
+                        onClick={() => setHistoryOpen(!historyOpen)}
+                      >
+                        {historyOpen
+                          ? "Hide appointment history"
+                          : "View appointment history"}
+                      </Button>
+                      {historyOpen && (
+                        <ol className="ml-1 space-y-5 border-l border-border pl-5">
+                          {otherAppointments.map((appointment) => (
+                            <li
+                              key={appointment.id}
+                              className="relative min-w-0 space-y-1"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="absolute top-1 left-[-1.55rem] size-2.5 rounded-full border-2 border-muted-foreground bg-background"
+                              />
+                              <p className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
+                                {appointment.scope_name}
+                              </p>
+                              <p className="text-xs leading-5 text-muted-foreground">
+                                From {date(appointment.started_at)}
+                                {appointment.ended_at
+                                  ? ` to ${date(appointment.ended_at)}`
+                                  : ""}
+                              </p>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  )}
+                  <LinkButton href="/dashboard/my-coordinator-applications">
+                    View coordinator applications <ArrowRight />
+                  </LinkButton>
+                </div>
               )}
             </div>
           </ProfileSection>
@@ -382,88 +456,6 @@ export function ProfileOverview({
                     <ArrowRight />
                   </LinkButton>
                 )}
-              </div>
-            </ProfileSection>
-          )}
-          {(coordinator || appointments.length > 0) && (
-            <ProfileSection
-              title="Coordinator appointments"
-              icon={ClipboardList}
-            >
-              <div className="space-y-4">
-                {currentAppointments.length ? (
-                  <ol className="ml-1 space-y-5 border-l border-border pl-5">
-                    {currentAppointments.map((a) => (
-                      <li key={a.id} className="relative min-w-0 space-y-1">
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-1 left-[-1.55rem] size-2.5 rounded-full border-2 border-primary bg-background"
-                        />
-                        <p className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
-                          {a.scope_name}
-                        </p>
-                        <p className="text-xs leading-5 text-muted-foreground">
-                          Active since {date(a.started_at)}
-                        </p>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="text-sm leading-6 text-muted-foreground">
-                    {appointments.length
-                      ? "You have no current coordinator appointment."
-                      : "An approved appointment will appear here."}
-                  </p>
-                )}
-                {otherAppointments.length > 0 && (
-                  <div className="space-y-3">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      type="button"
-                      aria-expanded={historyOpen}
-                      onClick={() => setHistoryOpen(!historyOpen)}
-                    >
-                      {historyOpen
-                        ? "Hide appointment history"
-                        : "View appointment history"}
-                    </Button>
-                    {historyOpen && (
-                      <ol className="ml-1 space-y-5 border-l border-border pl-5">
-                        {otherAppointments.map((appointment) => (
-                          <li
-                            key={appointment.id}
-                            className="relative min-w-0 space-y-1"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="absolute top-1 left-[-1.55rem] size-2.5 rounded-full border-2 border-muted-foreground bg-background"
-                            />
-                            <p className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
-                              {appointment.scope_name}
-                            </p>
-                            <p className="text-xs leading-5 text-muted-foreground">
-                              From {date(appointment.started_at)}
-                              {appointment.ended_at
-                                ? ` to ${date(appointment.ended_at)}`
-                                : ""}
-                            </p>
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                  </div>
-                )}
-                <LinkButton
-                  href={
-                    application
-                      ? `/dashboard/my-coordinator-applications/${application}`
-                      : "/dashboard/my-coordinator-applications"
-                  }
-                >
-                  My applications
-                  <ArrowRight />
-                </LinkButton>
               </div>
             </ProfileSection>
           )}

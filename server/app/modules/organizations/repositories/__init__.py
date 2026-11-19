@@ -62,10 +62,13 @@ async def organization_list(
     country_id: uuid.UUID | None = None,
     include_descendants: bool = False,
     include_unlocated: bool = False,
+    scope: ColumnElement[bool] | None = None,
 ):
     stmt = select(Organization).join(
         OrganizationType, OrganizationType.id == Organization.organization_type_id
     )
+    if scope is not None:
+        stmt = stmt.where(scope)
     if public:
         stmt = stmt.options(defer(Organization.vision), defer(Organization.mission))
         stmt = stmt.where(

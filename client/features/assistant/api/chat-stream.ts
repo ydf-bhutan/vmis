@@ -19,7 +19,8 @@ export async function streamChat(
   signal: AbortSignal,
   onText: (text: string) => void,
   onThinking?: (text: string) => void,
-  onProposal?: (proposal: NameProposal) => void
+  onProposal?: (proposal: NameProposal) => void,
+  sessionId?: string
 ): Promise<void> {
   async function send(token: string) {
     return fetch(`${getApiBaseUrl()}/api/v1/assistant/chat/stream`, {
@@ -29,7 +30,7 @@ export async function streamChat(
         "Content-Type": "application/json",
         Accept: "text/event-stream",
       },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({ messages, session_id: sessionId }),
       credentials: "omit",
       cache: "no-store",
       signal,

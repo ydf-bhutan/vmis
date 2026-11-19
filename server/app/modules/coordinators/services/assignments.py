@@ -40,7 +40,10 @@ async def ensure_role(
     if relation is None:
         db.add(
             UserRole(
-                user_id=user_id, role_id=role.id, assigned_by_user_id=actor.user_id
+                user_id=user_id,
+                role_id=role.id,
+                assigned_by_user_id=actor.user_id,
+                granted_by_assignment=True,
             )
         )
     elif relation.expires_at is not None:
@@ -58,6 +61,42 @@ async def ensure_role(
     )
 
 
+async def revoke_assignment_role_if_unused(
+    db: AsyncSession, actor: WorkflowActor, user_id: uuid.UUID, *, area: bool
+) -> None:
+    """Remove only roles created by assignment when no same-type assignment remains.
+
+    Caller holds the user's row lock and has flushed the ended assignment.
+    """
+    model = ACA if area else OCA
+    code = "DZONGKHAG_COORDINATOR" if area else "CLUSTER_COORDINATOR"
+    if (
+        await db.scalar(
+            select(model.id)
+            .where(model.user_id == user_id, model.is_active.is_(True))
+            .limit(1)
+        )
+        is not None
+    ):
+        return
+    role = await db.scalar(select(Role).where(Role.code == code))
+    if role is None:
+        return
+    relation = await db.get(UserRole, (user_id, role.id))
+    if relation is None or not relation.granted_by_assignment:
+        return
+    await db.delete(relation)
+    await emit(
+        db,
+        actor,
+        "user_role",
+        user_id,
+        "ROLE_REVOKED",
+        recipient=user_id,
+        data={"role": code, "reason": "last_assignment_ended"},
+    )
+
+
 async def create_assignment(
     db: AsyncSession,
     actor: WorkflowActor,
@@ -67,7 +106,6 @@ async def create_assignment(
     organization_id: uuid.UUID | None = None,
     area_id: uuid.UUID | None = None,
     application_id: uuid.UUID | None = None,
-    requested_primary: bool | None = None,
 ):
     user = found(await db.get(User, user_id), "Applicant")
     if user.status != UserStatus.ACTIVE:
@@ -104,20 +142,12 @@ async def create_assignment(
         raise HTTPException(
             409, "User already holds this active coordinator assignment"
         )
-    if active and not settings.onboarding_allow_multiple_coordinators:
+    if active:
         raise HTTPException(409, "An active coordinator already holds this target")
-    primary = (
-        not any(row.is_primary for row in active)
-        if requested_primary is None
-        else requested_primary
-    )
-    if primary and any(row.is_primary for row in active):
-        raise HTTPException(409, "Target already has an active primary coordinator")
     kwargs = {
         "user_id": user_id,
         "started_at": now(),
         "assigned_by_user_id": actor.user_id,
-        "is_primary": primary,
         "source_application_id": application_id,
         "source": "APPLICATION" if application_id else "ADMIN_MANUAL",
     }
@@ -150,7 +180,6 @@ async def manual_assign(
     target_id: uuid.UUID,
     *,
     area: bool,
-    primary: bool,
 ):
     actor.require("coordinators.assignments.manage")
     if not settings.onboarding_allow_manual_coordinator_assignment:
@@ -166,7 +195,6 @@ async def manual_assign(
             user_id,
             area_id=target_id if area else None,
             organization_id=None if area else target_id,
-            requested_primary=primary,
         )
 
 
@@ -191,7 +219,10 @@ async def deactivate(
         )
         if not row.is_active:
             raise HTTPException(409, "Coordinator assignment is already inactive")
-        row.is_active, row.is_primary, row.ended_at = False, False, now()
+        row.is_active, row.ended_at = False, now()
+        await db.flush()
+        if assigned_user is not None:
+            await revoke_assignment_role_if_unused(db, actor, assigned_user, area=area)
         await emit(
             db,
             actor,
@@ -201,5 +232,70 @@ async def deactivate(
             recipient=row.user_id,
             data={"type": "ADMINISTRATIVE_AREA" if area else "ORGANIZATION"},
         )
-    # Retain the role relation; all coordinator authority additionally requires live scope.
     return row
+
+
+async def replace(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    settings: Settings,
+    identifier: uuid.UUID,
+    new_user_id: uuid.UUID,
+    *,
+    area: bool,
+):
+    actor.require("coordinators.assignments.manage")
+    if not settings.onboarding_allow_manual_coordinator_assignment:
+        raise HTTPException(
+            403, "Manual coordinator assignment is disabled by onboarding policy"
+        )
+    model: type[OCA | ACA] = ACA if area else OCA
+    existing = cast(
+        OCA | ACA,
+        found(await repo.get(db, model, identifier), "Coordinator assignment"),
+    )
+    old_user_id = existing.user_id
+    target_id = (
+        existing.administrative_area_id
+        if isinstance(existing, ACA)
+        else existing.organization_id
+    )
+    async with mutation(db):
+        await lock_users(db, actor.user_id, old_user_id, new_user_id)
+        if area:
+            await validate_area(db, target_id)
+        else:
+            await active_organization(db, target_id, lock=True)
+        row = cast(
+            OCA | ACA,
+            found(
+                await repo.get(db, model, identifier, lock=True),
+                "Coordinator assignment",
+            ),
+        )
+        if not row.is_active:
+            raise HTTPException(409, "Coordinator assignment is already inactive")
+        if row.user_id == new_user_id:
+            raise HTTPException(409, "Choose a different coordinator")
+        row.is_active, row.ended_at = False, now()
+        await db.flush()
+        await emit(
+            db,
+            actor,
+            "coordinator_assignment",
+            row.id,
+            "DEACTIVATED",
+            recipient=row.user_id,
+            data={"type": "ADMINISTRATIVE_AREA" if area else "ORGANIZATION"},
+        )
+        replacement = await create_assignment(
+            db,
+            actor,
+            settings,
+            new_user_id,
+            area_id=target_id if area else None,
+            organization_id=None if area else target_id,
+        )
+        if old_user_id is not None:
+            await revoke_assignment_role_if_unused(db, actor, old_user_id, area=area)
+        return replacement

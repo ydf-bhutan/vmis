@@ -665,3 +665,184 @@ async def test_review_queues_are_newest_first_across_pages(workflow):
             for page in (1, 2)
         ]
         assert [items[0]["id"] for items in pages] == expected
+
+
+async def test_dzongkhag_membership_review_uses_live_area_scope(workflow):
+    w = workflow
+    assigned = await flows.organization(w)
+    outside = await flows.organization(w, "Unlocated institution")
+    await flows.call(
+        w,
+        "PATCH",
+        f"/admin/organizations/{outside['id']}",
+        {"location_id": None, "country_id": None},
+    )
+    await flows.approve_coordinator(w, area=True)
+    await pending(w, assigned["id"])
+    inside = await membership(w)
+    await pending(w, outside["id"], user="other_volunteer")
+    other = await membership(w, user="other_volunteer")
+    detail = await flows.call(
+        w,
+        "GET",
+        f"/coordinator/organization-memberships/{inside['id']}",
+        as_user="applicant",
+    )
+    assert detail["can_review"]
+    await flows.call(
+        w,
+        "GET",
+        f"/coordinator/organization-memberships/{other['id']}",
+        as_user="applicant",
+        expected=404,
+    )
+    from app.modules.coordinators.models import AdministrativeAreaCoordinatorAssignment
+
+    assignment = await w["db"].scalar(
+        select(AdministrativeAreaCoordinatorAssignment).where(
+            AdministrativeAreaCoordinatorAssignment.user_id == w["users"]["applicant"]
+        )
+    )
+    await flows.call(
+        w,
+        "POST",
+        f"/admin/administrative-area-coordinator-assignments/{assignment.id}/deactivate",
+    )
+    await flows.call(
+        w,
+        "GET",
+        f"/coordinator/organization-memberships/{inside['id']}",
+        as_user="applicant",
+        expected=403,
+    )
+
+
+@pytest.mark.parametrize("area", [False, True])
+async def test_coordinator_manages_only_assigned_organization_and_members(
+    workflow, area
+):
+    w = workflow
+    inside = await flows.organization(w)
+    outside = await flows.organization(w, "Outside coordinator area")
+    if area:
+        from app.modules.locations.models import Location, LocationType
+
+        root = await w["db"].get(Location, uuid.UUID(w["area"]))
+        gewog_type = await w["db"].scalar(
+            select(LocationType).where(
+                LocationType.country_id == root.country_id, LocationType.code == "GEWOG"
+            )
+        )
+        child = Location(
+            country_id=root.country_id,
+            location_type_id=gewog_type.id,
+            parent_id=root.id,
+            name="Synthetic Gewog",
+        )
+        w["db"].add(child)
+        await w["db"].commit()
+        await flows.call(
+            w,
+            "PATCH",
+            f"/admin/organizations/{inside['id']}",
+            {"location_id": str(child.id)},
+        )
+    await flows.call(
+        w,
+        "PATCH",
+        f"/admin/organizations/{outside['id']}",
+        {"location_id": None, "country_id": None},
+    )
+    await flows.approve_coordinator(w, inside["id"] if not area else None, area=area)
+    rows = await flows.call(w, "GET", "/admin/organizations", as_user="applicant")
+    assert inside["id"] in {row["id"] for row in rows}
+    assert outside["id"] not in {row["id"] for row in rows}
+    await flows.call(
+        w,
+        "PATCH",
+        f"/admin/organizations/{inside['id']}",
+        {"email": "team@example.com"},
+        as_user="applicant",
+    )
+    await flows.call(
+        w,
+        "PATCH",
+        f"/admin/organizations/{outside['id']}",
+        {"email": "team@example.com"},
+        as_user="applicant",
+        expected=404,
+    )
+    if area:
+        await flows.call(
+            w,
+            "PATCH",
+            f"/admin/organizations/{inside['id']}",
+            {"location_id": None, "country_id": None},
+            as_user="applicant",
+            expected=403,
+        )
+    outsider = await flows.member(w, outside["id"], as_user="other_volunteer")
+    await flows.call(
+        w,
+        "POST",
+        f"/coordinator/organization-memberships/{outsider['id']}/remove",
+        {"version": 2, "comment": "Outside scope"},
+        as_user="applicant",
+        expected=404,
+    )
+    member = await flows.member(w, inside["id"])
+    w["settings"].onboarding_review_destination = "ADMIN"
+    detail = await flows.call(
+        w,
+        "GET",
+        f"/coordinator/organization-memberships/{member['id']}",
+        as_user="applicant",
+    )
+    assert detail["can_remove"]
+    await flows.call(
+        w,
+        "POST",
+        f"/coordinator/organization-memberships/{member['id']}/remove",
+        {"version": detail["version"] - 1, "comment": "No longer a member"},
+        as_user="applicant",
+        expected=409,
+    )
+    removed = await flows.call(
+        w,
+        "POST",
+        f"/coordinator/organization-memberships/{member['id']}/remove",
+        {"version": detail["version"], "comment": "No longer a member"},
+        as_user="applicant",
+    )
+    assert removed["status"] == "REMOVED"
+    history = await flows.call(
+        w,
+        "GET",
+        f"/coordinator/organization-memberships/{member['id']}",
+        as_user="applicant",
+    )
+    assert history["status"] == "REMOVED"
+    model = (
+        __import__(
+            "app.modules.coordinators.models",
+            fromlist=["AdministrativeAreaCoordinatorAssignment"],
+        ).AdministrativeAreaCoordinatorAssignment
+        if area
+        else OCA
+    )
+    assignment = await w["db"].scalar(
+        select(model).where(
+            model.user_id == w["users"]["applicant"], model.is_active.is_(True)
+        )
+    )
+    prefix = "administrative-area" if area else "organization"
+    await flows.call(
+        w, "POST", f"/admin/{prefix}-coordinator-assignments/{assignment.id}/deactivate"
+    )
+    await flows.call(
+        w,
+        "GET",
+        f"/admin/organizations/{inside['id']}",
+        as_user="applicant",
+        expected=403,
+    )

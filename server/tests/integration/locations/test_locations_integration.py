@@ -95,7 +95,6 @@ async def test_delete_blocks_inactive_children_types_rules_and_historical_assign
         started_at=datetime.now(UTC),
         ended_at=datetime.now(UTC),
         is_active=False,
-        is_primary=False,
         source="ADMIN_MANUAL",
     )
     api[1].add(assignment)

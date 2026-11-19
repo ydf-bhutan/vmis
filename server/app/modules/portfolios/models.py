@@ -34,9 +34,6 @@ class UserPortfolio(IdentityTimestamps, Base):
             record.title for record in self.__dict__.get("profile_skill_records", [])
         )
 
-    interests: Mapped[list[str]] = mapped_column(
-        JSONB, default=list, server_default="[]"
-    )
     education_details: Mapped[str | None] = mapped_column(Text)
     motivation: Mapped[str | None] = mapped_column(Text)
     term: Mapped[VolunteerTerm | None] = relationship(lazy="selectin")
@@ -53,10 +50,6 @@ class UserPortfolio(IdentityTimestamps, Base):
         return qualification.name if qualification else None
 
     __table_args__ = (
-        CheckConstraint(
-            "jsonb_typeof(interests) = 'array' AND jsonb_array_length(interests) <= 50",
-            name="ck_portfolio_interests",
-        ),
         CheckConstraint(
             "motivation IS NULL OR length(motivation) <= 2000",
             name="ck_portfolio_motivation",

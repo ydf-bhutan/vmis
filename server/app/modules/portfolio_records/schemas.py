@@ -93,8 +93,6 @@ class Submission(Input):
             raise ValueError("Choose one catalog skill")
         if self.kind == "ACHIEVEMENT" and (not self.category_id or self.skill_id):
             raise ValueError("Choose one achievement category")
-        if self.kind == "ACHIEVEMENT" and (not self.issuer or not self.achieved_on):
-            raise ValueError("Achievements require an issuer and achievement date")
         return self
 
 
@@ -142,6 +140,7 @@ class RecordRead(Read):
     review_comment_html: str | None
     applicant_name: str = ""
     applicant_email: str | None = None
+    applicant_avatar_file_id: uuid.UUID | None = None
     category_name: str | None = None
     skill_name: str | None = None
     document_name: str = "Evidence"

@@ -53,7 +53,7 @@ export function MembershipDetails({
   const mutation = useReviewMembership()
   const [decision, setDecision] = useState<{
     id: string
-    action: "approve" | "reject" | "request-revision"
+    action: "approve" | "reject" | "request-revision" | "remove"
     version: number
   } | null>(null)
   const row = query.data
@@ -65,9 +65,17 @@ export function MembershipDetails({
   return (
     <main className="mx-auto w-full max-w-[900px] min-w-0 p-5 sm:p-7 lg:p-8">
       <CatalogEditorSection
-        title="Review membership request"
+        title={
+          row?.status === "ACTIVE"
+            ? "Membership details"
+            : "Review membership request"
+        }
         icon={UsersRound}
-        description="Review the applicant and consent, then record an affiliation decision."
+        description={
+          row?.status === "ACTIVE"
+            ? "View the membership details and history."
+            : "Review the applicant and consent, then record an affiliation decision."
+        }
         onClose={onClose}
         pending={busy}
       >
@@ -200,6 +208,20 @@ export function MembershipDetails({
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </div>
+                      ) : row.can_remove ? (
+                        <Button
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() =>
+                            setDecision({
+                              id: row.id,
+                              action: "remove",
+                              version: row.version,
+                            })
+                          }
+                        >
+                          Remove member
+                        </Button>
                       ) : (
                         <p className="text-sm text-muted-foreground">
                           {row.status === "REVISION_REQUIRED"
@@ -278,29 +300,37 @@ export function MembershipDetails({
           key={`${row.id}:${decision.action}:${decision.version}`}
           richText
           title={
-            decision.action === "approve"
-              ? "Accept membership"
-              : decision.action === "reject"
-                ? "Reject membership"
-                : "Request changes"
+            decision.action === "remove"
+              ? "Remove member"
+              : decision.action === "approve"
+                ? "Accept membership"
+                : decision.action === "reject"
+                  ? "Reject membership"
+                  : "Request changes"
           }
           description={
-            decision.action === "approve"
-              ? "Confirm this organization / institution affiliation. Consent keeps its separate review status."
-              : decision.action === "reject"
-                ? "Explain why this affiliation cannot be accepted. The applicant can read this reason."
-                : "Tell the applicant exactly what to correct in their profile or consent before resubmitting."
+            decision.action === "remove"
+              ? "Explain why this member is being removed. Their membership history will be retained."
+              : decision.action === "approve"
+                ? "Confirm this organization / institution affiliation. Consent keeps its separate review status."
+                : decision.action === "reject"
+                  ? "Explain why this affiliation cannot be accepted. The applicant can read this reason."
+                  : "Tell the applicant exactly what to correct in their profile or consent before resubmitting."
           }
           confirmLabel={
-            decision.action === "approve"
-              ? "Accept membership"
-              : decision.action === "reject"
-                ? "Reject membership"
-                : "Send requested changes"
+            decision.action === "remove"
+              ? "Remove member"
+              : decision.action === "approve"
+                ? "Accept membership"
+                : decision.action === "reject"
+                  ? "Reject membership"
+                  : "Send requested changes"
           }
           withComment={decision.action !== "approve"}
           reasonRequired={decision.action !== "approve"}
-          destructive={decision.action === "reject"}
+          destructive={
+            decision.action === "reject" || decision.action === "remove"
+          }
           pending={busy}
           onCancel={() => setDecision(null)}
           onConfirm={async (comment) => {

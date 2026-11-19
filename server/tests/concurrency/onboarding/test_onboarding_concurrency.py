@@ -47,9 +47,7 @@ async def test_concurrent_approval_creates_exactly_one_role_assignment_and_histo
         frozenset({"ADMIN"}),
         True,
     )
-    settings = get_settings().model_copy(
-        update={"onboarding_allow_multiple_coordinators": False}
-    )
+    settings = get_settings()
     try:
         async with AsyncSession(engine, expire_on_commit=False) as db:
             role = await db.scalar(

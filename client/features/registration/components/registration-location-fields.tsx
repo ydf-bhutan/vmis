@@ -56,8 +56,15 @@ export function RegistrationLocationFields({
       name={name}
       label={label}
       value={draft[name]}
-      onChange={onChange}
-      options={options.map((row) => ({ label: row.name, value: row.id }))}
+      onChange={(fieldName, next) =>
+        onChange(fieldName, next === "__clear_location__" ? "" : next)
+      }
+      options={[
+        ...((name === "gewog" || name === "chiwog") && draft[name]
+          ? [{ label: "Clear selection", value: "__clear_location__" }]
+          : []),
+        ...options.map((row) => ({ label: row.name, value: row.id })),
+      ]}
       error={errors[name]}
       disabled={disabled}
       {...props}
@@ -108,32 +115,6 @@ export function RegistrationLocationFields({
                 ? "No chiwogs are listed yet. You can continue with your Gewog."
                 : undefined,
           })}
-          {(draft.gewog || draft.chiwog) && (
-            <div className="flex flex-wrap gap-2 sm:col-span-2">
-              {draft.gewog && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={disabled}
-                  onClick={() => onChange("gewog", "")}
-                >
-                  Clear optional Gewog and Chiwog
-                </Button>
-              )}
-              {draft.chiwog && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={disabled}
-                  onClick={() => onChange("chiwog", "")}
-                >
-                  Clear Chiwog
-                </Button>
-              )}
-            </div>
-          )}
           {[gewogs, chiwogs].map(
             (query, index) =>
               query.isError && (

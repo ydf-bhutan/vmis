@@ -131,10 +131,7 @@ export function PortfolioContent({
               />
             </dl>
           </ProfileSection>
-          <ProfileSection
-            title="Education and programme interests"
-            icon={GraduationCap}
-          >
+          <ProfileSection title="Education and experience" icon={GraduationCap}>
             <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
               <ProfileField
                 label="Highest qualification"
@@ -147,11 +144,6 @@ export function PortfolioContent({
               <ProfileField
                 label="Education and experience"
                 value={programme?.education_details}
-                full
-              />
-              <ProfileField
-                label="Interests"
-                value={programme?.interests.join(", ")}
                 full
               />
             </dl>

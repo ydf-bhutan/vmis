@@ -27,7 +27,8 @@ async def test_personal_and_organization_steps_complete_without_programme_detail
     body = {"personal": complete_body()["personal"]}
     personal = await flows.call(w, "PUT", "/me/portfolio", body, as_user=owner)
     assert personal["participation"] is None
-    assert not personal["organization_setup"]["complete"]
+    assert personal["organization_setup"]["complete"]
+    assert not personal["organization_setup"]["required"]
     organization = await flows.organization(w, "Profile organization step")
     before_roles = list(
         await w["db"].scalars(
@@ -199,7 +200,6 @@ def complete_body(**participation):
             "phone": "+975 17 234 567",
         },
         "participation": {
-            "interests": ["Reading"],
             "motivation": "Help my community",
             **participation,
         },

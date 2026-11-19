@@ -60,6 +60,24 @@ describe("dashboard route policy", () => {
     ])
   })
 
+  it("allows scoped coordinator organization pages without granting creation", () => {
+    expect(
+      dashboardRouteAccess("/dashboard/my-organizations/manage/id")
+    ).toEqual({ any: ["organizations.read", "organizations.read_scoped"] })
+    expect(
+      dashboardRouteAccess("/dashboard/my-organizations/manage/id/edit")
+    ).toEqual({ any: ["organizations.update", "organizations.update_scoped"] })
+    expect(dashboardRouteAccess("/dashboard/organizations")).toEqual({
+      any: ["organizations.read", "organizations.read_scoped"],
+    })
+    expect(dashboardRouteAccess("/dashboard/organizations/id/edit")).toEqual({
+      any: ["organizations.update", "organizations.update_scoped"],
+    })
+    expect(dashboardRouteAccess("/dashboard/organizations/new")).toEqual({
+      all: ["organizations.read", "organizations.create"],
+    })
+  })
+
   it("fails closed for unclassified dashboard sections", () => {
     expect(dashboardRouteAccess("/dashboard/new-sensitive-module")).toBeNull()
     expect(dashboardRouteAccess("/dashboardish/users")).toBeNull()

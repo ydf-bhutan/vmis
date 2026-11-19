@@ -7,12 +7,15 @@ export type ApplicationStep = "details" | "scope" | "application"
 export type CoordinatorDraft = PersonalDraft &
   OrganizationDraft & {
     designation: string
+    organizationAffiliationConfirmed: boolean
     reason: string
-    experience: string
   }
 export type ApplicationErrors = Partial<
   Record<
-    keyof CoordinatorDraft | "expressionOfInterest" | "registrationCertificate",
+    | keyof CoordinatorDraft
+    | "expressionOfInterest"
+    | "pseaCertificate"
+    | "registrationCertificate",
     string
   >
 >

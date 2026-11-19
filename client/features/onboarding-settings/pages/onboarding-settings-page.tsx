@@ -27,6 +27,7 @@ const schema = z.object({
   membership_requires_verification: z.boolean(),
   consent_policy: z.enum(["ALL", "UNDER_AGE", "NONE"]),
   consent_age_threshold: z.number().int().min(1).max(100),
+  allow_manual_coordinator_assignment: z.boolean(),
 })
 type Policy = z.infer<typeof schema> & { updated_at?: string | null }
 const endpoint = "/api/v1/admin/onboarding-settings"
@@ -45,9 +46,9 @@ export function OnboardingSettingsPage() {
   return (
     <main className="mx-auto w-full max-w-[900px] min-w-0 p-5 sm:p-7 lg:p-8">
       <CatalogEditorSection
-        title="Membership & consent settings"
+        title="Onboarding settings"
         icon={Settings2}
-        description="Control who reviews affiliations and when guardian consent is required."
+        description="Manage coordinator assignments, membership reviews and guardian consent."
         onClose={() => router.push("/dashboard")}
       >
         <QueryState
@@ -78,7 +79,7 @@ function PolicyEditor({ initial }: { initial: Policy }) {
       ).data,
     onSuccess: async (data) => {
       setValues(data)
-      toast.success("Review settings saved.")
+      toast.success("Onboarding settings saved.")
       await Promise.all([
         client.invalidateQueries({ queryKey: ["registration"] }),
         client.invalidateQueries({ queryKey: ["management"] }),
@@ -114,7 +115,35 @@ function PolicyEditor({ initial }: { initial: Policy }) {
         disabled={!canEdit || mutation.isPending}
         className="min-w-0 space-y-7 disabled:opacity-60"
       >
-        <section className="space-y-4">
+        <section className="space-y-5">
+          <h2 className="text-base font-semibold">Coordinator assignments</h2>
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <Label htmlFor="manual-coordinators">
+                Allow manual coordinator assignments
+              </Label>
+              <p
+                id="manual-coordinators-help"
+                className="text-sm text-muted-foreground"
+              >
+                Authorized administrators can assign or replace coordinators
+                directly.
+              </p>
+            </div>
+            <Switch
+              id="manual-coordinators"
+              aria-describedby="manual-coordinators-help"
+              checked={values.allow_manual_coordinator_assignment}
+              onCheckedChange={(checked) =>
+                setValues({
+                  ...values,
+                  allow_manual_coordinator_assignment: checked,
+                })
+              }
+            />
+          </div>
+        </section>
+        <section className="space-y-4 border-t pt-6">
           <h2 className="text-base font-semibold">Review routing</h2>
           <Choice
             label="Send membership and consent reviews to"

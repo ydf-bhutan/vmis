@@ -209,7 +209,7 @@ function RecordDetail({ row, staff }: { row: EvidenceRecord; staff: boolean }) {
                       >
                         Other actions <ChevronDown />
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                      <DropdownMenuContent align="end" className="w-max min-w-48 max-w-[calc(100vw-2rem)]">
                         <DropdownMenuItem
                           variant="destructive"
                           onClick={() => chooseAction("withdraw")}

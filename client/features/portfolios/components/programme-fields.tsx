@@ -2,7 +2,6 @@
 import { useId } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Choice } from "@/features/locations/components/management-controls"
@@ -24,7 +23,7 @@ export function ProgrammeFields({
 }) {
   const id = useId(),
     p = data.participation
-  const { term, qualification, education, interests } = draft
+  const { term, qualification, education } = draft
   const setTerm = (v: string) => onChange("term", v)
   const setQualification = (v: string) => onChange("qualification", v)
   const setEducation = (v: string) => onChange("education", v)
@@ -127,30 +126,6 @@ export function ProgrammeFields({
           disabled={disabled}
         />
       </div>
-      {(
-        [
-          [
-            "interests",
-            "Interests",
-            interests,
-            (value: string) => onChange("interests", value),
-          ],
-        ] as const
-      ).map(([key, label, value, setValue]) => (
-        <div className="space-y-2" key={key}>
-          <Label htmlFor={`${id}-${key}`}>{label}</Label>
-          <Input
-            id={`${id}-${key}`}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            maxLength={5000}
-            disabled={disabled}
-          />
-          <p className="text-xs text-muted-foreground">
-            Separate entries with commas.
-          </p>
-        </div>
-      ))}
     </>
   )
 }

@@ -214,7 +214,24 @@ async def test_directory_avatars_follow_the_owning_directory(workflow):
         ]
         == photo
     )
+    coordinator_profile = await w["db"].get(UserProfile, w["users"]["applicant"])
+    coordinator_profile.first_name = "Pema"
+    coordinator_profile.middle_name = "Dorji"
+    coordinator_profile.last_name = None
+    await w["db"].commit()
+    matching = await flows.call(w, "GET", "/admin/coordinators?search=Pema%20Dorji")
+    assert (
+        next(row for row in matching if row["id"] == coordinator_id)["full_name"]
+        == "Pema Dorji"
+    )
     coordinators = await flows.call(w, "GET", "/admin/coordinators")
+    coordinator_user = await w["db"].get(User, w["users"]["applicant"])
+    assert (
+        next(row for row in coordinators if row["id"] == coordinator_id)[
+            "account_status"
+        ]
+        == coordinator_user.status.value
+    )
     assert (
         next(row for row in coordinators if row["id"] == coordinator_id)[
             "avatar_file_id"

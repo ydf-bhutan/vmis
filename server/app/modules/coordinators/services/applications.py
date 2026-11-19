@@ -165,17 +165,9 @@ async def validate_target(
 async def attach(
     files: FileService,
     actor: WorkflowActor,
-    settings: Settings,
-    file_id: uuid.UUID | None,
+    file_id: uuid.UUID,
 ) -> None:
-    if settings.onboarding_require_coordinator_documents and file_id is None:
-        raise HTTPException(
-            422, "Coordinator supporting document is required by policy"
-        )
-    if file_id:
-        await files.promote_file(
-            actor, file_id, allowed_purposes={"COORDINATOR_DOCUMENT"}
-        )
+    await files.promote_file(actor, file_id, allowed_purposes={"COORDINATOR_DOCUMENT"})
 
 
 async def submit(
@@ -212,13 +204,8 @@ async def submit(
                 409, "Your application draft changed. Reload it before submitting."
             )
         target = await validate_target(db, actor, data)
-        await attach(files, actor, settings, data.supporting_file_id)
-        if data.psea_certificate_file_id:
-            await files.promote_file(
-                actor,
-                data.psea_certificate_file_id,
-                allowed_purposes={"COORDINATOR_DOCUMENT"},
-            )
+        await attach(files, actor, data.supporting_file_id)
+        await attach(files, actor, data.psea_certificate_file_id)
         values = data.model_dump(exclude={"draft_id", "draft_version"})
         if data.application_type == "ORGANIZATION":
             values["organization_id"] = target
@@ -248,6 +235,14 @@ async def edit(
             )
         await history(db, actor, row, "UPDATED")
         values = data.model_dump(exclude_unset=True)
+        if (
+            row.application_type != "ORGANIZATION"
+            and values.get("organization_affiliation_confirmed") is not None
+        ):
+            raise HTTPException(
+                422,
+                "Organization affiliation applies only to organization applications",
+            )
         if values.get("psea_certificate_file_id"):
             await files.promote_file(
                 actor,
@@ -255,7 +250,7 @@ async def edit(
                 allowed_purposes={"COORDINATOR_DOCUMENT"},
             )
         if "supporting_file_id" in values:
-            await attach(files, actor, settings, values["supporting_file_id"])
+            await attach(files, actor, values["supporting_file_id"])
         changes(row, values)
     return row
 

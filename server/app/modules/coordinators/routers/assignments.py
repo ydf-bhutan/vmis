@@ -2,10 +2,10 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
@@ -15,7 +15,7 @@ from app.modules.coordinators.schemas import (
     AssignmentResponse,
     CoordinatorDetail,
     CoordinatorSummary,
-    ManualAssignment,
+    ReplacementAssignment,
 )
 from app.modules.coordinators.services import assignments as service
 from app.modules.files.routers.dependencies import get_file_service
@@ -28,6 +28,9 @@ from app.modules.onboarding.services.common import (
     found,
     require_actor_permission,
 )
+from app.modules.onboarding.services.review_policy import (
+    get_programme_settings as get_settings,
+)
 from app.modules.users.models import User, UserProfile
 from app.modules.users.services.avatars import avatar_download
 from app.shared import (
@@ -39,6 +42,17 @@ from app.shared import (
 )
 
 router = APIRouter(prefix="/api/v1/admin", tags=["coordinator assignments"])
+
+
+def coordinator_name(profile: UserProfile | None) -> str | None:
+    if profile is None:
+        return None
+    parts = [
+        part.strip()
+        for part in (profile.first_name, profile.middle_name, profile.last_name)
+        if part and part.strip()
+    ]
+    return " ".join(parts) or (profile.full_name or "").strip() or None
 
 
 @router.get(
@@ -75,12 +89,23 @@ async def list_coordinators(
             else or_(exists(org), exists(area))
         )
     )
-    stmt = select(User).where(User.deleted_at.is_(None), condition)
+    stmt = (
+        select(User)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .where(User.deleted_at.is_(None), condition)
+    )
     if search:
         stmt = stmt.where(
             or_(
                 User.username.icontains(search, autoescape=True),
                 User.email.icontains(search, autoescape=True),
+                UserProfile.full_name.icontains(search, autoescape=True),
+                func.concat_ws(
+                    " ",
+                    UserProfile.first_name,
+                    UserProfile.middle_name,
+                    UserProfile.last_name,
+                ).icontains(search, autoescape=True),
             )
         )
     rows, meta = await paginate_statement(
@@ -96,9 +121,11 @@ async def list_coordinators(
         "data": [
             CoordinatorSummary.model_validate(u).model_copy(
                 update={
+                    "full_name": coordinator_name(profiles.get(u.id)),
+                    "account_status": u.status.value,
                     "avatar_file_id": profiles[u.id].profile_image_file_id
                     if u.id in profiles
-                    else None
+                    else None,
                 }
             )
             for u in rows
@@ -137,7 +164,11 @@ async def coordinator(
         "data": CoordinatorDetail(
             user=CoordinatorSummary.model_validate(user).model_copy(
                 update={
-                    "avatar_file_id": profile.profile_image_file_id if profile else None
+                    "full_name": coordinator_name(profile),
+                    "account_status": user.status.value,
+                    "avatar_file_id": profile.profile_image_file_id
+                    if profile
+                    else None,
                 }
             ),
             roles=sorted(await active_roles(db, user_id)),
@@ -217,7 +248,6 @@ async def area_coordinators(
 async def manual_organization(
     organization_id: uuid.UUID,
     user_id: uuid.UUID,
-    data: ManualAssignment,
     actor: WorkflowActor = Depends(
         require_actor_permission("coordinators.assignments.manage")
     ),
@@ -232,7 +262,6 @@ async def manual_organization(
             user_id,
             organization_id,
             area=False,
-            primary=data.is_primary,
         )
     }
 
@@ -249,7 +278,6 @@ async def manual_organization(
 async def manual_area(
     area_id: uuid.UUID,
     user_id: uuid.UUID,
-    data: ManualAssignment,
     actor: WorkflowActor = Depends(
         require_actor_permission("coordinators.assignments.manage")
     ),
@@ -258,7 +286,33 @@ async def manual_area(
 ):
     return {
         "data": await service.manual_assign(
-            db, actor, settings, user_id, area_id, area=True, primary=data.is_primary
+            db, actor, settings, user_id, area_id, area=True
+        )
+    }
+
+
+@router.post(
+    "/{kind}-coordinator-assignments/{assignment_id}/replace",
+    response_model=ApiResponse[AssignmentResponse],
+)
+async def replace_assignment(
+    kind: Literal["organization", "administrative-area"],
+    assignment_id: uuid.UUID,
+    data: ReplacementAssignment,
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.manage")
+    ),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    return {
+        "data": await service.replace(
+            db,
+            actor,
+            settings,
+            assignment_id,
+            data.user_id,
+            area=kind == "administrative-area",
         )
     }
 

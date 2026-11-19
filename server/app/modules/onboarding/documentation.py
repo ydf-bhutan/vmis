@@ -87,7 +87,7 @@ def operation_description(path: str, method: str) -> str:
     }:
         auth += " Attached files must be owned, PRIVATE and READY with the exact GUARDIAN_CONSENT, COORDINATOR_DOCUMENT or ORGANIZATION_DOCUMENT purpose."
     if path.endswith("/assign"):
-        auth += " Manual assignment is disabled by default and requires ONBOARDING_ALLOW_MANUAL_COORDINATOR_ASSIGNMENT=true."
+        auth += " Manual assignment is disabled by default and can be enabled in Onboarding Settings or via its environment default."
     if path.endswith("email-verification/request"):
         auth = "Requires a password-proven verification-only credential, or a verified full bearer identity. Queues a six-digit code through the existing email worker. Delivery requires enabled/configured email delivery. Codes expire within ten minutes and are never returned by the API. Resend cooldown is 60 seconds, with at most five requests per account per hour. QUEUED does not mean delivered."
     if path.endswith("email-verification/confirm"):

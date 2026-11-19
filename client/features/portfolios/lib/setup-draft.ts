@@ -192,10 +192,12 @@ export function setupErrors(
     org.mode === "existing"
       ? validId(org.organizationId)
         ? {}
-        : {
-            organizationId:
-              "Select an organization / institution or request to add it.",
-          }
+        : !org.organizationId && organizationOptional
+          ? {}
+          : {
+              organizationId:
+                "Select an organization / institution or request to add it.",
+            }
       : org.mode === "request"
         ? validateOrganization(organizationRequestDraft(org), true)
         : org.mode === "pending"

@@ -106,7 +106,6 @@ async def workflow(files_api, monkeypatch):
             "onboarding_allow_independent_volunteers": False,
             "onboarding_consent_fallback": "ADMIN",
             "onboarding_area_can_review_organizations": False,
-            "onboarding_allow_multiple_coordinators": False,
         }
     )
     app.dependency_overrides[get_settings] = lambda: settings
