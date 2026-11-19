@@ -62,6 +62,15 @@ const dashboardPages: DashboardPage[] = [
   { route: "/dashboard/assistant-settings", title: "Vimo Settings" },
   { route: "/dashboard/feedback", title: "Feedback" },
   {
+    route: "/dashboard/public-coordinators",
+    title: "Public Coordinator Directory",
+    details: "Public profile",
+  },
+  {
+    route: "/dashboard/my-public-coordinator-profile",
+    title: "My public coordinator profile",
+  },
+  {
     route: "/dashboard/portfolio-review-settings",
     title: "Skills & Achievement Verification",
   },

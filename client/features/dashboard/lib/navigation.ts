@@ -37,6 +37,7 @@ export type NavigationItem = {
   permissions?: readonly string[]
   description?: string
   aliases?: readonly string[]
+  publicCoordinatorOwner?: boolean
   membershipReview?: boolean
   reportRole?: ReportingRole
 }
@@ -249,6 +250,18 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/volunteer-shortlisting",
         icon: ClipboardList,
         permissions: ["volunteers.read_all", "volunteers.read_scoped"],
+      },
+      {
+        label: "Public Coordinator Directory",
+        href: "/dashboard/public-coordinators",
+        icon: UsersRound,
+        permissions: ["coordinators.assignments.read"],
+      },
+      {
+        label: "My public coordinator profile",
+        href: "/dashboard/my-public-coordinator-profile",
+        icon: UserRound,
+        publicCoordinatorOwner: true,
       },
       {
         label: "Coordinators",

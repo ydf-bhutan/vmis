@@ -979,6 +979,72 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/public-coordinators",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.admin_list",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/public-coordinators/{user_id}",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.admin_detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/public-coordinators/{user_id}",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.admin_save",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/public-coordinators/{user_id}/portraits/{revision_id}",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.admin_portrait",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/public-coordinators/{user_id}/review",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.review",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/public-coordinators/{user_id}/{action}",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.admin_action",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/qualifications",
     "authenticated": true,
     "all": [
@@ -3889,6 +3955,51 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/me/public-coordinator-eligibility",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.eligibility",
+    "policy": "authenticated-self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/public-coordinator-profile",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.own",
+    "policy": "authenticated-self"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/public-coordinator-profile",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.own_save",
+    "policy": "authenticated-self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/public-coordinator-profile/portraits/{revision_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.own_portrait",
+    "policy": "authenticated-self"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/public-coordinator-profile/{action}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.own_action",
+    "policy": "authenticated-self"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/me/service-hours",
     "authenticated": true,
     "all": [
@@ -4217,6 +4328,33 @@
     "any": [],
     "endpoint": "app.modules.portfolio_records.routers.staff_document",
     "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/coordinators",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.directory",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/coordinators/options",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.options",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/coordinators/{profile_id}/portrait",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.public_portrait",
+    "policy": "public-auth-or-reference"
   },
   {
     "method": "GET",

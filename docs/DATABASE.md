@@ -15,6 +15,8 @@ WHERE is_active GROUP BY administrative_area_id HAVING count(*) > 1;
 
 ## Source of truth
 
+Revision `20261119_0110` stores reviewed public coordinator profiles, portrait references, and revision history. A profile's draft and published pointers and each history entry can reference only a revision owned by that profile. Applying the migration leaves the directory empty until a profile is approved for a coordinator with an active appointment.
+
 Migration `20261030_0054` replaces `volunteer_profiles` with shared `user_portfolios`, moves qualification references out of `user_profiles`, and removes redundant text catalog/geography fields. Affiliations, consent and appointments retain their authoritative workflow tables. No new seeding or reset is required; see [migration and rollback details](PORTFOLIOS.md#persistence).
 
 Async SQLAlchemy models define the current mapped schema; Alembic revisions define how it evolves. [Model registry](../server/app/db/models.py), [Base](../server/app/db/base.py), [sessions](../server/app/db/session.py), [migration environment](../server/alembic/env.py). Use the complete registered metadata and a migrated disposable database to verify schema integrity; a source declaration count does not verify a live database.

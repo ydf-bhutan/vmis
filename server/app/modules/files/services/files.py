@@ -445,6 +445,7 @@ class FileService:
         inline = self.policies.get(file.purpose).download_disposition == "inline"
         if preview:
             if file.purpose not in {
+                "COORDINATOR_PUBLIC_PORTRAIT",
                 "GUARDIAN_CONSENT",
                 "PORTFOLIO_EVIDENCE",
                 "COORDINATOR_DOCUMENT",

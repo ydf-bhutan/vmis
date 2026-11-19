@@ -32,7 +32,7 @@ Follow [root instructions](../AGENTS.md). Preserve the generated Next.js block a
 - Presigned PUTs bypass API cookies/auth; never attach VMIS tokens to storage hosts. Reuse completion/abort logic. Client MIME/size checks are convenience only; never insert uploaded SVG/model output as raw HTML.
 - Bearer SSE uses streaming fetch with credentials omitted; REST inbox state is authoritative.
 - Geography uses configured parent rules, bounded paging and lazy expansion. Bhutan registration is a separate consumer; terminal rows need no redundant expansion controls.
-- Public network statistics and resources use existing APIs. Resource visibility must be public and Active. Public coordinator profiles are static; never substitute fictional records for empty API results. Vimo supports scoped user lookup and confirmed name changes; other record tools remain unimplemented.
+- Public network statistics and resources use existing APIs. Resource visibility must be public and Active. The public coordinator directory uses reviewed profiles backed by live assignments. Never substitute fictional records for empty API results. Vimo supports scoped user lookup and confirmed name changes; other record tools remain unimplemented.
 
 ## Commands and checks (client/)
 

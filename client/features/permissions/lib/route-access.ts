@@ -34,6 +34,8 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   locations: [""],
   organizations: ["", "new", ":id", ":id/edit"],
   coordinators: ["", "new", ":id"],
+  "public-coordinators": ["", ":id"],
+  "my-public-coordinator-profile": [""],
   "organization-requests": ["", ":id"],
   "coordinator-applications": ["", ":id"],
   volunteers: ["", ":id"],
@@ -187,6 +189,10 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
         : edit
           ? { any: ["organizations.update", "organizations.update_scoped"] }
           : { any: ["organizations.read", "organizations.read_scoped"] }
+    case "public-coordinators":
+      return { all: ["coordinators.assignments.read"] }
+    case "my-public-coordinator-profile":
+      return { self: true }
     case "coordinators":
       return {
         all: create

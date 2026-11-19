@@ -1,0 +1,271 @@
+from sqlalchemy import Integer, exists, func, or_, select
+from sqlalchemy.orm import selectinload
+
+from app.modules.coordinators.models import (
+    AdministrativeAreaCoordinatorAssignment as ACA,
+)
+from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
+from app.modules.coordinators.services.scope import live_assignment, role_exists
+from app.modules.files.constants import FileStatus
+from app.modules.files.models import File
+from app.modules.locations.models import Country, Location, LocationType
+from app.modules.organizations.models import Organization
+from app.modules.users.models import User, UserProfile, UserStatus
+from app.shared.responses import paginate_statement
+
+from .models import PublicCoordinatorProfile as Profile
+from .models import PublicCoordinatorRevision as Revision
+from .schemas import AssignmentRead
+
+
+def organization_assignments(user_id=None):
+    query = (
+        select(OCA, Organization)
+        .join(Organization, Organization.id == OCA.organization_id)
+        .where(
+            live_assignment(OCA),
+            Organization.status == "ACTIVE",
+            role_exists(OCA.user_id, "CLUSTER_COORDINATOR"),
+        )
+    )
+
+    return query if user_id is None else query.where(OCA.user_id == user_id)
+
+
+def area_assignments(user_id=None):
+    query = (
+        select(ACA, Location)
+        .join(Location, Location.id == ACA.administrative_area_id)
+        .join(
+            LocationType,
+            LocationType.id == Location.location_type_id,
+        )
+        .join(Country, Country.id == Location.country_id)
+        .where(
+            live_assignment(ACA),
+            Location.is_active.is_(True),
+            LocationType.is_active.is_(True),
+            LocationType.code == "DZONGKHAG",
+            Country.is_active.is_(True),
+            Country.iso2 == "BT",
+            role_exists(ACA.user_id, "DZONGKHAG_COORDINATOR"),
+        )
+    )
+
+    return query if user_id is None else query.where(ACA.user_id == user_id)
+
+
+def eligible():
+    return (
+        User.deleted_at.is_(None)
+        & (User.status == UserStatus.ACTIVE)
+        & or_(
+            exists(organization_assignments(User.id).correlate(User)),
+            exists(area_assignments(User.id).correlate(User)),
+        )
+    )
+
+
+def published():
+    return Profile.is_published.is_(True) & exists(
+        select(Revision.id)
+        .join(
+            File,
+            File.id == Revision.portrait_file_id,
+        )
+        .where(
+            Revision.id == Profile.published_revision_id,
+            Revision.user_id == User.id,
+            Revision.status == "APPROVED",
+            File.status == FileStatus.READY,
+            File.deleted_at.is_(None),
+            File.is_temporary.is_(False),
+            File.purpose == "COORDINATOR_PUBLIC_PORTRAIT",
+        )
+        .correlate(Profile, User)
+    )
+
+
+def user_query():
+    return select(User).where(eligible()).options(selectinload(User.profile))
+
+
+async def get_user(db, user_id, *, lock=False):
+    stmt = user_query().where(User.id == user_id)
+    if lock:
+        stmt = stmt.with_for_update(of=User)
+    return await db.scalar(stmt)
+
+
+async def assignments_for_users(db, user_ids) -> dict:
+    result = {user_id: [] for user_id in user_ids}
+    if not result:
+        return result
+    areas = await db.execute(
+        area_assignments()
+        .where(ACA.user_id.in_(user_ids))
+        .order_by(Location.name, ACA.id)
+    )
+    for assignment, location in areas:
+        result[assignment.user_id].append(
+            AssignmentRead(
+                kind="ADMINISTRATIVE_AREA",
+                role="Dzongkhag Coordinator",
+                dzongkhag=location.name,
+            )
+        )
+    orgs = (
+        await db.execute(
+            organization_assignments()
+            .where(OCA.user_id.in_(user_ids))
+            .order_by(Organization.name, OCA.id)
+        )
+    ).all()
+    locations = {org.location_id for _, org in orgs if org.location_id}
+    dzongkhags = await dzongkhags_for_locations(db, locations) if locations else {}
+    for assignment, org in orgs:
+        result[assignment.user_id].append(
+            AssignmentRead(
+                kind="ORGANIZATION",
+                role="Organization / Institution Coordinator",
+                organization=org.name,
+                dzongkhag=dzongkhags.get(org.location_id),
+            )
+        )
+    return result
+
+
+async def dzongkhags_for_locations(db, locations) -> dict:
+    tree = (
+        select(
+            Location.id.label("origin"),
+            Location.id,
+            Location.parent_id,
+            func.cast(0, Integer).label("depth"),
+        )
+        .where(Location.id.in_(locations))
+        .cte(recursive=True)
+    )
+    tree = tree.union_all(
+        select(tree.c.origin, Location.id, Location.parent_id, tree.c.depth + 1)
+        .join(tree, Location.id == tree.c.parent_id)
+        .where(tree.c.depth < 63)
+    )
+    rows = await db.execute(
+        select(tree.c.origin, Location.name)
+        .join(Location, Location.id == tree.c.id)
+        .join(LocationType, LocationType.id == Location.location_type_id)
+        .join(Country, Country.id == Location.country_id)
+        .where(
+            LocationType.code == "DZONGKHAG",
+            Location.is_active.is_(True),
+            LocationType.is_active.is_(True),
+            Country.iso2 == "BT",
+            Country.is_active.is_(True),
+        )
+        .distinct(tree.c.origin)
+        .order_by(tree.c.origin, tree.c.depth)
+    )
+    return {origin: name for origin, name in rows}
+
+
+async def assignments(db, user_id) -> list[AssignmentRead]:
+    return (await assignments_for_users(db, [user_id]))[user_id]
+
+
+async def list_users(
+    db,
+    pagination,
+    *,
+    public=False,
+    search=None,
+    visibility=None,
+    review_status=None,
+    kind=None,
+    dzongkhag=None,
+    organization=None,
+):
+    stmt = (
+        user_query()
+        .outerjoin(Profile, Profile.user_id == User.id)
+        .outerjoin(Revision, Revision.id == Profile.draft_revision_id)
+    )
+    if public:
+        stmt = stmt.where(published())
+    if visibility == "PUBLISHED":
+        stmt = stmt.where(published())
+    elif visibility == "NOT_PUBLISHED":
+        stmt = stmt.where(~func.coalesce(published(), False))
+    if review_status:
+        stmt = stmt.where(func.coalesce(Revision.status, "DRAFT") == review_status)
+    if kind == "ORGANIZATION":
+        stmt = stmt.where(exists(organization_assignments(User.id).correlate(User)))
+    elif kind == "ADMINISTRATIVE_AREA":
+        stmt = stmt.where(exists(area_assignments(User.id).correlate(User)))
+    if organization:
+        stmt = stmt.where(
+            exists(
+                organization_assignments(User.id)
+                .where(Organization.name == organization)
+                .correlate(User)
+            )
+        )
+    if dzongkhag:
+        nodes = (
+            select(Location.id, func.cast(0, Integer).label("depth"))
+            .join(LocationType, LocationType.id == Location.location_type_id)
+            .where(
+                Location.name == dzongkhag,
+                LocationType.code == "DZONGKHAG",
+                Location.is_active.is_(True),
+            )
+            .cte("directory_locations", recursive=True)
+        )
+        nodes = nodes.union_all(
+            select(Location.id, nodes.c.depth + 1)
+            .join(nodes, Location.parent_id == nodes.c.id)
+            .where(Location.is_active.is_(True), nodes.c.depth < 63)
+        )
+        stmt = stmt.where(
+            or_(
+                exists(
+                    area_assignments(User.id)
+                    .where(Location.name == dzongkhag)
+                    .correlate(User)
+                ),
+                exists(
+                    organization_assignments(User.id)
+                    .where(Organization.location_id.in_(select(nodes.c.id)))
+                    .correlate(User)
+                ),
+            )
+        )
+    if search and search.strip():
+        term = search.strip()
+        names = exists(
+            select(UserProfile.user_id).where(
+                UserProfile.user_id == User.id,
+                or_(
+                    UserProfile.full_name.icontains(term, autoescape=True),
+                    UserProfile.first_name.icontains(term, autoescape=True),
+                    UserProfile.last_name.icontains(term, autoescape=True),
+                    func.concat_ws(
+                        " ",
+                        UserProfile.first_name,
+                        UserProfile.middle_name,
+                        UserProfile.last_name,
+                    ).icontains(term, autoescape=True),
+                ),
+            )
+        )
+        orgs = exists(
+            organization_assignments(User.id)
+            .where(Organization.name.icontains(term, autoescape=True))
+            .correlate(User)
+        )
+        stmt = stmt.where(
+            or_(names, orgs, User.username.icontains(term, autoescape=True))
+        )
+    return await paginate_statement(
+        db, stmt.order_by(User.username, User.id), pagination
+    )

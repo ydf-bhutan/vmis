@@ -32,6 +32,7 @@ from app.modules.events.models import (
     EventSessionAttendance,
 )
 from app.modules.files.models import FileUploadSession
+from app.modules.public_coordinators.models import PublicCoordinatorProfile
 from app.modules.roles.models import Role, UserRole
 from app.seeders.seed_bhutan_locations import seed as seed_geography
 from tests.support import onboarding as flows
@@ -78,6 +79,103 @@ async def published_event(w):
         expected=201,
     )
     return await flows.call(w, "POST", f"/events/{draft['id']}/publish")
+
+
+async def test_public_coordinator_publication_requires_live_appointment(events):
+    w = events
+    db = w["db"]
+    owner = "other_applicant"
+    user_id = w["users"][owner]
+    role = await db.scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
+    org = await flows.organization(w, "Public coordinator school")
+    assignment = OrganizationCoordinatorAssignment(
+        user_id=user_id,
+        organization_id=uuid.UUID(org["id"]),
+        started_at=datetime.now(UTC),
+        assigned_by_user_id=w["users"]["admin"],
+        source="ADMIN_MANUAL",
+    )
+    db.add_all([UserRole(user_id=user_id, role_id=role.id), assignment])
+    await db.commit()
+
+    image = io.BytesIO()
+    Image.new("RGB", (20, 20), "white").save(image, format="PNG")
+    upload = await flows.call(
+        w,
+        "POST",
+        "/files/uploads",
+        {
+            "filename": "portrait.png",
+            "content_type": "image/png",
+            "size_bytes": len(image.getvalue()),
+            "purpose": "COORDINATOR_PUBLIC_PORTRAIT",
+        },
+        as_user=owner,
+        expected=201,
+    )
+    upload_session_id = upload["upload_session_id"]
+    session = await db.get(FileUploadSession, uuid.UUID(upload_session_id))
+    w["storage"].put(
+        "vmis-private",
+        session.upload_object_key,
+        image.getvalue(),
+        "image/png",
+        {"file-id": upload["file_id"]},
+    )
+    await flows.call(
+        w, "POST", f"/files/uploads/{upload_session_id}/complete", as_user=owner
+    )
+    own_path = "/me/public-coordinator-profile"
+    public_path = "/public/coordinators?dzongkhag=Thimphu"
+    profile = await flows.call(
+        w,
+        "PUT",
+        own_path,
+        {
+            "version": 0,
+            "introduction": "I support volunteer projects.",
+            "portrait_file_id": upload["file_id"],
+        },
+        as_user=owner,
+    )
+    submitted = await flows.call(
+        w, "POST", f"{own_path}/submit", {"version": profile["version"]}, as_user=owner
+    )
+    assert await flows.call(w, "GET", public_path, as_user="anonymous") == []
+    await flows.call(
+        w,
+        "POST",
+        f"/admin/public-coordinators/{user_id}/review",
+        {"version": submitted["version"], "action": "publish"},
+    )
+    rows = await flows.call(w, "GET", public_path, as_user="anonymous")
+    assert len(rows) == 1
+    assert rows[0]["assignments"][0]["organization"] == org["name"]
+    options = await flows.call(
+        w, "GET", "/public/coordinators/options", as_user="anonymous"
+    )
+    assert org["name"] in options["organizations"]
+    portrait = f"/public/coordinators/{rows[0]['id']}/portrait"
+    assert (await flows.call(w, "GET", portrait, as_user="anonymous"))["download_url"]
+
+    with pytest.raises(IntegrityError, match="fk_public_coordinator_published"):
+        async with db.begin_nested():
+            db.add(
+                PublicCoordinatorProfile(
+                    user_id=w["users"]["applicant"],
+                    published_revision_id=uuid.UUID(submitted["draft"]["id"]),
+                )
+            )
+            await db.flush()
+
+    await db.execute(
+        update(OrganizationCoordinatorAssignment)
+        .where(OrganizationCoordinatorAssignment.user_id == user_id)
+        .values(is_active=False, ended_at=datetime.now(UTC))
+    )
+    await db.commit()
+    assert await flows.call(w, "GET", public_path, as_user="anonymous") == []
+    await flows.call(w, "GET", portrait, as_user="anonymous", expected=404)
 
 
 async def test_publish_calendar_and_private_management(events):
@@ -160,6 +258,8 @@ async def test_shortlist_owner_scope_and_membership(events):
     assert any(
         item["id"] == row["id"] and item["volunteer_count"] == 1 for item in listed
     )
+
+
 async def test_cluster_dzongkhag_admin_report_handoff(events):
     w = events
     db = w["db"]
