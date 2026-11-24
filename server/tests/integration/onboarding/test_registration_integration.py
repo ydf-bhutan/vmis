@@ -1,12 +1,9 @@
 import uuid
-from datetime import timedelta
 
 from sqlalchemy import func, select
 
-from app.modules.onboarding.services.common import now
 from app.modules.roles.models import Role, UserRole
-from app.modules.users.models import User
-from app.modules.volunteer_terms.models import VolunteerTerm
+from app.modules.users.models import User, UserStatus
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
@@ -28,18 +25,19 @@ async def test_existing_applicant_can_self_register_volunteer_once(workflow):
             .where(UserRole.user_id == w["users"]["applicant"])
         )
     )
-    assert codes == {"APPLICANT", "VOLUNTEER"}
+    assert codes == {"USER"}
+    assert (await w["db"].get(User, w["users"]["applicant"])).volunteer_enrolled_at
 
 
-async def test_self_registration_does_not_revive_expired_volunteer_role(workflow):
+async def test_inactive_account_cannot_enroll_as_volunteer(workflow):
     w = workflow
-    role_id = await w["db"].scalar(select(Role.id).where(Role.code == "VOLUNTEER"))
-    relation = await w["db"].get(UserRole, (w["users"]["volunteer"], role_id))
-    relation.expires_at = now() - timedelta(seconds=1)
+    user = await w["db"].get(User, w["users"]["applicant"])
+    user.status = UserStatus.DEACTIVATED
     await w["db"].commit()
     await flows.call(
-        w, "POST", "/me/volunteer-registration", as_user="volunteer", expected=403
+        w, "POST", "/me/volunteer-registration", as_user="applicant", expected=401
     )
+    assert user.volunteer_enrolled_at is None
 
 
 async def test_profile_registration_fields_are_saved_and_status_is_protected(workflow):
@@ -57,18 +55,6 @@ async def test_profile_registration_fields_are_saved_and_status_is_protected(wor
     )
     assert profile["qualification"] == "Higher secondary education"
     assert profile["address_text"] == "QA address"
-    term = VolunteerTerm(name="Managed registration test term", duration_years=1)
-    w["db"].add(term)
-    await w["db"].commit()
-    volunteer = await flows.call(
-        w,
-        "PATCH",
-        "/me/volunteer-profile",
-        {"volunteer_term_id": str(term.id)},
-        as_user="volunteer",
-    )
-    assert volunteer["volunteer_term"] == term.name
-    assert volunteer["volunteer_term_id"] == str(term.id)
     await flows.call(
         w,
         "PATCH",

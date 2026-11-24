@@ -4,10 +4,9 @@ from datetime import date
 import pytest_asyncio
 from sqlalchemy import select
 
-from app.modules.permissions.models import Permission
+from app.modules.onboarding.models import AuditLog
 from app.modules.resource_categories.models import ResourceCategory
-from app.modules.roles.models import Role, RolePermission
-from app.seeders.resource_permissions import RESOURCE_PERMISSIONS
+from app.modules.roles.models import Role
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
@@ -16,10 +15,6 @@ pytestmark = flows.pytestmark
 @pytest_asyncio.fixture
 async def resources(workflow):
     db = workflow["db"]
-    role = await db.scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
-    for code in RESOURCE_PERMISSIONS:
-        permission = await db.scalar(select(Permission).where(Permission.code == code))
-        db.add(RolePermission(role_id=role.id, permission_id=permission.id))
     category = ResourceCategory(
         name=f"Resource guidance {uuid.uuid4()}",
         description="Test category",
@@ -294,7 +289,42 @@ async def test_create_edit_publish_archive_and_restore(resources):
     assert (await flows.call(w, "POST", path + "/archive"))["status"] == "ARCHIVED"
     await flows.call(w, "GET", path, as_user="volunteer", expected=404)
     assert (await flows.call(w, "POST", path + "/restore"))["status"] == "ACTIVE"
-    await flows.call(w, "DELETE", path, expected=405)
+
+
+async def test_delete_requires_permission_and_removes_public_and_private_access(
+    resources,
+):
+    w = resources
+    file_id = await flows.ready_document(
+        w, as_user="admin", purpose="RESOURCE_ATTACHMENT"
+    )
+    row = await flows.call(
+        w,
+        "POST",
+        "/resources",
+        payload(w, action="ACTIVE", is_public=True, attachment_file_ids=[file_id]),
+        expected=201,
+    )
+    path = "/resources/" + row["id"]
+    attachment = row["attachments"][0]["id"]
+    await flows.call(w, "DELETE", path, as_user="volunteer", expected=403)
+    response = await w["client"].delete("/api/v1" + path, headers=w["headers"]["admin"])
+    assert response.status_code == 204
+    await flows.call(w, "GET", path, expected=404)
+    await flows.call(w, "GET", f"{path}/attachments/{attachment}", expected=404)
+    public = await w["client"].get(f"/api/v1/public/resources/{row['id']}")
+    assert public.status_code == 404
+    public_download = await w["client"].get(
+        f"/api/v1/public/resources/{row['id']}/attachments/{attachment}"
+    )
+    assert public_download.status_code == 404
+    assert not await flows.call(w, "GET", "/resources?search=Volunteer%20handbook")
+    assert await w["db"].scalar(
+        select(AuditLog).where(
+            AuditLog.action == "resource_deleted",
+            AuditLog.entity_id == uuid.UUID(row["id"]),
+        )
+    )
 
 
 async def test_role_access_and_management_permissions(resources):

@@ -25,7 +25,6 @@ const navigation = [
   { label: "Home", href: "/" },
   { label: "About us", href: "/about-us" },
   { label: "Coordinators", href: "/coordinators" },
-  { label: "Gallery", href: "/gallery" },
   { label: "Resources", href: "/resources" },
 ] as const
 
@@ -176,7 +175,7 @@ export function Header({
               <Button
                 size="default"
                 nativeButton={false}
-                render={<Link href="/register/volunteer" />}
+                render={<Link href="/register" />}
                 className="bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
               >
                 Sign up
@@ -277,7 +276,7 @@ export function Header({
                       nativeButton={false}
                       render={
                         <Link
-                          href="/register/volunteer"
+                          href="/register"
                           onClick={() => setMenuOpen(false)}
                         />
                       }

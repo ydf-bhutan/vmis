@@ -3,7 +3,6 @@ from typing import Any
 
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.modules.locations.repositories.location_repository import hierarchy_cte
@@ -13,6 +12,7 @@ from app.modules.organizations.models import (
     OrganizationRegistrationRequest,
     OrganizationType,
 )
+from app.modules.users.repositories.users import undeleted_user_exists
 from app.shared import PaginationParams, paginate_statement
 from app.shared.workflow_models import IdentityTimestamps
 
@@ -49,9 +49,7 @@ async def duplicate(
     return await db.scalar(stmt)
 
 
-async def organization_list(
-    db: AsyncSession,
-    pagination: PaginationParams,
+def organization_statement(
     *,
     public: bool,
     search: str | None = None,
@@ -70,7 +68,6 @@ async def organization_list(
     if scope is not None:
         stmt = stmt.where(scope)
     if public:
-        stmt = stmt.options(defer(Organization.vision), defer(Organization.mission))
         stmt = stmt.where(
             Organization.status == "ACTIVE", OrganizationType.is_active.is_(True)
         )
@@ -108,9 +105,7 @@ async def organization_list(
                 (name == term, 0), (name.startswith(term, autoescape=True), 1), else_=2
             )
         )
-    return await paginate_statement(
-        db, stmt.order_by(*ordering, name, Organization.id), pagination
-    )
+    return stmt.order_by(*ordering, name, Organization.id)
 
 
 async def primary_membership(
@@ -131,7 +126,9 @@ async def primary_membership(
 
 
 async def requests_list(db: AsyncSession, pagination: PaginationParams, **filters: Any):
-    stmt = select(OrganizationRegistrationRequest)
+    stmt = select(OrganizationRegistrationRequest).where(
+        undeleted_user_exists(OrganizationRegistrationRequest.applicant_user_id)
+    )
     for name in ("status", "organization_type_id", "location_id", "applicant_user_id"):
         if filters.get(name) is not None:
             stmt = stmt.where(

@@ -28,12 +28,14 @@ from app.modules.organizations.models import (
     OrganizationRegistrationRequest,
 )
 from app.modules.organizations.services.registration import review_scope
+from app.modules.permissions.catalog import effective_permissions, permission_groups_for
 from app.modules.permissions.models import Permission
 from app.modules.portfolio_records.models import PortfolioRecord
 from app.modules.portfolio_records.repositories import access_scope as record_scope
 from app.modules.portfolio_records.repositories import coordinator_subject
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.repositories.users import undeleted_user_exists
 from app.modules.volunteers.models import VolunteerConsent
 
 ENTITIES = {
@@ -63,7 +65,7 @@ def permission_users(code: str):
         .join(Permission, Permission.id == RolePermission.permission_id)
         .where(
             Role.is_active.is_(True),
-            Permission.code == code,
+            Permission.code.in_(permission_groups_for(code)),
             Permission.is_active.is_(True),
             or_(UserRole.expires_at.is_(None), UserRole.expires_at > now()),
         )
@@ -96,6 +98,14 @@ async def reviewer_page(
         await db.get(ENTITIES[entity_type], identifier),
     )
     if entity is None or entity.status != "PENDING":
+        return [], None, False
+    if isinstance(entity, (OrganizationRegistrationRequest, CoordinatorApplication)):
+        owner = entity.applicant_user_id
+    elif isinstance(entity, VolunteerConsent):
+        owner = entity.volunteer_user_id
+    else:
+        owner = entity.user_id
+    if not await db.scalar(select(undeleted_user_exists(owner))):
         return [], None, False
     candidates: ColumnElement[bool]
     if entity_type == "portfolio_record":
@@ -173,11 +183,6 @@ async def reviewer_page(
     elif entity_type in {"volunteer_consent", "organization_membership"}:
         membership = entity_type == "organization_membership"
         review_entity = cast(OrganizationMembership | VolunteerConsent, entity)
-        owner = (
-            review_entity.user_id
-            if isinstance(review_entity, OrganizationMembership)
-            else review_entity.volunteer_user_id
-        )
         review_permission = (
             "organizations.memberships.review"
             if membership
@@ -296,7 +301,7 @@ async def reviewer_page(
     for uid, user in users.items():
         actor = WorkflowActor(
             uid,
-            frozenset(permissions[uid]),
+            frozenset(effective_permissions(permissions[uid])),
             frozenset(roles[uid]),
             user.email_verified_at is not None,
         )

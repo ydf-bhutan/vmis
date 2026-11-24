@@ -60,6 +60,32 @@ describe("dashboard route policy", () => {
     ])
   })
 
+  it("applies volunteer directory permissions to shortlist routes", () => {
+    const directoryAccess = dashboardRouteAccess("/dashboard/volunteers")
+    expect(directoryAccess).toEqual({
+      any: ["volunteers.read_all", "volunteers.read_scoped"],
+    })
+    for (const path of [
+      "/dashboard/volunteers/shortlists/new",
+      "/dashboard/volunteers/shortlists/id",
+      "/dashboard/volunteers/shortlists/id/edit",
+      "/dashboard/volunteer-shortlisting/id",
+    ]) {
+      expect(dashboardRouteAccess(path)).toEqual(directoryAccess)
+    }
+  })
+
+  it("requires coordinator read access for public profile review routes", () => {
+    const access = { all: ["coordinators.assignments.read"] }
+    expect(dashboardRouteAccess("/dashboard/coordinators")).toEqual(access)
+    expect(
+      dashboardRouteAccess("/dashboard/coordinators/public-profiles/id")
+    ).toEqual(access)
+    expect(dashboardRouteAccess("/dashboard/public-coordinators/id")).toEqual(
+      access
+    )
+  })
+
   it("allows scoped coordinator organization pages without granting creation", () => {
     expect(
       dashboardRouteAccess("/dashboard/my-organizations/manage/id")

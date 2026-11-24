@@ -1,6 +1,33 @@
 import { authenticatedApiRequest as request } from "@/lib/api/authenticated-request"
+import { getReviewAvatar } from "@/features/management/api/management-api"
 import type { ApiResponse } from "@/lib/api/types"
 import { safePortraitUrl } from "./directory-api"
+
+export async function uploadAvatarAsPortrait(
+  avatarPath: string,
+  avatarId: string
+) {
+  const avatar = await getReviewAvatar(avatarPath)
+  if (!avatar || avatar.file_id !== avatarId)
+    throw new Error(
+      "The account photo changed. Refresh the profile and try again."
+    )
+  const response = await fetch(safePortraitUrl(avatar.download_url), {
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+  })
+  if (!response.ok)
+    throw new Error(
+      "The account photo could not be loaded. Try again or upload a portrait."
+    )
+  const image = await response.blob()
+  const extension = image.type === "image/jpeg" ? "jpg" : "png"
+  return uploadPortrait(
+    new File([image], `portrait.${extension}`, { type: image.type })
+  )
+}
 
 export function portraitError(file: File) {
   if (!file.size || file.size > 5 * 1024 * 1024)

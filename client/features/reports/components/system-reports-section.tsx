@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Download, FileText, Pencil, Plus, Trash2 } from "lucide-react"
+import { Plus } from "lucide-react"
 import { ListEmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
 import {
@@ -17,6 +17,12 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -360,6 +366,7 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
         </CardHeader>
         <CardContent className="space-y-4">
           <Input
+            className="sm:max-w-xs"
             aria-label="Search saved system reports"
             value={search}
             placeholder="Search reports"
@@ -413,57 +420,45 @@ export function SystemReportsSection({ filters }: { filters: ReportFilters }) {
                           {new Date(report.updated_at).toLocaleDateString()}
                         </TableCell>
                         <TableCell>
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => edit(report)}
-                            >
-                              <Pencil className="size-4" />
-                              <span className="sr-only">
-                                Edit {report.title}
-                              </span>
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => void downloadPdf(report)}
-                            >
-                              <FileText className="size-4" />
-                              <span className="sr-only">
-                                Download PDF for {report.title}
-                              </span>
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => void downloadExcel(report)}
-                            >
-                              <Download className="size-4" />
-                              <span className="sr-only">
-                                Download Excel for {report.title}
-                              </span>
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => void downloadDocx(report)}
-                            >
-                              <FileText className="size-4" />
-                              <span className="sr-only">
-                                Download Word for {report.title}
-                              </span>
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setDeleting(report)}
-                            >
-                              <Trash2 className="size-4" />
-                              <span className="sr-only">
-                                Delete {report.title}
-                              </span>
-                            </Button>
+                          <div className="flex justify-end">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                render={
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    aria-label={`Actions for ${report.title}`}
+                                  />
+                                }
+                              >
+                                Actions
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => edit(report)}>
+                                  Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => void downloadPdf(report)}
+                                >
+                                  Download PDF
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => void downloadExcel(report)}
+                                >
+                                  Download Excel
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => void downloadDocx(report)}
+                                >
+                                  Download Word
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => setDeleting(report)}
+                                >
+                                  Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </div>
                         </TableCell>
                       </TableRow>

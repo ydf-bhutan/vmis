@@ -52,8 +52,7 @@ docs: |
       "skills": [],
       "interests": [],
       "education_details": null,
-      "motivation": null,
-      "volunteer_term": null
+      "motivation": null
     }
   }
   ```

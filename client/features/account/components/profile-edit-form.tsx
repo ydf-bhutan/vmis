@@ -20,10 +20,12 @@ import { ApiError } from "@/lib/api/http"
 export function ProfileEditForm({
   data,
   onClose,
+  onSaved,
   mode = "account",
 }: {
   data: Pick<AccountSettings, "account">
   onClose: () => void
+  onSaved?: () => void
   mode?: "identity" | "account"
 }) {
   const id = useId(),
@@ -68,7 +70,8 @@ export function ProfileEditForm({
           ? "Your name has been updated."
           : "Your username has been updated."
       )
-      onClose()
+      if (onSaved) onSaved()
+      else onClose()
     },
     onError: (error) => {
       if (

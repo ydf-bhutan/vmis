@@ -4,7 +4,14 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.permissions.catalog import RETIRED_CODES
+from app.modules.onboarding.models import AuditLog
+from app.modules.permissions.catalog import PERMISSION_GROUPS
+from app.modules.permissions.models import Permission
+from app.modules.permissions.repositories.permissions import (
+    get_user_permission_codes,
+    user_has_active_role,
+)
+from app.modules.roles.defaults import LEGACY_ROLE_CODES
 from app.modules.roles.models import Role, RolePermission
 from app.modules.roles.repositories.role_catalog import list_roles
 from app.modules.roles.repositories.roles import (
@@ -22,6 +29,7 @@ from app.modules.roles.schemas import (
     RoleRead,
     RoleUpdate,
 )
+from app.modules.users.models import User
 from app.shared import PaginationMeta, PaginationParams
 
 
@@ -64,13 +72,15 @@ def role_read(role: Role, assigned_user_count: int = 0) -> RoleRead:
         permissions=sorted(
             item.permission.code
             for item in role.permissions
-            if item.permission.code not in RETIRED_CODES
+            if item.permission.code in PERMISSION_GROUPS
             and item.permission.is_active is not False
         ),
     )
 
 
-async def _validated_permissions(session: AsyncSession, ids: list[uuid.UUID]):
+async def _validated_permissions(
+    session: AsyncSession, ids: list[uuid.UUID]
+) -> list[Permission]:
     permissions = await get_permissions_by_ids(session, ids)
     if len(permissions) != len(ids):
         raise HTTPException(
@@ -79,7 +89,37 @@ async def _validated_permissions(session: AsyncSession, ids: list[uuid.UUID]):
     return permissions
 
 
-async def create_role(session: AsyncSession, data: RoleCreate) -> RoleRead:
+async def _require_delegation(
+    session: AsyncSession,
+    actor: User | None,
+    role: Role | None = None,
+    permissions: list[Permission] | None = None,
+) -> None:
+    if actor is None:
+        return
+    actor_permissions = await get_user_permission_codes(session, actor.id)
+    if "access.manage" not in actor_permissions:
+        raise HTTPException(403, "Manage roles and permissions access is required")
+    if await user_has_active_role(session, actor.id, "ADMIN"):
+        return
+    codes = {permission.code for permission in permissions or ()}
+    if role is not None:
+        if role.code == "ADMIN":
+            raise HTTPException(
+                403, "Only an administrator can manage administrator permissions"
+            )
+        codes.update(grant.permission.code for grant in role.permissions)
+    if not codes <= actor_permissions:
+        raise HTTPException(
+            403, "You can manage only roles and permissions within your own access"
+        )
+
+
+async def create_role(
+    session: AsyncSession, data: RoleCreate, *, actor: User | None = None
+) -> RoleRead:
+    if data.code in LEGACY_ROLE_CODES:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This role code is reserved")
     duplicate = await find_role_duplicate(session, data.code, data.name)
     if duplicate is not None:
         raise HTTPException(
@@ -87,6 +127,7 @@ async def create_role(session: AsyncSession, data: RoleCreate) -> RoleRead:
             duplicate_role_detail(duplicate, data.code, data.name),
         )
     permissions = await _validated_permissions(session, data.permission_ids)
+    await _require_delegation(session, actor, permissions=permissions)
     role = Role(
         code=data.code,
         name=data.name,
@@ -110,14 +151,19 @@ async def create_role(session: AsyncSession, data: RoleCreate) -> RoleRead:
 
 
 async def update_role(
-    session: AsyncSession, role_id: uuid.UUID, data: RoleUpdate
+    session: AsyncSession,
+    role_id: uuid.UUID,
+    data: RoleUpdate,
+    *,
+    actor: User | None = None,
 ) -> RoleRead:
     role = await find_role(session, role_id, for_update=True)
     if role is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
-    if role.code == "ADMIN":
+    if role.is_system_role:
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "The administrator role cannot be modified"
+            status.HTTP_409_CONFLICT,
+            "Only the permissions of a system role can be edited",
         )
     duplicate = await find_role_duplicate(
         session, role.code, data.name, exclude_id=role.id
@@ -128,6 +174,7 @@ async def update_role(
             duplicate_role_detail(duplicate, role.code, data.name),
         )
     permissions = await _validated_permissions(session, data.permission_ids)
+    await _require_delegation(session, actor, role, permissions)
     role.name = data.name
     role.description = data.description
     permission_by_id = {item.permission_id: item for item in role.permissions}
@@ -150,15 +197,20 @@ async def update_role(
 
 
 async def set_role_status(
-    session: AsyncSession, role_id: uuid.UUID, is_active: bool
+    session: AsyncSession,
+    role_id: uuid.UUID,
+    is_active: bool,
+    *,
+    actor: User | None = None,
 ) -> RoleRead:
     role = await find_role(session, role_id, for_update=True)
     if role is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
-    if role.code == "ADMIN" and not is_active:
+    if role.is_system_role:
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "The administrator role cannot be deactivated"
+            status.HTTP_409_CONFLICT, "System roles cannot change status"
         )
+    await _require_delegation(session, actor, role)
     role.is_active = is_active
     await session.commit()
     counts = await count_role_users(session, [role.id])
@@ -166,17 +218,32 @@ async def set_role_status(
 
 
 async def update_role_permissions(
-    session: AsyncSession, role_id: uuid.UUID, data: RolePermissionsUpdate
+    session: AsyncSession,
+    role_id: uuid.UUID,
+    data: RolePermissionsUpdate,
+    *,
+    actor: User | None = None,
 ) -> RoleRead:
     role = await find_role(session, role_id, for_update=True)
     if role is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
-    if role.code == "ADMIN":
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "The administrator role permissions cannot be modified",
-        )
     permissions = await _validated_permissions(session, data.permission_ids)
+    await _require_delegation(session, actor, role, permissions)
+    previous_codes = {grant.permission.code for grant in role.permissions}
+    next_codes = {permission.code for permission in permissions}
+    if actor is not None and previous_codes != next_codes:
+        session.add(
+            AuditLog(
+                actor_user_id=actor.id,
+                action="ROLE_PERMISSIONS_UPDATED",
+                entity_type="role",
+                entity_id=role.id,
+                changes={
+                    "added": sorted(next_codes - previous_codes),
+                    "removed": sorted(previous_codes - next_codes),
+                },
+            )
+        )
     existing = {item.permission_id: item for item in role.permissions}
     role.permissions = [
         existing.get(permission.id)
@@ -188,12 +255,15 @@ async def update_role_permissions(
     return role_read(role, counts.get(role.id, 0))
 
 
-async def delete_role(session: AsyncSession, role_id: uuid.UUID) -> None:
+async def delete_role(
+    session: AsyncSession, role_id: uuid.UUID, *, actor: User | None = None
+) -> None:
     role = await find_role(session, role_id, for_update=True)
     if role is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Role not found")
     if role.is_system_role:
         raise HTTPException(status.HTTP_409_CONFLICT, "System roles cannot be deleted")
+    await _require_delegation(session, actor, role)
     if await role_has_users(session, role.id):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -208,7 +278,5 @@ async def delete_role(session: AsyncSession, role_id: uuid.UUID) -> None:
         await session.rollback()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "This role cannot be deleted because it is currently assigned to one "
-            "or more users. Reassign those users to another role before deleting "
-            "this role.",
+            "This role is still referenced by an account or a content audience.",
         ) from exc

@@ -10,14 +10,13 @@ const footerGroups = [
     links: [
       { label: "About Us", href: "/about-us" },
       { label: "Coordinators", href: "/coordinators" },
-      { label: "Gallery", href: "/gallery" },
       { label: "Resources", href: "/resources" },
     ],
   },
   {
     title: "Get involved",
     links: [
-      { label: "Join as a volunteer", href: "/register/volunteer" },
+      { label: "Sign up", href: "/register" },
       { label: "Apply as a coordinator", href: "/#join-yvia" },
       { label: "Log in to VMIS", href: "/login", showArrow: true },
       {

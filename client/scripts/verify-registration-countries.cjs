@@ -105,7 +105,6 @@ async function main() {
             [
               "/api/v1/locations/countries",
               "/api/v1/public/qualifications",
-              "/api/v1/public/volunteer-terms",
               "/api/v1/me/organization-registration-requests",
             ].includes(pathname)
           ) {

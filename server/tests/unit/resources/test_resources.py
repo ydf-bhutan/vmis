@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
@@ -11,8 +11,11 @@ from pydantic import ValidationError
 from app.core.config import Settings
 from app.modules.announcements.services.sanitizer import sanitize_html
 from app.modules.files.policies import UploadPolicyRegistry
+from app.modules.files.policies.access import FileActor
+from app.modules.onboarding.models import AuditLog
 from app.modules.resources.models import Resource
 from app.modules.resources.schemas import ReferenceRead, ResourceCreate, ResourceUpdate
+from app.modules.resources.services import resources as service_module
 from app.modules.resources.services.resources import access_label, attach
 
 
@@ -110,3 +113,29 @@ async def test_video_resource_rejects_attachment_before_promoting_file():
         await attach(service, SimpleNamespace(), resource, uuid.uuid4())
     assert error.value.status_code == 422
     service.promote_file.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_delete_checks_permission_and_records_audit(monkeypatch):
+    identifier = uuid.uuid4()
+    actor = FileActor(uuid.uuid4(), frozenset({"resources.delete"}))
+    row = SimpleNamespace(id=identifier, status="ACTIVE", deleted_at=None)
+    database = AsyncMock()
+    database.add = Mock()
+    retrieve = AsyncMock(return_value=row)
+    monkeypatch.setattr(service_module, "retrieve", retrieve)
+    files = SimpleNamespace(db=database)
+
+    with pytest.raises(HTTPException) as error:
+        await service_module.remove(
+            files, FileActor(actor.user_id, frozenset()), identifier
+        )
+    assert error.value.status_code == 403
+    retrieve.assert_not_called()
+
+    await service_module.remove(files, actor, identifier)
+    retrieve.assert_awaited_once_with(database, identifier, lock=True)
+    assert row.deleted_at is not None and row.deleted_by_user_id == actor.user_id
+    audit = database.add.call_args.args[0]
+    assert isinstance(audit, AuditLog) and audit.action == "resource_deleted"
+    database.commit.assert_awaited_once()

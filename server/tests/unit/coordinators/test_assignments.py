@@ -10,7 +10,6 @@ from fastapi import HTTPException
 from app.core.config import get_settings
 from app.modules.coordinators.services import assignments as service
 from app.modules.onboarding.services.common import WorkflowActor
-from app.modules.roles.models import UserRole
 from app.modules.users.models import UserStatus
 
 
@@ -40,39 +39,42 @@ async def test_role_grant_requires_seeded_active_coordinator_role():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("existing", [None, "expired", "live"])
-async def test_role_grant_creates_or_renews_relation(monkeypatch, existing):
+@pytest.mark.parametrize("existing", ["user", "expired", "live", "admin", "other"])
+async def test_appointment_replaces_or_renews_the_single_role(monkeypatch, existing):
     db = AsyncMock()
-    db.add = Mock()
     role = SimpleNamespace(id=uuid.uuid4())
-    db.scalar.return_value = role
-    relation = (
-        None
-        if existing is None
-        else SimpleNamespace(
+    db.scalar.side_effect = [role, uuid.uuid4() if existing == "other" else None]
+    db.execute.return_value.one_or_none = Mock(
+        return_value=SimpleNamespace(
+            code={
+                "user": "USER",
+                "expired": "CLUSTER_COORDINATOR",
+                "live": "CLUSTER_COORDINATOR",
+                "admin": "ADMIN",
+                "other": "DZONGKHAG_COORDINATOR",
+            }[existing],
             expires_at=service.now() if existing == "expired" else None,
-            assigned_by_user_id=None,
         )
     )
-    db.get.return_value = relation
+    replace = AsyncMock()
     emit = AsyncMock()
+    monkeypatch.setattr(service, "assign_account_role", replace)
     monkeypatch.setattr(service, "emit", emit)
     reviewer, user_id = actor(), uuid.uuid4()
-
-    await service.ensure_role(db, reviewer, user_id, "CLUSTER_COORDINATOR")
-
-    if existing is None:
-        granted = db.add.call_args.args[0]
-        assert isinstance(granted, UserRole)
-        assert granted.assigned_by_user_id == reviewer.user_id
-        assert granted.granted_by_assignment is True
-    elif existing == "expired":
-        assert relation.expires_at is None
-        assert relation.assigned_by_user_id == reviewer.user_id
-        db.add.assert_not_called()
+    if existing in {"admin", "other"}:
+        with pytest.raises(HTTPException) as error:
+            await service.ensure_role(db, reviewer, user_id, "CLUSTER_COORDINATOR")
+        assert error.value.status_code == 409
     else:
-        db.add.assert_not_called()
-    emit.assert_awaited_once()
+        await service.ensure_role(db, reviewer, user_id, "CLUSTER_COORDINATOR")
+    if existing in {"user", "expired"}:
+        replace.assert_awaited_once_with(
+            db, user_id, role, assigned_by=reviewer.user_id, coordinator_assignment=True
+        )
+        emit.assert_awaited_once()
+    else:
+        replace.assert_not_awaited()
+        emit.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -103,8 +105,6 @@ async def test_new_assignment_grants_matching_role_and_emits_event(monkeypatch, 
     reviewer, user_id, target_id = actor(), uuid.uuid4(), uuid.uuid4()
     active_org = AsyncMock()
     validate_area = AsyncMock()
-    ensure_volunteer = AsyncMock()
-    monkeypatch.setattr(service, "ensure_volunteer_access", ensure_volunteer)
     ensure_role = AsyncMock()
     emit = AsyncMock()
     monkeypatch.setattr(service, "active_organization", active_org)
@@ -128,7 +128,6 @@ async def test_new_assignment_grants_matching_role_and_emits_event(monkeypatch, 
         "CLUSTER_COORDINATOR" if scope == "organization" else "DZONGKHAG_COORDINATOR"
     )
     ensure_role.assert_awaited_once_with(db, reviewer, user_id, expected_role)
-    ensure_volunteer.assert_awaited_once_with(db, reviewer, user_id)
     (active_org if scope == "organization" else validate_area).assert_awaited_once()
     emit.assert_awaited_once()
     db.add.assert_called_once_with(row)
@@ -257,29 +256,29 @@ async def test_deactivation_rechecks_live_assignment_under_lock(monkeypatch, act
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("area", [False, True])
-@pytest.mark.parametrize("case", ["remaining", "independent", "managed", "missing"])
-async def test_only_unused_assignment_managed_coordinator_role_is_revoked(
-    monkeypatch, area, case
-):
+@pytest.mark.parametrize("case", ["remaining", "ended", "missing"])
+async def test_last_assignment_restores_the_user_role(monkeypatch, area, case):
     db = AsyncMock()
     user_id = uuid.uuid4()
     role = SimpleNamespace(id=uuid.uuid4())
+    default = SimpleNamespace(id=uuid.uuid4())
     db.scalar.side_effect = [uuid.uuid4()] if case == "remaining" else [None, role]
-    relation = (
-        None
-        if case == "missing"
-        else SimpleNamespace(granted_by_assignment=case == "managed")
-    )
-    db.get.return_value = relation
+    db.get.return_value = None if case == "missing" else SimpleNamespace()
+    replace = AsyncMock()
     emit = AsyncMock()
+    monkeypatch.setattr(service, "assign_account_role", replace)
+    monkeypatch.setattr(service, "get_default_role", AsyncMock(return_value=default))
     monkeypatch.setattr(service, "emit", emit)
-    await service.revoke_assignment_role_if_unused(db, actor(), user_id, area=area)
-    if case == "managed":
-        db.delete.assert_awaited_once_with(relation)
+    reviewer = actor()
+    await service.revoke_assignment_role_if_unused(db, reviewer, user_id, area=area)
+    if case == "ended":
+        replace.assert_awaited_once_with(
+            db, user_id, default, assigned_by=reviewer.user_id
+        )
         assert emit.await_args.args[4] == "ROLE_REVOKED"
         assert emit.await_args.kwargs["data"]["role"] == (
             "DZONGKHAG_COORDINATOR" if area else "CLUSTER_COORDINATOR"
         )
     else:
-        db.delete.assert_not_awaited()
+        replace.assert_not_awaited()
         emit.assert_not_awaited()

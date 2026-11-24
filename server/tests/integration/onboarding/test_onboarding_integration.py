@@ -22,6 +22,7 @@ from app.modules.organizations.models import (
     OrganizationType,
 )
 from app.modules.roles.models import Role, UserRole
+from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User
 from app.modules.volunteers.models import VolunteerConsentAction
 from app.seeders.seed_organization_types import seed as seed_types
@@ -471,7 +472,7 @@ async def test_existing_volunteer_becomes_coordinator_without_new_account(workfl
             )
         ).all()
     )
-    assert {"VOLUNTEER", "CLUSTER_COORDINATOR"} <= roles
+    assert roles == {"CLUSTER_COORDINATOR"}
 
 
 async def test_dzongkhag_application_rejects_other_geography_and_grants_scope(workflow):
@@ -558,7 +559,7 @@ async def test_coordinator_role_without_assignment_has_no_scope(workflow):
     await member(w, org["id"])
     row = await consent(w, org["id"])
     role = await w["db"].scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
-    w["db"].add(UserRole(user_id=w["users"]["applicant"], role_id=role.id))
+    await assign_account_role(w["db"], w["users"]["applicant"], role)
     await w["db"].commit()
     assert (
         await call(w, "GET", "/coordinator/volunteer-consents", as_user="applicant")
@@ -634,16 +635,16 @@ async def test_ending_last_assignment_removes_only_assignment_granted_role(workf
         await w["db"].get(UserRole, (user_id, role.id), populate_existing=True) is None
     )
     assert await w["db"].get(OCA, uuid.UUID(first["id"])) is not None
-    volunteer = await w["db"].scalar(select(Role).where(Role.code == "VOLUNTEER"))
-    assert await w["db"].get(UserRole, (user_id, volunteer.id)) is not None
+    user_role = await w["db"].scalar(select(Role).where(Role.code == "USER"))
+    assert await w["db"].get(UserRole, (user_id, user_role.id)) is not None
 
 
-async def test_independent_coordinator_role_survives_assignment_end(workflow):
+async def test_last_assignment_returns_independent_coordinator_to_user(workflow):
     w = workflow
     w["settings"].onboarding_allow_manual_coordinator_assignment = True
     user_id = w["users"]["applicant"]
     role = await w["db"].scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
-    w["db"].add(UserRole(user_id=user_id, role_id=role.id))
+    await assign_account_role(w["db"], user_id, role)
     await w["db"].commit()
     org = await organization(w)
     assigned = await call(
@@ -655,7 +656,9 @@ async def test_independent_coordinator_role_survives_assignment_end(workflow):
         f"/admin/organization-coordinator-assignments/{assigned['id']}/deactivate",
     )
     relation = await w["db"].get(UserRole, (user_id, role.id), populate_existing=True)
-    assert relation is not None and not relation.granted_by_assignment
+    assert relation is None
+    user_role = await w["db"].scalar(select(Role).where(Role.code == "USER"))
+    assert await w["db"].get(UserRole, (user_id, user_role.id)) is not None
 
 
 async def test_area_and_organization_roles_are_removed_independently(workflow):
@@ -835,7 +838,7 @@ async def test_basic_applicant_registration_never_assigns_volunteer_or_coordinat
             )
         ).all()
     )
-    assert codes == {"APPLICANT"}
+    assert codes == {"USER"}
 
 
 async def test_new_workflow_seeders_are_idempotent(workflow):
@@ -847,11 +850,8 @@ async def test_new_workflow_seeders_are_idempotent(workflow):
         == before
         == 6
     )
-    assert {"APPLICANT", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"} <= set(
-        (await w["db"].scalars(select(Role.code))).all()
-    )
-    assert (
-        await w["db"].scalar(select(Role.id).where(Role.code == "COORDINATOR")) != None
+    assert {"ADMIN", "USER", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"} == set(
+        await w["db"].scalars(select(Role.code).where(Role.is_system_role.is_(True)))
     )
 
 
@@ -1243,7 +1243,7 @@ async def test_file_promotion_and_consent_rollback_together(workflow, monkeypatc
     actor = WorkflowActor(
         w["users"]["volunteer"],
         frozenset({"files.view_own"}),
-        frozenset({"VOLUNTEER"}),
+        frozenset({"USER"}),
         True,
     )
     with pytest.raises(RuntimeError, match="Injected audit failure"):

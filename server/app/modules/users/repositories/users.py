@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import SQLColumnExpression, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -9,6 +9,18 @@ from app.modules.organizations.models import Organization, OrganizationMembershi
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.shared import PaginationMeta, PaginationParams, paginate_statement
+from app.shared.responses import paginate_mappings
+
+
+def undeleted_user_exists(
+    user_id: SQLColumnExpression[uuid.UUID | None] | uuid.UUID | None,
+):
+    return (
+        select(User.id)
+        .where(User.id == user_id, User.deleted_at.is_(None))
+        .correlate_except(User)
+        .exists()
+    )
 
 
 async def username_taken(
@@ -103,6 +115,31 @@ async def get_managed_user(
     return await session.scalar(statement)
 
 
+def _managed_user_search(search: str):
+    pattern = (
+        "%"
+        + search.strip()
+        .lower()
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+        + "%"
+    )
+    return or_(
+        func.lower(User.email).like(pattern, escape="\\"),
+        func.lower(UserProfile.full_name).like(pattern, escape="\\"),
+        func.lower(
+            func.concat_ws(
+                " ",
+                UserProfile.first_name,
+                UserProfile.middle_name,
+                UserProfile.last_name,
+            )
+        ).like(pattern, escape="\\"),
+        func.lower(User.username).like(pattern, escape="\\"),
+    )
+
+
 async def list_managed_users(
     session: AsyncSession,
     pagination: PaginationParams,
@@ -124,30 +161,7 @@ async def list_managed_users(
     if search or dzongkhag is not None or organization is not None:
         statement = statement.outerjoin(UserProfile, UserProfile.user_id == User.id)
     if search:
-        pattern = (
-            "%"
-            + search.strip()
-            .lower()
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_")
-            + "%"
-        )
-        statement = statement.where(
-            or_(
-                func.lower(User.email).like(pattern, escape="\\"),
-                func.lower(UserProfile.full_name).like(pattern, escape="\\"),
-                func.lower(
-                    func.concat_ws(
-                        " ",
-                        UserProfile.first_name,
-                        UserProfile.middle_name,
-                        UserProfile.last_name,
-                    )
-                ).like(pattern, escape="\\"),
-                func.lower(User.username).like(pattern, escape="\\"),
-            )
-        )
+        statement = statement.where(_managed_user_search(search))
     if user_status is not None:
         statement = statement.where(User.status == user_status)
     if role_id is not None:
@@ -192,3 +206,32 @@ async def list_managed_users(
         sort_column.desc() if sort_order == "desc" else sort_column.asc(), User.id
     )
     return await paginate_statement(session, statement, pagination)
+
+
+async def list_user_options(
+    session: AsyncSession,
+    pagination: PaginationParams,
+    *,
+    search: str | None,
+    status: UserStatus | None,
+    scoped_location_ids: list[uuid.UUID] | None,
+    include_avatar: bool,
+):
+    name = func.coalesce(func.nullif(UserProfile.full_name, ""), User.username)
+    statement = (
+        select(User.id, name.label("name"))
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .where(User.deleted_at.is_(None))
+        .order_by(User.created_at.desc(), User.id)
+    )
+    if include_avatar:
+        statement = statement.add_columns(
+            UserProfile.profile_image_file_id.label("avatar_file_id")
+        )
+    if scoped_location_ids is not None:
+        statement = statement.where(UserProfile.location_id.in_(scoped_location_ids))
+    if search:
+        statement = statement.where(_managed_user_search(search))
+    if status is not None:
+        statement = statement.where(User.status == status)
+    return await paginate_mappings(session, statement, pagination)

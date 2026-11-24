@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.permissions.catalog import RETIRED_CODES
+from app.modules.permissions.catalog import PERMISSION_GROUPS, effective_permissions
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 
@@ -22,12 +22,12 @@ async def get_user_permission_codes(
             UserRole.user_id == user_id,
             Role.is_active.is_(True),
             Permission.is_active.is_(True),
-            Permission.code.not_in(RETIRED_CODES),
+            Permission.code.in_(PERMISSION_GROUPS),
             (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now),
         )
         .distinct()
     )
-    return set(rows.all())
+    return effective_permissions(set(rows.all()))
 
 
 async def user_has_active_role(

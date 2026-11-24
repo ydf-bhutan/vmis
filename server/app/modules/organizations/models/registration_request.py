@@ -6,7 +6,6 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     String,
-    Text,
     func,
     text,
 )
@@ -39,7 +38,6 @@ class OrganizationRegistrationRequest(
         ForeignKey("countries.id", ondelete="RESTRICT"),
         index=True,
     )
-    legacy_address_text: Mapped[str | None] = mapped_column(Text)
     logo_file_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("files.id", ondelete="RESTRICT"), index=True
     )

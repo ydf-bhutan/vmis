@@ -205,7 +205,7 @@ async function setup(browser, permissions = grants) {
     if (p.endsWith("/onboarding/options"))
       return respond({ membership_requires_verification: false })
     const match = p.match(
-      /^\/api\/v1\/(?:admin\/)?(event-types|skills|occupations|sdgs|gnh-pillars|focus-areas|resource-categories|volunteer-terms|qualifications|organization-types|badge-rules)(?:\/([^/]+))?(\/status|\/deactivate|\/activate)?$/
+      /^\/api\/v1\/(?:admin\/)?(event-types|skills|occupations|sdgs|gnh-pillars|focus-areas|resource-categories|qualifications|organization-types|badge-rules)(?:\/([^/]+))?(\/status|\/deactivate|\/activate)?$/
     )
     if (!match) return respond("Unknown fixture endpoint", 404)
     const [, kind, id, status] = match,
@@ -290,11 +290,6 @@ Object.assign(catalogs, {
     singular: "Resource category",
     plural: "resource categories",
     permission: "resource_categories",
-  },
-  "volunteer-terms": {
-    singular: "Volunteer term",
-    plural: "volunteer terms",
-    permission: "volunteer_terms",
   },
   qualifications: {
     singular: "Qualification",

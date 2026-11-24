@@ -2,13 +2,16 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react"
 import { useAssistant } from "../hooks/use-assistant"
+import type { ShortlistSearch } from "@/features/volunteer-shortlisting/components/find-with-vimo"
 
-function useSessionState() {
-  const assistant = useAssistant()
+function useSessionState(ownerId?: string) {
+  const assistant = useAssistant(ownerId)
   const [motionEnabled, setMotionEnabled] = useState(true)
   const [prompt, setPrompt] = useState("")
   const [resetOpen, setResetOpen] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [shortlistSearch, setShortlistSearch] =
+    useState<ShortlistSearch | null>(null)
   return {
     assistant,
     motionEnabled,
@@ -19,6 +22,8 @@ function useSessionState() {
     setResetOpen,
     copiedId,
     setCopiedId,
+    shortlistSearch,
+    setShortlistSearch,
   }
 }
 
@@ -28,10 +33,12 @@ const SessionContext = createContext<ReturnType<typeof useSessionState> | null>(
 
 export function AssistantSessionProvider({
   children,
+  ownerId,
 }: {
   children: ReactNode
+  ownerId?: string
 }) {
-  const session = useSessionState()
+  const session = useSessionState(ownerId)
   return (
     <SessionContext.Provider value={session}>
       {children}

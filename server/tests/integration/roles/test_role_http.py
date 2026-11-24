@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 from fastapi.testclient import TestClient
@@ -21,6 +22,7 @@ def test_role_endpoint_rejects_unauthorized_and_forbidden() -> None:
         username="user",
         password_hash="unused",
         status=UserStatus.ACTIVE,
+        email_verified_at=datetime.now(UTC),
     )
     session = AsyncMock()
     session.get.return_value = user

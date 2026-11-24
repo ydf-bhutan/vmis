@@ -25,6 +25,13 @@ export const reviewStatuses: ReviewStatus[] = [
   "REJECTED",
   "CANCELLED",
 ]
+export const accountStatusFilterOptions = [
+  { value: "all", label: "All account statuses" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "PENDING", label: "Pending" },
+  { value: "SUSPENDED", label: "Suspended" },
+  { value: "DEACTIVATED", label: "Deactivated" },
+]
 const labels: Record<string, string> = {
   PENDING: "Pending",
   REVISION_REQUIRED: "Changes Requested",

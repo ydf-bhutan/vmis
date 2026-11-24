@@ -1,13 +1,5 @@
-import type { Metadata } from "next"
-import { CoordinatorApplicationPage } from "@/features/registration/components/coordinator-application-page"
+import { redirect } from "next/navigation"
 
-export const metadata: Metadata = {
-  title: "Apply as Dzongkhag Coordinator | Y-VIA",
-  description:
-    "Apply to support local coordinators and youth participation across your Dzongkhag.",
-  robots: { index: false, follow: true },
-}
-
-export default function DzongkhagCoordinatorPage() {
-  return <CoordinatorApplicationPage kind="dzongkhag" />
+export default function CoordinatorSignupRedirect() {
+  redirect("/register?application=dzongkhag")
 }

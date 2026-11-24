@@ -46,6 +46,8 @@ export function RemoteSearchChoice({
   disabled,
   showUserAvatars = false,
   showOrganizationLogos = false,
+  emptyMessage = "No matching results.",
+  resultsHint,
 }: {
   label: string
   placeholder: string
@@ -66,6 +68,8 @@ export function RemoteSearchChoice({
   disabled?: boolean
   showUserAvatars?: boolean
   showOrganizationLogos?: boolean
+  emptyMessage?: string
+  resultsHint?: string
 }) {
   const [open, setOpen] = useState(false)
   const id = useId()
@@ -202,7 +206,7 @@ export function RemoteSearchChoice({
                 </div>
               ) : options.length === 0 ? (
                 <p className="px-3 py-5 text-center text-sm text-muted-foreground">
-                  No matching results.
+                  {emptyMessage}
                 </p>
               ) : (
                 options.map((option) => (
@@ -258,6 +262,11 @@ export function RemoteSearchChoice({
                   className="px-3 py-3 text-center text-sm text-muted-foreground"
                 >
                   Loading more results...
+                </p>
+              )}
+              {!loading && !error && options.length > 0 && resultsHint && (
+                <p className="px-3 py-2 text-xs text-muted-foreground">
+                  {resultsHint}
                 </p>
               )}
             </CommandList>

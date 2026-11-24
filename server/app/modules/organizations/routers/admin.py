@@ -1,7 +1,7 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +23,7 @@ from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import Organization, OrganizationType
 from app.modules.organizations.schemas import (
     OrganizationCreate,
+    OrganizationOption,
     OrganizationResponse,
     OrganizationTypeCreate,
     OrganizationTypeResponse,
@@ -37,6 +38,7 @@ from app.shared import (
     paginate_statement,
     pagination_params,
 )
+from app.shared.responses import paginate_mappings
 
 router = APIRouter(prefix="/api/v1/admin", tags=["organizations (admin)"])
 
@@ -152,6 +154,12 @@ async def deactivate_type(
     return {"data": await service.set_type_active(db, actor, type_id, False)}
 
 
+def _read_scope(actor: WorkflowActor):
+    if "organizations.read" in actor.permissions:
+        return None
+    return managed_organization_scope(actor.user_id)
+
+
 @router.get(
     "/organizations",
     response_model=PaginatedApiResponse[OrganizationResponse],
@@ -170,19 +178,16 @@ async def organizations(
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
-    rows, meta = await repo.organization_list(
-        db,
-        pagination,
+    statement = repo.organization_statement(
         public=False,
-        scope=None
-        if "organizations.read" in actor.permissions
-        else managed_organization_scope(actor.user_id),
+        scope=_read_scope(actor),
         search=search,
         type_id=organization_type_id,
         type_code=organization_type_code,
         location_id=location_id,
         status=status,
     )
+    rows, meta = await paginate_statement(db, statement, pagination)
     return {"data": rows, "meta": meta}
 
 
@@ -200,6 +205,27 @@ async def create(
     files: FileService = Depends(get_file_service),
 ):
     return {"data": await service.create(db, actor, data, files)}
+
+
+@router.get(
+    "/organizations/options",
+    response_model=PaginatedApiResponse[OrganizationOption],
+)
+async def managed_organization_options(
+    response: Response,
+    search: str | None = Query(None, max_length=255),
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("organizations.read", "organizations.read_scoped")
+    ),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    statement = repo.organization_statement(
+        public=False, search=search, status="ACTIVE", scope=_read_scope(actor)
+    ).with_only_columns(Organization.id, Organization.name, Organization.logo_file_id)
+    rows, meta = await paginate_mappings(db, statement, pagination)
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": rows, "meta": meta}
 
 
 @router.get(

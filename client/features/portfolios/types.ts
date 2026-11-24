@@ -1,8 +1,6 @@
 export type ProgrammeProfile = {
   qualification_id: string | null
   qualification: string | null
-  volunteer_term_id: string | null
-  volunteer_term: string | null
   skills: string[]
   education_details: string | null
   motivation: string | null
@@ -21,11 +19,18 @@ export type CompleteProfileInput = {
     phone: string
   }
   participation?: Partial<
-    Omit<ProgrammeProfile, "qualification" | "volunteer_term">
+    Omit<ProgrammeProfile, "qualification">
   >
 }
 
 export type Portfolio = {
+  has_coordinator_contributions?: boolean
+  volunteer_hours?: {
+    verified: string | number
+    pending: string | number
+    coordinator?: string | number
+    combined?: string | number
+  } | null
   approved_records?: ApprovedRecord[]
   profile_records?: ApprovedRecord[]
   account: User

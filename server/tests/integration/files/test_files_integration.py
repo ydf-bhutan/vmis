@@ -23,7 +23,7 @@ from app.modules.files.services.cleanup import FileCleanupService
 from app.modules.files.services.validation import utcnow
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
-from app.seeders.file_permissions import FILE_PERMISSIONS, OWN_FILE_PERMISSIONS
+from app.seeders.file_permissions import OWN_FILE_PERMISSIONS
 from tests.support.files import PDF, PREFIX, complete, initiate, put
 
 
@@ -408,9 +408,10 @@ async def test_seed_file_permissions_idempotent_and_role_scope(files_api, monkey
         second = list((await ctx[1].scalars(select(RolePermission))).all())
         assert len(first) == len(second)
         for role, expected in [
-            ("ADMIN", set(FILE_PERMISSIONS)),
-            ("VOLUNTEER", OWN_FILE_PERMISSIONS),
-            ("COORDINATOR", OWN_FILE_PERMISSIONS),
+            ("ADMIN", {"files.own", "files.admin"}),
+            ("USER", {"files.own"}),
+            ("CLUSTER_COORDINATOR", {"files.own"}),
+            ("DZONGKHAG_COORDINATOR", {"files.own"}),
         ]:
             codes = set(
                 (

@@ -88,9 +88,11 @@ export function useMyEventParticipationSummary() {
   })
 }
 export function useEventSummary() {
+  const { data: user } = useCurrentUser()
   return useQuery({
-    queryKey: eventKeys.summary,
+    queryKey: [...eventKeys.summary, user?.id ?? "signed-out"],
     queryFn: ({ signal }) => getEventSummary(signal),
+    enabled: Boolean(user?.id),
   })
 }
 export function useEvent(id: string) {
@@ -166,17 +168,22 @@ export function useMyEventFeedback(page: number) {
 }
 export function useVolunteerOpportunities(
   view: VolunteerEventView,
-  search: string
+  search: string,
+  participationFormat = "ALL"
 ) {
   const currentUser = useCurrentUser()
   return useInfiniteQuery({
-    queryKey: eventKeys.opportunities(
-      currentUser.data?.id ?? "signed-out",
-      view,
-      search
-    ),
+    queryKey: eventKeys
+      .opportunities(currentUser.data?.id ?? "signed-out", view, search)
+      .concat(participationFormat),
     queryFn: ({ pageParam, signal }) =>
-      getVolunteerOpportunities(search, view, pageParam, signal),
+      getVolunteerOpportunities(
+        search,
+        view,
+        pageParam,
+        signal,
+        participationFormat
+      ),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.meta.has_next ? lastPage.meta.page + 1 : undefined,

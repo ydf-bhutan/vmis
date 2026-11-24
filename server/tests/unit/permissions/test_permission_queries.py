@@ -15,12 +15,12 @@ from app.shared import PaginationParams
 async def test_effective_permission_query_filters_inactive_and_expired_grants():
     db = AsyncMock()
     db.scalars.return_value = SimpleNamespace(
-        all=lambda: ["events.read", "events.read"]
+        all=lambda: ["events.organize"]
     )
 
     codes = await permissions.get_user_permission_codes(db, uuid.uuid4())
 
-    assert codes == {"events.read"}
+    assert codes == {"events.organize", "events.read", "events.create", "events.update"}
     sql = str(db.scalars.call_args.args[0])
     assert "roles.is_active IS true" in sql
     assert "permissions.is_active IS true" in sql

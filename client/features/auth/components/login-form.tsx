@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useLogin } from "@/features/auth/hooks/use-login"
+import { useTurnstile } from "./turnstile"
 import type { VerificationSession } from "@/features/auth/api/auth-api"
 import { EmailVerification } from "@/features/registration/components/email-verification"
 
@@ -31,7 +32,8 @@ function postLoginPath() {
 
 export function LoginForm() {
   const router = useRouter()
-  const login = useLogin()
+  const turnstile = useTurnstile()
+  const login = useLogin(turnstile.getToken)
   const queryClient = useQueryClient()
   const [showPassword, setShowPassword] = useState(false)
   const [validationError, setValidationError] = useState("")
@@ -41,6 +43,7 @@ export function LoginForm() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!turnstile.ready || login.isPending) return
 
     const formData = new FormData(event.currentTarget)
     const email = String(formData.get("email") ?? "").trim()
@@ -176,10 +179,11 @@ export function LoginForm() {
           </p>
         ) : null}
 
+        {turnstile.widget}
         <Button
           type="submit"
           loading={login.isPending}
-          disabled={login.isPending}
+          disabled={login.isPending || !turnstile.ready}
           className="w-full bg-primary-button text-xs font-medium text-primary-button-foreground hover:bg-primary-button-hover"
         >
           {login.isPending ? "Signing in..." : "Login"}
@@ -189,7 +193,7 @@ export function LoginForm() {
       <p className="mt-5 text-center text-xs text-muted-foreground">
         Don&apos;t have an account?{" "}
         <Link
-          href="/register/volunteer"
+          href="/register"
           className="text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           Sign up

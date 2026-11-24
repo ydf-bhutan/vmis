@@ -38,7 +38,7 @@ describe("account registration", () => {
   it.each([
     {
       kind: undefined,
-      endpoint: "/volunteers/register",
+      endpoint: "/auth/register",
       destination: "/dashboard/profile",
     },
     {
@@ -177,7 +177,7 @@ describe("account registration", () => {
 
   it("keeps duplicate-account rejection on signup and provides a separate sign-in link", async () => {
     server.use(
-      http.post(`${origin}/api/v1/volunteers/register`, () =>
+      http.post(`${origin}/api/v1/auth/register`, () =>
         HttpResponse.json(
           { detail: "Email already registered. Sign in to continue." },
           { status: 409 }

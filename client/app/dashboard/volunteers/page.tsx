@@ -5,6 +5,7 @@ export default async function Page({
   searchParams: Promise<{
     organization_id?: string
     organization_name?: string
+    tab?: string
   }>
 }) {
   const params = await searchParams
@@ -12,6 +13,7 @@ export default async function Page({
     <VolunteersPage
       organizationId={params.organization_id}
       organizationName={params.organization_name}
+      showShortlists={params.tab === "shortlists"}
     />
   )
 }

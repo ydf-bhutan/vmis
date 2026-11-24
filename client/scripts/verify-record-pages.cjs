@@ -169,8 +169,7 @@ async function main() {
           return respond({ membership_requires_verification: false })
         if (
           p.endsWith("/organization-types") ||
-          p.endsWith("/public/qualifications") ||
-          p.endsWith("/public/volunteer-terms")
+          p.endsWith("/public/qualifications")
         )
           return respond([])
         if (p.endsWith("/countries"))

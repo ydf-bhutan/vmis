@@ -65,12 +65,10 @@ opens the dashboard. Personal details, location, affiliation and consent are
 completed there using authenticated owner endpoints. Saving a completed step
 persists it for subsequent visits; pending reviews are not missing user actions.
 
-An individual uses one account across roles. Existing Volunteers log in before
-applying as coordinators. `/volunteers/register` retains the existing Volunteer
-registration contract. `/auth/register` creates a basic APPLICANT account for
-coordinator applicants; it grants neither Volunteer nor coordinator privileges.
+Everyone signs up through `/auth/register` and receives the User role. Volunteer
+enrollment and coordinator applications are separate workflows.
 Duplicate normalized email or username returns 409. Existing accounts keep their
-existing roles when a coordinator role is subsequently approved.
+account role until a coordinator appointment is approved.
 
 Registration generates a username when omitted, and the owner may change it through
 `PATCH /me/profile` later. `POST /auth/login` requires verified email and returns an access JWT in `data.access_token`. Refresh remains in
@@ -150,6 +148,8 @@ Lists omit guardian details. Scoped Volunteer directory lists omit contact detai
 and guardian data; detail is permitted only within organization/area assignment
 scope or with `volunteers.read_all`. Consent detail/document endpoints additionally
 use the stricter consent-specific review scope.
+
+Volunteer directory queries support `search` (name, username or email), `account_status`, `organization_id`, `country_id` and `location_id` before pagination. Country and location refer to the current address; a location includes its descendants. Existing volunteer scope still applies to every result, and a scoped reviewer cannot select an Organization / Institution outside their managed scope. Coordinator directory queries support `account_status` alongside the existing assignment type, assignment state, target and search filters. No additional personal fields are returned by these filters.
 
 `GET /me/volunteer-eligibility` computes future participation eligibility from:
 

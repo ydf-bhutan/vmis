@@ -30,12 +30,6 @@ export async function updateMyProfile(input: PersonalProfileInput) {
     body: JSON.stringify(input),
   })
 }
-export async function updateMyVolunteerTerm(volunteerTermId: string | null) {
-  return authenticatedApiRequest("/api/v1/me/volunteer-profile", {
-    method: "PATCH",
-    body: JSON.stringify({ volunteer_term_id: volunteerTermId }),
-  })
-}
 export async function changeMyPassword(
   currentPassword: string,
   newPassword: string

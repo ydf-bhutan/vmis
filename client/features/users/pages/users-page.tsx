@@ -271,7 +271,7 @@ export function UsersPage() {
                     <TableCell className="px-3 py-2.5">
                       <Link
                         href={`/dashboard/users/${user.id}`}
-                        className="flex min-w-0 items-center gap-2 hover:underline"
+                        className="flex min-w-0 items-center gap-2 hover:text-primary-text"
                       >
                         <ReviewAvatar
                           name={user.fullName}

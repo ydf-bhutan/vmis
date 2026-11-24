@@ -75,8 +75,7 @@ beforeEach(() => {
     http.get(`${origin}/onboarding/options`, () =>
       HttpResponse.json({ data: {} })
     ),
-    http.get(`${origin}/public/qualifications`, () => HttpResponse.json(paged)),
-    http.get(`${origin}/public/volunteer-terms`, () => HttpResponse.json(paged))
+    http.get(`${origin}/public/qualifications`, () => HttpResponse.json(paged))
   )
 })
 

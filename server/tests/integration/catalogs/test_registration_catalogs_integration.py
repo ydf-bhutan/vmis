@@ -10,7 +10,6 @@ from app.modules.locations.models import Country, Location, LocationType
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import UserProfile
-from app.modules.volunteer_terms.models import VolunteerTerm
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
@@ -92,50 +91,6 @@ async def test_qualifications_require_permission_and_public_list_is_active_only(
         as_user="volunteer",
         expected=422,
     )
-
-
-async def test_volunteer_terms_are_active_catalog_ids_and_labels_follow_admin_edits(
-    workflow,
-):
-    w = workflow
-    term = VolunteerTerm(name="QA managed duration", duration_years=2)
-    inactive = VolunteerTerm(
-        name="QA inactive duration", duration_years=1, is_active=False
-    )
-    w["db"].add_all([term, inactive])
-    await w["db"].commit()
-    public = await flows.call(
-        w, "GET", "/public/volunteer-terms?page_size=100", as_user="anonymous"
-    )
-    assert str(term.id) in {item["id"] for item in public}
-    assert str(inactive.id) not in {item["id"] for item in public}
-    profile = await flows.call(
-        w,
-        "PATCH",
-        "/me/volunteer-profile",
-        {"volunteer_term_id": str(term.id)},
-        as_user="volunteer",
-    )
-    assert profile["volunteer_term_id"] == str(term.id)
-    for payload in [
-        {"volunteer_term_id": str(inactive.id)},
-        {"volunteer_term_id": str(uuid.uuid4())},
-        {"volunteer_term": "Invented duration"},
-        {"volunteer_term_id": str(term.id), "volunteer_term": "Wrong name"},
-    ]:
-        await flows.call(
-            w,
-            "PATCH",
-            "/me/volunteer-profile",
-            payload,
-            as_user="volunteer",
-            expected=422,
-        )
-    term.name = "QA renamed managed duration"
-    await w["db"].commit()
-    assert (await flows.call(w, "GET", "/me/volunteer-profile", as_user="volunteer"))[
-        "volunteer_term"
-    ] == term.name
 
 
 async def test_country_switch_clears_geography_and_rejects_country_location_mismatch(

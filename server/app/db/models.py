@@ -20,7 +20,6 @@ def register_models() -> None:
         "volunteer_shortlists",
         "portfolios",
         "portfolio_records",
-        "volunteer_terms",
         "coordinators",
         "public_coordinators",
         "onboarding",

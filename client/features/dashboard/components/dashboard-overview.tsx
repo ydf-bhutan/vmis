@@ -1,0 +1,503 @@
+"use client"
+
+import Link from "next/link"
+import {
+  ArrowUpRight,
+  CalendarDays,
+  ClipboardList,
+  Compass,
+  History,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react"
+import type { ReactNode } from "react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Progress } from "@/components/ui/progress"
+import { useApplications } from "@/features/coordinators/hooks/use-coordinators"
+import {
+  useEventSummary,
+  useMyEventParticipation,
+  useMyEventParticipationSummary,
+  useVolunteerOpportunities,
+} from "@/features/events/hooks/use-events"
+import { formatEventDate } from "@/features/events/lib/event-time"
+import { useMemberships } from "@/features/organization-memberships/hooks/use-memberships"
+import { useOrganizationRequests } from "@/features/organization-requests/hooks/use-organization-requests"
+import { useConsents } from "@/features/volunteer-consents/hooks/use-volunteer-consents"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { useMyServiceHours } from "@/features/service-hours/hooks"
+import type { PaginationMeta } from "@/lib/api/types"
+
+export function DashboardLink({
+  href,
+  children,
+}: {
+  href: string
+  children: ReactNode
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      nativeButton={false}
+      role="link"
+      render={<Link href={href} />}
+    >
+      {children}
+      <ArrowUpRight aria-hidden="true" />
+    </Button>
+  )
+}
+
+export function DashboardPanel({
+  title,
+  icon: Icon,
+  action,
+  children,
+}: {
+  title: string
+  icon: LucideIcon
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <Card className="min-w-0">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle>
+          <h2 className="flex items-center gap-2">
+            <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
+            {title}
+          </h2>
+        </CardTitle>
+        {action}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  )
+}
+
+type QueryStatus = {
+  isPending: boolean
+  isError: boolean
+  refetch: () => Promise<unknown>
+}
+
+function DashboardData({
+  query,
+  children,
+}: {
+  query: QueryStatus
+  children: ReactNode
+}) {
+  if (query.isError)
+    return (
+      <div
+        className="flex flex-wrap items-center gap-2 text-muted-foreground"
+        role="alert"
+      >
+        Could not load this information.
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void query.refetch()}
+        >
+          Try again
+        </Button>
+      </div>
+    )
+  if (query.isPending)
+    return (
+      <Skeleton
+        role="status"
+        aria-label="Loading dashboard data"
+        className="h-16 w-full"
+      />
+    )
+  return children
+}
+
+function Metrics({ items }: { items: { label: string; value: number }[] }) {
+  return (
+    <dl className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col">
+      {items.map(({ label, value }) => (
+        <div
+          key={label}
+          className="flex flex-col-reverse gap-1 rounded-lg bg-muted/50 p-3"
+        >
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="text-2xl font-semibold tabular-nums">
+            {value.toLocaleString()}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function ManagedEvents() {
+  const query = useEventSummary()
+  const data = query.data
+  return (
+    <section
+      className="min-w-0 space-y-4"
+      aria-labelledby="event-operations-heading"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2
+          id="event-operations-heading"
+          className="flex items-center gap-2 font-semibold"
+        >
+          <CalendarDays
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+          Event operations
+        </h2>
+        <DashboardLink href="/dashboard/events">Manage events</DashboardLink>
+      </div>
+      <DashboardData query={query}>
+        {data && (
+          <dl className="grid gap-4 sm:grid-cols-3">
+            {[
+              { label: "Open events", value: data.open },
+              {
+                label: "Events awaiting approval",
+                value: data.awaiting_approval,
+              },
+              {
+                label: "Attendance records to review",
+                value: data.attendance_to_review,
+              },
+            ].map(({ label, value }) => (
+              <Card key={label} className="min-w-0">
+                <CardContent>
+                  <dt className="text-sm text-muted-foreground">{label}</dt>
+                  <dd className="mt-2 text-2xl font-semibold tabular-nums">
+                    {value.toLocaleString()}
+                  </dd>
+                </CardContent>
+              </Card>
+            ))}
+          </dl>
+        )}
+      </DashboardData>
+    </section>
+  )
+}
+
+const pending = { status: "PENDING", page: 1, page_size: 1 }
+
+function ReviewRow({
+  label,
+  href,
+  query,
+}: {
+  label: string
+  href: string
+  query: QueryStatus & { data?: { meta: PaginationMeta } }
+}) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+      <Link
+        href={href}
+        className="inline-flex items-center gap-2 font-medium underline-offset-4 hover:text-primary-text"
+      >
+        {label}
+        <ArrowUpRight
+          className="size-3.5 text-muted-foreground"
+          aria-hidden="true"
+        />
+      </Link>
+      {query.isPending ? (
+        <Skeleton
+          role="status"
+          aria-label={`Loading ${label}`}
+          className="h-5 w-10"
+        />
+      ) : query.isError ? (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Retry ${label}`}
+          onClick={() => void query.refetch()}
+        >
+          Retry
+        </Button>
+      ) : (
+        <span className="text-sm text-muted-foreground tabular-nums">
+          {query.data?.meta.total_items == null
+            ? "Count unavailable"
+            : `${query.data.meta.total_items.toLocaleString()} pending`}
+        </span>
+      )}
+    </li>
+  )
+}
+
+function ApplicationReviews() {
+  const query = useApplications(pending)
+  return (
+    <ReviewRow
+      label="Coordinator Applications"
+      href="/dashboard/coordinator-applications"
+      query={query}
+    />
+  )
+}
+
+function OrganizationReviews() {
+  const query = useOrganizationRequests(pending)
+  return (
+    <ReviewRow
+      label="Organization / Institution Requests"
+      href="/dashboard/organization-requests"
+      query={query}
+    />
+  )
+}
+
+function MembershipReviews() {
+  const query = useMemberships(pending)
+  return (
+    <ReviewRow
+      label="Membership Requests"
+      href="/dashboard/organization-memberships"
+      query={query}
+    />
+  )
+}
+
+function ConsentReviews({ global }: { global: boolean }) {
+  const query = useConsents(global ? "admin" : "coordinator", pending)
+  return (
+    <ReviewRow
+      label="Consent Verification"
+      href="/dashboard/volunteer-consents"
+      query={query}
+    />
+  )
+}
+
+export function ReviewQueues({
+  membershipReview,
+}: {
+  membershipReview: boolean
+}) {
+  const { can } = usePermissions()
+  const applications = can("coordinators.applications.read_all")
+  const organizations = can(
+    ["organizations.requests.read_all", "organizations.requests.read_scoped"],
+    "any"
+  )
+  const memberships =
+    membershipReview && can("organizations.memberships.read_scoped")
+  const globalConsent = can("volunteers.consents.read_all")
+  const consents = globalConsent || can("volunteers.consents.read_scoped")
+  if (!applications && !organizations && !memberships && !consents) return null
+
+  return (
+    <DashboardPanel title="Pending reviews" icon={ClipboardList}>
+      <ul className="divide-y">
+        {applications && <ApplicationReviews />}
+        {organizations && <OrganizationReviews />}
+        {memberships && <MembershipReviews />}
+        {consents && <ConsentReviews global={globalConsent} />}
+      </ul>
+    </DashboardPanel>
+  )
+}
+
+export function UpcomingParticipation() {
+  const schedule = useMyEventParticipation("UPCOMING", "", 1, 3)
+  const summary = useMyEventParticipationSummary()
+  const events = schedule.data?.data ?? []
+  const attendance = summary.data?.data.attendance_days_awaiting_confirmation
+
+  return (
+    <DashboardPanel
+      title="Your upcoming events"
+      icon={CalendarDays}
+      action={
+        <DashboardLink href="/dashboard/my-participation">
+          My participation
+        </DashboardLink>
+      }
+    >
+      <DashboardData query={schedule}>
+        {events.length ? (
+          <ul className="divide-y">
+            {events.map((event) => (
+              <li key={event.event_id} className="py-2.5 first:pt-0 last:pb-0">
+                <Link
+                  className="font-medium break-words underline-offset-4 hover:text-primary-text"
+                  href={`/dashboard/volunteer-events/${event.event_id}`}
+                >
+                  {event.event_title}
+                </Link>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatEventDate(event.event_start_at, event.timezone_name)}
+                  {event.venue_name && ` · ${event.venue_name}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-muted-foreground">
+              You have no upcoming registrations.
+            </p>
+          </div>
+        )}
+      </DashboardData>
+      {!summary.isError && attendance != null && attendance > 0 && (
+        <p className="mt-3 border-t pt-3 text-sm text-muted-foreground">
+          {attendance} attendance{" "}
+          {attendance === 1 ? "day awaits" : "days await"} confirmation.
+        </p>
+      )}
+    </DashboardPanel>
+  )
+}
+
+export function ServiceHours() {
+  const query = useMyServiceHours()
+  const data = query.data
+  const milestone = data?.milestones.find(
+    (item) => Number(item.remaining_hours) > 0
+  )
+  return (
+    <DashboardPanel
+      title="Service hours"
+      icon={Trophy}
+      action={
+        <DashboardLink href="/dashboard/volunteer-progress">
+          View progress
+        </DashboardLink>
+      }
+    >
+      <DashboardData query={query}>
+        {data && (
+          <Metrics
+            items={[
+              {
+                label: "Verified participation hours",
+                value: Number(data.verified_hours),
+              },
+              ...(data.coordinator_hours === undefined
+                ? []
+                : [
+                    {
+                      label: "Verified coordinator hours",
+                      value: Number(data.coordinator_hours),
+                    },
+                    {
+                      label: "Combined verified hours",
+                      value: Number(data.combined_hours ?? data.verified_hours),
+                    },
+                  ]),
+              {
+                label: "Participation hours pending review",
+                value: Number(data.pending_hours),
+              },
+            ]}
+          />
+        )}
+        {milestone && (
+          <div className="mt-4 space-y-2 border-t pt-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-1">
+              <p className="font-medium">{milestone.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {Number(milestone.remaining_hours).toLocaleString()} more hours
+                to reach this milestone
+              </p>
+            </div>
+            <Progress
+              aria-label={`Progress toward ${milestone.name}`}
+              value={Number(milestone.progress_percent)}
+            />
+          </div>
+        )}
+      </DashboardData>
+    </DashboardPanel>
+  )
+}
+
+export function VolunteerOpportunities() {
+  const query = useVolunteerOpportunities("ALL", "")
+  const events = (query.data?.pages[0]?.data ?? [])
+    .filter(
+      (event) =>
+        event.status === "OPEN" &&
+        event.audience_matches &&
+        !event.current_user_registered
+    )
+    .slice(0, 3)
+
+  return (
+    <DashboardPanel
+      title="Open volunteer opportunities"
+      icon={Compass}
+      action={
+        <DashboardLink href="/dashboard/volunteer-events">
+          Explore events
+        </DashboardLink>
+      }
+    >
+      <DashboardData query={query}>
+        {events.length ? (
+          <ul className="divide-y">
+            {events.map((event) => (
+              <li key={event.id} className="py-3 first:pt-0 last:pb-0">
+                <p className="text-xs text-muted-foreground">
+                  {event.event_type_name}
+                </p>
+                <Link
+                  href={`/dashboard/volunteer-events/${event.id}`}
+                  className="mt-0.5 block font-medium underline-offset-4 hover:text-primary-text"
+                >
+                  {event.title}
+                </Link>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatEventDate(event.start_at, event.timezone_name)}
+                  {event.venue_name && ` \u00b7 ${event.venue_name}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">
+            No open opportunities to highlight right now.
+          </p>
+        )}
+      </DashboardData>
+    </DashboardPanel>
+  )
+}
+
+export function RecentParticipation() {
+  const query = useMyEventParticipation("COMPLETED", "", 1, 3)
+  const events = query.data?.data ?? []
+  if (query.isError || !events.length) return null
+
+  return (
+    <DashboardPanel title="Recent participation" icon={History}>
+      <ul className="divide-y">
+        {events.map((event) => (
+          <li key={event.event_id} className="py-2.5 first:pt-0 last:pb-0">
+            <Link
+              href={`/dashboard/volunteer-events/${event.event_id}`}
+              className="font-medium underline-offset-4 hover:text-primary-text"
+            >
+              {event.event_title}
+            </Link>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {formatEventDate(event.event_start_at, event.timezone_name)}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </DashboardPanel>
+  )
+}

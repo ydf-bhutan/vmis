@@ -7,8 +7,7 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.modules.auth.services.security import create_access_token
-from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission, UserRole
+from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.schemas import VolunteerRegister
 from app.modules.users.services import volunteers
@@ -19,17 +18,7 @@ PATH = "/api/v1/me/account/username-availability"
 
 @pytest_asyncio.fixture
 async def identities(db_session):
-    role = Role(
-        code=f"USERNAME_{uuid.uuid4().hex}", name=f"Username editor {uuid.uuid4()}"
-    )
-    permission = await db_session.scalar(
-        select(Permission).where(Permission.code == "profile.update")
-    )
-    if permission is None:
-        permission = Permission(
-            code="profile.update", name="Edit profile", module="profile"
-        )
-        db_session.add(permission)
+    role = await db_session.scalar(select(Role).where(Role.code == "USER"))
     users = [
         User(
             email=f"{uuid.uuid4().hex}@example.com",
@@ -40,9 +29,8 @@ async def identities(db_session):
         )
         for _ in range(2)
     ]
-    db_session.add_all([role, *users])
+    db_session.add_all(users)
     await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
     for user in users:
         db_session.add(UserRole(user_id=user.id, role_id=role.id))
         db_session.add(UserProfile(user_id=user.id, first_name="Pema"))
@@ -157,12 +145,6 @@ async def test_registration_recovers_from_a_real_generated_username_conflict(
     from unittest.mock import Mock
 
     owner, _ = identities
-    role_code = "APPLICANT" if applicant else "VOLUNTEER"
-    role = await db_session.scalar(select(Role).where(Role.code == role_code))
-    if role is None:
-        role = Role(code=role_code, name=role_code.title())
-        db_session.add(role)
-        await db_session.commit()
     expected = "pema.dorji." + uuid.uuid4().hex[:12]
     generator = Mock(side_effect=[owner.username, expected])
     monkeypatch.setattr(volunteers, "generated_username", generator)

@@ -123,6 +123,9 @@ class Event(IdentityTimestamps, Base):
     gnh_pillar_links: Mapped[list["EventGnhPillar"]] = relationship(
         back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
+    audience_user_links: Mapped[list["EventAudienceUser"]] = relationship(
+        cascade="all, delete-orphan"
+    )
     organization_links: Mapped[list["EventOrganization"]] = relationship(
         back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -275,6 +278,17 @@ class EventGnhPillar(Base):
     )
     event: Mapped[Event] = relationship(back_populates="gnh_pillar_links")
     gnh_pillar: Mapped["GnhPillar"] = relationship()
+
+
+class EventAudienceUser(Base):
+    __tablename__ = "event_audience_users"
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    user: Mapped["User"] = relationship()
 
 
 class EventOrganization(Base):

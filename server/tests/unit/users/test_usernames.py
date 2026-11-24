@@ -52,7 +52,7 @@ async def test_generated_collision_is_retried_without_rehashing_or_partial_accou
     monkeypatch.setattr(volunteers, "find_duplicate", AsyncMock(return_value=None))
     monkeypatch.setattr(
         volunteers,
-        "get_volunteer_role",
+        "get_default_role",
         AsyncMock(return_value=SimpleNamespace(id=uuid.uuid4())),
     )
     monkeypatch.setattr(
@@ -67,7 +67,7 @@ async def test_generated_collision_is_retried_without_rehashing_or_partial_accou
         user.id = uuid.uuid4()
 
     db.add.side_effect = persisted
-    result = await volunteers.register_volunteer(
+    result = await volunteers.register_applicant(
         db,
         VolunteerRegister(
             email="new@example.com",
@@ -90,14 +90,14 @@ async def test_explicit_username_collision_is_not_silently_renamed(monkeypatch):
     monkeypatch.setattr(volunteers, "find_duplicate", AsyncMock(return_value=None))
     monkeypatch.setattr(
         volunteers,
-        "get_volunteer_role",
+        "get_default_role",
         AsyncMock(return_value=SimpleNamespace(id=uuid.uuid4())),
     )
     monkeypatch.setattr(
         volunteers, "hash_password", Mock(return_value="synthetic-hash")
     )
     with pytest.raises(HTTPException) as error:
-        await volunteers.register_volunteer(
+        await volunteers.register_applicant(
             db,
             VolunteerRegister(
                 email="new@example.com",

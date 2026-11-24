@@ -132,8 +132,6 @@ async def save(
         ):
             raise HTTPException(422, "Organization logo reference does not match draft")
         values = data.data.model_dump()
-        if "legacyOrganizationAddress" in row.data:
-            values["legacyOrganizationAddress"] = row.data["legacyOrganizationAddress"]
         validate_draft_size(values)
         row.data = values
         row.step = data.step

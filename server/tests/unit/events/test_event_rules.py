@@ -86,6 +86,7 @@ def test_schedule_offsets_must_match_the_declared_event_time_zone():
             "visibility_scope": "RESTRICTED",
             "organization_links": [],
             "dzongkhag_links": [],
+            "audience_user_links": [],
         },
         {"venue_name": None, "address": None},
     ],

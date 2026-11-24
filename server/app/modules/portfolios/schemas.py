@@ -1,5 +1,6 @@
 import uuid
 from datetime import date
+from decimal import Decimal
 from typing import ClassVar, Literal
 
 from pydantic import Field, field_validator
@@ -38,7 +39,16 @@ class ProfileOrganizationSetup(Input):
     pending_request_name: str | None = None
 
 
+class PortfolioVolunteerHours(Input):
+    verified: Decimal
+    pending: Decimal
+    coordinator: Decimal
+    combined: Decimal
+
+
 class PortfolioRead(Input):
+    volunteer_hours: PortfolioVolunteerHours | None = None
+    has_coordinator_contributions: bool = False
     approved_records: list[ApprovedRecord] = Field(default_factory=list)
     profile_records: list[ApprovedRecord] = Field(default_factory=list)
     account: CurrentUserRead

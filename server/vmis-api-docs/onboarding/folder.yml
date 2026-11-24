@@ -64,12 +64,10 @@ docs:
 
     ## Accounts and email verification
 
-    An individual uses one account across roles. Existing Volunteers log in before
-    applying as coordinators. `/volunteers/register` retains the existing Volunteer
-    registration contract. `/auth/register` creates a basic APPLICANT account for
-    coordinator applicants; it grants neither Volunteer nor coordinator privileges.
+    Everyone signs up through `/auth/register` and receives the User role. Volunteer
+    enrollment and coordinator applications are separate workflows.
     Duplicate normalized email or username returns 409. Existing accounts keep their
-    existing roles when a coordinator role is subsequently approved.
+    account role until a coordinator appointment is approved.
 
     `POST /auth/login` returns an access JWT in `data.access_token`. Refresh remains in
     the HttpOnly `vmis_refresh` cookie. Send the configured trusted `Origin` header on

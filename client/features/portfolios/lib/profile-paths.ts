@@ -1,3 +1,5 @@
+export const volunteerSetupPath = "/dashboard/profile/complete?flow=volunteer"
+
 export type ProfileApplication = "cluster" | "dzongkhag"
 export type ProfileView =
   | "overview"
@@ -9,6 +11,13 @@ export type ProfileView =
   | "identity"
   | "photo"
   | "participation"
+
+export function coordinatorDetailsHref(
+  kind: ProfileApplication,
+  hasFirstName: boolean
+) {
+  return profileHref(hasFirstName ? "personal" : "identity", kind)
+}
 
 export const profilePaths = {
   overview: "/dashboard/profile",

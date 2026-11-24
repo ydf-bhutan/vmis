@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.onboarding.services.common import active_roles
+from app.modules.locations.models import Country
 from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.volunteers.repositories import current_consent
@@ -37,7 +37,7 @@ async def calculate(
     settings = await effective_settings(db, settings)
     user = await db.get(User, user_id)
     profile = await db.get(UserProfile, user_id)
-    roles = await active_roles(db, user_id)
+    enrolled = bool(user and user.volunteer_enrolled_at)
     consent = await current_consent(db, user_id)
     membership = await db.scalar(
         select(OrganizationMembership)
@@ -61,20 +61,29 @@ async def calculate(
         if profile and profile.date_of_birth
         else None
     )
-    needed = "VOLUNTEER" in roles and requires_consent(settings, age)
+    needed = enrolled and requires_consent(settings, age)
     active = bool(user and user.status == UserStatus.ACTIVE)
     email = bool(user and user.email_verified_at)
+    nationality = (
+        await db.get(Country, profile.nationality_country_id)
+        if profile and profile.nationality_country_id
+        else None
+    )
     complete = bool(
         profile
         and profile.first_name
         and profile.date_of_birth
-        and profile.nationality_country_id
+        and profile.gender
+        and profile.phone
+        and nationality
+        and nationality.is_active
+        and (nationality.iso2 != "BT" or profile.cid_status in {"HAS_CID", "NO_CID"})
     )
     reasons = []
     for condition, reason in [
         (active, "ACCOUNT_NOT_ACTIVE"),
         (email, "EMAIL_NOT_VERIFIED"),
-        ("VOLUNTEER" in roles, "VOLUNTEER_ROLE_NOT_ASSIGNED"),
+        (enrolled, "VOLUNTEER_ROLE_NOT_ASSIGNED"),
         (complete, "PROFILE_INCOMPLETE"),
     ]:
         if not condition:
@@ -88,7 +97,7 @@ async def calculate(
     return VolunteerEligibility(
         account_active=active,
         email_verified=email,
-        volunteer_role="VOLUNTEER" in roles,
+        volunteer_role=enrolled,
         profile_complete=complete,
         age=age,
         organization_membership_status=membership.status if membership else None,

@@ -7,7 +7,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 from app.modules.portfolio_records.models import PortfolioRecord
 from app.modules.qualifications.models.qualification import Qualification
-from app.modules.volunteer_terms.models.volunteer_term import VolunteerTerm
 from app.shared.workflow_models import IdentityTimestamps
 
 
@@ -18,9 +17,6 @@ class UserPortfolio(IdentityTimestamps, Base):
     )
     qualification_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("qualifications.id", ondelete="RESTRICT"), index=True
-    )
-    volunteer_term_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("volunteer_terms.id", ondelete="RESTRICT"), index=True
     )
     profile_skill_records: Mapped[list[PortfolioRecord]] = relationship(
         primaryjoin="and_(UserPortfolio.user_id == foreign(PortfolioRecord.user_id), PortfolioRecord.kind == 'SKILL', PortfolioRecord.status.in_(['APPROVED', 'PUBLISHED']))",
@@ -36,13 +32,7 @@ class UserPortfolio(IdentityTimestamps, Base):
 
     education_details: Mapped[str | None] = mapped_column(Text)
     motivation: Mapped[str | None] = mapped_column(Text)
-    term: Mapped[VolunteerTerm | None] = relationship(lazy="selectin")
     qualification_record: Mapped[Qualification | None] = relationship(lazy="selectin")
-
-    @property
-    def volunteer_term(self) -> str | None:
-        term = self.__dict__.get("term")
-        return term.name if term else None
 
     @property
     def qualification(self) -> str | None:

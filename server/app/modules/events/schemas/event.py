@@ -163,6 +163,7 @@ class EventDraftInput(BaseModel):
         None
     )
     visibility_scope: Literal["ALL_VOLUNTEERS", "RESTRICTED"] = "ALL_VOLUNTEERS"
+    audience_user_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
     organization_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
     dzongkhag_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
     skill_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
@@ -401,6 +402,7 @@ class EventWithdrawalInput(BaseModel):
 class EventCatalogItem(BaseModel):
     id: uuid.UUID
     name: str
+    logo_file_id: uuid.UUID | None = None
 
 
 class EventEditorOptions(BaseModel):
@@ -456,6 +458,7 @@ class EventRead(BaseModel):
     allowance_amount: Decimal | None
     allowance_payment_basis: str | None
     visibility_scope: str
+    audience_users: list[EventCatalogItem] = Field(default_factory=list)
     audience_organizations: list[EventCatalogItem]
     audience_dzongkhags: list[EventCatalogItem]
     status: str
@@ -492,6 +495,9 @@ class EventSummary(BaseModel):
 
 
 class EventSubmissionPolicy(BaseModel):
+    restricted: bool = False
+    organizations: list[EventCatalogItem] = Field(default_factory=list)
+    dzongkhags: list[EventCatalogItem] = Field(default_factory=list)
     submission_mode: Literal["APPROVAL_REQUIRED", "DIRECT_PUBLISH"]
 
 
@@ -698,6 +704,12 @@ class EventFeedbackRead(BaseModel):
     relevance_rating: int | None
     safety_rating: int | None
     custom_answers: dict[str, Any] = Field(default_factory=dict)
+    submitted_at: datetime
+
+
+class EventFeedbackAnswerRead(BaseModel):
+    id: uuid.UUID
+    answer: str
     submitted_at: datetime
 
 

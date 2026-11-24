@@ -21,7 +21,7 @@ from fastapi import (
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.modules.events import repositories as repo
 from app.modules.events.models import (
@@ -72,7 +72,7 @@ from app.modules.events.schemas import (
     EventWithdrawalInput,
     PublicCertificateVerificationRead,
 )
-from app.modules.events.schemas.event import EventEditorOptions
+from app.modules.events.schemas.event import EventEditorOptions, EventFeedbackAnswerRead
 from app.modules.events.services import certificate_issuance
 from app.modules.events.services import events as service
 from app.modules.events.services.certificate_document import fill_certificate_docx
@@ -127,9 +127,13 @@ async def _certificate_layout_assets(
         for element in layout.elements
         if element.type == "image" and element.file_id is not None
     }
+    if not asset_ids:
+        return {}
+    rows = await session.scalars(select(File).where(File.id.in_(asset_ids)))
+    files_by_id = {row.id: row for row in rows}
     assets: dict[str, str] = {}
     for file_id in asset_ids:
-        file = await session.get(File, file_id)
+        file = files_by_id.get(file_id)
         if (
             file is None
             or file.status != FileStatus.READY
@@ -496,22 +500,69 @@ async def event_feedback_summary(
     )
 
 
+@router.get(
+    "/{event_id}/feedback/answers",
+    response_model=PaginatedApiResponse[EventFeedbackAnswerRead],
+)
+async def event_feedback_answers(
+    event_id: uuid.UUID,
+    response: Response,
+    question_id: uuid.UUID,
+    search: str | None = Query(default=None, max_length=255),
+    sort_by: Literal["newest", "oldest"] = "newest",
+    pagination: PaginationParams = Depends(pagination_params),
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    rows, meta = await service.list_event_feedback_answers(
+        session,
+        event_id,
+        actor.id,
+        pagination,
+        question_id=question_id,
+        search=search,
+        sort_by=sort_by,
+    )
+    return {"data": rows, "meta": meta}
+
+
 @router.get("/{event_id}/feedback/export")
 async def export_event_feedback(
     event_id: uuid.UUID,
+    file_format: Literal["csv", "xlsx"] = Query(default="csv", alias="format"),
+    view: Literal["summary", "question", "individual"] = "individual",
+    question_id: uuid.UUID | None = None,
+    search: str | None = Query(default=None, max_length=255),
+    rating: int | None = Query(default=None, ge=1, le=10),
+    has_comment: bool = False,
+    sort_by: Literal["newest", "oldest", "lowest_rating", "highest_rating"] = "newest",
     actor: User = Depends(require_permission("events.read")),
     session: AsyncSession = Depends(get_db),
 ) -> Response:
-    event_title, csv_content = await service.export_event_feedback_csv(
-        session, event_id, actor.id
+    event_title, content = await service.export_event_feedback(
+        session,
+        event_id,
+        actor.id,
+        file_format=file_format,
+        view=view,
+        question_id=question_id,
+        search=search,
+        rating=rating,
+        has_comment=has_comment,
+        sort_by=sort_by,
     )
     return Response(
-        content=csv_content,
-        media_type="text/csv; charset=utf-8",
+        content=content,
+        media_type="text/csv; charset=utf-8"
+        if file_format == "csv"
+        else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
             "Cache-Control": "no-store",
             "Content-Disposition": _event_export_content_disposition(
-                event_title, "Feedback responses", "csv"
+                event_title,
+                "Feedback responses" if view == "individual" else f"Feedback {view}",
+                file_format,
             ),
         },
     )
@@ -555,7 +606,7 @@ async def event_feedback(
     session: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
     search: str | None = Query(default=None, max_length=255),
-    rating: int | None = Query(default=None, ge=1, le=5),
+    rating: int | None = Query(default=None, ge=1, le=10),
     has_comment: bool = Query(default=False),
     sort_by: Literal["newest", "oldest", "lowest_rating", "highest_rating"] = Query(
         default="newest"
@@ -677,10 +728,16 @@ async def saved_volunteer_events(
     session: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
     search: str | None = Query(default=None, max_length=255),
+    participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"] | None = None,
 ) -> PaginatedApiResponse[EventOpportunityRead]:
     response.headers["Cache-Control"] = "no-store"
     data, meta = await service.list_volunteer_opportunities(
-        session, actor.id, pagination, search, saved_only=True
+        session,
+        actor.id,
+        pagination,
+        search,
+        saved_only=True,
+        participation_format=participation_format,
     )
     return PaginatedApiResponse(
         message="Saved volunteer events retrieved successfully",
@@ -696,6 +753,7 @@ async def volunteer_event_opportunities(
     session: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
     search: str | None = Query(default=None, max_length=255),
+    participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"] | None = None,
     audience: Literal["ALL", "DESIGNATED", "ORGANIZATION"] = Query(default="ALL"),
 ) -> PaginatedApiResponse[EventOpportunityRead]:
     response.headers["Cache-Control"] = "no-store"
@@ -705,6 +763,7 @@ async def volunteer_event_opportunities(
         pagination,
         search,
         audience=audience,
+        participation_format=participation_format,
     )
     return PaginatedApiResponse(
         message="Event opportunities retrieved successfully",
@@ -747,11 +806,14 @@ async def register_for_event(
     response: Response,
     actor: User = Depends(require_permission("registrations.create")),
     session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> ApiResponse[EventRegistrationResult]:
     response.headers["Cache-Control"] = "no-store"
     return ApiResponse(
         message="Registered for event successfully",
-        data=await service.register_for_event(session, event_id, actor.id),
+        data=await service.register_for_event(
+            session, event_id, actor.id, settings=settings
+        ),
     )
 
 
@@ -1043,35 +1105,29 @@ async def list_session_attendance_attachments(
     service.require_event_visible(
         event, actor.id, is_admin=is_admin, can_review=can_review
     )
-    rows = list(
-        (
-            await session.scalars(
-                select(EventSessionFile)
-                .where(EventSessionFile.event_session_id == session_id)
-                .order_by(EventSessionFile.created_at.desc())
-            )
-        ).all()
-    )
-    result: list[EventSessionAttachmentRead] = []
-    for link in rows:
-        file_row = await session.get(File, link.file_id)
-        if (
-            file_row is None
-            or file_row.status != FileStatus.READY
-            or file_row.deleted_at is not None
-            or file_row.purpose != GENERAL_PRIVATE_DOCUMENT
-            or file_row.size_bytes is None
-        ):
-            continue
-        result.append(
-            EventSessionAttachmentRead(
-                file_id=file_row.id,
-                original_filename=file_row.original_filename,
-                mime_type=file_row.detected_mime_type or "application/octet-stream",
-                size_bytes=file_row.size_bytes,
-                uploaded_at=link.created_at,
-            )
+    rows = await session.execute(
+        select(EventSessionFile, File)
+        .join(File, File.id == EventSessionFile.file_id)
+        .where(
+            EventSessionFile.event_session_id == session_id,
+            File.status == FileStatus.READY,
+            File.deleted_at.is_(None),
+            File.purpose == GENERAL_PRIVATE_DOCUMENT,
+            File.size_bytes.is_not(None),
         )
+        .order_by(EventSessionFile.created_at.desc(), EventSessionFile.file_id)
+    )
+    result = [
+        EventSessionAttachmentRead(
+            file_id=file_row.id,
+            original_filename=file_row.original_filename,
+            mime_type=file_row.detected_mime_type or "application/octet-stream",
+            size_bytes=file_row.size_bytes,
+            uploaded_at=link.created_at,
+        )
+        for link, file_row in rows
+        if file_row.size_bytes is not None
+    ]
     return ApiResponse(message="Attendance files retrieved successfully", data=result)
 
 
@@ -1366,13 +1422,15 @@ async def create_event_draft(
 @router.get("/submission-policy", response_model=ApiResponse[EventSubmissionPolicy])
 async def event_submission_policy(
     response: Response,
-    actor: User = Depends(require_permission("events.publish")),
+    actor: FileActor = Depends(
+        require_any_file_permission("events.create", "events.update", "events.publish")
+    ),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[EventSubmissionPolicy]:
     response.headers["Cache-Control"] = "no-store"
     return ApiResponse(
         message="Event submission policy retrieved successfully",
-        data=await service.get_submission_policy(session, actor.id),
+        data=await service.get_submission_policy(session, actor.user_id),
     )
 
 
@@ -1626,7 +1684,7 @@ async def get_event_attachment_download_url(
     if not can_manage:
         if "activities.read" not in permissions:
             raise HTTPException(404, "Event attachment not found")
-        service.require_volunteer_event_visible(event)
+        await service.require_volunteer_event_audience(session, event, user.id)
 
     async def is_event_attachment(file: File) -> bool:
         return file.id == file_id and file.deleted_at is None

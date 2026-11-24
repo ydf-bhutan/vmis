@@ -1,5 +1,6 @@
 "use client"
 
+import { useId } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -90,13 +91,21 @@ export function ReportFiltersBar({
     onChange({ ...filters, period, ...range(period, value) })
   }
   return (
-    <div className="space-y-4 rounded-lg border bg-card p-4">
-      <div className="flex flex-wrap gap-2" aria-label="Reporting period">
+    <section
+      aria-label="Report filters"
+      className="space-y-4 rounded-xl border bg-card p-4 sm:p-5"
+    >
+      <div
+        className="flex flex-wrap items-center gap-2"
+        role="group"
+        aria-label="Reporting period"
+      >
         {periods.map((period) => (
           <Button
             key={period}
             size="sm"
             variant={filters.period === period ? "default" : "outline"}
+            aria-pressed={filters.period === period}
             onClick={() => choosePeriod(period)}
           >
             {period[0].toUpperCase() + period.slice(1)}
@@ -104,10 +113,18 @@ export function ReportFiltersBar({
         ))}
       </div>
       <div
-        className={`grid gap-3 sm:grid-cols-2 ${showContextFilters ? "xl:grid-cols-6" : "xl:grid-cols-2"} xl:items-end`}
+        className={`grid gap-4 sm:grid-cols-2 ${showContextFilters ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:max-w-sm"}`}
       >
         <div className="grid gap-2">
-          <Label htmlFor="report-period-value">Selected {filters.period}</Label>
+          <Label htmlFor="report-period-value">
+            {filters.period === "daily"
+              ? "Date"
+              : filters.period === "weekly"
+                ? "Week"
+                : filters.period === "monthly"
+                  ? "Month"
+                  : "Year"}
+          </Label>
           {filters.period === "yearly" ? (
             <Select
               value={selected}
@@ -118,8 +135,8 @@ export function ReportFiltersBar({
                 })
               }
             >
-              <SelectTrigger id="report-period-value">
-                <SelectValue />
+              <SelectTrigger id="report-period-value" className="w-full">
+                <SelectValue>{selected}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {Array.from(
@@ -197,14 +214,17 @@ export function ReportFiltersBar({
             />
           </>
         )}
+      </div>
+      <div className="flex justify-end">
         <Button
+          size="sm"
           variant="outline"
           onClick={() => onChange(defaultReportFilters())}
         >
           Clear filters
         </Button>
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -221,15 +241,19 @@ function FilterSelect({
   items?: { id: string; label: string }[]
   onValue: (value: string) => void
 }) {
+  const id = useId()
+  const selectedLabel = value
+    ? (items?.find((item) => item.id === value)?.label ?? "Select an option")
+    : allLabel
   return (
-    <div className="grid gap-2">
-      <Label>{label}</Label>
+    <div className="grid min-w-0 gap-2">
+      <Label htmlFor={id}>{label}</Label>
       <Select
         value={value || "all"}
         onValueChange={(next) => onValue(next === "all" ? "" : (next ?? ""))}
       >
-        <SelectTrigger>
-          <SelectValue />
+        <SelectTrigger id={id} className="w-full min-w-0">
+          <SelectValue>{selectedLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">{allLabel}</SelectItem>

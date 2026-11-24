@@ -14,7 +14,7 @@ def user_actor(identifier="actor"):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("roles", [{"ADMIN"}, {"VOLUNTEER"}, set()])
+@pytest.mark.parametrize("roles", [{"ADMIN"}, {"USER"}, set()])
 async def test_area_scope_is_unrestricted_without_area_coordinator(monkeypatch, roles):
     monkeypatch.setattr(scope, "active_roles", AsyncMock(return_value=roles))
     db = AsyncMock()
@@ -91,7 +91,7 @@ async def test_require_target_forbids_admin_accounts_for_coordinator(monkeypatch
 @pytest.mark.asyncio
 async def test_require_target_allows_non_admin_inside_coordinator_scope(monkeypatch):
     monkeypatch.setattr(scope, "allowed_user_ids", AsyncMock(return_value=["target"]))
-    monkeypatch.setattr(scope, "active_roles", AsyncMock(return_value={"VOLUNTEER"}))
+    monkeypatch.setattr(scope, "active_roles", AsyncMock(return_value={"USER"}))
 
     await scope.require_target(AsyncMock(), user_actor(), "target")
 
@@ -112,7 +112,7 @@ async def test_require_write_rejects_location_outside_scope(monkeypatch):
 
     with pytest.raises(HTTPException) as error:
         await scope.require_write(
-            AsyncMock(), user_actor(), SimpleNamespace(code="VOLUNTEER"), "outside"
+            AsyncMock(), user_actor(), SimpleNamespace(code="USER"), "outside"
         )
 
     assert error.value.status_code == 403
@@ -131,11 +131,10 @@ async def test_require_write_rejects_privileged_roles(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("role", ["VOLUNTEER", "APPLICANT"])
-async def test_require_write_allows_permitted_role_in_scope(monkeypatch, role):
+async def test_require_write_allows_user_role_in_scope(monkeypatch):
     monkeypatch.setattr(scope, "area_ids", AsyncMock(return_value=["area"]))
     await scope.require_write(
-        AsyncMock(), user_actor(), SimpleNamespace(code=role), "area"
+        AsyncMock(), user_actor(), SimpleNamespace(code="USER"), "area"
     )
 
 
@@ -149,7 +148,7 @@ async def test_require_write_validates_target_before_accepting_location(monkeypa
         await scope.require_write(
             AsyncMock(),
             user_actor(),
-            SimpleNamespace(code="VOLUNTEER"),
+            SimpleNamespace(code="USER"),
             "area",
             target="unknown",
         )

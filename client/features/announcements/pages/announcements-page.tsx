@@ -216,7 +216,7 @@ export function AnnouncementsPage() {
                       <TableCell className="font-medium">
                         <Link
                           href={`/dashboard/announcements/${record.id}`}
-                          className="hover:underline"
+                          className="hover:text-primary-text"
                         >
                           {record.title || "Untitled draft"}
                         </Link>

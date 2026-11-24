@@ -22,6 +22,9 @@ class VolunteerShortlist(Base):
         ForeignKey("users.id", ondelete="RESTRICT")
     )
     name: Mapped[str] = mapped_column(String(150))
+    kind: Mapped[str] = mapped_column(
+        String(20), default="volunteer", server_default="volunteer"
+    )
     purpose: Mapped[str] = mapped_column(String(2000), default="", server_default="")
     status: Mapped[str] = mapped_column(
         String(20), default="ACTIVE", server_default="ACTIVE"
@@ -34,6 +37,9 @@ class VolunteerShortlist(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     __table_args__ = (
+        CheckConstraint(
+            "kind IN ('volunteer', 'coordinator')", name="ck_shortlist_kind"
+        ),
         CheckConstraint(
             "length(btrim(name)) BETWEEN 1 AND 150", name="ck_volunteer_shortlist_name"
         ),

@@ -4,12 +4,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1"],
   async redirects() {
     return [
-      { source: "/join", destination: "/register/volunteer", permanent: true },
-      {
-        source: "/register",
-        destination: "/register/volunteer",
-        permanent: true,
-      },
+      { source: "/join", destination: "/register", permanent: false },
       {
         source: "/apply/cluster-coordinator",
         destination: "/register/cluster-coordinator",

@@ -16,6 +16,7 @@ export async function ProfileRoute({
   return (
     <ProfilePage
       view={view}
+      joinVolunteer={view === "complete" && flow === "volunteer"}
       organizationIntent={
         view === "organization" && flow === "request" ? "request" : undefined
       }

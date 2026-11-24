@@ -11,9 +11,15 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { StatusBadge } from "@/components/ui/status-badge"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
+import { publicCoordinatorDirectoryRoute } from "@/features/public-coordinators/lib/routes"
+import { PublicCoordinatorDirectory } from "@/features/public-coordinators/pages/directory-page"
+import { VolunteerShortlists } from "@/features/volunteer-shortlisting/pages/shortlisting-page"
+import { coordinatorShortlistListRoute } from "@/features/volunteer-shortlisting/lib/routes"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
+import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import type { LocationSummary } from "@/features/locations/types"
 import type { Assignment } from "../types/coordinator"
 import {
@@ -48,51 +54,34 @@ import {
   OrganizationName,
   UserChoice,
 } from "@/features/management/components/management-selectors"
-import { formatDate, workflowLabel } from "@/features/management/lib/workflow"
-export function CoordinatorsPage() {
+import {
+  accountStatusFilterOptions,
+  formatDate,
+  workflowLabel,
+} from "@/features/management/lib/workflow"
+export function CoordinatorsPage({
+  showPublicDirectory = false,
+  showShortlists = false,
+} = {}) {
   return (
     <PermissionGate permissions="coordinators.assignments.read">
-      <CoordinatorList />
+      <CoordinatorsWorkspace
+        showPublicDirectory={showPublicDirectory}
+        showShortlists={showShortlists}
+      />
     </PermissionGate>
   )
 }
-function CoordinatorList() {
-  const access = usePermissions(),
-    [search, setSearch] = useState(""),
-    [type, setType] = useState(""),
-    [active, setActive] = useState(true),
-    [organization, setOrganization] = useState<{
-      id: string
-      name: string
-    } | null>(null),
-    [area, setArea] = useState<LocationSummary | null>(null),
-    [page, setPage] = useState(1),
-    [selected, setSelected] = useRecordRoute("/dashboard/coordinators")
-  const assigning = usePathname().endsWith("/new"),
-    router = useRouter()
-  function setAssigning(open: boolean) {
-    router.push(
-      open ? "/dashboard/coordinators/new" : "/dashboard/coordinators"
-    )
-  }
-  const term = useDebouncedValue(search.trim()),
-    query = useCoordinators({
-      search: term,
-      assignment_type: type,
-      active,
-      organization_id: organization?.id,
-      administrative_area_id: area?.id,
-      page,
-      page_size: 20,
-    })
-  function clear() {
-    setSearch("")
-    setType("")
-    setActive(true)
-    setOrganization(null)
-    setArea(null)
-    setPage(1)
-  }
+function CoordinatorsWorkspace({
+  showPublicDirectory,
+  showShortlists,
+}: {
+  showPublicDirectory: boolean
+  showShortlists: boolean
+}) {
+  const [selected, setSelected] = useRecordRoute("/dashboard/coordinators")
+  const assigning = usePathname().endsWith("/new")
+  const router = useRouter()
   if (selected)
     return (
       <main className="mx-auto w-full max-w-[1150px] min-w-0 p-5 sm:p-7 lg:p-8">
@@ -105,52 +94,167 @@ function CoordinatorList() {
         <PermissionGate
           permissions={["coordinators.assignments.manage", "users.read"]}
         >
-          <ManualAssignment onClose={() => setAssigning(false)} />
+          <ManualAssignment
+            onClose={() => router.push("/dashboard/coordinators")}
+          />
         </PermissionGate>
       </main>
     )
+  return (
+    <ManagementPage
+      title="Coordinators"
+      description="Manage coordinator assignments and the profiles that appear on the website."
+    >
+      <Tabs
+        value={
+          showShortlists
+            ? "shortlists"
+            : showPublicDirectory
+              ? "public-directory"
+              : "assignments"
+        }
+        onValueChange={(tab) =>
+          router.push(
+            tab === "public-directory"
+              ? publicCoordinatorDirectoryRoute
+              : tab === "shortlists"
+                ? coordinatorShortlistListRoute
+                : "/dashboard/coordinators",
+            { scroll: false }
+          )
+        }
+      >
+        <TabsList aria-label="Coordinators">
+          <TabsTrigger value="assignments">Assignments</TabsTrigger>
+          <TabsTrigger value="shortlists">Shortlists</TabsTrigger>
+          <TabsTrigger value="public-directory">Public directory</TabsTrigger>
+        </TabsList>
+        <TabsContent value="assignments" className="mt-4 min-w-0">
+          <CoordinatorList
+            onAdd={() => router.push("/dashboard/coordinators/new")}
+            onView={setSelected}
+          />
+        </TabsContent>
+        <TabsContent value="public-directory" className="mt-4 min-w-0">
+          <PublicCoordinatorDirectory />
+        </TabsContent>
+        <TabsContent value="shortlists" className="mt-4 min-w-0">
+          <VolunteerShortlists kind="coordinator" />
+        </TabsContent>
+      </Tabs>
+    </ManagementPage>
+  )
+}
+
+function CoordinatorList({
+  onAdd,
+  onView,
+}: {
+  onAdd: () => void
+  onView: (id: string) => void
+}) {
+  const access = usePermissions(),
+    [search, setSearch] = useState(""),
+    [type, setType] = useState(""),
+    [accountStatus, setAccountStatus] = useState("all"),
+    [active, setActive] = useState(true),
+    [organization, setOrganization] = useState<{
+      id: string
+      name: string
+    } | null>(null),
+    [area, setArea] = useState<LocationSummary | null>(null),
+    [areaCountryChoice, setAreaCountryChoice] = useState<string | null>(null),
+    [page, setPage] = useState(1)
+  const countries = useCountryOptions(true, type === "ADMINISTRATIVE_AREA")
+  const areaCountry =
+    areaCountryChoice ??
+    countries.data?.find((item) => item.iso2 === "BT")?.id ??
+    ""
+  const term = useDebouncedValue(search.trim()),
+    query = useCoordinators({
+      search: term,
+      assignment_type: type,
+      active,
+      account_status: accountStatus === "all" ? undefined : accountStatus,
+      organization_id: organization?.id,
+      administrative_area_id: area?.id,
+      page,
+      page_size: 20,
+    })
+  function clear() {
+    setSearch("")
+    setType("")
+    setAccountStatus("all")
+    setActive(true)
+    setOrganization(null)
+    setArea(null)
+    setAreaCountryChoice(null)
+    setPage(1)
+  }
   const hasFilters = Boolean(
-    [search.trim(), type, !active, organization?.id, area?.id].filter(Boolean)
-      .length || page > 1
+    [
+      search.trim(),
+      type,
+      !active,
+      accountStatus !== "all",
+      organization?.id,
+      area?.id,
+    ].filter(Boolean).length || page > 1
   )
   const showEmptyCreate =
     query.isSuccess && !query.data.data.length && !hasFilters
   return (
-    <ManagementPage
-      title="Coordinators"
-      description="Find coordinators, review their assignments, and manage appointments."
-    >
+    <>
       <FilterBar
         action={
           !showEmptyCreate &&
           access.can(["coordinators.assignments.manage", "users.read"]) && (
-            <Button onClick={() => setAssigning(true)}>Add Coordinator</Button>
+            <Button onClick={onAdd}>Add Coordinator</Button>
           )
         }
         activeCount={
-          [search.trim(), type, !active, organization?.id, area?.id].filter(
-            Boolean
-          ).length
+          [
+            search.trim(),
+            type,
+            !active,
+            accountStatus !== "all",
+            organization?.id,
+            area?.id,
+          ].filter(Boolean).length
         }
         onClear={clear}
         onRefresh={() => void query.refetch()}
         refreshing={query.isFetching}
         advanced={
           type === "ADMINISTRATIVE_AREA" ||
-          (type === "ORGANIZATION" && access.can("organizations.read")) ? (
+          (type === "ORGANIZATION" &&
+            access.can(
+              ["organizations.read", "organizations.read_scoped"],
+              "any"
+            )) ? (
             <>
-              {type === "ORGANIZATION" && access.can("organizations.read") && (
-                <OrganizationChoice
-                  value={organization}
-                  onChange={(next) => {
-                    setOrganization(next)
-                    setPage(1)
-                  }}
-                />
-              )}
+              {type === "ORGANIZATION" &&
+                access.can(
+                  ["organizations.read", "organizations.read_scoped"],
+                  "any"
+                ) && (
+                  <OrganizationChoice
+                    searchInDropdown
+                    value={organization}
+                    onChange={(next) => {
+                      setOrganization(next)
+                      setPage(1)
+                    }}
+                  />
+                )}
               {type === "ADMINISTRATIVE_AREA" && (
                 <LocationFilter
                   dzongkhag
+                  countryId={areaCountry}
+                  onCountryChange={(next) => {
+                    setAreaCountryChoice(next)
+                    setPage(1)
+                  }}
                   value={area}
                   onChange={(next) => {
                     setArea(next)
@@ -177,6 +281,7 @@ function CoordinatorList() {
             setType(next === "all" ? "" : next)
             setOrganization(null)
             setArea(null)
+            setAreaCountryChoice(null)
             setPage(1)
           }}
           options={[
@@ -186,6 +291,15 @@ function CoordinatorList() {
               label: workflowLabel(value),
             })),
           ]}
+        />
+        <Choice
+          label="Account status"
+          value={accountStatus}
+          onChange={(next) => {
+            setAccountStatus(next)
+            setPage(1)
+          }}
+          options={accountStatusFilterOptions}
         />
         <Choice
           label="Assignment status"
@@ -215,13 +329,11 @@ function CoordinatorList() {
             </Button>
           ) : (
             access.can(["coordinators.assignments.manage", "users.read"]) && (
-              <Button onClick={() => setAssigning(true)}>
-                Add Coordinator
-              </Button>
+              <Button onClick={onAdd}>Add Coordinator</Button>
             )
           )
         }
-        loading={query.isPending}
+        loading={query.isPending || search.trim() !== term}
         error={query.error}
         retry={() => void query.refetch()}
         empty={!query.data?.data.length}
@@ -263,7 +375,7 @@ function CoordinatorList() {
                 <ActionMenu
                   name={row.full_name || row.username}
                   actions={[
-                    { label: "View Profile", run: () => setSelected(row.id) },
+                    { label: "View Profile", run: () => onView(row.id) },
                   ]}
                 />
               </TableCell>
@@ -271,7 +383,7 @@ function CoordinatorList() {
           ))}
         </RecordsTable>
       </QueryState>
-    </ManagementPage>
+    </>
   )
 }
 function AssignmentRecord({

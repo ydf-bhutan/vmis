@@ -24,13 +24,16 @@ export type PublicCoordinator = {
   introduction: string
   quote: string | null
 }
-export type Profile = {
+export type ProfileSummary = {
   id: string
   name: string
+  avatar_file_id?: string | null
   assignments: Assignment[]
   version: number
   visibility: "PUBLISHED" | "NOT_PUBLISHED"
   review_status: ReviewStatus
+}
+export type Profile = ProfileSummary & {
   draft: Revision | null
   published: Revision | null
   history: {

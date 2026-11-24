@@ -1,4 +1,5 @@
 import { Footer } from "@/components/footer"
+import { CoordinatorsDirectory } from "@/features/coordinators/components/coordinators-directory"
 import { BhutanMap } from "@/features/dzongkhags/components/bhutan-map"
 import { AboutYviaSection } from "@/features/landing/components/about-yvia-section"
 import { ClosingCtaSection } from "@/features/landing/components/closing-cta-section"
@@ -19,6 +20,7 @@ export default function Page() {
         <GetInvolvedSection />
         <YdfSection />
         <ScrollingTestimonialsSection />
+        <CoordinatorsDirectory featured />
         <ClosingCtaSection />
       </main>
       <Footer />

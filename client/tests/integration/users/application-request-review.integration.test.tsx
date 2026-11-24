@@ -149,9 +149,6 @@ beforeEach(() => {
     http.get(`${origin}/public/qualifications`, () =>
       HttpResponse.json(paged([]))
     ),
-    http.get(`${origin}/public/volunteer-terms`, () =>
-      HttpResponse.json(paged([]))
-    ),
     http.get(`${origin}/public/organizations/:id`, () =>
       HttpResponse.json({
         data: { id: "organization", name: "Community School" },
@@ -162,7 +159,7 @@ beforeEach(() => {
         data: { id: "organization", name: "Community School" },
       })
     ),
-    http.get(`${origin}/admin/organizations`, () =>
+    http.get(`${origin}/admin/organizations/options`, () =>
       HttpResponse.json(paged([{ id: "existing", name: "Existing School" }]))
     ),
     http.get(`${origin}/admin/organizations/:id`, () =>

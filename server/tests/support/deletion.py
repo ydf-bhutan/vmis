@@ -10,6 +10,7 @@ from app.modules.auth.services.security import hash_refresh_token
 from app.modules.emails.models import EmailJob
 from app.modules.onboarding.models import EmailVerification
 from app.modules.onboarding.services.common import now
+from app.modules.permissions.catalog import permission_groups_for
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import User
@@ -30,7 +31,7 @@ async def deletion(workflow):
     role = await w["db"].scalar(
         select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
     )
-    for code in (
+    operations = (
         "users.delete",
         "users.read",
         "users.update",
@@ -38,10 +39,12 @@ async def deletion(workflow):
         "users.deactivate",
         "users.resend_invitation",
         "users.send_recovery_link",
-    ):
-        permission = await w["db"].scalar(
-            select(Permission).where(Permission.code == code)
-        )
+    )
+    codes = set().union(*(permission_groups_for(operation) for operation in operations))
+    permissions = await w["db"].scalars(
+        select(Permission).where(Permission.code.in_(codes))
+    )
+    for permission in permissions:
         w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
     await w["db"].commit()
     return w

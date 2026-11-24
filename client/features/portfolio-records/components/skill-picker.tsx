@@ -14,6 +14,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { useManagementQuery } from "@/features/management/hooks/use-management-mutation"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import { searchSkills } from "../api"
+import { listCatalog } from "@/features/catalog-management/api/catalog-api"
 
 export function SkillPicker({
   value,
@@ -21,12 +22,16 @@ export function SkillPicker({
   onChange,
   error,
   disabled,
+  catalog = false,
+  optional = false,
 }: {
   value: string
   name: string
   onChange: (id: string, name: string) => void
   error?: string
   disabled?: boolean
+  catalog?: boolean
+  optional?: boolean
 }) {
   const [open, setOpen] = useState(false),
     [search, setSearch] = useState(""),
@@ -35,8 +40,15 @@ export function SkillPicker({
   const searchRef = useRef<HTMLInputElement>(null)
   const term = useDebouncedValue(search.trim())
   const query = useManagementQuery({
-    queryKey: ["portfolio-records", "skills", term, page],
-    queryFn: ({ signal }) => searchSkills(term, page, signal),
+    queryKey: ["portfolio-records", "skills", catalog, term, page],
+    queryFn: ({ signal }) =>
+      catalog
+        ? listCatalog(
+            "skills",
+            { page, search: term, status: "active" },
+            signal
+          )
+        : searchSkills(term, page, signal),
     enabled: open && term === search.trim(),
   })
   const waiting = term !== search.trim() || query.isFetching || query.isPending
@@ -44,7 +56,13 @@ export function SkillPicker({
   return (
     <Field data-field-name="skill_id" data-invalid={Boolean(error)}>
       <FieldLabel htmlFor="skill_id">
-        Skill <span aria-hidden="true">*</span>
+        {optional ? (
+          "Verified skill"
+        ) : (
+          <>
+            Skill <span aria-hidden="true">*</span>
+          </>
+        )}
       </FieldLabel>
       <Combobox<string>
         items={rows.map((r) => r.id)}
@@ -78,7 +96,7 @@ export function SkillPicker({
         <ComboboxTrigger
           ref={triggerRef}
           id="skill_id"
-          aria-required
+          aria-required={!optional}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? "skill-error" : undefined}
           render={
@@ -91,7 +109,7 @@ export function SkillPicker({
           <span
             className={`min-w-0 flex-1 truncate text-left ${name ? "" : "text-muted-foreground"}`}
           >
-            {name || "Choose a skill"}
+            {name || (optional ? "Any verified skill" : "Choose a skill")}
           </span>
         </ComboboxTrigger>
         <ComboboxContent
@@ -99,6 +117,19 @@ export function SkillPicker({
           initialFocus={searchRef}
           className="flex max-h-[min(26rem,var(--available-height))] max-w-[calc(100vw-2rem)] min-w-0 flex-col"
         >
+          {optional && value && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                onChange("", "")
+                setOpen(false)
+              }}
+            >
+              Clear skill
+            </Button>
+          )}
           <ComboboxInput
             ref={searchRef}
             showTrigger={false}

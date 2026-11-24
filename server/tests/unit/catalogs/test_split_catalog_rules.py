@@ -102,20 +102,3 @@ async def test_public_qualifications_only_request_active_records(monkeypatch):
 
     assert result == {"data": ["row"], "meta": "metadata"}
     listing.assert_awaited_once_with(db, pagination, search=None, active=True)
-
-
-@pytest.mark.asyncio
-async def test_public_terms_filter_inactive_records(monkeypatch):
-    db = AsyncMock()
-    pagination = PaginationParams()
-    captured = {}
-
-    async def paginate(_db, statement, _pagination):
-        captured["sql"] = str(statement)
-        return [], "metadata"
-
-    monkeypatch.setattr(public_catalogs, "paginate_statement", paginate)
-    result = await public_catalogs.terms(pagination=pagination, db=db)
-
-    assert result == {"data": [], "meta": "metadata"}
-    assert "volunteer_terms.is_active IS true" in captured["sql"]

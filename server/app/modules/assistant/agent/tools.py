@@ -16,6 +16,7 @@ from app.db.session import get_session_factory
 from app.modules.assistant.guidance import embeddings, search
 from app.modules.assistant.schemas import ProposedName
 from app.modules.assistant.services import observability, user_tools
+from app.modules.assistant.services.evidence import Evidence
 from app.modules.permissions.services.authorization import has_permission
 
 
@@ -23,6 +24,7 @@ def create_user_tools(
     credentials: HTTPAuthorizationCredentials,
     settings: Settings,
     client: httpx.AsyncClient | None = None,
+    evidence: Evidence | None = None,
 ) -> list[BaseTool]:
     proposal_lock = asyncio.Lock()
     proposal_created = False
@@ -36,6 +38,11 @@ def create_user_tools(
                     db, credentials, settings, "users.read"
                 )
                 result = await user_tools.search_users(db, actor, query)
+                if evidence is not None:
+                    evidence.user_lookup = True
+                    evidence.users.update(
+                        uuid.UUID(user["id"]) for user in result["users"]
+                    )
                 return json.dumps(result, ensure_ascii=True)
         except HTTPException as exc:
             if exc.status_code == 401:
@@ -77,6 +84,8 @@ def create_user_tools(
                         db, actor, user_id, proposed
                     )
                 proposal_created = True
+            if evidence is not None:
+                evidence.users.add(user_id)
             get_stream_writer()({"type": "name_proposal", "proposal": proposal})
             return "A name change is awaiting the user's explicit confirmation. It has not been applied."
         except HTTPException as exc:
@@ -144,6 +153,13 @@ def create_user_tools(
                     if search.allowed(guide, current_permissions)
                 }
                 guides = [guide for guide in guides if guide["id"] in allowed_ids]
+                if evidence is not None:
+                    returned_ids = {guide["id"] for guide in guides}
+                    evidence.guides.update(
+                        (guide.id, guide.version)
+                        for guide in search.GUIDES
+                        if guide.id in returned_ids
+                    )
                 for key in ("semantic_scores", "keyword_ranks"):
                     if key in diagnostics:
                         diagnostics[key] = {

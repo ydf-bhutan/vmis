@@ -28,7 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.modules.announcements.services.sanitizer import sanitize_html
 from app.modules.coordinators.services.scope import area_scope, organization_scope
 from app.modules.event_types.models.event_type import EventType
@@ -37,6 +37,7 @@ from app.modules.events.models import (
     Event,
     EventApprovalAction,
     EventApprovalRequest,
+    EventAudienceUser,
     EventCertificate,
     EventCertificateTemplateAsset,
     EventCertificateTemplateVersion,
@@ -127,6 +128,7 @@ from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.organizations.models.organization import Organization
 from app.modules.organizations.models.organization_type import OrganizationType
+from app.modules.permissions.catalog import permission_groups_for
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.sdgs.models.sdg import Sdg
@@ -167,6 +169,7 @@ APPROVAL_REQUIRED_EVENT_FIELDS = (
     "allowance_amount",
     "allowance_payment_basis",
     "visibility_scope",
+    "audience_user_ids",
     "organization_ids",
     "dzongkhag_ids",
     "certificate_release_enabled",
@@ -194,6 +197,7 @@ EVENT_CHANGE_FIELD_LABELS = {
     "allowance_amount": "Allowance amount",
     "allowance_payment_basis": "Allowance basis",
     "visibility_scope": "Event audience",
+    "audience_user_ids": "Individual audience",
     "organization_ids": "Organization / Institution audience",
     "dzongkhag_ids": "Dzongkhag audience",
     "certificate_release_enabled": "Event certificates",
@@ -266,43 +270,44 @@ def _participant_read(registration: EventRegistration) -> EventRegistrationRead:
     )
 
 
+async def _volunteer_audience_context(db: AsyncSession, user_id: uuid.UUID):
+    profile = await db.get(UserProfile, user_id)
+    memberships = (
+        await db.execute(
+            select(OrganizationMembership.organization_id, Organization.location_id)
+            .join(
+                Organization, Organization.id == OrganizationMembership.organization_id
+            )
+            .where(
+                OrganizationMembership.user_id == user_id,
+                OrganizationMembership.status == "ACTIVE",
+                Organization.status == "ACTIVE",
+            )
+        )
+    ).all()
+    from app.modules.locations.repositories.location_repository import hierarchy_cte
+
+    roots = {row.location_id for row in memberships if row.location_id}
+    if profile and profile.location_id:
+        roots.add(profile.location_id)
+    locations = set()
+    if roots:
+        hierarchy = hierarchy_cte(roots, ancestors=True)
+        locations = set(await db.scalars(select(hierarchy.c.id).distinct()))
+    return {row.organization_id for row in memberships}, locations
+
+
 async def _volunteer_audience_matches(
     db: AsyncSession, event: Event, user_id: uuid.UUID
 ) -> bool:
     if event.visibility_scope == "ALL_VOLUNTEERS":
         return True
-    profile = await db.get(UserProfile, user_id)
-    membership = await db.execute(
-        select(OrganizationMembership.organization_id, Organization.location_id)
-        .join(Organization, Organization.id == OrganizationMembership.organization_id)
-        .where(
-            OrganizationMembership.user_id == user_id,
-            OrganizationMembership.is_primary.is_(True),
-            OrganizationMembership.status == "ACTIVE",
-            Organization.status == "ACTIVE",
-        )
-    )
-    membership_row = membership.first()
-    if membership_row and any(
-        link.organization_id == membership_row.organization_id
-        for link in event.organization_links
-    ):
+    if any(link.user_id == user_id for link in event.audience_user_links):
         return True
-    selected_locations = {link.dzongkhag_id for link in event.dzongkhag_links}
-    for initial_location_id in (
-        profile.location_id if profile else None,
-        membership_row.location_id if membership_row else None,
-    ):
-        location_id = initial_location_id
-        ancestors: set[uuid.UUID] = set()
-        while location_id and location_id not in ancestors:
-            ancestors.add(location_id)
-            if location_id in selected_locations:
-                return True
-            location_id = await db.scalar(
-                select(Location.parent_id).where(Location.id == location_id)
-            )
-    return False
+    organizations, locations = await _volunteer_audience_context(db, user_id)
+    return any(
+        link.organization_id in organizations for link in event.organization_links
+    ) or any(link.dzongkhag_id in locations for link in event.dzongkhag_links)
 
 
 async def list_volunteer_opportunities(
@@ -313,39 +318,19 @@ async def list_volunteer_opportunities(
     *,
     audience: str = "ALL",
     saved_only: bool = False,
+    participation_format: str | None = None,
 ) -> tuple[list[EventOpportunityRead], PaginationMeta]:
-    profile = await db.get(UserProfile, user_id)
-    membership = await db.execute(
-        select(OrganizationMembership.organization_id, Organization.location_id)
-        .join(Organization, Organization.id == OrganizationMembership.organization_id)
-        .where(
-            OrganizationMembership.user_id == user_id,
-            OrganizationMembership.is_primary.is_(True),
-            OrganizationMembership.status == "ACTIVE",
-            Organization.status == "ACTIVE",
-        )
-    )
-    membership_row = membership.first()
-    location_ids: set[uuid.UUID] = set()
-    for initial_location_id in (
-        profile.location_id if profile else None,
-        membership_row.location_id if membership_row else None,
-    ):
-        location_id = initial_location_id
-        while location_id and location_id not in location_ids:
-            location_ids.add(location_id)
-            location_id = await db.scalar(
-                select(Location.parent_id).where(Location.id == location_id)
-            )
+    organization_ids, location_ids = await _volunteer_audience_context(db, user_id)
     opportunities, meta = await volunteer_opportunities(
         db,
         pagination,
         user_id=user_id,
-        organization_id=membership_row.organization_id if membership_row else None,
+        organization_ids=organization_ids,
         location_ids=location_ids,
         search=search,
         audience=audience,
         saved_only=saved_only,
+        participation_format=participation_format,
     )
     counts = await participant_counts(db, [event.id for event in opportunities])
     registered_ids = await registered_event_ids(
@@ -357,18 +342,7 @@ async def list_volunteer_opportunities(
     result = []
     for event in opportunities:
         registered_count, _ = counts.get(event.id, (0, 0))
-        status = event_read(event, registered_count=registered_count).status
-        audience_matches = (
-            event.visibility_scope == "ALL_VOLUNTEERS"
-            or (
-                membership_row is not None
-                and any(
-                    link.organization_id == membership_row.organization_id
-                    for link in event.organization_links
-                )
-            )
-            or any(link.dzongkhag_id in location_ids for link in event.dzongkhag_links)
-        )
+        status = _event_status(event, registered_count)
         result.append(
             EventOpportunityRead.model_validate(
                 {
@@ -386,7 +360,7 @@ async def list_volunteer_opportunities(
                     "registered_count": registered_count,
                     "current_user_registered": event.id in registered_ids,
                     "is_saved": event.id in saved_ids,
-                    "audience_matches": audience_matches,
+                    "audience_matches": True,
                     "status": status,
                     "audience_scope": event.visibility_scope,
                     "banner_image": _event_banner_read(event),
@@ -408,6 +382,8 @@ async def save_volunteer_event(
         or event.start_at <= datetime.now(UTC)
         or event.cancelled_at is not None
     ):
+        raise HTTPException(404, "Event is not available to save")
+    if not await _volunteer_audience_matches(db, event, user_id):
         raise HTTPException(404, "Event is not available to save")
     registration = await user_event_registration(db, event_id, user_id)
     if (
@@ -442,10 +418,12 @@ async def volunteer_event_detail(
     event = await get_event(db, event_id)
     require_volunteer_event_visible(event)
     assert event is not None
-    if event_read(event).status in {"COMPLETED", "ARCHIVED"}:
-        await _flag_missing_checkouts_for_review(db, event.id)
-    registration = await user_event_registration(db, event_id, user_id)
     audience_matches = await _volunteer_audience_matches(db, event, user_id)
+    registration = await user_event_registration(db, event_id, user_id)
+    if not audience_matches and registration is None:
+        raise HTTPException(404, "Event not found")
+    if _event_status(event, 0) in {"COMPLETED", "ARCHIVED"}:
+        await _flag_missing_checkouts_for_review(db, event.id)
     counts = await participant_counts(db, [event_id])
     registered_count, participated_count = counts.get(event_id, (0, 0))
     event_data = event_read(
@@ -464,7 +442,7 @@ async def volunteer_event_detail(
         saved_feedback = await repo.get_event_feedback(db, event_id, user_id)
         feedback = event_feedback_read(saved_feedback) if saved_feedback else None
     return EventVolunteerDetailRead(
-        **event_data.model_dump(exclude={"meeting_link"}),
+        **event_data.model_dump(exclude={"meeting_link", "audience_users"}),
         meeting_link=_registered_meeting_link(event, registration),
         current_user_registration_status=registration.status if registration else None,
         current_user_audience_matches=audience_matches,
@@ -488,6 +466,16 @@ async def volunteer_event_detail(
     )
 
 
+async def require_volunteer_event_audience(
+    db: AsyncSession, event: Event, user_id: uuid.UUID
+) -> None:
+    require_volunteer_event_visible(event)
+    if not await _volunteer_audience_matches(db, event, user_id):
+        registration = await user_event_registration(db, event.id, user_id)
+        if registration is None:
+            raise HTTPException(404, "Event not found")
+
+
 def require_volunteer_event_visible(event: Event | None) -> None:
     if (
         event is None
@@ -507,19 +495,25 @@ def _registered_meeting_link(
 
 
 async def register_for_event(
-    db: AsyncSession, event_id: uuid.UUID, user_id: uuid.UUID
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    user_id: uuid.UUID,
+    *,
+    settings: Settings | None = None,
 ) -> EventRegistrationResult:
     event = await get_event(db, event_id, lock=True)
     if event is None or event.status != "OPEN" or event.published_at is None:
+        raise HTTPException(404, "Event is not available for registration")
+    if not await _volunteer_audience_matches(db, event, user_id):
         raise HTTPException(404, "Event is not available for registration")
     now = datetime.now(UTC)
     if not event.start_at or event.start_at <= now:
         raise HTTPException(409, "Registration is closed because the event has started")
     if not event.registration_closes_at or event.registration_closes_at < now:
         raise HTTPException(409, "Registration deadline has passed")
-    if not await _volunteer_audience_matches(db, event, user_id):
-        raise HTTPException(404, "Event is not available for registration")
-    eligibility_result = await eligibility.calculate(db, get_settings(), user_id)
+    eligibility_result = await eligibility.calculate(
+        db, settings or get_settings(), user_id
+    )
     if not eligibility_result.eligible_for_participation:
         raise HTTPException(
             403,
@@ -2522,6 +2516,35 @@ async def my_participation_summary(
     )
 
 
+async def _visible_feedback_event(
+    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
+) -> Event:
+    event = await get_event(db, event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    is_admin, can_review = await event_visibility_context(db, actor_id)
+    require_event_visible(event, actor_id, is_admin=is_admin, can_review=can_review)
+    return event
+
+
+def _feedback_questions(event: Event) -> list[EventFeedbackQuestion]:
+    return [
+        EventFeedbackQuestion.model_validate(item)
+        for item in event.feedback_questions or []
+    ]
+
+
+def _feedback_rating_id(event: Event) -> uuid.UUID | None:
+    return next(
+        (
+            question.id
+            for question in _feedback_questions(event)
+            if question.response_type == "RATING"
+        ),
+        None,
+    )
+
+
 async def list_event_feedback(
     db: AsyncSession,
     event_id: uuid.UUID,
@@ -2533,11 +2556,7 @@ async def list_event_feedback(
     has_comment: bool = False,
     sort_by: str = "newest",
 ):
-    event = await get_event(db, event_id)
-    if event is None:
-        raise HTTPException(404, "Event not found")
-    is_admin, can_review = await event_visibility_context(db, actor_id)
-    require_event_visible(event, actor_id, is_admin=is_admin, can_review=can_review)
+    event = await _visible_feedback_event(db, event_id, actor_id)
     feedback_rows, meta = await repo.list_event_feedback(
         db,
         event_id,
@@ -2546,102 +2565,185 @@ async def list_event_feedback(
         rating=rating,
         has_comment=has_comment,
         sort_by=sort_by,
-        rating_question_id=next(
-            (
-                question.id
-                for question in (
-                    EventFeedbackQuestion.model_validate(item)
-                    for item in event.feedback_questions or []
-                )
-                if question.response_type == "RATING"
-            ),
-            None,
-        ),
+        rating_question_id=_feedback_rating_id(event),
     )
     return [event_feedback_read(row) for row in feedback_rows], meta
 
 
-async def summarize_event_feedback(
-    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
+async def _event_feedback_summary(
+    db: AsyncSession, event: Event
 ) -> EventFeedbackSummary:
-    event = await get_event(db, event_id)
-    if event is None:
-        raise HTTPException(404, "Event not found")
-    is_admin, can_review = await event_visibility_context(db, actor_id)
-    require_event_visible(event, actor_id, is_admin=is_admin, can_review=can_review)
     question_configs = {
         str(question.id): (
             question.response_type,
             question.options,
             question.rating_max,
         )
-        for question in (
-            EventFeedbackQuestion.model_validate(item)
-            for item in event.feedback_questions or []
-        )
+        for question in _feedback_questions(event)
     }
     return EventFeedbackSummary.model_validate(
-        await repo.summarize_event_feedback(db, event_id, question_configs)
+        await repo.summarize_event_feedback(db, event.id, question_configs)
     )
 
 
-async def export_event_feedback_csv(
+async def summarize_event_feedback(
     db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
-) -> tuple[str, str]:
-    event = await get_event(db, event_id)
-    if event is None:
-        raise HTTPException(404, "Event not found")
-    is_admin, can_review = await event_visibility_context(db, actor_id)
-    require_event_visible(event, actor_id, is_admin=is_admin, can_review=can_review)
-    questions = [
-        EventFeedbackQuestion.model_validate(item)
-        for item in event.feedback_questions or []
-    ]
-    feedback_rows = await repo.list_all_event_feedback(db, event_id)
-    output = StringIO(newline="")
-    writer = csv.writer(output)
-    writer.writerow(
-        [
+) -> EventFeedbackSummary:
+    return await _event_feedback_summary(
+        db, await _visible_feedback_event(db, event_id, actor_id)
+    )
+
+
+def _get_feedback_question(
+    event: Event, question_id: uuid.UUID
+) -> EventFeedbackQuestion:
+    for question in _feedback_questions(event):
+        if question.id == question_id:
+            return question
+    raise HTTPException(404, "Feedback question not found")
+
+
+async def list_event_feedback_answers(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    pagination: PaginationParams,
+    *,
+    question_id: uuid.UUID,
+    search: str | None,
+    sort_by: Literal["newest", "oldest"],
+):
+    event = await _visible_feedback_event(db, event_id, actor_id)
+    question = _get_feedback_question(event, question_id)
+    if question.response_type not in {"SHORT_TEXT", "LONG_TEXT"}:
+        raise HTTPException(422, "Choose a written feedback question")
+    return await repo.list_event_feedback_answers(
+        db,
+        event.id,
+        pagination,
+        question_id=question.id,
+        answer_search=search,
+        sort_by=sort_by,
+    )
+
+
+def _feedback_export_answer(question: EventFeedbackQuestion, answer: object) -> str:
+    if answer is None:
+        return ""
+    if isinstance(answer, bool):
+        return "Yes" if answer else "No"
+    if isinstance(answer, list):
+        return "; ".join(str(option) for option in answer)
+    if question.response_type == "RATING":
+        return f"{answer}/{question.rating_max}"
+    return str(answer)
+
+
+async def export_event_feedback(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    *,
+    file_format: Literal["csv", "xlsx"],
+    view: Literal["summary", "question", "individual"],
+    question_id: uuid.UUID | None,
+    search: str | None,
+    rating: int | None,
+    has_comment: bool,
+    sort_by: str,
+) -> tuple[str, bytes]:
+    event = await _visible_feedback_event(db, event_id, actor_id)
+    if view == "summary":
+        summary = await _event_feedback_summary(db, event)
+        headers = ["Question", "Answer format", "Answered", "Option", "Responses"]
+        rows = [
+            [
+                question.prompt,
+                _display_enum(question.response_type),
+                str(result.answered_count),
+                option,
+                str(count),
+            ]
+            for question in _feedback_questions(event)
+            if not search or search.strip().casefold() in question.prompt.casefold()
+            for result in [summary.questions[str(question.id)]]
+            for option, count in (
+                result.option_counts or {"": result.answered_count}
+            ).items()
+        ]
+    else:
+        if view == "question":
+            if question_id is None:
+                raise HTTPException(422, "Choose a feedback question to export")
+            questions = [_get_feedback_question(event, question_id)]
+            feedback_rows = await repo.list_all_event_feedback(
+                db,
+                event.id,
+                question_id=question_id,
+                answer_search=search,
+                sort_by=sort_by,
+            )
+        else:
+            questions = _feedback_questions(event)
+            feedback_rows = await repo.list_all_event_feedback(
+                db,
+                event.id,
+                search=search,
+                rating=rating,
+                has_comment=has_comment,
+                sort_by=sort_by,
+                rating_question_id=_feedback_rating_id(event),
+            )
+        individual = view == "individual"
+        headers = [
             "Volunteer",
             "Submitted at",
-            *[
+            *(
                 f"Question {index + 1}: {question.prompt}"
+                if individual
+                else question.prompt
                 for index, question in enumerate(questions)
-            ],
-            "Additional comment",
+            ),
         ]
-    )
-    for row in feedback_rows:
-        feedback = event_feedback_read(row)
-        answers = feedback.custom_answers or {}
-        values: list[str] = []
-        for question in questions:
-            answer = answers.get(str(question.id))
-            if answer is None:
-                values.append("")
-            elif isinstance(answer, bool):
-                values.append("Yes" if answer else "No")
-            elif isinstance(answer, list):
-                values.append("; ".join(str(option) for option in answer))
-            elif question.response_type == "RATING":
-                values.append(f"{answer}/{question.rating_max}")
-            else:
-                values.append(str(answer))
-        row_values = [
-            feedback.volunteer_name,
-            feedback.submitted_at.isoformat(),
-            *values,
-            feedback.content or "",
-        ]
-        writer.writerow(
+        if individual:
+            headers.append("Additional comment")
+        rows = []
+        for row in feedback_rows:
+            feedback = event_feedback_read(row)
+            values = [
+                feedback.volunteer_name,
+                feedback.submitted_at.isoformat(),
+                *(
+                    _feedback_export_answer(
+                        question, feedback.custom_answers.get(str(question.id))
+                    )
+                    for question in questions
+                ),
+            ]
+            if individual:
+                values.append(feedback.content or "")
+            rows.append(values)
+
+    if file_format == "csv":
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow([_spreadsheet_safe(value) for value in headers])
+        writer.writerows([_spreadsheet_safe(value) for value in row] for row in rows)
+        return event.title, output.getvalue().encode("utf-8-sig")
+
+    workbook = Workbook(write_only=True)
+    sheet = workbook.create_sheet(view.title())
+    sheet.freeze_panes = "A2"
+    for row in [headers, *rows]:
+        sheet.append(
             [
-                f"\t{value}"
-                if value.lstrip().startswith(("=", "+", "-", "@"))
-                else value
-                for value in row_values
+                _spreadsheet_safe(re.sub(r"[\x00-\x08\x0b-\x0c\x0e-\x1f]", "", value))
+                for value in row
             ]
         )
-    return event.title, "\ufeff" + output.getvalue()
+    output_bytes = BytesIO()
+    workbook.save(output_bytes)
+    return event.title, output_bytes.getvalue()
 
 
 async def delete_event_feedback(
@@ -2729,6 +2831,10 @@ async def update_event_service_hours(
     await _require_owner_or_admin(db, event, actor_id)
     if event.cancelled_at is not None or event.status in {"CANCELLED", "ARCHIVED"}:
         raise HTTPException(409, "Service hours cannot be changed for this event")
+    if event.sessions:
+        raise HTTPException(
+            409, "Credited hours for this event are set in its daily schedule"
+        )
     if event.start_at is None or event.end_at is None:
         raise HTTPException(409, "Set the event schedule before its service hours")
     scheduled_hours = Decimal(
@@ -3199,13 +3305,15 @@ async def _require_event_report_contributor_scope(
 ) -> None:
     if "ADMIN" in roles:
         return
-    if "CLUSTER_COORDINATOR" not in roles:
-        raise HTTPException(403, "An active Cluster Coordinator role is required")
     assigned = await db.scalar(
         select(
             exists().where(
                 EventOrganization.event_id == event_id,
                 EventOrganization.organization_id.in_(organization_scope(actor_id)),
+            )
+            | exists().where(
+                EventDzongkhag.event_id == event_id,
+                EventDzongkhag.dzongkhag_id.in_(area_scope(actor_id)),
             )
         )
     )
@@ -3216,34 +3324,107 @@ async def _require_event_report_contributor_scope(
 async def get_submission_policy(
     db: AsyncSession, actor_id: uuid.UUID
 ) -> EventSubmissionPolicy:
-    area_id = await db.scalar(
-        select(Location.id).where(Location.id.in_(area_scope(actor_id))).limit(1)
-    )
-    if area_id is not None:
-        return EventSubmissionPolicy(submission_mode="APPROVAL_REQUIRED")
-
-    school_id = await db.scalar(
-        select(Organization.id)
-        .join(
-            OrganizationType, OrganizationType.id == Organization.organization_type_id
-        )
-        .where(
-            Organization.id.in_(organization_scope(actor_id)),
-            OrganizationType.code == "SCHOOL",
-        )
-        .limit(1)
-    )
-    if school_id is not None:
-        return EventSubmissionPolicy(submission_mode="DIRECT_PUBLISH")
-
     from app.modules.permissions.repositories import get_user_permission_codes
 
     permissions = await get_user_permission_codes(db, actor_id)
-    if "events.approve" in permissions:
+    if "events.manage_all" in permissions:
         return EventSubmissionPolicy(submission_mode="DIRECT_PUBLISH")
-    raise HTTPException(
-        403, "Only an assigned school or Dzongkhag coordinator can publish events"
+    areas = (
+        (
+            await db.execute(
+                select(Location.id, Location.name)
+                .join(LocationType, LocationType.id == Location.location_type_id)
+                .join(Country, Country.id == Location.country_id)
+                .where(
+                    Location.id.in_(area_scope(actor_id)),
+                    Location.is_active.is_(True),
+                    LocationType.code == "DZONGKHAG",
+                    Country.iso2 == "BT",
+                )
+                .order_by(Location.name, Location.id)
+            )
+        )
+        .mappings()
+        .all()
     )
+    organizations = (
+        (
+            await db.execute(
+                select(Organization.id, Organization.name)
+                .where(Organization.id.in_(organization_scope(actor_id)))
+                .order_by(Organization.name, Organization.id)
+            )
+        )
+        .mappings()
+        .all()
+    )
+    if not areas and not organizations:
+        raise HTTPException(403, "An active coordinator assignment is required")
+    return EventSubmissionPolicy(
+        submission_mode="DIRECT_PUBLISH",
+        organizations=[dict(row) for row in organizations],
+        dzongkhags=[dict(row) for row in areas],
+        restricted=True,
+    )
+
+
+def _assigned_event_audience(
+    policy: EventSubmissionPolicy,
+    organization_ids: list[uuid.UUID],
+    dzongkhag_ids: list[uuid.UUID],
+) -> tuple[list[uuid.UUID], list[uuid.UUID]]:
+    organizations = [row.id for row in policy.organizations]
+    dzongkhags = [row.id for row in policy.dzongkhags]
+    if len(organizations) + len(dzongkhags) == 1:
+        return organizations, dzongkhags
+    return (
+        [item for item in organizations if item in organization_ids],
+        [item for item in dzongkhags if item in dzongkhag_ids],
+    )
+
+
+def _apply_audience_policy(
+    data: EventDraftInput, policy: EventSubmissionPolicy
+) -> EventDraftInput:
+    if not policy.restricted:
+        return data
+    organizations, dzongkhags = _assigned_event_audience(
+        policy, data.organization_ids, data.dzongkhag_ids
+    )
+    return data.model_copy(
+        update={
+            "visibility_scope": "RESTRICTED",
+            "organization_ids": organizations,
+            "dzongkhag_ids": dzongkhags,
+            "audience_user_ids": [],
+        }
+    )
+
+
+def _set_publication_scope(event: Event, policy: EventSubmissionPolicy) -> None:
+    if policy.restricted:
+        organizations, dzongkhags = _assigned_event_audience(
+            policy,
+            [link.organization_id for link in event.organization_links],
+            [link.dzongkhag_id for link in event.dzongkhag_links],
+        )
+        event.visibility_scope = "RESTRICTED"
+        event.organization_links = [
+            EventOrganization(organization_id=item) for item in organizations
+        ]
+        event.dzongkhag_links = [
+            EventDzongkhag(dzongkhag_id=item) for item in dzongkhags
+        ]
+        event.audience_user_links = []
+
+
+def _event_status(event: Event, registered_count: int) -> str:
+    if event.status == "OPEN":
+        if event.end_at and event.end_at <= datetime.now(UTC):
+            return "COMPLETED"
+        if event.capacity is not None and registered_count >= event.capacity:
+            return "FULL"
+    return event.status
 
 
 def event_read(
@@ -3260,16 +3441,7 @@ def event_read(
 ) -> EventRead:
     gender_counts = gender_counts or {}
     present_gender_counts = present_gender_counts or {}
-    status = event.status
-    now = datetime.now(UTC)
-    if status == "OPEN" and event.end_at and event.end_at <= now:
-        status = "COMPLETED"
-    elif (
-        status == "OPEN"
-        and event.capacity is not None
-        and registered_count >= event.capacity
-    ):
-        status = "FULL"
+    status = _event_status(event, registered_count)
     publication_approvals = [
         request
         for request in event.approval_requests
@@ -3332,8 +3504,16 @@ def event_read(
             "allowance_amount": event.allowance_amount,
             "allowance_payment_basis": event.allowance_payment_basis,
             "visibility_scope": event.visibility_scope,
+            "audience_users": [
+                {"id": link.user_id, "name": link.user.username}
+                for link in event.audience_user_links
+            ],
             "audience_organizations": [
-                {"id": link.organization.id, "name": link.organization.name}
+                {
+                    "id": link.organization.id,
+                    "name": link.organization.name,
+                    "logo_file_id": link.organization.logo_file_id,
+                }
                 for link in event.organization_links
             ],
             "audience_dzongkhags": [
@@ -3535,6 +3715,7 @@ async def _apply_input(
             "banner_file_id",
             "organization_ids",
             "dzongkhag_ids",
+            "audience_user_ids",
             "feedback_questions",
             "sessions",
             "single_overnight_session",
@@ -3640,9 +3821,30 @@ async def _apply_input(
         else []
     )
 
+    user_ids = (
+        set(data.audience_user_ids) if data.visibility_scope == "RESTRICTED" else set()
+    )
+    if user_ids:
+        active_users = set(
+            await db.scalars(
+                select(User.id).where(
+                    User.id.in_(user_ids),
+                    User.status == UserStatus.ACTIVE,
+                    User.deleted_at.is_(None),
+                )
+            )
+        )
+        if active_users != user_ids:
+            raise HTTPException(422, "One or more selected users are unavailable")
+    event.audience_user_links = [
+        EventAudienceUser(user_id=user_id) for user_id in user_ids
+    ]
+
     current_links = {link.file_id: link for link in event.file_links}
     requested = set(data.attachment_file_ids)
     new_ids = requested - current_links.keys()
+    if len(requested) > 1 and new_ids:
+        raise HTTPException(422, "An event can have only one supporting PDF.")
     if new_ids:
         files = list(
             (
@@ -3686,6 +3888,7 @@ async def _apply_input(
 async def create_draft(
     db: AsyncSession, data: EventDraftInput, actor_id: uuid.UUID
 ) -> EventRead:
+    data = _apply_audience_policy(data, await get_submission_policy(db, actor_id))
     event = Event(
         title=data.title,
         event_type_id=data.event_type_id,
@@ -3696,6 +3899,7 @@ async def create_draft(
         gnh_pillar_links=[],
         organization_links=[],
         dzongkhag_links=[],
+        audience_user_links=[],
         file_links=[],
         sessions=[],
     )
@@ -3746,6 +3950,7 @@ def _event_change_current_values(event: Event) -> dict:
         "allowance_amount": event.allowance_amount,
         "allowance_payment_basis": event.allowance_payment_basis,
         "visibility_scope": event.visibility_scope,
+        "audience_user_ids": [link.user_id for link in event.audience_user_links],
         "organization_ids": [link.organization_id for link in event.organization_links],
         "dzongkhag_ids": [link.dzongkhag_id for link in event.dzongkhag_links],
         "certificate_release_enabled": event.certificate_release_enabled,
@@ -3755,7 +3960,7 @@ def _event_change_current_values(event: Event) -> dict:
 
 
 def _same_event_field(field: str, current, proposed) -> bool:
-    if field in {"organization_ids", "dzongkhag_ids"}:
+    if field in {"organization_ids", "dzongkhag_ids", "audience_user_ids"}:
         return {str(value) for value in current} == {str(value) for value in proposed}
     if field == "feedback_questions":
         proposed_values = [item.model_dump(mode="json") for item in proposed]
@@ -3805,7 +4010,7 @@ async def _event_approval_recipients(db: AsyncSession) -> list[uuid.UUID]:
                 User.deleted_at.is_(None),
                 Role.is_active.is_(True),
                 Permission.is_active.is_(True),
-                Permission.code == "events.approve",
+                Permission.code.in_(permission_groups_for("events.approve")),
                 (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now),
             )
         )
@@ -3836,6 +4041,7 @@ async def update_draft(
     if event.status == "REJECTED" and event.created_by_user_id != actor_id:
         raise HTTPException(404, "Event not found")
     await _require_owner_or_admin(db, event, actor_id)
+    data = _apply_audience_policy(data, await get_submission_policy(db, actor_id))
     if event.status in {"OPEN", "FULL"}:
         now = datetime.now(UTC)
         if (
@@ -4087,6 +4293,19 @@ async def _change_field_value(
                 else []
             )
             return ", ".join(names) or "None"
+        if field == "audience_user_ids":
+            if not value:
+                return "None"
+            return (
+                ", ".join(
+                    await db.scalars(
+                        select(User.username)
+                        .where(User.id.in_(value))
+                        .order_by(User.username)
+                    )
+                )
+                or "Unavailable users"
+            )
         if field == "feedback_questions":
             questions = (
                 current_value
@@ -4218,7 +4437,10 @@ async def review_event_change_request(
                 409,
                 "This event change request can no longer be approved because registration is closed or the event has started",
             )
-        proposal = EventDraftInput.model_validate(request.proposed_data)
+        proposal = _apply_audience_policy(
+            EventDraftInput.model_validate(request.proposed_data),
+            await get_submission_policy(db, request.submitted_by_user_id),
+        )
         try:
             await _apply_input(
                 db,
@@ -4292,10 +4514,10 @@ def _validate_publish_ready(event: Event) -> None:
             422, "Set the allowance amount and payment basis before submitting"
         )
     if event.visibility_scope == "RESTRICTED" and not (
-        event.organization_links or event.dzongkhag_links
+        event.organization_links or event.dzongkhag_links or event.audience_user_links
     ):
         raise HTTPException(
-            422, "Select at least one organization or Dzongkhag before submitting"
+            422, "Select at least one Organization / Institution, Dzongkhag, or user"
         )
     if event.participation_format in {"IN_PERSON", "HYBRID"} and not (
         event.venue_name or event.address
@@ -4323,9 +4545,10 @@ async def publish_event(
     if event.status == "REJECTED" and event.created_by_user_id != actor_id:
         raise HTTPException(404, "Event not found")
     await _require_owner_or_admin(db, event, actor_id)
+    policy = await get_submission_policy(db, actor_id)
+    _set_publication_scope(event, policy)
     _validate_publish_ready(event)
     now = datetime.now(UTC)
-    policy = await get_submission_policy(db, actor_id)
     if policy.submission_mode == "APPROVAL_REQUIRED":
         request = EventApprovalRequest(
             event_id=event.id,
@@ -4361,6 +4584,11 @@ async def review_event(
         raise HTTPException(409, "Event approval request was not found")
     request = max(publication_requests, key=lambda row: row.submitted_at)
     action = "APPROVED" if data.decision == "APPROVE" else "REJECTED"
+    if action == "APPROVED":
+        _set_publication_scope(
+            event, await get_submission_policy(db, event.created_by_user_id)
+        )
+        _validate_publish_ready(event)
     now = datetime.now(UTC)
     request.status = action
     request.reviewed_by_user_id = actor_id

@@ -11,7 +11,6 @@ describe("coordinator draft payload", () => {
       reason: "Help",
       bio: "Bio",
       address: "Address",
-      volunteerTerm: "term",
       motivation: "motivation",
       email: "person@example.test",
       password: "secret",
@@ -25,7 +24,6 @@ describe("coordinator draft payload", () => {
     for (const key of [
       "bio",
       "address",
-      "volunteerTerm",
       "motivation",
       "email",
       "password",

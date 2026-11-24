@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.modules.assistant import router
 from app.modules.assistant.agent import model as agent_model
 from app.modules.assistant.agent import runner as agent_runner
+from app.modules.assistant.models import AssistantCredential
 from app.modules.assistant.providers import ProviderError, ThinkingDelta
 from app.modules.assistant.schemas import ChatRequest
 from app.modules.assistant.services import streaming
@@ -34,7 +35,7 @@ class FakeSession:
         pass
 
     async def get(self, model, *_):
-        if model is router.AssistantCredential:
+        if model is AssistantCredential:
             return None
         return SimpleNamespace(
             enabled=True, provider="openai", model="test-model", version=1
@@ -368,7 +369,7 @@ async def test_changed_settings_stop_an_active_stream(monkeypatch):
     class ChangingSession(FakeSession):
         async def get(self, *args, **kwargs):
             nonlocal calls
-            if args[0] is router.AssistantCredential:
+            if args[0] is AssistantCredential:
                 return None
             calls += 1
             return SimpleNamespace(

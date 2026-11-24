@@ -39,17 +39,13 @@ class OrganizationCoordinatorAssignment(IdentityTimestamps, Base):
             "source IN ('APPLICATION','ADMIN_MANUAL')", name="ck_org_assignment_source"
         ),
         Index(
-            "uq_org_assignment_user",
-            "user_id",
-            "organization_id",
-            unique=True,
-            postgresql_where=text("is_active"),
-        ),
-        Index(
             "uq_org_assignment_active_target",
             "organization_id",
             unique=True,
             postgresql_where=text("is_active"),
         ),
         Index("ix_org_assignment_scope", "user_id", "is_active", "organization_id"),
+        Index(
+            "ix_org_assignment_target_history", "organization_id", "started_at", "id"
+        ),
     )

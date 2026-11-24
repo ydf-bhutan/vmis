@@ -5,6 +5,7 @@ import { useCountryOptions } from "@/features/locations/hooks/use-public-locatio
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Badge } from "@/components/ui/badge"
 import Link from "next/link"
+import { missingCoordinatorProfileFields } from "@/features/registration/lib/coordinator-profile"
 import { useState, type ReactNode } from "react"
 import {
   ArrowRight,
@@ -26,7 +27,11 @@ import { userDisplayName } from "@/features/users/lib/user-identity"
 import { workflowLabel } from "@/features/management/lib/workflow"
 import { missingProfileDetails } from "../lib/profile-completion"
 import { currentAddress } from "../lib/current-address"
-import { profileHref, type ProfileApplication } from "../lib/profile-paths"
+import {
+  profileHref,
+  volunteerSetupPath,
+  type ProfileApplication,
+} from "../lib/profile-paths"
 import type { Portfolio } from "../types"
 import {
   ProfileSection,
@@ -40,16 +45,18 @@ function LinkButton({
   children,
   label,
   primary = false,
+  size,
 }: {
   href: string
   children: ReactNode
   label?: string
   primary?: boolean
+  size?: "default" | "sm"
 }) {
   return (
     <Button
       variant={primary ? "default" : "ghost"}
-      size={primary ? "default" : "sm"}
+      size={size ?? (primary ? "default" : "sm")}
       nativeButton={false}
       role="link"
       render={<Link href={href} />}
@@ -85,15 +92,15 @@ export function ProfileOverview({
     programme = data.participation
   const [historyOpen, setHistoryOpen] = useState(false)
   const editable = data.account.permissions.includes("profile.update")
-  const volunteer = data.roles.some((r) => r.code === "VOLUNTEER")
+  const volunteer = data.eligibility.volunteer_role
   const coordinator =
     application ||
     data.roles.some((r) =>
-      ["APPLICANT", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"].includes(
-        r.code
-      )
+      ["USER", "CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"].includes(r.code)
     )
-  const missing = missingProfileDetails(data)
+  const missing = application
+    ? missingCoordinatorProfileFields(data.profile)
+    : missingProfileDetails(data).map((item) => item.label)
   const appointments = [
     ...data.organization_assignments,
     ...data.administrative_area_assignments,
@@ -170,7 +177,7 @@ export function ProfileOverview({
           )}
         </CardContent>
       </Card>
-      {(((volunteer || coordinator) && missing.length > 0) || application) && (
+      {((volunteer && missing.length > 0) || application) && (
         <Card className="border-primary/30 bg-accent/50">
           <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-start gap-3">
@@ -188,7 +195,7 @@ export function ProfileOverview({
                 </h2>
                 <p className="mt-1 text-sm leading-6 text-muted-foreground">
                   {missing.length
-                    ? `Complete your ${missing.map((item) => item.label).join(", ")} step by step. You can edit each section afterwards.`
+                    ? `Complete your ${missing.join(", ")} step by step. You can edit each section afterwards.`
                     : "Your personal and organization / institution details are saved."}
                   {application &&
                     ` Then continue your ${application === "cluster" ? "cluster" : "dzongkhag"} coordinator application.`}
@@ -196,7 +203,17 @@ export function ProfileOverview({
               </div>
             </div>
             {editable && missing.length ? (
-              <LinkButton primary href={profileHref("complete", application)}>
+              <LinkButton
+                primary
+                href={profileHref(
+                  application
+                    ? p?.first_name
+                      ? "personal"
+                      : "identity"
+                    : "complete",
+                  application
+                )}
+              >
                 Complete details
                 <ArrowRight />
               </LinkButton>
@@ -212,7 +229,36 @@ export function ProfileOverview({
           </CardContent>
         </Card>
       )}
-      {volunteer && <ProfileServiceHours />}
+      {editable &&
+        !application &&
+        !volunteer &&
+        !data.roles.some((role) =>
+          ["CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"].includes(role.code)
+        ) && (
+          <ProfileSection title="Get involved" icon={HeartHandshake}>
+            <div className="flex flex-wrap gap-2">
+              {!volunteer && (
+                <LinkButton primary href={volunteerSetupPath}>
+                  Join as a volunteer <ArrowRight aria-hidden="true" />
+                </LinkButton>
+              )}
+              <LinkButton
+                primary={volunteer}
+                size="default"
+                href="/dashboard/my-coordinator-applications"
+              >
+                Apply as a coordinator <ArrowRight aria-hidden="true" />
+              </LinkButton>
+            </div>
+          </ProfileSection>
+        )}
+      {data.account.permissions.includes("hours.read") &&
+        (volunteer ||
+          data.has_coordinator_contributions ||
+          data.roles.some(
+            ({ code }) =>
+              code === "CLUSTER_COORDINATOR" || code === "DZONGKHAG_COORDINATOR"
+          )) && <ProfileServiceHours />}
       <ProfileSection
         title="About me"
         description="A short introduction on your profile."
@@ -299,21 +345,6 @@ export function ProfileOverview({
               </div>
             )}
           </ProfileSection>
-          {(volunteer || programme?.volunteer_term) && (
-            <ProfileSection
-              title="Participation"
-              description="Your volunteer term and availability."
-              icon={HeartHandshake}
-              edit={editable ? programmeHref : undefined}
-            >
-              <dl className="space-y-5">
-                <Field
-                  label="Volunteer term"
-                  value={programme?.volunteer_term}
-                />
-              </dl>
-            </ProfileSection>
-          )}
         </div>
         <div className="min-w-0 space-y-6">
           <ProfileSection title="Organizations / Institutions" icon={Building2}>

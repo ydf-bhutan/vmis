@@ -14,9 +14,6 @@ const password = 'registration-browser-password-123';
 async function main() {
   const info = await (await fetch(api+'/__validation/info')).json();
   assert(info.prefix?.startsWith('registration-qa-'));
-  const terms = (await (await fetch(api+'/api/v1/public/volunteer-terms')).json()).data;
-  assert(terms.length, 'Seed a managed volunteer term in the validation database');
-  const term = terms[0];
   fs.mkdirSync(out,{recursive:true});
   const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless:true});
   const errors = [], results = [];
@@ -110,7 +107,6 @@ async function main() {
     await select(page,'dzongkhag',info.district_name);
     await page.getByText(info.organization_name,{exact:true}).click();
     await page.locator('#address').fill('Registration QA address'); await next(page);
-    await select(page,'volunteerTerm',term.name);
     await page.locator('#motivation').fill('Registration integration test');
     await upload(page,'consent');
     await page.locator('#guardianName').fill('QA Guardian');
@@ -129,7 +125,7 @@ async function main() {
     assert(record.email_verified); assert.deepEqual(record.roles,['VOLUNTEER']);
     assert.equal(record.middle_name,'Integration'); assert.equal(record.last_name,null);
     assert.equal(record.qualification,'Higher secondary education'); assert.equal(record.marital_status,'Single');
-    assert.equal(record.address,'Registration QA address'); assert.equal(record.volunteer_term,term.name);
+    assert.equal(record.address,'Registration QA address');
     assert.equal(record.consents[0].guardian_name,'QA Guardian'); assert.equal(record.consents[0].status,'PENDING');
     assert.equal(record.memberships[0].status,'PENDING');
     assert(record.files.every(file=>!file.temporary && file.status==='READY'));

@@ -7,6 +7,7 @@ import {
   GraduationCap,
   HeartHandshake,
   ShieldCheck,
+  Trophy,
   UserRound,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -22,6 +23,7 @@ import {
 } from "@/features/management/lib/workflow"
 import { userDisplayName } from "@/features/users/lib/user-identity"
 import { ProfileRecords } from "@/features/portfolio-records/components/profile-records"
+import { EventExperience } from "./event-experience"
 import { usePortfolio } from "../hooks"
 import type { Portfolio } from "../types"
 import { currentAddress } from "../lib/current-address"
@@ -51,6 +53,7 @@ export function PortfolioContent({
   showAppointments = true,
   children,
   sidebar,
+  staffKind,
 }: {
   data: Portfolio
   avatarPath: string
@@ -59,6 +62,7 @@ export function PortfolioContent({
   showAppointments?: boolean
   children?: ReactNode
   sidebar?: ReactNode
+  staffKind?: "volunteers" | "coordinators"
 }) {
   const p = data.profile
   const heading = useRef<HTMLHeadingElement>(null)
@@ -67,7 +71,7 @@ export function PortfolioContent({
   }, [data.account.id])
   const programme = data.participation
   const name = userDisplayName(data.account)
-  const volunteer = data.roles.some((role) => role.code === "VOLUNTEER")
+  const volunteer = data.eligibility.volunteer_role
   const appointments = [
     ...data.organization_assignments,
     ...data.administrative_area_assignments,
@@ -110,6 +114,45 @@ export function PortfolioContent({
           </div>
         </CardContent>
       </Card>
+      {data.volunteer_hours && (
+        <ProfileSection
+          title="Service hours"
+          icon={Trophy}
+          description="The combined total accounts for overlapping participation and coordinator hours."
+        >
+          <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
+            <ProfileField
+              label="Verified participation hours"
+              value={Number(data.volunteer_hours.verified).toLocaleString()}
+            />
+            <ProfileField
+              label="Participation hours pending review"
+              value={Number(data.volunteer_hours.pending).toLocaleString()}
+            />
+            {data.volunteer_hours.coordinator !== undefined && (
+              <ProfileField
+                label="Verified coordinator hours"
+                value={Number(
+                  data.volunteer_hours.coordinator
+                ).toLocaleString()}
+              />
+            )}
+            {data.volunteer_hours.combined !== undefined && (
+              <ProfileField
+                label="Combined verified hours"
+                value={Number(data.volunteer_hours.combined).toLocaleString()}
+              />
+            )}
+          </dl>
+        </ProfileSection>
+      )}
+      {staffKind && (
+        <EventExperience
+          key={`${staffKind}:${data.account.id}`}
+          kind={staffKind}
+          userId={data.account.id}
+        />
+      )}
       {p?.bio && (
         <ProfileSection title="About" icon={UserRound}>
           <p className="text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
@@ -143,10 +186,6 @@ export function PortfolioContent({
               <ProfileField
                 label="Highest qualification"
                 value={programme?.qualification}
-              />
-              <ProfileField
-                label="Volunteer term"
-                value={programme?.volunteer_term}
               />
               <ProfileField
                 label="Education and experience"
@@ -337,6 +376,7 @@ export function StaffPortfolio({
       <PortfolioContent
         data={query.data}
         avatarPath={avatarPath}
+        staffKind={kind}
         showAppointments={kind !== "coordinators"}
         sidebar={sidebar}
       >

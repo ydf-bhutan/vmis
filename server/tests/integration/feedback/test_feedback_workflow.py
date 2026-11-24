@@ -1,3 +1,5 @@
+import csv
+import io
 import uuid
 from datetime import UTC, datetime
 
@@ -28,8 +30,9 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     volunteer = WorkflowActor(
         user.id,
         frozenset({"feedback.submit", "feedback.delete_own"}),
-        frozenset({"VOLUNTEER"}),
+        frozenset({"USER"}),
         True,
+        volunteer_enrolled=True,
     )
     admin = WorkflowActor(
         user.id,
@@ -112,7 +115,7 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     db_session.add(other_user)
     await db_session.flush()
     authenticated_user = WorkflowActor(
-        other_user.id, frozenset(), frozenset({"APPLICANT"}), True
+        other_user.id, frozenset(), frozenset({"USER"}), True
     )
     app.dependency_overrides[get_actor] = lambda: authenticated_user
     assert (await api_client.get("/api/v1/feedback/form")).status_code == 200
@@ -163,7 +166,10 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     assert analytics.json()["data"]["average_overall"] == 4
     csv_response = await api_client.get("/api/v1/admin/feedback/export?format=csv")
     assert csv_response.status_code == 200
-    assert "question_text" in csv_response.text
+    exported = csv.DictReader(io.StringIO(csv_response.content.decode("utf-8-sig")))
+    row = next(row for row in exported if row["submission_id"] == submission_id)
+    assert row[selected_questions[0]["prompt"]] == "4"
+    assert row[selected_questions[1]["prompt"]] == "Useful feedback about VMIS 2.0!"
 
     settings = (await api_client.get("/api/v1/admin/feedback/settings")).json()["data"]
     questions = [
@@ -253,7 +259,7 @@ async def test_feedback_submission_publish_analytics_and_export_workflow(
     owner_with_delete = WorkflowActor(
         other_user.id,
         frozenset({"feedback.delete_own"}),
-        frozenset({"APPLICANT"}),
+        frozenset({"USER"}),
         True,
     )
     app.dependency_overrides[get_actor] = lambda: owner_with_delete

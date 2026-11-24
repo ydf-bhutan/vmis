@@ -20,28 +20,44 @@ import {
   getShortlist,
 } from "../api/shortlists-api"
 import type { Shortlist } from "../types"
-import { baseRoute, shortlistPermissions } from "./shortlisting-page"
+import { shortlistWorkspace, type ShortlistKind } from "../lib/routes"
 
-export function ShortlistFormPage({ id }: { id?: string }) {
+export function ShortlistFormPage({
+  id,
+  kind = "volunteer",
+}: {
+  id?: string
+  kind?: ShortlistKind
+}) {
   return (
-    <PermissionGate permissions={shortlistPermissions} mode="any">
-      <FormPage id={id} />
+    <PermissionGate
+      permissions={shortlistWorkspace(kind).permissions}
+      mode="any"
+    >
+      <FormPage id={id} kind={kind} />
     </PermissionGate>
   )
 }
-function FormPage({ id }: { id?: string }) {
+function FormPage({ id, kind }: { id?: string; kind: ShortlistKind }) {
+  const {
+    detailBase: shortlistDetailBase,
+    listRoute: shortlistListRoute,
+    people,
+  } = shortlistWorkspace(kind)
   const router = useRouter()
   const query = useQuery({
-    queryKey: ["management", "volunteer-shortlists", "detail", id],
-    queryFn: ({ signal }) => getShortlist(id!, signal),
+    queryKey: ["management", "volunteer-shortlists", kind, "detail", id],
+    queryFn: ({ signal }) => getShortlist(id!, signal, kind),
     enabled: !!id,
   })
   return (
     <main className="mx-auto w-full max-w-[900px] min-w-0 p-5 sm:p-7 lg:p-8">
       <RecordPage
         title={id ? "Edit shortlist" : "Create shortlist"}
-        description="Give this shortlist a name and describe what you are selecting volunteers for."
-        onClose={() => router.push(id ? `${baseRoute}/${id}` : baseRoute)}
+        description={`Give this shortlist a name and describe what you are selecting ${people} for.`}
+        onClose={() =>
+          router.push(id ? `${shortlistDetailBase}/${id}` : shortlistListRoute)
+        }
       >
         {id ? (
           <QueryState
@@ -50,30 +66,49 @@ function FormPage({ id }: { id?: string }) {
             retry={() => void query.refetch()}
           >
             {query.data && (
-              <ShortlistForm key={query.data.version} row={query.data} />
+              <ShortlistForm
+                key={query.data.version}
+                row={query.data}
+                kind={kind}
+              />
             )}
           </QueryState>
         ) : (
-          <ShortlistForm />
+          <ShortlistForm kind={kind} />
         )}
       </RecordPage>
     </main>
   )
 }
-function ShortlistForm({ row }: { row?: Shortlist }) {
+function ShortlistForm({
+  row,
+  kind,
+}: {
+  row?: Shortlist
+  kind: ShortlistKind
+}) {
+  const {
+    detailBase: shortlistDetailBase,
+    listRoute: shortlistListRoute,
+    people,
+  } = shortlistWorkspace(kind)
   const router = useRouter(),
     [name, setName] = useState(row?.name ?? ""),
     [purpose, setPurpose] = useState(row?.purpose ?? "")
   const mutation = useMutation(
     async () =>
       row
-        ? updateShortlist(row.id, {
-            name: name.trim(),
-            purpose: purpose.trim(),
-            version: row.version,
-          })
-        : createShortlist({ name: name.trim(), purpose: purpose.trim() }),
-    [["management", "volunteer-shortlists"]]
+        ? updateShortlist(
+            row.id,
+            {
+              name: name.trim(),
+              purpose: purpose.trim(),
+              version: row.version,
+            },
+            kind
+          )
+        : createShortlist({ name: name.trim(), purpose: purpose.trim() }, kind),
+    [["management", "volunteer-shortlists", kind]]
   )
   const archived = row?.status === "ARCHIVED"
   return (
@@ -84,7 +119,7 @@ function ShortlistForm({ row }: { row?: Shortlist }) {
         if (!name.trim() || mutation.isPending || archived) return
         void mutation
           .mutateAsync()
-          .then((saved) => router.push(`${baseRoute}/${saved.id}`))
+          .then((saved) => router.push(`${shortlistDetailBase}/${saved.id}`))
           .catch(() => undefined)
       }}
     >
@@ -102,7 +137,7 @@ function ShortlistForm({ row }: { row?: Shortlist }) {
           value={name}
           disabled={mutation.isPending || archived}
           onChange={(event) => setName(event.target.value)}
-          placeholder="For example, community outreach volunteers"
+          placeholder={`For example, community outreach ${people}`}
         />
       </div>
       <div className="space-y-2">
@@ -136,7 +171,9 @@ function ShortlistForm({ row }: { row?: Shortlist }) {
           variant="outline"
           disabled={mutation.isPending}
           onClick={() =>
-            router.push(row ? `${baseRoute}/${row.id}` : baseRoute)
+            router.push(
+              row ? `${shortlistDetailBase}/${row.id}` : shortlistListRoute
+            )
           }
         >
           Cancel

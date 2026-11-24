@@ -18,7 +18,6 @@ import {
   MessageSquareQuote,
   MessageSquareText,
   Network,
-  NotebookTabs,
   Settings2,
   Shapes,
   ShieldCheck,
@@ -130,13 +129,6 @@ export const catalogGroups: NavigationGroup[] = [
         permissions: ["occupations.read"],
         description: "Occupation choices used in volunteer profiles.",
       },
-      {
-        label: "Volunteer Terms",
-        href: "/dashboard/volunteer-terms",
-        icon: NotebookTabs,
-        permissions: ["volunteer_terms.read"],
-        description: "The service commitments volunteers can select.",
-      },
     ],
   },
   {
@@ -232,30 +224,50 @@ export const myOrganizationsItem: NavigationItem = {
     "Your memberships, coordinator assignments and organization / institution requests.",
 }
 
+const myCoordinatorApplicationsItem: NavigationItem = {
+  label: "My coordinator applications",
+  href: "/dashboard/my-coordinator-applications",
+  icon: ClipboardList,
+  aliases: ["My applications", "Coordinator application status"],
+}
+
 export const navigationGroups: NavigationGroup[] = [
+  {
+    id: "my-activities",
+    label: "My activities",
+    icon: UserRound,
+    items: [
+      myOrganizationsItem,
+      myCoordinatorApplicationsItem,
+      {
+        label: "My Skills & Achievements",
+        href: "/dashboard/my-skills-achievements",
+        icon: Trophy,
+        permissions: ["profile.read"],
+      },
+      {
+        label: "My Participation",
+        href: "/dashboard/my-participation",
+        icon: CalendarDays,
+        permissions: ["activities.read"],
+      },
+    ],
+  },
   {
     id: "people",
     label: "People",
     icon: UsersRound,
     items: [
-      myOrganizationsItem,
       {
         label: "Volunteers",
         href: "/dashboard/volunteers",
         icon: UserRound,
         permissions: ["volunteers.read_all", "volunteers.read_scoped"],
-      },
-      {
-        label: "Volunteer Shortlisting",
-        href: "/dashboard/volunteer-shortlisting",
-        icon: ClipboardList,
-        permissions: ["volunteers.read_all", "volunteers.read_scoped"],
-      },
-      {
-        label: "Public Coordinator Directory",
-        href: "/dashboard/public-coordinators",
-        icon: UsersRound,
-        permissions: ["coordinators.assignments.read"],
+        aliases: [
+          "Volunteer directory",
+          "Volunteer shortlisting",
+          "Shortlists",
+        ],
       },
       {
         label: "My public coordinator profile",
@@ -268,6 +280,7 @@ export const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/coordinators",
         icon: UsersRound,
         permissions: ["coordinators.assignments.read"],
+        aliases: ["Public coordinator directory", "Coordinator assignments"],
       },
       {
         label: "Organizations / Institutions",
@@ -287,12 +300,6 @@ export const navigationGroups: NavigationGroup[] = [
         label: "Discover Events",
         href: "/dashboard/volunteer-events",
         icon: Compass,
-        permissions: ["activities.read"],
-      },
-      {
-        label: "My Participation",
-        href: "/dashboard/my-participation",
-        icon: CalendarDays,
         permissions: ["activities.read"],
       },
       {
@@ -617,24 +624,9 @@ export const vimoItem: NavigationItem = {
   icon: Sparkles,
 }
 
-export const primaryItems: NavigationItem[] = [
-  dashboardItem,
-  vimoItem,
-  {
-    label: "My Skills & Achievements",
-    href: "/dashboard/my-skills-achievements",
-    icon: Trophy,
-    permissions: ["profile.read"],
-  },
-]
+export const primaryItems: NavigationItem[] = [dashboardItem, vimoItem]
 
 export const personalItems: NavigationItem[] = [
-  {
-    label: "My Skills & Achievements",
-    href: "/dashboard/my-skills-achievements",
-    icon: Trophy,
-    permissions: ["profile.read"],
-  },
   {
     label: "My profile",
     href: "/dashboard/profile",
@@ -650,12 +642,6 @@ export const personalItems: NavigationItem[] = [
   },
   { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
   vimoItem,
-  {
-    label: "My coordinator applications",
-    href: "/dashboard/my-coordinator-applications",
-    icon: ClipboardList,
-    aliases: ["My applications", "Coordinator application status"],
-  },
   { label: "Account Settings", href: "/dashboard/settings", icon: Settings2 },
 ]
 

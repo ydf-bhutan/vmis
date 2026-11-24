@@ -31,7 +31,7 @@ from app.modules.onboarding.services.common import (
 from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
-from app.modules.users.models import User, UserProfile
+from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.services.avatars import avatar_download
 from app.shared import (
     ApiResponse,
@@ -67,6 +67,7 @@ async def list_coordinators(
     administrative_area_id: uuid.UUID | None = None,
     active: bool = True,
     search: str | None = Query(None, max_length=150),
+    account_status: UserStatus | None = None,
     actor: WorkflowActor = Depends(
         require_actor_permission("coordinators.assignments.read")
     ),
@@ -94,6 +95,8 @@ async def list_coordinators(
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .where(User.deleted_at.is_(None), condition)
     )
+    if account_status:
+        stmt = stmt.where(User.status == account_status)
     if search:
         stmt = stmt.where(
             or_(

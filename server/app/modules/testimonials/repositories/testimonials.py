@@ -78,9 +78,13 @@ async def load_submitters(db: AsyncSession, rows: list[Testimonial]) -> None:
 
 
 async def get(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = False):
-    statement = eager(select(Testimonial).where(Testimonial.id == identifier))
+    statement = eager(
+        select(Testimonial)
+        .join(User, User.id == Testimonial.submitter_user_id)
+        .where(Testimonial.id == identifier, User.deleted_at.is_(None))
+    )
     if lock:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update(of=Testimonial)
     row = await db.scalar(statement.execution_options(populate_existing=True))
     if row is not None:
         await load_submitters(db, [row])
@@ -174,6 +178,7 @@ async def list_admin(
         eager(select(Testimonial))
         .join(User, User.id == Testimonial.submitter_user_id)
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .where(User.deleted_at.is_(None))
     )
     statement = apply_filters(
         statement, search=search, status=status, related_activity=related_activity
@@ -182,7 +187,9 @@ async def list_admin(
         statement = statement.where(Testimonial.created_at >= submitted_from)
     if submitted_to:
         statement = statement.where(Testimonial.created_at <= submitted_to)
-    if user_type:
+    if user_type == "VOLUNTEER":
+        statement = statement.where(User.volunteer_enrolled_at.is_not(None))
+    elif user_type:
         from datetime import UTC
 
         from app.modules.roles.models import Role

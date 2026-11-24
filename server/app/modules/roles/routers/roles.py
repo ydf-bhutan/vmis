@@ -59,11 +59,11 @@ async def retrieve_role(
 )
 async def post_role(
     data: RoleCreate,
-    _: User = Depends(require_permission("roles.create")),
+    actor: User = Depends(require_permission("roles.create")),
     __: User = Depends(require_permission("permissions.update")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[RoleRead]:
-    role = await create_role(session, data)
+    role = await create_role(session, data, actor=actor)
     return ApiResponse[RoleRead](message="Role created successfully", data=role)
 
 
@@ -71,11 +71,11 @@ async def post_role(
 async def put_role(
     role_id: uuid.UUID,
     data: RoleUpdate,
-    _: User = Depends(require_permission("roles.update")),
+    actor: User = Depends(require_permission("roles.update")),
     __: User = Depends(require_permission("permissions.update")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[RoleRead]:
-    role = await update_role(session, role_id, data)
+    role = await update_role(session, role_id, data, actor=actor)
     return ApiResponse[RoleRead](message="Role updated successfully", data=role)
 
 
@@ -83,10 +83,10 @@ async def put_role(
 async def patch_role_status(
     role_id: uuid.UUID,
     data: RoleStatusUpdate,
-    _: User = Depends(require_permission("roles.update")),
+    actor: User = Depends(require_permission("roles.update")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[RoleRead]:
-    role = await set_role_status(session, role_id, data.is_active)
+    role = await set_role_status(session, role_id, data.is_active, actor=actor)
     return ApiResponse[RoleRead](message="Role status updated successfully", data=role)
 
 
@@ -94,10 +94,10 @@ async def patch_role_status(
 async def put_role_permissions(
     role_id: uuid.UUID,
     data: RolePermissionsUpdate,
-    _: User = Depends(require_permission("permissions.update")),
+    actor: User = Depends(require_permission("permissions.update")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[RoleRead]:
-    role = await update_role_permissions(session, role_id, data)
+    role = await update_role_permissions(session, role_id, data, actor=actor)
     return ApiResponse[RoleRead](
         message="Role permissions updated successfully", data=role
     )
@@ -106,8 +106,8 @@ async def put_role_permissions(
 @router.delete("/{role_id}", response_model=ApiResponse[None])
 async def remove_role(
     role_id: uuid.UUID,
-    _: User = Depends(require_permission("roles.delete")),
+    actor: User = Depends(require_permission("roles.delete")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[None]:
-    await delete_role(session, role_id)
+    await delete_role(session, role_id, actor=actor)
     return ApiResponse[None](message="Role deleted successfully", data=None)

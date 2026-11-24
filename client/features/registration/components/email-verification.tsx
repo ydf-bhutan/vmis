@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { useTurnstile } from "@/features/auth/components/turnstile"
 import { registrationRequest } from "@/features/registration/api/registration-api"
 import type { Verification } from "@/features/registration/types/api"
 import { apiRequest } from "@/lib/api/http"
@@ -21,12 +22,13 @@ export function EmailVerification({
   verificationToken?: string
   initialChallenge?: Verification | null
 }) {
+  const { ready, getToken, widget } = useTurnstile()
   const [challenge, setChallenge] = useState<Verification | null>(
     initialChallenge ?? null
   )
   const [token, setToken] = useState("")
-  const [busy, setBusy] = useState(!initialChallenge)
-  const [sending, setSending] = useState(!initialChallenge)
+  const [busy, setBusy] = useState(ready && !initialChallenge)
+  const [sending, setSending] = useState(ready && !initialChallenge)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [verified, setVerified] = useState(false)
@@ -65,18 +67,31 @@ export function EmailVerification({
   }, [busy, verified, challenge?.verification_id])
   const autoRequested = useRef(Boolean(initialChallenge))
   const send = useCallback(
-    async (path: string, body?: unknown): Promise<Verification> => {
+    async (
+      path: string,
+      body?: unknown,
+      requiresCheck = false
+    ): Promise<Verification> => {
+      async function securityHeaders(): Promise<Record<string, string>> {
+        const response = await getToken("email_code")
+        return response ? { "X-Turnstile-Token": response } : {}
+      }
       if (verificationToken)
         return (
           await apiRequest<ApiResponse<Verification>>(`/api/v1${path}`, {
             method: "POST",
-            headers: { Authorization: `Bearer ${verificationToken}` },
+            headers: {
+              Authorization: `Bearer ${verificationToken}`,
+              ...(requiresCheck ? await securityHeaders() : {}),
+            },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           })
         ).data
-      return registrationRequest<Verification>(path, "POST", body)
+      return requiresCheck
+        ? registrationRequest<Verification>(path, "POST", body, securityHeaders)
+        : registrationRequest<Verification>(path, "POST", body)
     },
-    [verificationToken]
+    [getToken, verificationToken]
   )
   const request = useCallback(async () => {
     if (pending.current) return
@@ -85,7 +100,11 @@ export function EmailVerification({
     setSending(true)
     setError(null)
     try {
-      const result = await send("/auth/email-verification/request")
+      const result = await send(
+        "/auth/email-verification/request",
+        undefined,
+        true
+      )
       if (result.email_verified) {
         setVerified(true)
         await onVerified()
@@ -108,7 +127,7 @@ export function EmailVerification({
     }
   }, [send, onVerified])
   useEffect(() => {
-    if (autoRequested.current) return
+    if (autoRequested.current || !ready) return
     // Defer until mount settles so Strict Mode's setup/cleanup cycle sends once.
     const timer = setTimeout(() => {
       if (autoRequested.current) return
@@ -116,7 +135,7 @@ export function EmailVerification({
       void request()
     }, 0)
     return () => clearTimeout(timer)
-  }, [request])
+  }, [ready, request])
   async function confirm() {
     if (pending.current || (!verified && !challenge?.verification_id)) return
     if (!verified && !/^[0-9]{6}$/.test(token)) {
@@ -212,6 +231,7 @@ export function EmailVerification({
               : "The code expires within 10 minutes."}
         </FieldDescription>
       </Field>
+      {widget}
       <div className="space-y-3">
         <Button
           type="button"
@@ -239,7 +259,7 @@ export function EmailVerification({
               type="button"
               variant="ghost"
               size="sm"
-              disabled={busy || cooldown > 0 || verified}
+              disabled={busy || cooldown > 0 || verified || !ready}
               onClick={() => void request()}
             >
               {sending

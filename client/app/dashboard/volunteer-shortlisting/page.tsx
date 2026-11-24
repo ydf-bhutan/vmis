@@ -1,4 +1,5 @@
-import { VolunteerShortlistingPage } from "@/features/volunteer-shortlisting/pages/shortlisting-page"
+import { redirect } from "next/navigation"
+import { shortlistListRoute } from "@/features/volunteer-shortlisting/lib/routes"
 export default function Page() {
-  return <VolunteerShortlistingPage />
+  redirect(shortlistListRoute)
 }

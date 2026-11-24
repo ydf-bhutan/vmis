@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,16 +11,49 @@ from app.modules.locations.models import Country, Location, LocationType
 from app.modules.organizations.models import Organization
 from app.modules.permissions.services import require_permission
 from app.modules.roles.models import Role
-from app.modules.users.models import User
+from app.modules.users.models import User, UserStatus
+from app.modules.users.repositories.users import list_user_options
 from app.modules.users.schemas.lookups import (
     AssignableRoleRead,
     ChildLookupRead,
     LookupRead,
+    UserOption,
 )
 from app.modules.users.services.management_scope import area_ids
-from app.shared import ApiResponse
+from app.shared import (
+    ApiResponse,
+    PaginatedApiResponse,
+    PaginationParams,
+    pagination_params,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard lookups"])
+
+
+@router.get(
+    "/lookups/users",
+    response_model=PaginatedApiResponse[UserOption],
+    response_model_exclude_unset=True,
+)
+async def user_options(
+    response: Response,
+    search: str | None = Query(None, max_length=255),
+    status: UserStatus | None = None,
+    include_avatar: bool = False,
+    actor: User = Depends(require_permission("users.read")),
+    session: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    rows, meta = await list_user_options(
+        session,
+        pagination,
+        search=search,
+        status=status,
+        scoped_location_ids=await area_ids(session, actor),
+        include_avatar=include_avatar,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return {"success": True, "data": rows, "meta": meta}
 
 
 @router.get("/lookups/roles", response_model=ApiResponse[list[AssignableRoleRead]])
@@ -28,9 +61,12 @@ async def assignable_roles(
     actor: User = Depends(require_permission("roles.assign")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[list[AssignableRoleRead]]:
-    statement = select(Role).where(Role.is_active.is_(True))
+    statement = select(Role).where(
+        Role.is_active.is_(True),
+        Role.code.not_in({"CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"}),
+    )
     if await area_ids(session, actor) is not None:
-        statement = statement.where(Role.code.in_({"VOLUNTEER", "APPLICANT"}))
+        statement = statement.where(Role.code == "USER")
     rows = (await session.scalars(statement.order_by(Role.name, Role.id))).all()
     return ApiResponse(data=[AssignableRoleRead.model_validate(row) for row in rows])
 

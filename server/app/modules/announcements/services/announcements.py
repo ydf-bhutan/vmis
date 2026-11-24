@@ -32,6 +32,7 @@ from app.modules.locations.models import Location, LocationType
 from app.modules.onboarding.models import AuditLog
 from app.modules.organizations.models import Organization
 from app.modules.roles.models import Role
+from app.modules.roles.repositories.roles import audience_role_available
 
 
 @asynccontextmanager
@@ -91,15 +92,7 @@ async def validate_audience(db: AsyncSession, data) -> None:
                 await db.scalars(
                     select(Role.id).where(
                         Role.id.in_(data.role_ids),
-                        Role.is_active.is_(True),
-                        Role.code.in_(
-                            {
-                                "VOLUNTEER",
-                                "CLUSTER_COORDINATOR",
-                                "DZONGKHAG_COORDINATOR",
-                                "ADMIN",
-                            }
-                        ),
+                        audience_role_available(),
                     )
                 )
             ).all()

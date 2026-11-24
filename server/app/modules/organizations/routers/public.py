@@ -3,12 +3,14 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.db.session import get_db
 from app.modules.onboarding.services.common import found
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import Organization, OrganizationType
 from app.modules.organizations.schemas import (
+    OrganizationOption,
     OrganizationPublicDetails,
     OrganizationSummary,
     OrganizationTypeResponse,
@@ -17,8 +19,10 @@ from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
     PaginationParams,
+    paginate_statement,
     pagination_params,
 )
+from app.shared.responses import paginate_mappings
 
 router = APIRouter(prefix="/api/v1", tags=["organizations (public)"])
 
@@ -58,9 +62,7 @@ async def organizations(
     pagination: PaginationParams = Depends(pagination_params),
     db: AsyncSession = Depends(get_db),
 ):
-    rows, meta = await repo.organization_list(
-        db,
-        pagination,
+    statement = repo.organization_statement(
         public=True,
         search=search,
         type_id=organization_type_id,
@@ -70,6 +72,25 @@ async def organizations(
         include_descendants=include_descendants,
         include_unlocated=include_unlocated,
     )
+    statement = statement.options(
+        defer(Organization.vision), defer(Organization.mission)
+    )
+    rows, meta = await paginate_statement(db, statement, pagination)
+    return {"data": rows, "meta": meta}
+
+
+@router.get(
+    "/organizations/options", response_model=PaginatedApiResponse[OrganizationOption]
+)
+async def public_organization_options(
+    search: str | None = Query(None, max_length=255),
+    pagination: PaginationParams = Depends(pagination_params),
+    db: AsyncSession = Depends(get_db),
+):
+    statement = repo.organization_statement(
+        public=True, search=search
+    ).with_only_columns(Organization.id, Organization.name, Organization.logo_file_id)
+    rows, meta = await paginate_mappings(db, statement, pagination)
     return {"data": rows, "meta": meta}
 
 

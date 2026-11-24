@@ -26,6 +26,12 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -56,6 +62,7 @@ import { useDebouncedSearch } from "@/features/catalog-management/hooks/use-cata
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { setResourceActive } from "../api/resources-api"
 import { ResourceStatusBadge } from "../components/resource-status-badge"
+import { DeleteResourceDialog } from "../components/delete-resource-dialog"
 import { ResourceCategoryFilter } from "../components/resource-category-filter"
 import { publicResourceKeys } from "../hooks/use-public-resources"
 import {
@@ -66,6 +73,61 @@ import {
 import type { ResourceFilters, ResourceSummary } from "../types/resource"
 
 type ResourceView = "table" | "cards"
+
+function ResourceActions({
+  record,
+  canUpdate,
+  canDelete,
+  onDelete,
+}: {
+  record: ResourceSummary
+  canUpdate: boolean
+  canDelete: boolean
+  onDelete: (record: ResourceSummary) => void
+}) {
+  if (!canUpdate && !canDelete) return null
+  if (!canDelete)
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        nativeButton={false}
+        render={<Link href={`/dashboard/resources/${record.id}/edit`} />}
+      >
+        Edit
+      </Button>
+    )
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`Actions for ${record.name}`}
+          />
+        }
+      >
+        <EllipsisVertical aria-hidden="true" /> Actions
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {canUpdate && (
+          <DropdownMenuItem
+            render={<Link href={`/dashboard/resources/${record.id}/edit`} />}
+          >
+            Edit
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          variant="destructive"
+          onClick={() => onDelete(record)}
+        >
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-GB", {
@@ -140,10 +202,12 @@ export function ResourcesManagementPage() {
   const manager = access.can("resources.read")
   const canUpdate = access.can("resources.update")
   const canCreate = access.can("resources.create")
+  const canDelete = access.can("resources.delete")
   const queryClient = useQueryClient()
   const [search, setSearch] = useState("")
   const [categoryName, setCategoryName] = useState("")
   const [view, setView] = useState<ResourceView>("cards")
+  const [deleting, setDeleting] = useState<ResourceSummary | null>(null)
   const [changingStatus, setChangingStatus] = useState<{
     id: string
     active: boolean
@@ -350,7 +414,7 @@ export function ResourcesManagementPage() {
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <CardTitle className="min-w-0 text-base">
                     <Link
-                      className="line-clamp-2 rounded-sm hover:underline focus-visible:underline focus-visible:outline-none"
+                      className="line-clamp-2 rounded-sm hover:text-primary-text focus-visible:underline focus-visible:outline-none"
                       href={`/dashboard/resources/${record.id}`}
                     >
                       {record.name}
@@ -407,25 +471,12 @@ export function ResourcesManagementPage() {
                         draftLabel="Inactive"
                       />
                     </div>
-                    {canUpdate && (
-                      <Button
-                        nativeButton={false}
-                        render={
-                          <Link
-                            href={`/dashboard/resources/${record.id}/edit`}
-                          />
-                        }
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Edit ${record.name}`}
-                      >
-                        <EllipsisVertical
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />
-                        <span>Edit</span>
-                      </Button>
-                    )}
+                    <ResourceActions
+                      record={record}
+                      canUpdate={canUpdate}
+                      canDelete={canDelete}
+                      onDelete={setDeleting}
+                    />
                   </div>
                 )}
               </CardContent>
@@ -498,7 +549,7 @@ export function ResourcesManagementPage() {
                   title={record.name}
                 >
                   <Link
-                    className="hover:underline focus-visible:underline"
+                    className="hover:text-primary-text focus-visible:underline"
                     href={`/dashboard/resources/${record.id}`}
                   >
                     {record.name}
@@ -547,21 +598,13 @@ export function ResourcesManagementPage() {
                       </div>
                     </TableCell>
                     <TableCell className="text-center">
-                      {canUpdate ? (
-                        <Button
-                          nativeButton={false}
-                          render={
-                            <Link
-                              href={`/dashboard/resources/${record.id}/edit`}
-                            />
-                          }
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Edit ${record.name}`}
-                          title="Edit resource"
-                        >
-                          <EllipsisVertical className="size-4" />
-                        </Button>
+                      {canUpdate || canDelete ? (
+                        <ResourceActions
+                          record={record}
+                          canUpdate={canUpdate}
+                          canDelete={canDelete}
+                          onDelete={setDeleting}
+                        />
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
@@ -787,6 +830,11 @@ export function ResourcesManagementPage() {
         <TabsContent value="table">{listState ?? renderTable()}</TabsContent>
         <TabsContent value="cards">{listState ?? renderCards()}</TabsContent>
       </Tabs>
+      <DeleteResourceDialog
+        resource={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={() => setFilters((current) => ({ ...current, page: 1 }))}
+      />
     </main>
   )
 }

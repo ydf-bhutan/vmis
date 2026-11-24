@@ -230,7 +230,7 @@ function Content() {
                         <BulkSelectRow id={pillar.id} name={pillar.name}>
                           <Link
                             href={`/dashboard/gnh-pillars/${pillar.id}/edit`}
-                            className="hover:underline"
+                            className="hover:text-primary-text"
                           >
                             {pillar.name}
                           </Link>

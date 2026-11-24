@@ -9,7 +9,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.assistant.models import AssistantNameProposal
+from app.modules.assistant.models import (
+    AssistantConversationTurn,
+    AssistantNameProposal,
+)
 from app.modules.assistant.schemas import ProposedName
 from app.modules.permissions.services.authorization import (
     get_current_user,
@@ -101,6 +104,9 @@ async def propose_name(
         delete(AssistantNameProposal).where(
             AssistantNameProposal.actor_user_id == actor.id,
             AssistantNameProposal.expires_at < datetime.now(UTC),
+            ~select(AssistantConversationTurn.id)
+            .where(AssistantConversationTurn.proposal_id == AssistantNameProposal.id)
+            .exists(),
         )
     )
     proposal = AssistantNameProposal(

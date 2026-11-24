@@ -34,19 +34,6 @@ COUNTED = ("PENDING", "REVISION_REQUIRED", "APPROVED", "PUBLISHED")
 
 def owner_access(actor: WorkflowActor, *, write: bool = False) -> None:
     actor.require("profile.update" if write else "profile.read")
-    if not actor.roles.intersection(
-        {
-            "VOLUNTEER",
-            "APPLICANT",
-            "COORDINATOR",
-            "CLUSTER_COORDINATOR",
-            "DZONGKHAG_COORDINATOR",
-            "ADMIN",
-        }
-    ):
-        raise HTTPException(
-            403, "A volunteer or coordinator programme role is required"
-        )
     if write and not actor.email_verified:
         raise HTTPException(403, "Verify your email before submitting evidence")
 

@@ -17,8 +17,6 @@ from app.modules.portfolio_records.schemas import (
 )
 
 COORDINATOR_ROLES = {
-    "APPLICANT",
-    "COORDINATOR",
     "CLUSTER_COORDINATOR",
     "DZONGKHAG_COORDINATOR",
 }

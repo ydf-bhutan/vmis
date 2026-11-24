@@ -14,24 +14,36 @@ These rules describe current code at the assessment revision. Settings defaults 
 
 ## Roles and effective authority
 
-[Seeder](../server/app/seeders/seed_rbac.py), [onboarding grants](../server/app/seeders/onboarding_permissions.py), [permission resolution](../server/app/modules/permissions/repositories/permissions.py).
+Each account has exactly one role. Public signup assigns **User**. Volunteer
+enrollment is tracked independently, so an enrolled coordinator can still
+participate in events under the same profile, affiliation and consent rules.
 
-| Role                  | Seed-default purpose and authority                                                         | Restrictions                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| ADMIN                 | All seeded permissions; national administration, reviews, catalogs and audit               | Generic permission checks still consult grants; ADMIN is not a universal implicit bypass                                      |
-| APPLICANT             | Own profile/files and owner application flows                                              | Registration never grants arbitrary submitted roles or coordinator authority                                                  |
-| VOLUNTEER             | Own profile/files, volunteering details, affiliation and consent                           | Future activity/registration/hour codes do not establish operational APIs                                                     |
-| CLUSTER_COORDINATOR   | Scoped volunteers, membership and consent review                                           | Active role + live assignment + active organization; consent review additionally checks relevant primary affiliation          |
-| DZONGKHAG_COORDINATOR | Scoped volunteers/consent, membership review, conditional organization review and limited user administration | Live area scope; membership review follows routing policy; proposal review policy must allow it; cannot assign privileged roles |
-| COORDINATOR           | Legacy role with selected own/admin/future programme grants                                | Does not acquire new cluster/area scope merely from its name                                                                  |
-| Custom roles          | Configurable permissions                                                                   | Actual live grants unknown; do not hardcode a role-name-to-permission matrix                                                  |
+| System role | Default authority |
+| --- | --- |
+| Administrator | All 50 permissions, including system-wide administration and review. |
+| Cluster Coordinator | Manage assigned Organizations / Institutions, their volunteers, and scoped events and reviews. |
+| Dzongkhag Coordinator | Manage assigned Dzongkhags and their volunteers, scoped events, Organization / Institution reviews, and limited account administration. |
+| User | Manage own profile, browse events, and participate when eligible. |
 
-Effective permissions union active roles/permissions and nonexpired user-role relationships. Seeding adds missing defaults and can re-add a default grant removed in the UI; it does not remove extra grants. ADMIN cannot be edited/deactivated; system roles cannot be deleted; custom roles must be unassigned before deletion. The administration editor selects/replaces a role list, while volunteer conversion and coordinator approval can add roles separately.
+System role names, descriptions, status and deletion are protected. Authorized
+operators can change their permission grants and manage custom roles. A custom
+role can be deleted after it has no account or content references. The catalog
+groups related actions into 50 grants and keeps scoped access separate from
+system-wide access. Backend checks still validate ownership, state and live
+coordinator assignments. Seeding preserves changes to existing role grants.
+
+Approving a coordinator application or manually appointing a coordinator replaces
+the account role. Users can hold multiple assignments of the same type. End the
+existing appointments before switching coordinator type. Ending the last
+assignment returns the account to User and preserves volunteer enrollment.
+The Administrator account cannot be appointed as a coordinator.
+
+[Permission groups](../server/app/modules/permissions/groups.py), [system role defaults](../server/app/modules/roles/defaults.py), [permission resolution](../server/app/modules/permissions/repositories/permissions.py).
 
 ## Account and session rules
 
 - Identity email/username is normalized and unique case-insensitively among accounts that have not been deleted, including pending, suspended and deactivated accounts. Public registration generates a username when omitted; users can change it through their own profile. Deleted accounts release these login identifiers for fresh registration. Passwords are 12–128 characters; whitespace is not silently changed. First name is required, middle/last names optional.
-- Public volunteer registration creates ACTIVE + VOLUNTEER. Basic registration creates ACTIVE + APPLICANT. Administrator invitation creates PENDING with an unusable initial credential and an account action token.
+- Public registration creates ACTIVE + User with email verification required. The legacy volunteer-specific endpoint also records enrollment. Administrator invitation creates PENDING with an unusable initial credential and an account action token.
 - Login, refresh and ordinary bearer access require an active, nondeleted account with verified email. Five failed password attempts lock authentication for 15 minutes. Unknown accounts use dummy hash verification and generic failure. Correct credentials for an unverified account can obtain only a 15-minute email-verification credential, which ordinary private routes reject.
 - Access JWT validates issuer/type/time/password version against current account. Refresh cookies are HttpOnly/SameSite Lax and rotate a hashed DB session token under lock.
 - Logout revokes refresh state; access JWT is not blacklisted and can remain valid until expiry unless current status/password checks invalidate it.
@@ -70,6 +82,8 @@ and provenance; it does not insert another current user/organization membership.
 Unselected secondary affiliations remain unchanged.
 
 The registration UI enforces ages 8–24, while the public account DTO checks only that an optional DOB is in the past. Initial DTO date checks use UTC; eligibility uses Asia/Thimphu birthday semantics. Record this difference; do not invent a uniform enforced age policy. [Public schema](../server/app/modules/users/schemas/volunteer.py), [registration](../client/features/registration), [business date](../server/app/shared/dates.py).
+
+Public signup creates a basic account. Volunteer setup can be saved as a draft. Final confirmation grants Volunteer access in the same transaction as profile completion and any required consent submission. Event registration continues to depend on programme eligibility. Coordinator applications use saved personal and contact details and the required application documents. Users can choose an appointment type before completing missing personal details and resume that application after saving. Consent follows the volunteer participation policy. Approval grants the coordinator role and scoped assignment, while existing Volunteer access remains valid.
 
 Profile completion offers personal details, organization and review tabs that can be visited freely. Incomplete entries can be saved privately and resumed; save does not change submitted profile/affiliation data or notify reviewers. Only Finish validates required data and applies profile changes and the affiliation/proposal in one transaction. Owner-scoped draft versions prevent silent overwrites across sessions. Skills and programme-record existence do not block completion. A profile owner with `profile.read`/`profile.update` may declare a primary organization affiliation, including an applicant without Volunteer access. This reuses the membership review policy and grants no role, appointment or participation eligibility. The older volunteer membership-submit endpoint still requires the Volunteer role. A pending primary affiliation or owned pending organization proposal counts as information submitted while review continues; organization omission follows the configured independent-volunteer policy.
 
@@ -123,6 +137,26 @@ Coordinator Organization / Institution management uses the separate `organizatio
 
 Coordinators can view active members and remove another member within this scope with a reason and current version. Removal retains membership history, clears the primary designation, records an audit/outbox event and immediately affects eligibility. Pending decisions still follow the configured membership review routing.
 
+## Public coordinator profiles
+
+A public profile belongs to a user and is stored separately from appointments.
+Coordinators can save and preview drafts, submit them for administrator review,
+and hide their profile. Reviewers can publish a submitted version, request
+changes, or reject it with feedback. A newer draft leaves the approved version
+visible. Hiding withdraws any pending submission and requires a fresh review
+before republication. Publication actions are version-checked and recorded in
+history. They never grant or change a role or appointment.
+
+When a draft has no portrait, saving with an account photo creates a separate
+portrait upload for review. Later account photo changes do not alter the
+approved public portrait.
+
+The homepage preview and public directory use the same published-profile API.
+An active account needs an eligible current appointment, a profile name, and an
+approved portrait. One public entry lists all current eligible appointments.
+The public projection excludes usernames, contact details, and application
+documents. New portrait requests recheck publication and appointment eligibility.
+
 ## Membership and consent review
 
 | Workflow                   | Actors / preconditions                                                                                                                                                                           | Transitions and outcome                                                                                                                                   |
@@ -146,6 +180,7 @@ Sources: [memberships](../server/app/modules/organizations/services/memberships.
 ## Deletion, geography and recognition invariants
 
 - [Account deletion](../server/app/modules/users/services/deletion.py): explicit permission, fresh actor/scope, email confirmation/reason; forbids self through the managed-user endpoint, ADMIN-role accounts and active coordinator assignments. Owners can delete their own active account through account settings after current-password verification and shared password lockout; the same retention and assignment safeguards apply. Retains profile/history, marks DEACTIVATED/deleted, revokes credentials/challenges and cancels pending mail atomically. Email and username become reusable for a new account; the old UUID, credentials, roles, verification, affiliation and approvals are not transferred. Profile CID remains globally unique and is not part of public registration. Retry is idempotent. Soft deletion is not anonymization.
+- Deleted applicants' membership requests, guardian consents, coordinator applications, Organization / Institution registration requests, portfolio submissions and testimonials are excluded from reviewer lists. Review decisions and private evidence routes enforce current account availability, and queued review alerts skip these submissions. Submitted records and decisions are retained for audit.
 - [Location deletion](../server/app/modules/locations/services/deletion.py): checks all registered FK references, including inactive/history/SET NULL relationships; rejects dependency rather than detaching other domains. Generic geography prevents cycles/cross-country inconsistencies; active node needs active country/type/parent; active-child deactivation needs explicit cascade or prior child changes.
 - [Location hierarchy](../server/app/modules/locations/services/location_service.py): configured types/rules with increasing levels; Bhutan DZONGKHAG→GEWOG→CHIWOG; guarded depth and bounded reads. Do not infer hierarchy from names.
 - [Catalog helpers](../server/app/shared/catalog_service.py): normalized uniqueness and FK deletion conflicts; use deactivate where referenced. Contracts differ between catalog families.

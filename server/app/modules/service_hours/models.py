@@ -12,7 +12,9 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -127,4 +129,58 @@ class VolunteerAward(IdentityTimestamps, Base):
             name="uq_volunteer_award_rule",
         ),
         Index("ix_volunteer_award_user", "volunteer_user_id", "awarded_at"),
+    )
+
+
+class CoordinatorServiceContribution(IdentityTimestamps, Base):
+    __tablename__ = "coordinator_service_contributions"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="RESTRICT")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    status: Mapped[str] = mapped_column(String(20), server_default="ASSIGNED")
+    intervals: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
+    description: Mapped[str | None] = mapped_column(String(2000))
+    feedback: Mapped[str | None] = mapped_column(String(2000))
+    version: Mapped[int] = mapped_column(server_default="1")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "event_id", "user_id", name="uq_coordinator_service_event_user"
+        ),
+        CheckConstraint(
+            "status IN ('ASSIGNED','PENDING','VERIFIED','REJECTED','CHANGES_REQUESTED')",
+            name="ck_coordinator_service_status",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(intervals) = 'array' AND (status = 'ASSIGNED' OR jsonb_array_length(intervals) BETWEEN 1 AND 20)",
+            name="ck_coordinator_service_intervals",
+        ),
+        CheckConstraint("version > 0", name="ck_coordinator_service_version"),
+        Index("ix_coordinator_service_user_status", "user_id", "status"),
+    )
+
+
+class CoordinatorServiceAction(IdentityTimestamps, Base):
+    __tablename__ = "coordinator_service_actions"
+
+    contribution_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("coordinator_service_contributions.id", ondelete="RESTRICT")
+    )
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    status: Mapped[str] = mapped_column(String(20))
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    version: Mapped[int]
+
+    __table_args__ = (
+        UniqueConstraint(
+            "contribution_id", "version", name="uq_coordinator_service_action_version"
+        ),
     )

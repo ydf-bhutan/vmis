@@ -41,7 +41,7 @@ Each name below is a real directory under [client/features](../client/features).
 | `locations`                                                                    | Generic geography administration, lazy tree and reusable selectors                                                    |
 | `catalog-management`                                                           | Configurable event-type/skill/occupation pages                                                                        |
 | `opportunity-catalogs`, `gnh-pillars`, `sdgs`, `focus-areas`                   | Shared API adapter plus framework catalog pages                                                                       |
-| `qualifications`, `volunteer-terms`, `resource-categories`                     | Other reference catalogs with existing distinct contracts                                                             |
+| `qualifications`, `resource-categories`                     | Other reference catalogs with existing distinct contracts                                                             |
 | `badges`                                                                       | Recognition rule configuration and private artwork; no awarding engine                                                |
 | `portfolios`, `portfolio-records`                                              | Private programme profiles and evidence-backed skills/achievements                                                    |
 | `notifications`                                                                | Own inbox/preferences, mutations and SSE reconciliation                                                               |
@@ -68,7 +68,7 @@ All names refer to directories under [server/app/modules](../server/app/modules)
 | `emails`, `notifications`                                  | Durable delivery/quotas/leases, messages/receipts/preferences, SSE and workers                          |
 | `catalogs`                                                 | Public catalog routing/aggregation; not a second full catalog persistence system                        |
 | `event_types`, `skills`, `occupations`                     | Domain-owned named reference catalogs using shared helpers                                              |
-| `qualifications`, `volunteer_terms`, `resource_categories` | Existing reference catalog contracts and persistence                                                    |
+| `qualifications`, `resource_categories` | Existing reference catalog contracts and persistence                                                    |
 | `gnh_pillars`, `sdgs`, `focus_areas`                       | Framework reference catalogs linked to events through event-owned association tables                    |
 | `events`                                                   | Event lifecycle, registration, attendance/review, feedback, certificates and report exports             |
 | `portfolios`, `portfolio_records`                          | Private programme profiles, evidence submissions and review policies                                    |

@@ -526,7 +526,7 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
                     <TableCell className="font-medium">
                       <Link
                         href={`${detailPath}/${record.id}`}
-                        className="block max-w-xs break-words whitespace-normal hover:underline"
+                        className="block max-w-xs break-words whitespace-normal hover:text-primary-text"
                       >
                         {record.title}
                       </Link>

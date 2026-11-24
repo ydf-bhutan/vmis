@@ -12,7 +12,13 @@ from .models import PublicCoordinatorEvent as Event
 from .models import PublicCoordinatorProfile as Profile
 from .models import PublicCoordinatorRevision as Revision
 from .policy import MANAGE, READ, check_transition, check_version
-from .schemas import EventRead, ProfileRead, PublicProfileRead, RevisionRead
+from .schemas import (
+    EventRead,
+    ProfileRead,
+    ProfileSummaryRead,
+    PublicProfileRead,
+    RevisionRead,
+)
 
 
 def authorize(actor: WorkflowActor, user_id: uuid.UUID, *, admin=False, write=False):
@@ -24,7 +30,7 @@ def authorize(actor: WorkflowActor, user_id: uuid.UUID, *, admin=False, write=Fa
         raise HTTPException(403, "You can only manage your own public profile")
 
 
-def name(user: User) -> str:
+def display_name(user: User) -> str | None:
     p = user.profile
     if p:
         value = " ".join(
@@ -36,7 +42,32 @@ def name(user: User) -> str:
             return value
         if p.full_name and p.full_name.strip():
             return p.full_name.strip()
-    return user.username
+    return None
+
+
+async def summaries(db, users):
+    ids = [user.id for user in users]
+    states = await repo.profile_states(db, ids)
+    assignments = await repo.assignments_for_users(db, ids)
+    result = []
+    for user in users:
+        if user.id not in states or not assignments[user.id]:
+            continue
+        version, visible, status = states[user.id]
+        result.append(
+            ProfileSummaryRead(
+                id=user.id,
+                name=display_name(user) or user.username,
+                avatar_file_id=user.profile.profile_image_file_id
+                if user.profile
+                else None,
+                assignments=assignments[user.id],
+                version=version,
+                visibility="PUBLISHED" if visible else "NOT_PUBLISHED",
+                review_status=status,
+            )
+        )
+    return result
 
 
 async def require_user(db, user_id, *, lock=False):
@@ -46,7 +77,7 @@ async def require_user(db, user_id, *, lock=False):
     return user
 
 
-async def detail(db, actor, user_id, *, admin=False, history=True):
+async def detail(db, actor, user_id, *, admin=False):
     authorize(actor, user_id, admin=admin)
     user = await require_user(db, user_id)
     profile = await db.get(Profile, user_id)
@@ -60,28 +91,23 @@ async def detail(db, actor, user_id, *, admin=False, history=True):
         if profile and profile.published_revision_id
         else None
     )
-    events = (
-        list(
-            await db.scalars(
-                select(Event)
-                .where(Event.user_id == user_id)
-                .order_by(Event.version.desc(), Event.id.desc())
-                .limit(100)
-            )
-        )
-        if history
-        else []
+    events = await db.scalars(
+        select(Event)
+        .where(Event.user_id == user_id)
+        .order_by(Event.version.desc(), Event.id.desc())
+        .limit(100)
     )
     visible = bool(
         await db.scalar(
             select(User.id)
             .outerjoin(Profile, Profile.user_id == User.id)
-            .where(User.id == user_id, repo.eligible(), repo.published())
+            .where(User.id == user_id, repo.eligible(), repo.publicly_listed())
         )
     )
     return ProfileRead(
         id=user_id,
-        name=name(user),
+        name=display_name(user) or user.username,
+        avatar_file_id=user.profile.profile_image_file_id if user.profile else None,
         assignments=await repo.assignments(db, user_id),
         version=profile.version if profile else 0,
         visibility="PUBLISHED" if visible else "NOT_PUBLISHED",
@@ -95,7 +121,8 @@ async def detail(db, actor, user_id, *, admin=False, history=True):
 async def locked_profile(db, user_id, expected, *, create=False):
     # Same user-first lock order as appointment services. Serializes profile initialization,
     # edits, reviews and hide requests, including concurrent first saves.
-    await require_user(db, user_id, lock=True)
+    user = await require_user(db, user_id, lock=True)
+    await require_user(db, user_id)
     profile = await db.scalar(
         select(Profile).where(Profile.user_id == user_id).with_for_update()
     )
@@ -106,7 +133,7 @@ async def locked_profile(db, user_id, expected, *, create=False):
         profile = Profile(user_id=user_id, version=0, is_published=False)
         db.add(profile)
         await db.flush()
-    return profile
+    return profile, user
 
 
 def event(db, actor, profile, revision, action, feedback=None):
@@ -137,7 +164,7 @@ def event(db, actor, profile, revision, action, feedback=None):
 async def save(db, files, actor, user_id, data, *, admin=False):
     authorize(actor, user_id, admin=admin, write=True)
     async with mutation(db):
-        profile = await locked_profile(db, user_id, data.version, create=True)
+        profile, _ = await locked_profile(db, user_id, data.version, create=True)
         previous = (
             await db.get(Revision, profile.draft_revision_id)
             if profile.draft_revision_id
@@ -192,7 +219,7 @@ async def act(db, actor, user_id, version, action, *, admin=False, feedback=None
         if not admin:
             raise HTTPException(403, "Admin review is required")
     async with mutation(db):
-        profile = await locked_profile(db, user_id, version)
+        profile, user = await locked_profile(db, user_id, version)
         revision = (
             await db.get(Revision, profile.draft_revision_id)
             if profile.draft_revision_id
@@ -207,6 +234,10 @@ async def act(db, actor, user_id, version, action, *, admin=False, feedback=None
             if revision.status == "PENDING":
                 revision.status = "DRAFT"
         else:
+            if action in {"submit", "publish"} and not display_name(user):
+                raise HTTPException(
+                    422, "A name in the coordinator's profile is required"
+                )
             check_transition(
                 revision.status,
                 action,
@@ -253,10 +284,10 @@ async def act(db, actor, user_id, version, action, *, admin=False, feedback=None
     return await detail(db, actor, user_id, admin=admin)
 
 
-def public_read(user, profile, revision, assignments):
+def public_read(name: str, profile, revision, assignments):
     return PublicProfileRead(
         id=profile.public_id,
-        name=name(user),
+        name=name,
         assignments=assignments,
         portrait_url=f"/api/v1/public/coordinators/{profile.public_id}/portrait?revision={revision.number}",
         introduction=revision.introduction,

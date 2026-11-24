@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { File as NodeFile } from "node:buffer"
+import { webcrypto } from "node:crypto"
 import {
   getProfile,
   listProfiles,
@@ -7,7 +9,7 @@ import {
   saveProfile,
   safePortraitUrl,
 } from "./directory-api"
-import { portraitError } from "./portrait-upload"
+import { portraitError, uploadAvatarAsPortrait } from "./portrait-upload"
 
 const mocks = vi.hoisted(() => ({
   privateRequest: vi.fn(),
@@ -104,5 +106,67 @@ describe("public coordinator API", () => {
         new File(["x"], "document.pdf", { type: "application/pdf" })
       )
     ).toMatch(/JPEG or PNG/)
+  })
+  it("copies the current private avatar into a separate public portrait upload", async () => {
+    const avatarPath = "/api/v1/me/avatar"
+    const avatarUrl = "https://storage.test/account-avatar"
+    const uploadUrl = "https://storage.test/staged-portrait"
+    const fetchFile = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response("image bytes", {
+          headers: { "Content-Type": "image/png" },
+        })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+    vi.stubGlobal("fetch", fetchFile)
+    vi.stubGlobal("crypto", webcrypto)
+    vi.stubGlobal("File", NodeFile)
+    mocks.privateRequest
+      .mockResolvedValueOnce({
+        data: { file_id: "avatar", download_url: avatarUrl },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          file_id: "portrait",
+          upload_session_id: "session",
+          upload_url: uploadUrl,
+          required_headers: {},
+        },
+      })
+      .mockResolvedValueOnce({ data: { id: "portrait", status: "READY" } })
+
+    await expect(uploadAvatarAsPortrait(avatarPath, "avatar")).resolves.toBe(
+      "portrait"
+    )
+    expect(fetchFile).toHaveBeenNthCalledWith(
+      1,
+      avatarUrl,
+      expect.objectContaining({ credentials: "omit" })
+    )
+    expect(fetchFile).toHaveBeenNthCalledWith(
+      2,
+      uploadUrl,
+      expect.objectContaining({ method: "PUT", credentials: "omit" })
+    )
+    expect(
+      JSON.parse(mocks.privateRequest.mock.calls[1][1].body)
+    ).toMatchObject({
+      purpose: "COORDINATOR_PUBLIC_PORTRAIT",
+      content_type: "image/png",
+    })
+  })
+
+  it("refuses to copy a photo if the avatar changed after the profile was loaded", async () => {
+    mocks.privateRequest.mockResolvedValueOnce({
+      data: {
+        file_id: "new-avatar",
+        download_url: "https://storage.test/account-avatar",
+      },
+    })
+    await expect(
+      uploadAvatarAsPortrait("/api/v1/me/avatar", "old-avatar")
+    ).rejects.toThrow(/account photo changed/)
+    expect(mocks.privateRequest).toHaveBeenCalledTimes(1)
   })
 })

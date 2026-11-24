@@ -66,7 +66,6 @@ export const initialDraft: RegistrationDraft = {
   guardianPhoneCountry: "BT",
   guardianEmail: "",
   address: "",
-  volunteerTerm: "",
   motivation: "",
   email: "",
   password: "",

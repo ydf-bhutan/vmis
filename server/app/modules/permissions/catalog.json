@@ -372,56 +372,6 @@
       "risk": "standard"
     },
     {
-      "code": "volunteer_terms.read",
-      "name": "View volunteer terms",
-      "description": "View volunteer terms.",
-      "module": "volunteer_terms",
-      "module_name": "Volunteer terms",
-      "category": "Categories & Frameworks",
-      "active": true,
-      "risk": "standard"
-    },
-    {
-      "code": "volunteer_terms.create",
-      "name": "Add volunteer terms",
-      "description": "Create volunteer terms.",
-      "module": "volunteer_terms",
-      "module_name": "Volunteer terms",
-      "category": "Categories & Frameworks",
-      "active": true,
-      "risk": "standard"
-    },
-    {
-      "code": "volunteer_terms.update",
-      "name": "Edit volunteer terms",
-      "description": "Edit volunteer terms.",
-      "module": "volunteer_terms",
-      "module_name": "Volunteer terms",
-      "category": "Categories & Frameworks",
-      "active": true,
-      "risk": "standard"
-    },
-    {
-      "code": "volunteer_terms.delete",
-      "name": "Delete volunteer terms",
-      "description": "Delete unused volunteer terms.",
-      "module": "volunteer_terms",
-      "module_name": "Volunteer terms",
-      "category": "Categories & Frameworks",
-      "active": true,
-      "risk": "destructive"
-    },
-    {
-      "code": "volunteer_terms.deactivate",
-      "name": "Activate or deactivate volunteer terms",
-      "description": "Activate or deactivate volunteer terms without deleting their history.",
-      "module": "volunteer_terms",
-      "module_name": "Volunteer terms",
-      "category": "Categories & Frameworks",
-      "active": true,
-      "risk": "standard"
-    },
-    {
       "code": "resource_categories.read",
       "name": "View resource categories",
       "description": "View resource categories.",
@@ -1210,6 +1160,16 @@
       "category": "Communication",
       "active": true,
       "risk": "standard"
+    },
+    {
+      "code": "resources.delete",
+      "name": "Delete library resources",
+      "description": "Remove library resources from view while retaining their audit records and attachments.",
+      "module": "resources",
+      "module_name": "Resource Library",
+      "category": "Communication",
+      "active": true,
+      "risk": "sensitive"
     },
     {
       "code": "resources.archive",
@@ -2141,36 +2101,6 @@
         "qualifications.delete"
       ],
       "description": "Permanently delete unused qualification choices.",
-      "risk": "destructive"
-    },
-    {
-      "id": "volunteer_terms.view",
-      "name": "View volunteer terms",
-      "codes": [
-        "volunteer_terms.read"
-      ],
-      "description": "View and search volunteer terms.",
-      "risk": "standard"
-    },
-    {
-      "id": "volunteer_terms.manage",
-      "name": "Manage volunteer terms",
-      "codes": [
-        "volunteer_terms.read",
-        "volunteer_terms.create",
-        "volunteer_terms.update",
-        "volunteer_terms.deactivate"
-      ],
-      "description": "View, add, edit, activate and deactivate volunteer terms. Deletion is separate.",
-      "risk": "standard"
-    },
-    {
-      "id": "volunteer_terms.delete",
-      "name": "Delete volunteer terms",
-      "codes": [
-        "volunteer_terms.delete"
-      ],
-      "description": "Delete unused volunteer terms.",
       "risk": "destructive"
     },
     {

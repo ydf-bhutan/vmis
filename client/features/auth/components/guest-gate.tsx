@@ -26,6 +26,7 @@ export function GuestGate({
   authenticatedDestination?:
     | "/dashboard"
     | "/dashboard/profile"
+    | `/dashboard/profile?application=${keyof typeof coordinatorApplicationPaths}`
     | (typeof coordinatorApplicationPaths)[keyof typeof coordinatorApplicationPaths]
   pendingFallback?: ReactNode
 }) {

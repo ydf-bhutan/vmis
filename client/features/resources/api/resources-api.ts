@@ -121,6 +121,10 @@ export async function resourceAction(
   ).data
 }
 
+export async function deleteResource(id: string) {
+  await request<void>(`${base}/${encodeURIComponent(id)}`, { method: "DELETE" })
+}
+
 export async function resourceAttachmentDownload(
   id: string,
   attachmentId: string

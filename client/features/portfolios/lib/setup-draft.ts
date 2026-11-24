@@ -138,7 +138,7 @@ export type SetupDraftInput = Pick<
   | "supporting_file_id"
   | "organization_logo_file_id"
   | "consent_file_id"
->
+> & { join_volunteer?: boolean }
 
 export function initialSetup(data: Portfolio): SetupData {
   const p = data.profile ? profileDraft(data.profile) : null

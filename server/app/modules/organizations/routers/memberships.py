@@ -357,11 +357,16 @@ async def scoped(
     pagination: PaginationParams = Depends(pagination_params),
 ):
     actor.require("organizations.memberships.read_scoped")
-    stmt = select(Membership).where(
-        Membership.status == status,
-        managed_membership_scope(actor)
-        if status in {"ACTIVE", "INACTIVE", "LEFT", "REMOVED"}
-        else membership_scope(actor, settings),
+    stmt = (
+        select(Membership)
+        .join(User, User.id == Membership.user_id)
+        .where(
+            User.deleted_at.is_(None),
+            Membership.status == status,
+            managed_membership_scope(actor)
+            if status in {"ACTIVE", "INACTIVE", "LEFT", "REMOVED"}
+            else membership_scope(actor, settings),
+        )
     )
     if organization_id:
         stmt = stmt.where(Membership.organization_id == organization_id)
@@ -370,24 +375,17 @@ async def scoped(
             search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         )
         pattern = f"%{term}%"
-        stmt = stmt.where(
-            select(User.id)
-            .outerjoin(UserProfile, UserProfile.user_id == User.id)
-            .where(
-                User.id == Membership.user_id,
-                User.deleted_at.is_(None),
-                or_(
-                    User.username.ilike(pattern, escape="\\"),
-                    User.email.ilike(pattern, escape="\\"),
-                    func.concat_ws(
-                        " ",
-                        UserProfile.first_name,
-                        UserProfile.middle_name,
-                        UserProfile.last_name,
-                    ).ilike(pattern, escape="\\"),
-                ),
+        stmt = stmt.outerjoin(UserProfile, UserProfile.user_id == User.id).where(
+            or_(
+                User.username.ilike(pattern, escape="\\"),
+                User.email.ilike(pattern, escape="\\"),
+                func.concat_ws(
+                    " ",
+                    UserProfile.first_name,
+                    UserProfile.middle_name,
+                    UserProfile.last_name,
+                ).ilike(pattern, escape="\\"),
             )
-            .exists()
         )
     rows, meta = await paginate_statement(
         db,

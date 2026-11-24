@@ -114,6 +114,7 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
           <>
             {mode === "admin" && access.can("organizations.read") && (
               <OrganizationChoice
+                searchInDropdown
                 value={organization}
                 onChange={(next) => {
                   setOrganization(next)
@@ -213,7 +214,7 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
                   <div className="min-w-0">
                     <Link
                       href={`/dashboard/volunteer-consents/${encodeURIComponent(row.id)}`}
-                      className="font-medium hover:underline"
+                      className="font-medium hover:text-primary-text"
                     >
                       {row.volunteer_name || "Review volunteer consent"}
                     </Link>

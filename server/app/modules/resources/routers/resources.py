@@ -1,5 +1,4 @@
 import uuid
-from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -28,7 +27,11 @@ from app.modules.resources.schemas import (
     ResourceUpdate,
 )
 from app.modules.resources.services import resources as service
-from app.modules.roles.models import Role, UserRole
+from app.modules.roles.models import Role
+from app.modules.roles.repositories.roles import (
+    audience_role_available,
+    audience_role_ids,
+)
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -44,30 +47,14 @@ def private(response: Response) -> None:
     response.headers["X-Content-Type-Options"] = "nosniff"
 
 
-async def actor_role_ids(files: FileService, actor: FileActor) -> set[uuid.UUID]:
-    stamp = datetime.now(UTC)
-    return set(
-        (
-            await files.db.scalars(
-                select(UserRole.role_id)
-                .join(Role, Role.id == UserRole.role_id)
-                .where(
-                    UserRole.user_id == actor.user_id,
-                    Role.is_active.is_(True),
-                    (UserRole.expires_at.is_(None) | (UserRole.expires_at > stamp)),
-                )
-            )
-        ).all()
-    )
-
-
 async def can_view(files: FileService, actor: FileActor, row) -> bool:
     if "resources.read" in actor.permissions:
         return True
     if row.status != "ACTIVE":
         return False
     return row.access_all or bool(
-        {item.role_id for item in row.roles} & await actor_role_ids(files, actor)
+        {item.role_id for item in row.roles}
+        & await audience_role_ids(files.db, actor.user_id)
     )
 
 
@@ -103,8 +90,7 @@ async def options(
             await files.db.scalars(
                 select(Role)
                 .where(
-                    Role.is_active.is_(True),
-                    Role.code.in_(service.SUPPORTED_ROLE_CODES),
+                    audience_role_available(),
                 )
                 .order_by(Role.name)
                 .limit(20)
@@ -154,7 +140,7 @@ async def list_resources(
         files.db,
         pagination,
         manage=manage,
-        role_ids=await actor_role_ids(files, actor),
+        role_ids=await audience_role_ids(files.db, actor.user_id),
         search=search,
         status=status.value if status else None,
         category_id=category_id,
@@ -180,7 +166,7 @@ async def list_filter_categories(
         files.db,
         pagination,
         manage="resources.read" in actor.permissions,
-        role_ids=await actor_role_ids(files, actor),
+        role_ids=await audience_role_ids(files.db, actor.user_id),
         search=search,
     )
     return PaginatedApiResponse(
@@ -232,6 +218,16 @@ async def update_resource(
     return ApiResponse(
         data=await service.read(files.db, row), message="Resource updated"
     )
+
+
+@router.delete("/{resource_id}", status_code=204)
+async def delete_resource(
+    resource_id: uuid.UUID,
+    actor: FileActor = Depends(require_file_permission("resources.delete")),
+    files: FileService = Depends(get_file_service),
+):
+    await service.remove(files, actor, resource_id)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/{resource_id}/archive", response_model=ApiResponse[ResourceRead])
@@ -293,21 +289,23 @@ async def attachment_download(
     actor: FileActor,
     files: FileService,
 ):
-    row = await service.retrieve(files.db, resource_id)
-    if not await can_view(files, actor, row):
-        raise HTTPException(404, "Attachment not found")
-    attachments = sorted(row.attachments, key=lambda item: (item.created_at, item.id))
-    attachment = next(
-        (
-            item
-            for item in attachments
-            if attachment_id is None or item.id == attachment_id
-        ),
-        None,
-    )
-    if attachment is None:
-        raise HTTPException(404, "Attachment not found")
     async with service.write(files.db):
+        row = await service.retrieve(files.db, resource_id, lock=True)
+        if not await can_view(files, actor, row):
+            raise HTTPException(404, "Attachment not found")
+        attachments = sorted(
+            row.attachments, key=lambda item: (item.created_at, item.id)
+        )
+        attachment = next(
+            (
+                item
+                for item in attachments
+                if attachment_id is None or item.id == attachment_id
+            ),
+            None,
+        )
+        if attachment is None:
+            raise HTTPException(404, "Attachment not found")
 
         async def authorize(file: File) -> bool:
             return (

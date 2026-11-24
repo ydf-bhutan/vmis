@@ -12,7 +12,6 @@ const ids = {
   country: "00000000-0000-4000-8000-000000000002",
   district: "00000000-0000-4000-8000-000000000003",
   org: "00000000-0000-4000-8000-000000000004",
-  term: "00000000-0000-4000-8000-000000000005",
 }
 const meta = {
   page: 1,
@@ -93,7 +92,7 @@ async function main() {
               json: { detail: "No session" },
             })
           data = { access_token: "fixture-access" }
-        } else if (p === "/api/v1/volunteers/register") {
+        } else if (p === "/api/v1/auth/register") {
           const body = req.postDataJSON()
           check(
             !("username" in body) && !("mode" in body),
@@ -237,8 +236,6 @@ async function main() {
             coordinator_documents_required: false,
             coordinator_email_verification_required: true,
           }
-        else if (p === "/api/v1/public/volunteer-terms")
-          data = [{ id: ids.term, name: "One year" }]
         else if (
           [
             "/api/v1/organization-types",
@@ -262,7 +259,7 @@ async function main() {
           })
         }
         await route.fulfill({
-          status: p === "/api/v1/volunteers/register" ? 201 : 200,
+          status: p === "/api/v1/auth/register" ? 201 : 200,
           json: { success: true, message: "OK", data, meta },
         })
       })

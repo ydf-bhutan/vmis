@@ -11,6 +11,7 @@ import type {
 import type { ApiResponse } from "@/lib/api/types"
 import type { Verification } from "@/features/registration/types/api"
 import type { RegistrationOption } from "@/features/registration/data/registration-paths"
+import type { GetTurnstileToken } from "@/features/auth/components/turnstile"
 
 let refreshRequest: { revision: number; promise: Promise<string> } | null = null
 let sessionChanges = 0
@@ -48,15 +49,18 @@ export async function cancelVerification(): Promise<void> {
 
 export async function login(
   credentials: LoginCredentials,
-  registrationIntent: RegistrationOption = "volunteer"
+  registrationIntent: RegistrationOption = "volunteer",
+  getTurnstileToken?: GetTurnstileToken
 ): Promise<void | VerificationSession> {
   clearAccessToken()
   const revision = getSessionRevision()
   sessionChanges += 1
   try {
+    const token = await getTurnstileToken?.("login")
     const response = await apiRequest<TokenResponse>("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify(credentials),
+      ...(token ? { headers: { "X-Turnstile-Token": token } } : {}),
     })
     if (getSessionRevision() !== revision)
       throw new ApiError("Your session changed. Sign in again.", 401)
@@ -66,10 +70,12 @@ export async function login(
       error instanceof ApiError &&
       error.code === "EMAIL_VERIFICATION_REQUIRED"
     ) {
+      const token = await getTurnstileToken?.("verification_session")
       const response = await apiRequest<
         ApiResponse<Omit<VerificationSession, "verificationRequired">>
       >("/api/v1/auth/email-verification/session", {
         method: "POST",
+        ...(token ? { headers: { "X-Turnstile-Token": token } } : {}),
         body: JSON.stringify({
           ...credentials,
           registration_intent: registrationIntent,

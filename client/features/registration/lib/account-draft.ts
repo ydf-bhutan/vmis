@@ -19,7 +19,6 @@ export function accountDraft(details: Portfolio): Partial<RegistrationDraft> {
     chiwog: location("CHIWOG"),
     organizationId: details.membership?.organization_id ?? "",
     organizationName: details.membership?.organization_name ?? "",
-    volunteerTerm: details.participation?.volunteer_term_id ?? "",
     motivation: details.participation?.motivation ?? "",
     password: "",
     confirmPassword: "",

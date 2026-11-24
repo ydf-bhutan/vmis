@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     access_token_minutes: int = Field(default=15, ge=1, le=60)
     refresh_token_days: int = Field(default=7, ge=1, le=30)
     refresh_cookie_secure: bool = True
+    turnstile_secret_key: SecretStr | None = Field(default=None, repr=False)
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
@@ -289,6 +290,16 @@ class Settings(BaseSettings):
         if not value.startswith("postgresql+asyncpg://"):
             raise ValueError("DATABASE_URL must use postgresql+asyncpg://")
         return value
+
+    @model_validator(mode="after")
+    def turnstile_configuration(self) -> "Settings":
+        if self.turnstile_secret_key is not None:
+            origin = urlsplit(self.frontend_url)
+            if not origin.hostname or origin.scheme not in {"http", "https"}:
+                raise ValueError("Turnstile requires a valid FRONTEND_URL hostname")
+            if not self.turnstile_secret_key.get_secret_value().strip():
+                raise ValueError("Turnstile requires a nonblank secret key")
+        return self
 
     @field_validator("frontend_url")
     @classmethod

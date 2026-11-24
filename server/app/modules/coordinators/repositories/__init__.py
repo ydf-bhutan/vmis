@@ -9,11 +9,14 @@ from app.modules.coordinators.models import (
     CoordinatorApplication,
     OrganizationCoordinatorAssignment,
 )
+from app.modules.users.repositories.users import undeleted_user_exists
 from app.shared import PaginationParams, paginate_statement
 
 
 async def applications(db: AsyncSession, pagination: PaginationParams, **filters: Any):
-    stmt = select(CoordinatorApplication)
+    stmt = select(CoordinatorApplication).where(
+        undeleted_user_exists(CoordinatorApplication.applicant_user_id)
+    )
     for key in (
         "status",
         "application_type",

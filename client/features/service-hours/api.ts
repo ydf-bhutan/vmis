@@ -2,6 +2,7 @@ import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
 import type { ApiResponse } from "@/lib/api/types"
 
 export type ServiceHourEntry = {
+  contribution_type?: "VOLUNTEER_PARTICIPATION"
   event_id: string
   event_title: string
   event_start_at: string | null
@@ -14,6 +15,8 @@ export type ServiceHourEntry = {
 export type ServiceHoursOverview = {
   verified_hours: number
   pending_hours: number
+  coordinator_hours?: number
+  combined_hours?: number
   badges: Array<{
     id: string
     name: string
@@ -101,4 +104,86 @@ export async function reviewServiceHours(
       { method: "PATCH", body: JSON.stringify({ decision, note }) }
     )
   ).data
+}
+
+export type ContributionInterval = { start: string; end: string }
+export type ContributionDecision = "VERIFIED" | "CHANGES_REQUESTED" | "REJECTED"
+export type ContributionStatus = ContributionDecision | "ASSIGNED" | "PENDING"
+type ContributionContent = {
+  description: string | null
+  feedback: string | null
+  intervals: ContributionInterval[]
+  status: ContributionStatus
+}
+export type CoordinatorContribution = ContributionContent & {
+  contribution_type: "COORDINATOR_CONTRIBUTION"
+  event_id: string
+  event_title: string
+  event_ended: boolean
+  event_cancelled: boolean
+  user_id: string
+  email: string
+  version: number
+  hours: number
+  history: (ContributionContent & {
+    created_at: string
+    actor_user_id: string
+    version: number
+  })[]
+}
+
+function contributionPath(eventId?: string) {
+  return eventId
+    ? `/api/v1/events/${encodeURIComponent(eventId)}/coordinator-contributions`
+    : "/api/v1/me/service-hours/contributions"
+}
+
+export async function listContributions(
+  eventId: string | undefined,
+  offset: number,
+  signal?: AbortSignal
+) {
+  return (
+    await authenticatedApiRequest<
+      ApiResponse<{ items: CoordinatorContribution[]; has_next: boolean }>
+    >(`${contributionPath(eventId)}?offset=${offset}`, { signal })
+  ).data
+}
+
+export function assignContributor(eventId: string, email: string) {
+  return authenticatedApiRequest(contributionPath(eventId), {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  })
+}
+
+export function submitContribution(
+  eventId: string,
+  version: number,
+  description: string,
+  intervals: ContributionInterval[]
+) {
+  return authenticatedApiRequest(
+    `${contributionPath()}/${encodeURIComponent(eventId)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ version, description, intervals }),
+    }
+  )
+}
+
+export function decideContribution(
+  eventId: string,
+  userId: string,
+  version: number,
+  decision: ContributionDecision,
+  feedback: string
+) {
+  return authenticatedApiRequest(
+    `${contributionPath(eventId)}/${encodeURIComponent(userId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ version, decision, feedback }),
+    }
+  )
 }

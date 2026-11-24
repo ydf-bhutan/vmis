@@ -159,7 +159,6 @@ async function main() {
           skills: ["Teamwork"],
           education_details: "Class XII",
           motivation: "Support my community",
-          volunteer_term: "One year",
         },
         country_name: "Bhutan",
         address_path: ["Thimphu"],
@@ -235,7 +234,6 @@ async function main() {
             "/api/v1/locations/countries",
             "/api/v1/organization-types",
             "/api/v1/public/qualifications",
-            "/api/v1/public/volunteer-terms",
             "/api/v1/roles",
           ].includes(p)
         )

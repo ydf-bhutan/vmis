@@ -22,7 +22,7 @@ pytestmark = flows.pytestmark
 BASE = "/me/portfolio/draft"
 
 
-def payload(organization_id=""):
+def payload(workflow, organization_id=""):
     return {
         "version": 0,
         "step": "personal",
@@ -30,6 +30,8 @@ def payload(organization_id=""):
             "personal": {
                 "firstName": "Draft",
                 "lastName": "Owner",
+                "nationalityCountryId": workflow["country"],
+                "cidStatus": "NO_CID",
                 "dateOfBirth": "2000-01-01",
                 "gender": "Other",
                 "phone": "+97517123456",
@@ -50,7 +52,7 @@ async def test_finish_without_organization_preserves_participation_policy(
     w = workflow
     w["settings"].onboarding_allow_independent_volunteers = False
     w["settings"].onboarding_consent_policy = "NONE"
-    body = payload()
+    body = payload(w)
     body["data"]["organization"] = {"mode": mode, "organizationId": ""}
     draft = await flows.call(w, "PUT", BASE, body, as_user="volunteer")
     result = await flows.call(
@@ -87,7 +89,7 @@ async def test_finish_preserves_existing_secondary_affiliation(workflow):
     view = await flows.call(w, "GET", "/me/portfolio", as_user="applicant")
     assert view["membership"]["organization_id"] == organization["id"]
     draft = await flows.call(
-        w, "PUT", BASE, payload(organization["id"]), as_user="applicant"
+        w, "PUT", BASE, payload(w, organization["id"]), as_user="applicant"
     )
     await flows.call(
         w, "POST", BASE + "/finish", {"version": draft["version"]}, as_user="applicant"
@@ -117,7 +119,7 @@ async def test_incomplete_draft_resumes_privately_without_changing_the_profile_o
         )
     ).one()
     events = await w["db"].scalar(select(func.count()).select_from(WorkflowEvent))
-    body = payload()
+    body = payload(w)
     body["data"]["personal"] = {"firstName": "In progress", "phone": "12"}
     body["data"]["organization"] = {
         "mode": "request",
@@ -157,7 +159,7 @@ async def test_draft_versions_prevent_overwrite_and_ambiguous_save_retries_are_s
     workflow,
 ):
     w = workflow
-    body = payload()
+    body = payload(w)
     first = await flows.call(w, "PUT", BASE, body, as_user="applicant")
     repeated = await flows.call(w, "PUT", BASE, body, as_user="applicant")
     assert repeated["version"] == first["version"] == 1
@@ -188,20 +190,20 @@ async def test_draft_rejects_credentials_privilege_fields_and_foreign_request_re
 ):
     w = workflow
     for key in ("password", "email", "username", "roles", "user_id", "status"):
-        body = payload()
+        body = payload(w)
         body["data"]["personal"][key] = "never stored"
         await flows.call(w, "PUT", BASE, body, as_user="applicant", expected=422)
-    body = payload()
+    body = payload(w)
     body["user_id"] = str(w["users"]["admin"])
     await flows.call(w, "PUT", BASE, body, as_user="applicant", expected=422)
-    body = payload()
+    body = payload(w)
     body["data"]["personal"]["phoneCountry"] = "ZZ"
     await flows.call(w, "PUT", BASE, body, as_user="applicant", expected=422)
     await flows.call(
         w,
         "PUT",
         BASE,
-        {**payload(), "organization_request_id": str(uuid.uuid4())},
+        {**payload(w), "organization_request_id": str(uuid.uuid4())},
         as_user="applicant",
         expected=404,
     )
@@ -220,7 +222,9 @@ async def test_finishing_draft_commits_core_details_and_affiliation_and_consumes
             select(UserRole.role_id).where(UserRole.user_id == w["users"][owner])
         )
     )
-    draft = await flows.call(w, "PUT", BASE, payload(organization["id"]), as_user=owner)
+    draft = await flows.call(
+        w, "PUT", BASE, payload(w, organization["id"]), as_user=owner
+    )
     saved = await flows.call(
         w, "POST", BASE + "/finish", {"version": draft["version"]}, as_user=owner
     )
@@ -263,7 +267,7 @@ async def test_final_validation_or_missing_organization_rolls_back_every_canonic
         )
     ).one()
     draft = await flows.call(
-        w, "PUT", BASE, payload(str(uuid.uuid4())), as_user="applicant"
+        w, "PUT", BASE, payload(w, str(uuid.uuid4())), as_user="applicant"
     )
     events = await w["db"].scalar(select(func.count()).select_from(WorkflowEvent))
     await flows.call(
@@ -286,7 +290,7 @@ async def test_final_validation_or_missing_organization_rolls_back_every_canonic
     )
     retained = await flows.call(w, "GET", BASE, as_user="applicant")
     assert retained["version"] == 1
-    invalid = payload()
+    invalid = payload(w)
     invalid["version"] = 1
     invalid["data"]["personal"]["phone"] = "12"
     await flows.call(w, "PUT", BASE, invalid, as_user="applicant")
@@ -308,7 +312,7 @@ async def test_saved_documents_are_owned_and_ready_and_retained_with_submitted_p
     foreign = await flows.ready_document(
         w, "other_volunteer", "ORGANIZATION_REGISTRATION_CERTIFICATE"
     )
-    body = payload()
+    body = payload(w)
     body["supporting_file_id"] = foreign
     await flows.call(w, "PUT", BASE, body, as_user="applicant", expected=404)
     body["supporting_file_id"] = own_file
@@ -360,10 +364,10 @@ async def test_saved_documents_are_owned_and_ready_and_retained_with_submitted_p
 
 async def test_profile_organization_draft_rejects_removed_geography(workflow):
     for key in ("country", "countryCode", "dzongkhag", "gewog", "chiwog"):
-        body = payload()
+        body = payload(workflow)
         body["data"]["organization"][key] = "legacy filter"
         await flows.call(workflow, "PUT", BASE, body, as_user="applicant", expected=422)
-    body = payload()
+    body = payload(workflow)
     body["data"]["personal"]["country"] = ""  # Personal address remains supported.
     saved = await flows.call(workflow, "PUT", BASE, body, as_user="applicant")
     assert "country" in saved["data"]["personal"]
@@ -382,7 +386,7 @@ async def test_request_finish_requires_organization_location_and_uses_the_real_c
     workflow,
 ):
     w = workflow
-    body = payload()
+    body = payload(w)
     body["data"]["organization"] = {
         "registrationStatus": "NOT_REGISTERED",
         "mode": "request",
@@ -414,7 +418,7 @@ async def test_finish_errors_identify_section_and_retain_the_correctable_draft(
     workflow, section
 ):
     w = workflow
-    body = payload()
+    body = payload(w)
     if section == "personal":
         body["data"]["personal"]["phone"] = "12"
     else:

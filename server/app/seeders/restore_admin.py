@@ -12,11 +12,15 @@ from app.core.config import get_settings
 from app.db.session import get_session_factory
 from app.modules.auth.services.security import hash_password
 from app.modules.permissions import models as permission_models  # noqa: F401
-from app.modules.roles.models import Role, UserRole
+from app.modules.permissions.models import Permission
+from app.modules.roles.models import Role, RolePermission
+from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserStatus
 
 
-async def restore_admin(user_id: uuid.UUID) -> None:
+async def restore_admin(
+    user_id: uuid.UUID, *, restore_role_management: bool = False
+) -> None:
     settings = get_settings()
     required = {
         "ADMIN_EMAIL": settings.admin_email,
@@ -33,7 +37,10 @@ async def restore_admin(user_id: uuid.UUID) -> None:
 
     async with get_session_factory()() as session:
         user = await session.scalar(
-            select(User).where(User.id == user_id).options(selectinload(User.profile))
+            select(User)
+            .where(User.id == user_id)
+            .options(selectinload(User.profile))
+            .with_for_update()
         )
         if user is None:
             raise SystemExit(f"User {user_id} does not exist; no changes made")
@@ -56,7 +63,9 @@ async def restore_admin(user_id: uuid.UUID) -> None:
                 "no changes made"
             )
 
-        admin_role = await session.scalar(select(Role).where(Role.code == "ADMIN"))
+        admin_role = await session.scalar(
+            select(Role).where(Role.code == "ADMIN").with_for_update()
+        )
         if admin_role is None:
             raise SystemExit("ADMIN role does not exist; no changes made")
 
@@ -71,9 +80,24 @@ async def restore_admin(user_id: uuid.UUID) -> None:
         if settings.admin_last_name:
             user.profile.last_name = settings.admin_last_name.strip()
 
-        assignment = await session.get(UserRole, (user.id, admin_role.id))
-        if assignment is None:
-            session.add(UserRole(user_id=user.id, role_id=admin_role.id))
+        await assign_account_role(session, user.id, admin_role)
+        if restore_role_management:
+            permission_ids = await session.scalars(
+                select(Permission.id).where(
+                    Permission.code.in_({"access.view", "access.manage"}),
+                    Permission.is_active.is_(True),
+                )
+            )
+            for permission_id in permission_ids:
+                if (
+                    await session.get(RolePermission, (admin_role.id, permission_id))
+                    is None
+                ):
+                    session.add(
+                        RolePermission(
+                            role_id=admin_role.id, permission_id=permission_id
+                        )
+                    )
         await session.commit()
 
     print(f"Administrator {user_id} restored successfully")
@@ -82,8 +106,17 @@ async def restore_admin(user_id: uuid.UUID) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("user_id", type=uuid.UUID)
+    parser.add_argument(
+        "--restore-role-management",
+        action="store_true",
+        help="Restore the shared Administrator grants for viewing and editing roles.",
+    )
     args = parser.parse_args()
-    asyncio.run(restore_admin(args.user_id))
+    asyncio.run(
+        restore_admin(
+            args.user_id, restore_role_management=args.restore_role_management
+        )
+    )
 
 
 if __name__ == "__main__":

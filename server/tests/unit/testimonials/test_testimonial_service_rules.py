@@ -60,6 +60,7 @@ def test_display_name_uses_current_profile_then_username(profile, expected):
 def test_expired_or_inactive_roles_do_not_define_submitter_type():
     now = datetime.now(UTC)
     user = SimpleNamespace(
+        volunteer_enrolled_at=None,
         roles=[
             SimpleNamespace(
                 role=SimpleNamespace(code="VOLUNTEER", is_active=False), expires_at=None
@@ -72,7 +73,7 @@ def test_expired_or_inactive_roles_do_not_define_submitter_type():
                 role=SimpleNamespace(code="DZONGKHAG_COORDINATOR", is_active=True),
                 expires_at=now + timedelta(days=1),
             ),
-        ]
+        ],
     )
     assert service.role_codes(user) == {"DZONGKHAG_COORDINATOR"}
     assert service.user_type(user) == "Dzongkhag Coordinator"
@@ -163,6 +164,7 @@ async def test_status_transition_records_reviewer_and_history(
     reviewer = actor(permission)
     row = SimpleNamespace(
         id=uuid.uuid4(),
+        submitter_user_id=uuid.uuid4(),
         status=initial,
         deleted_at=None,
         published_at=None,
@@ -186,7 +188,12 @@ async def test_status_transition_records_reviewer_and_history(
 
 @pytest.mark.asyncio
 async def test_repeating_status_is_a_conflict(monkeypatch):
-    row = SimpleNamespace(id=uuid.uuid4(), status="PUBLISHED", deleted_at=None)
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        submitter_user_id=uuid.uuid4(),
+        status="PUBLISHED",
+        deleted_at=None,
+    )
     monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
     db = AsyncMock()
     with pytest.raises(HTTPException) as error:
@@ -199,7 +206,12 @@ async def test_repeating_status_is_a_conflict(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_published_testimonial_requires_unpublish_before_rejection(monkeypatch):
-    row = SimpleNamespace(id=uuid.uuid4(), status="PUBLISHED", deleted_at=None)
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        submitter_user_id=uuid.uuid4(),
+        status="PUBLISHED",
+        deleted_at=None,
+    )
     monkeypatch.setattr(service, "retrieve", AsyncMock(return_value=row))
     db = AsyncMock()
     db.add = Mock()
@@ -218,7 +230,9 @@ def test_public_projection_excludes_private_submission_and_review_fields():
     row = SimpleNamespace(
         id=uuid.uuid4(),
         experience_description="My experience",
-        submitter=SimpleNamespace(username="sonam", profile=None, roles=[]),
+        submitter=SimpleNamespace(
+            username="sonam", profile=None, roles=[], volunteer_enrolled_at=None
+        ),
         submitter_email="private@example.test",
         lessons_learned="Private review content",
         status_events=["Private history"],
@@ -239,12 +253,8 @@ def test_testimonial_read_includes_submitter_and_status_history():
         username="sonam",
         email="sonam@example.com",
         profile=None,
-        roles=[
-            SimpleNamespace(
-                role=SimpleNamespace(code="VOLUNTEER", is_active=True),
-                expires_at=None,
-            )
-        ],
+        roles=[],
+        volunteer_enrolled_at=stamp,
     )
     event = SimpleNamespace(
         id=uuid.uuid4(),
@@ -364,7 +374,12 @@ async def test_invalid_withdrawal_does_not_write_history(
 async def test_withdrawn_testimonial_cannot_be_moderated(
     monkeypatch, target, permission
 ):
-    row = SimpleNamespace(id=uuid.uuid4(), status="WITHDRAWN", deleted_at=None)
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        submitter_user_id=uuid.uuid4(),
+        status="WITHDRAWN",
+        deleted_at=None,
+    )
     lookup = AsyncMock(return_value=row)
     monkeypatch.setattr(service, "retrieve", lookup)
     db = AsyncMock()

@@ -131,7 +131,7 @@ async def _bundle(
                       ) verified_participants
                     FROM event_reports rep
                     JOIN events e ON e.id=rep.event_id
-                    JOIN event_dzongkhags ed
+                    JOIN event_reporting_dzongkhags ed
                       ON ed.event_id=e.id AND ed.dzongkhag_id=:dzongkhag_id
                     LEFT JOIN event_organizations eo ON eo.event_id=e.id
                     LEFT JOIN organizations o ON o.id=eo.organization_id
@@ -172,7 +172,7 @@ async def _bundle(
                       SELECT DISTINCT e.id
                       FROM event_reports rep
                       JOIN events e ON e.id=rep.event_id
-                      JOIN event_dzongkhags ed
+                      JOIN event_reporting_dzongkhags ed
                         ON ed.event_id=e.id AND ed.dzongkhag_id=:dzongkhag_id
                       WHERE e.start_at::date >= :date_from AND e.start_at::date <= :date_to
                         AND rep.status IN ('SUBMITTED','APPROVED')
@@ -180,7 +180,7 @@ async def _bundle(
                     )
                     SELECT
                       (SELECT count(*) FROM events e
-                        JOIN event_dzongkhags ed
+                        JOIN event_reporting_dzongkhags ed
                           ON ed.event_id=e.id AND ed.dzongkhag_id=:dzongkhag_id
                         WHERE e.status='COMPLETED'
                           AND e.start_at::date >= :date_from

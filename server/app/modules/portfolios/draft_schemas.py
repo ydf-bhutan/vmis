@@ -108,13 +108,13 @@ class ConsentDraftFields(Input):
 
 
 class ProfileDraftData(Input):
-    legacyOrganizationAddress: str | None = Field(None, max_length=2000, exclude=True)
     personal: PersonalDraftFields
     organization: OrganizationDraftFields
     consent: ConsentDraftFields | None = None
 
 
 class ProfileDraftSave(Input):
+    join_volunteer: bool = False
     version: int = Field(ge=0)
     step: DraftStep
     data: ProfileDraftData
@@ -140,3 +140,7 @@ class ProfileDraftRead(Read):
 
 class ProfileDraftVersion(Input):
     version: int = Field(ge=1)
+
+
+class ProfileDraftFinish(ProfileDraftVersion):
+    join_volunteer: bool = False

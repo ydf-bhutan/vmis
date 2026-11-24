@@ -18,6 +18,7 @@ from app.modules.onboarding.services.common import (
     mutation,
     now,
     require_comment,
+    require_submission_owner,
     transition,
 )
 from app.modules.organizations import repositories as repo
@@ -47,7 +48,7 @@ async def make_primary(db: AsyncSession, row: Membership) -> None:
 async def submit(
     db: AsyncSession, actor: WorkflowActor, settings: Settings, data: MembershipCreate
 ) -> Membership:
-    actor.require_role("VOLUNTEER")
+    actor.require_volunteer_enrollment()
     async with mutation(db):
         return await apply_submission(db, actor, settings, data)
 
@@ -208,6 +209,7 @@ async def review(
         await require_organization_scope(
             db, actor, row.organization_id, "organizations.memberships.review", settings
         )
+        await require_submission_owner(db, row.user_id, "Membership")
         if row.version != version:
             raise HTTPException(
                 409, "This request changed. Reload it before reviewing."
@@ -282,6 +284,7 @@ async def remove_member(
             is None
         ):
             raise HTTPException(404, "Membership not found")
+        await require_submission_owner(db, row.user_id, "Membership")
         if row.version != version:
             raise HTTPException(
                 409, "This membership changed. Reload it before removing the member."

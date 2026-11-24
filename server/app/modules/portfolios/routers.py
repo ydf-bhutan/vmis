@@ -1,8 +1,9 @@
 """Private portfolios: own edits and purpose-specific staff read access."""
 
 import uuid
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,17 +16,24 @@ from app.modules.coordinators.models import OrganizationCoordinatorAssignment as
 from app.modules.coordinators.services.scope import authorized_volunteers
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.services import FileService
-from app.modules.onboarding.services.common import WorkflowActor, found, get_actor
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    found,
+    get_actor,
+    require_actor_permission,
+)
 from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
 from app.modules.organizations.services.memberships import declare_profile_affiliation
 from app.modules.portfolios import drafts
 from app.modules.portfolios.draft_schemas import (
+    ProfileDraftFinish,
     ProfileDraftRead,
     ProfileDraftSave,
     ProfileDraftVersion,
 )
+from app.modules.portfolios.event_experience import EventExperience, list_experience
 from app.modules.portfolios.schemas import (
     PortfolioCompleteInput,
     PortfolioPersonalUpdate,
@@ -41,7 +49,12 @@ from app.modules.volunteers.schemas import (
     VolunteerProfileUpdate,
 )
 from app.modules.volunteers.services.profiles import update_personal, update_volunteer
-from app.shared import ApiResponse
+from app.shared import (
+    ApiResponse,
+    PaginatedApiResponse,
+    PaginationParams,
+    pagination_params,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["Private portfolios"])
 
@@ -66,13 +79,17 @@ async def save_draft(
 
 @router.post("/me/portfolio/draft/finish", response_model=ApiResponse[PortfolioRead])
 async def finish_draft(
-    data: ProfileDraftVersion,
+    data: ProfileDraftFinish,
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
     files: FileService = Depends(get_file_service),
 ):
-    return {"data": await drafts.finish(db, actor, data.version, settings, files)}
+    return {
+        "data": await drafts.finish(
+            db, actor, data.version, settings, files, join_volunteer=data.join_volunteer
+        )
+    }
 
 
 @router.delete("/me/portfolio/draft", status_code=204)
@@ -170,17 +187,11 @@ async def volunteer_portfolio(
     return {"data": await portfolio_view(db, user, actor, settings)}
 
 
-@router.get(
-    "/admin/coordinators/{user_id}/portfolio", response_model=ApiResponse[PortfolioRead]
-)
-async def coordinator_portfolio(
-    user_id: uuid.UUID,
-    actor: WorkflowActor = Depends(get_actor),
-    db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+async def authorized_coordinator(
+    db: AsyncSession, actor: WorkflowActor, user_id: uuid.UUID
 ):
     actor.require("coordinators.assignments.read")
-    user = found(
+    return found(
         await db.scalar(
             select(User).where(
                 User.id == user_id,
@@ -193,4 +204,57 @@ async def coordinator_portfolio(
         ),
         "Coordinator",
     )
+
+
+@router.get(
+    "/admin/coordinators/{user_id}/portfolio", response_model=ApiResponse[PortfolioRead]
+)
+async def coordinator_portfolio(
+    user_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    user = await authorized_coordinator(db, actor, user_id)
     return {"data": await portfolio_view(db, user, actor, settings)}
+
+
+@router.get(
+    "/admin/volunteers/{user_id}/event-experience",
+    response_model=PaginatedApiResponse[EventExperience],
+)
+async def volunteer_event_experience(
+    user_id: uuid.UUID,
+    response: Response,
+    kind: Literal["participated", "coordinated"] = "participated",
+    search: str | None = Query(None, max_length=200),
+    pagination: PaginationParams = Depends(pagination_params),
+    actor: WorkflowActor = Depends(require_actor_permission("hours.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    found(
+        await db.scalar(authorized_volunteers(actor).where(User.id == user_id)),
+        "Volunteer",
+    )
+    rows, meta = await list_experience(db, actor, user_id, kind, pagination, search)
+    response.headers["Cache-Control"] = "no-store"
+    return PaginatedApiResponse(data=rows, meta=meta)
+
+
+@router.get(
+    "/admin/coordinators/{user_id}/event-experience",
+    response_model=PaginatedApiResponse[EventExperience],
+)
+async def coordinator_event_experience(
+    user_id: uuid.UUID,
+    response: Response,
+    kind: Literal["participated", "coordinated"] = "participated",
+    search: str | None = Query(None, max_length=200),
+    pagination: PaginationParams = Depends(pagination_params),
+    actor: WorkflowActor = Depends(require_actor_permission("hours.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    await authorized_coordinator(db, actor, user_id)
+    rows, meta = await list_experience(db, actor, user_id, kind, pagination, search)
+    response.headers["Cache-Control"] = "no-store"
+    return PaginatedApiResponse(data=rows, meta=meta)

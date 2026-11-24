@@ -13,7 +13,7 @@ export function NameChangeProposal({
   onDecision,
 }: {
   proposal: NameProposal
-  status?: "applied" | "rejected"
+  status?: "applied" | "rejected" | "expired"
   onDecision: (status: "applied" | "rejected") => void
 }) {
   const client = useQueryClient()
@@ -71,7 +71,13 @@ export function NameChangeProposal({
           </Button>
         </div>
       ) : (
-        <p role="status">{status === "applied" ? "Confirmed" : "Rejected"}</p>
+        <p role="status">
+          {status === "applied"
+            ? "Confirmed"
+            : status === "expired"
+              ? "Expired"
+              : "Rejected"}
+        </p>
       )}
       {error && (
         <p role="alert" className="text-destructive">

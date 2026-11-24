@@ -1,33 +1,126 @@
-"use client"
+﻿"use client"
 
 import Link from "next/link"
+import { ArrowRight, Circle, ClipboardCheck } from "lucide-react"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { useMyOnboarding } from "../hooks/use-my-onboarding"
 
+function requirementLabels(
+  volunteer: NonNullable<
+    ReturnType<typeof useMyOnboarding>["data"]
+  >["volunteer"]
+) {
+  const labels: Record<string, string> = {
+    ACCOUNT_NOT_ACTIVE: "Your account needs to be active",
+    EMAIL_NOT_VERIFIED: "Verify your email address",
+    VOLUNTEER_ROLE_NOT_ASSIGNED: "Complete your volunteer registration",
+    PROFILE_INCOMPLETE: "Complete your personal details",
+    ORGANIZATION_MEMBERSHIP_NOT_ACTIVE:
+      volunteer.organization_membership_status === "PENDING"
+        ? "Organization / Institution membership awaiting approval"
+        : "Review your Organization / Institution membership",
+    PARENT_GUARDIAN_CONSENT_NOT_VERIFIED:
+      volunteer.consent_status === "PENDING"
+        ? "Guardian consent awaiting verification"
+        : "Submit or update your guardian consent",
+  }
+  return volunteer.blocking_reasons.map(
+    (reason) => labels[reason] ?? "Review your participation requirements"
+  )
+}
+
 export function ParticipationNotice() {
-  const query = useMyOnboarding()
-  if (!query.data || query.data.volunteer.eligible_for_participation)
-    return null
+  const volunteer = useMyOnboarding().data?.volunteer
+  if (!volunteer || volunteer.eligible_for_participation) return null
+
   return (
-    <Alert className="mb-5">
-      <AlertTitle>Participation requirements need attention</AlertTitle>
-      <AlertDescription>
-        Complete any missing details or check outstanding reviews before
-        registering. Your coordinator appointment does not bypass event
-        eligibility.
-        <div className="mt-3">
+    <Alert className="mb-5 border-primary/20 bg-primary/5 px-4 py-3">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <ClipboardCheck className="size-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 space-y-1.5">
+            <AlertTitle className="text-base font-semibold">
+              Get ready to join events
+            </AlertTitle>
+            <AlertDescription>
+              {volunteer.volunteer_role
+                ? "Complete your participation requirements before registering for an event."
+                : "Join as a volunteer from your profile to register for events."}
+            </AlertDescription>
+          </div>
+        </div>
+        <Button
+          className="shrink-0 self-start sm:self-center"
+          nativeButton={false}
+          render={<Link href="/dashboard/profile" />}
+        >
+          Review my profile <ArrowRight aria-hidden="true" />
+        </Button>
+      </div>
+    </Alert>
+  )
+}
+
+export function ParticipationRequirementsDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const volunteer = useMyOnboarding().data?.volunteer
+  const requirements = volunteer ? requirementLabels(volunteer) : []
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <div className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <ClipboardCheck className="size-5" aria-hidden="true" />
+          </div>
+          <DialogTitle>Get ready to participate</DialogTitle>
+          <DialogDescription>
+            Review these requirements before registering for an event.
+          </DialogDescription>
+        </DialogHeader>
+        {requirements.length > 0 && (
+          <ul className="space-y-2 rounded-lg bg-muted/50 p-4 text-sm">
+            {requirements.map((requirement, index) => (
+              <li
+                key={volunteer?.blocking_reasons[index]}
+                className="flex gap-2"
+              >
+                <Circle
+                  className="mt-1 size-3 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <span>{requirement}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Maybe later
+          </Button>
           <Button
-            variant="outline"
-            size="sm"
             nativeButton={false}
-            role="link"
             render={<Link href="/dashboard/profile" />}
           >
-            Review participation requirements
+            Review my profile <ArrowRight aria-hidden="true" />
           </Button>
-        </div>
-      </AlertDescription>
-    </Alert>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

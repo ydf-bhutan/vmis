@@ -1,6 +1,8 @@
 """Own-account view; never accepts a user ID from a client."""
 
-from sqlalchemy import select
+from decimal import Decimal
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -8,6 +10,7 @@ from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
+from app.modules.events.models import Event, EventRegistration
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.locations.repositories.location_repository import ancestors
 from app.modules.onboarding.services.common import WorkflowActor, found, mutation, now
@@ -23,9 +26,15 @@ from app.modules.portfolios.schemas import (
     PortfolioAssignmentRead,
     PortfolioCompleteInput,
     PortfolioRead,
+    PortfolioVolunteerHours,
     ProfileOrganizationSetup,
 )
 from app.modules.roles.models import Role, UserRole
+from app.modules.service_hours.contributions import (
+    coordinator_totals,
+    has_coordinator_contributions,
+)
+from app.modules.service_hours.models import ServiceHourRecord
 from app.modules.users.models import User, UserProfile
 from app.modules.users.schemas.account import (
     AccountCountry,
@@ -71,6 +80,55 @@ async def complete_portfolio(
 async def portfolio_view(
     db: AsyncSession, user: User, actor: WorkflowActor, settings: Settings
 ) -> PortfolioRead:
+    volunteer_hours = None
+    if actor.user_id != user.id and "hours.read" in actor.permissions:
+        totals = (
+            await db.execute(
+                select(
+                    func.coalesce(
+                        func.sum(ServiceHourRecord.hours).filter(
+                            ServiceHourRecord.status == "VERIFIED"
+                        ),
+                        0,
+                    ),
+                    func.coalesce(
+                        func.sum(ServiceHourRecord.hours).filter(
+                            ServiceHourRecord.status == "PENDING"
+                        ),
+                        0,
+                    ),
+                ).where(ServiceHourRecord.volunteer_user_id == user.id)
+            )
+        ).one()
+        pending_attendance = await db.scalar(
+            select(func.coalesce(func.sum(Event.service_hours), 0))
+            .select_from(EventRegistration)
+            .join(Event, Event.id == EventRegistration.event_id)
+            .outerjoin(
+                ServiceHourRecord,
+                ServiceHourRecord.registration_id == EventRegistration.id,
+            )
+            .where(
+                EventRegistration.volunteer_user_id == user.id,
+                EventRegistration.status == "REGISTERED",
+                EventRegistration.attendance_status.in_(("PRESENT", "NOT_MARKED")),
+                EventRegistration.check_in_at.is_not(None),
+                EventRegistration.check_out_at.is_(None),
+                Event.status.in_(("OPEN", "FULL", "COMPLETED", "ARCHIVED")),
+                Event.end_at <= now(),
+                Event.service_hours.is_not(None),
+                ServiceHourRecord.id.is_(None),
+            )
+        )
+        coordinator_hours, combined_hours = await coordinator_totals(
+            db, user.id, Decimal(totals[0])
+        )
+        volunteer_hours = PortfolioVolunteerHours(
+            coordinator=coordinator_hours,
+            combined=combined_hours,
+            verified=Decimal(totals[0]),
+            pending=Decimal(totals[1]) + Decimal(pending_attendance or 0),
+        )
     identity_profile = await db.get(UserProfile, user.id)
     profile = identity_profile
     roles = (
@@ -224,6 +282,12 @@ async def portfolio_view(
         for r, category in approved
     ]
     return PortfolioRead(
+        volunteer_hours=volunteer_hours,
+        has_coordinator_contributions=(
+            actor.user_id == user.id
+            and "hours.read" in actor.permissions
+            and await has_coordinator_contributions(db, user.id)
+        ),
         approved_records=[r for r in visible_records if r.is_verified],
         profile_records=visible_records,
         account=current_identity(

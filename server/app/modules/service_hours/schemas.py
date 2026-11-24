@@ -48,6 +48,7 @@ class ServiceHourRecordRead(BaseModel):
 
 
 class ServiceHourEntryRead(BaseModel):
+    contribution_type: Literal["VOLUNTEER_PARTICIPATION"] = "VOLUNTEER_PARTICIPATION"
     event_id: uuid.UUID
     event_title: str
     event_start_at: AwareDatetime | None
@@ -92,6 +93,8 @@ class ServiceHourJourneyStepRead(ServiceHourMilestoneRead):
 
 class MyServiceHoursRead(BaseModel):
     verified_hours: Decimal
+    coordinator_hours: Decimal
+    combined_hours: Decimal
     pending_hours: Decimal
     badges: list[RecognitionBadgeRead]
     milestones: list[ServiceHourMilestoneRead]

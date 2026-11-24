@@ -22,7 +22,6 @@ export type VolunteerDetail = Volunteer & {
     skills: string[]
     education_details: string | null
     motivation: string | null
-    volunteer_term: string | null
   } | null
   eligibility: {
     account_active: boolean

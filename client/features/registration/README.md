@@ -6,45 +6,10 @@ The shared organization picker is a shadcn combobox backed by `GET /api/v1/organ
 
 Verified registration now continues through the [combined private profile](../portfolios/README.md). Account signup remains minimal. Portfolio personal/programme editors own details shared by volunteers and coordinators; coordinator applications read the saved personal details and collect appointment-specific information. Volunteer affiliation and consent use the existing wizard at `/dashboard/profile/participation`. The old participation-setup and portfolio routes redirect to My profile; registration-role tabs are public-only. See [contracts and persistence](../../../docs/PORTFOLIOS.md).
 
-Volunteer registration and both coordinator application pages share a compact,
-flat layout with ordinary page headings and no large hero banner. A three-choice
-shadcn/Base UI tab list switches between these canonical paths:
+Everyone creates a basic account at `/register` and verifies their email. From My profile, they can opt into volunteer participation or open My coordinator applications. Guardian consent applies to volunteer participation according to programme policy. A coordinator appointment grants an assignment and the corresponding coordinator role. Users can opt into volunteer participation separately.
 
-| Tab                   | URL                               |
-| --------------------- | --------------------------------- |
-| Volunteer             | `/register/volunteer`             |
-| Cluster coordinator   | `/register/cluster-coordinator`   |
-| Dzongkhag coordinator | `/register/dzongkhag-coordinator` |
+Legacy volunteer and coordinator signup links continue to the shared signup form. Coordinator links preserve the appointment type through verification and personal-details setup. Existing users sign in with their current account.
 
-`/join` and `/register` permanently redirect to the volunteer tab. The former
-`/apply/cluster-coordinator` and `/apply/dzongkhag-coordinator` URLs redirect to
-their matching tabs. Product navigation links use the canonical URLs.
-
-The shared `/register/layout.tsx` keeps the tabs mounted across navigation.
-Hover/focus prefetches destinations; transitions and initial session/data checks
-show a shadcn form skeleton. Arrow keys move focus and Enter/Space activate a tab;
-Back/Forward and direct URLs restore the selected tab. Loading does not add an
-artificial delay. Credentials use memory or HttpOnly cookies, never browser storage.
-
-Dashboard participation setup includes the same choices. Verified users following
-the volunteer-registration link open their saved participation setup directly;
-new registrations still finish verification and open the dashboard.
-
-Run `node scripts/verify-registration-onboarding.cjs` against the local Next dev
-server to verify redirects, slow-loading skeletons, keyboard/history navigation,
-signup, automatic OTP, dashboard entry, saved-step recovery and
-pending-review messaging at desktop/tablet/mobile widths. All API calls use
-synthetic fixtures; no real accounts or email are created. The phone-country
-verification script below starts at authenticated dashboard participation setup.
-
-Public registration creates a new account and automatically requests email OTP.
-After confirmation, the verified session completes and the user goes directly to
-`/dashboard` for volunteers. Coordinator signup uses the same short account form,
-then opens `/dashboard/my-coordinator-applications/cluster` or
-`/dashboard/my-coordinator-applications/dzongkhag`. Existing verified users go
-straight to that editor. The public form has no existing-account mode; sign-in
-uses `/login`. The login link retains a bounded coordinator intent rather than
-accepting an arbitrary redirect URL.
 Registration accepts no account-mode fields; duplicate accounts remain conflicts.
 Refreshing a registration or login verification screen restores its pending
 account and existing challenge through a 15-minute HttpOnly verification cookie.

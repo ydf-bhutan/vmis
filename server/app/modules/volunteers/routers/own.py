@@ -40,7 +40,7 @@ router = APIRouter(prefix="/api/v1/me", tags=["Volunteer onboarding (own)"])
     "/volunteer-registration",
     response_model=ApiResponse[VolunteerEligibility],
     summary="Enable volunteer participation",
-    description="Dashboard participation setup for the current verified ACTIVE user. Adds VOLUNTEER without changing other roles. This authenticated action does not create accounts or accept sign-in credentials. Idempotent; expired Volunteer access requires administrator review.",
+    description="Enroll the current verified active account in volunteer participation. Enrollment is independent of the account role.",
 )
 async def register_volunteer_account(
     actor: WorkflowActor = Depends(get_actor),
@@ -88,7 +88,7 @@ async def update_personal(
 async def volunteer(
     actor: WorkflowActor = Depends(get_actor), db: AsyncSession = Depends(get_db)
 ):
-    actor.require_role("VOLUNTEER")
+    actor.require_volunteer_enrollment()
     return {
         "data": found(
             await db.scalar(
@@ -112,7 +112,7 @@ async def update_volunteer(
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
-    actor.require_role("VOLUNTEER")
+    actor.require_volunteer_enrollment()
     return {"data": await profiles.update_volunteer(db, actor, data)}
 
 

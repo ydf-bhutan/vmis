@@ -12,7 +12,6 @@ from app.core.config import get_settings
 from app.db.models import register_models
 from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.users.models import UserProfile
-from app.modules.volunteers.models import VolunteerProfile
 
 
 async def guard():
@@ -35,14 +34,12 @@ async def guard():
                         UserProfile.address_text.is_not(None),
                     )
                 ),
-                select(VolunteerProfile.id).where(
-                    VolunteerProfile.volunteer_term.is_not(None)
-                ),
+                text("SELECT id FROM volunteer_profiles WHERE volunteer_term IS NOT NULL LIMIT 1"),
                 select(CoordinatorApplication.id).where(
                     CoordinatorApplication.psea_certificate_file_id.is_not(None)
                 ),
             ]:
-                if await connection.scalar(statement.limit(1)):
+                if await connection.scalar(statement):
                     raise SystemExit(
                         "Registration fields contain data; downgrade refused"
                     )

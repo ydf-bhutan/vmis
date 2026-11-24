@@ -116,9 +116,11 @@ function fingerprint(
 
 export function ProfileCompletionWizard({
   data,
+  joinVolunteer = false,
   onClose,
 }: {
   data: Portfolio
+  joinVolunteer?: boolean
   onClose: () => void
 }) {
   const query = useQuery({
@@ -130,7 +132,7 @@ export function ProfileCompletionWizard({
   const consent = useQuery({
     queryKey: ["owner-consent", data.account.id],
     queryFn: ({ signal }) =>
-      data.roles.some((role) => role.code === "VOLUNTEER")
+      data.eligibility.volunteer_role
         ? getOwnConsent(signal)
         : Promise.resolve(null),
     retry: false,
@@ -175,6 +177,7 @@ export function ProfileCompletionWizard({
       data={data}
       initial={loaded.draft}
       initialConsentRecord={loaded.consent}
+      joinVolunteer={joinVolunteer}
       onClose={onClose}
     />
   )
@@ -184,16 +187,19 @@ function SetupEditor({
   data,
   initial,
   initialConsentRecord,
+  joinVolunteer,
   onClose,
 }: {
   data: Portfolio
   initial: SetupDraft | null
   initialConsentRecord: OwnerConsent | null
+  joinVolunteer: boolean
   onClose: () => void
 }) {
   const [account, setAccount] = useState(data)
   const [currentConsent, setCurrentConsent] = useState(initialConsentRecord)
-  const volunteer = account.roles.some((role) => role.code === "VOLUNTEER")
+  const enrolled = account.eligibility.volunteer_role
+  const volunteer = enrolled || joinVolunteer
   const policy = useQuery({
     queryKey: ["registration", "consent-policy"],
     queryFn: async ({ signal }) =>
@@ -341,6 +347,7 @@ function SetupEditor({
           : fileId
       const saved = await saveProfileDraft({
         version,
+        ...(joinVolunteer && { join_volunteer: true }),
         step: operation.target,
         data: operation.snapshot,
         organization_request_id:
@@ -384,13 +391,16 @@ function SetupEditor({
           saved.consent_file_id ?? null
         )
       )
-      if (operation.finish) await finishProfileDraft(saved.version)
+      if (operation.finish)
+        await finishProfileDraft(saved.version, joinVolunteer)
       return { saved, operation }
     },
     onSuccess: async ({ saved, operation }) => {
       toast.success(
         operation.finish
-          ? "Your profile is complete."
+          ? joinVolunteer
+            ? "Your volunteer setup has been submitted."
+            : "Your profile is complete."
           : "Your progress has been saved."
       )
       if (operation.finish) {
@@ -527,7 +537,7 @@ function SetupEditor({
       const [draft, latest, latestConsent] = await Promise.all([
         getProfileDraft(),
         getMyPortfolio(),
-        volunteer ? getOwnConsent() : Promise.resolve(null),
+        enrolled ? getOwnConsent() : Promise.resolve(null),
       ])
       if (latest.account.id !== data.account.id)
         throw new Error("Your signed-in account changed. Reload your profile.")
@@ -599,7 +609,7 @@ function SetupEditor({
   return (
     <>
       <RecordPage
-        title="Complete your profile"
+        title={joinVolunteer ? "Join as a volunteer" : "Complete your profile"}
         icon={UserRound}
         description="Complete each step and review your details. You can save your progress and return later."
         onClose={close}
@@ -882,8 +892,7 @@ function SetupEditor({
                     currentConsent?.status ?? ""
                   ) && (
                     <p className="text-sm text-muted-foreground">
-                      Finish profile sends the consent for a separate review. It
-                      does not automatically verify the document.
+                      We will send your consent for review when you submit.
                     </p>
                   )}
                 <Button
@@ -968,7 +977,7 @@ function SetupEditor({
                 disabled={busy}
                 onClick={() => run("review", false, true)}
               >
-                Finish profile
+                {joinVolunteer ? "Confirm and join" : "Finish profile"}
               </Button>
             )}
           </div>

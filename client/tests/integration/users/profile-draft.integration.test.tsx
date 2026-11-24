@@ -159,7 +159,11 @@ beforeEach(() => {
     http.post(
       `${origin}/api/v1/me/portfolio/draft/finish`,
       async ({ request }) => {
-        const body = (await request.json()) as { version: number }
+        const body = (await request.json()) as {
+          version: number
+          join_volunteer?: boolean
+        }
+        expect(body.join_volunteer).toBe(saves.at(-1)?.join_volunteer)
         finishes.push(body.version)
         expect(body.version).toBe(draft?.version)
         if (finishFailures-- > 0)
@@ -474,11 +478,14 @@ describe("resumable profile setup tabs", () => {
 
   it("validates only on Finish and retains the saved version when a final submission fails", async () => {
     finishFailures = 1
+    current.roles = [{ id: "basic", code: "APPLICANT", name: "Applicant" }]
+    current.eligibility.volunteer_role = false
+    current.profile!.nationality_country_id = country.id
     const user = userEvent.setup()
-    renderWithProviders(<ProfilePage view="complete" application="cluster" />)
+    renderWithProviders(<ProfilePage view="complete" joinVolunteer />)
     await screen.findByRole("button", { name: "Review" })
     await user.click(screen.getByRole("button", { name: "Review" }))
-    await user.click(screen.getByRole("button", { name: "Finish profile" }))
+    await user.click(screen.getByRole("button", { name: "Confirm and join" }))
     expect(screen.getByRole("button", { name: /Personal/ })).toHaveAttribute(
       "aria-current",
       "step"
@@ -508,20 +515,19 @@ describe("resumable profile setup tabs", () => {
         organization.name
       )
     ).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "Finish profile" }))
+    await user.click(screen.getByRole("button", { name: "Confirm and join" }))
     expect(
       await screen.findByText("Finish temporarily unavailable")
     ).toBeVisible()
     expect(draft?.version).toBe(1)
-    await user.click(screen.getByRole("button", { name: "Finish profile" }))
+    await user.click(screen.getByRole("button", { name: "Confirm and join" }))
     await waitFor(() =>
-      expect(navigation.push).toHaveBeenCalledWith(
-        "/dashboard/profile?application=cluster"
-      )
+      expect(navigation.push).toHaveBeenCalledWith("/dashboard/profile")
     )
     expect(finishes).toEqual([1, 2])
     expect(saves.map((value) => value.version)).toEqual([0, 1])
     expect(draft).toBeNull()
+    expect(saves.every((save) => save.join_volunteer === true)).toBe(true)
   }, 20_000)
 
   it("keeps local edits on a version conflict until reload is explicitly confirmed", async () => {

@@ -33,6 +33,10 @@ import {
 import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
 import { accountDraft } from "../lib/account-draft"
 import { coordinatorDraftFields } from "../lib/coordinator-draft-fields"
+import {
+  coordinatorDetailsHref,
+  profileHref,
+} from "@/features/portfolios/lib/profile-paths"
 import { missingCoordinatorProfileFields } from "../lib/coordinator-profile"
 import { useRegistrationAccount } from "@/features/registration/hooks/use-registration-account"
 import { changeLocation } from "../lib/location-draft"
@@ -488,9 +492,22 @@ export function CoordinatorApplicationForm({
             variant="outline"
             nativeButton={false}
             role="link"
-            render={<Link href="/dashboard/profile" />}
+            render={
+              <Link
+                href={
+                  missingProfile.length
+                    ? coordinatorDetailsHref(
+                        kind,
+                        !missingProfile.includes("first name")
+                      )
+                    : profileHref("overview", kind)
+                }
+              />
+            }
           >
-            Go to my profile
+            {missingProfile.length
+              ? "Complete personal details"
+              : "Go to my profile"}
           </Button>
         </AlertDescription>
       </Alert>

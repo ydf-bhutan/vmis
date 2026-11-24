@@ -1,5 +1,7 @@
 "use client"
 
+import { EventBannerBackground } from "@/features/events/components/event-banner-background"
+
 import { StatusBadge } from "@/components/ui/status-badge"
 
 import { useDeferredValue, useEffect, useRef, useState } from "react"
@@ -11,6 +13,9 @@ import {
   CalendarDays,
   Compass,
   MapPin,
+  LayoutGrid,
+  List,
+  RefreshCcw,
   Search,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -20,10 +25,22 @@ import { PageTitle } from "@/components/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
-import { ParticipationNotice } from "@/features/registration/components/participation-notice"
+import {
+  ParticipationNotice,
+  ParticipationRequirementsDialog,
+} from "@/features/registration/components/participation-notice"
+import { useMyOnboarding } from "@/features/registration/hooks/use-my-onboarding"
+import { ApiError } from "@/lib/api/http"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   eventKeys,
@@ -50,13 +67,21 @@ export function VolunteerEventsPage() {
 
 function VolunteerEventsContent() {
   const access = usePermissions()
+  const onboarding = useMyOnboarding()
+  const [requirementsOpen, setRequirementsOpen] = useState(false)
   const [view, setView] = useState<VolunteerEventView>("ALL")
   const [search, setSearch] = useState("")
+  const [participationFormat, setParticipationFormat] = useState("ALL")
+  const [layout, setLayout] = useState<"grid" | "list">("grid")
   const deferredSearch = useDeferredValue(search)
   const loadMoreRef = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
   const currentUser = useCurrentUser()
-  const query = useVolunteerOpportunities(view, deferredSearch)
+  const query = useVolunteerOpportunities(
+    view,
+    deferredSearch,
+    participationFormat
+  )
   const events = query.data?.pages.flatMap((page) => page.data) ?? []
   const bannerQueries = useQueries({
     queries: events.map((event) => ({
@@ -101,8 +126,16 @@ function VolunteerEventsContent() {
       toast.success("You are registered for this event.")
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
     },
-    onError: (error: Error) =>
-      toast.error(error.message || "Could not update your registration."),
+    onError: async (error: Error) => {
+      if (error instanceof ApiError && error.status === 403) {
+        const result = await onboarding.refetch()
+        if (result.data && !result.data.volunteer.eligible_for_participation) {
+          setRequirementsOpen(true)
+          return
+        }
+      }
+      toast.error(error.message || "Could not update your registration.")
+    },
   })
   const savedMutation = useMutation({
     mutationFn: ({ id, saved }: { id: string; saved: boolean }) =>
@@ -127,6 +160,10 @@ function VolunteerEventsContent() {
         </p>
       </div>
       <ParticipationNotice />
+      <ParticipationRequirementsDialog
+        open={requirementsOpen}
+        onOpenChange={setRequirementsOpen}
+      />
       <Tabs
         value={view}
         onValueChange={(value) => {
@@ -138,9 +175,7 @@ function VolunteerEventsContent() {
       >
         <TabsList aria-label="Event views">
           <TabsTrigger value="ALL">All events</TabsTrigger>
-          <TabsTrigger value="DESIGNATED">
-            My Organizations / Institutions
-          </TabsTrigger>
+          <TabsTrigger value="DESIGNATED">Targeted to me</TabsTrigger>
           <TabsTrigger value="SAVED">Saved</TabsTrigger>
         </TabsList>
       </Tabs>
@@ -157,13 +192,59 @@ function VolunteerEventsContent() {
             className="pl-9"
           />
         </div>
-        <p className="text-sm text-muted-foreground">
-          {view === "DESIGNATED"
-            ? "Events designated for your active primary Organization / Institution."
-            : view === "SAVED"
-              ? "Events you have saved."
-              : "All upcoming events, including national, Organization / Institution and Dzongkhag events."}
-        </p>
+        <Select
+          value={participationFormat}
+          onValueChange={(value) => {
+            if (value) setParticipationFormat(value)
+          }}
+        >
+          <SelectTrigger aria-label="Filter by event format" className="w-40">
+            <SelectValue>
+              {participationFormat === "IN_PERSON"
+                ? "In person"
+                : participationFormat === "VIRTUAL"
+                  ? "Virtual"
+                  : participationFormat === "HYBRID"
+                    ? "Hybrid"
+                    : "All formats"}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All formats</SelectItem>
+            <SelectItem value="IN_PERSON">In person</SelectItem>
+            <SelectItem value="VIRTUAL">Virtual</SelectItem>
+            <SelectItem value="HYBRID">Hybrid</SelectItem>
+          </SelectContent>
+        </Select>
+        <div className="ml-auto flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Refresh events"
+            onClick={() => void query.refetch()}
+            disabled={isFetching}
+          >
+            <RefreshCcw className={isFetching ? "animate-spin" : ""} />
+          </Button>
+          <Button
+            variant={layout === "grid" ? "secondary" : "ghost"}
+            size="icon"
+            aria-label="Card view"
+            aria-pressed={layout === "grid"}
+            onClick={() => setLayout("grid")}
+          >
+            <LayoutGrid />
+          </Button>
+          <Button
+            variant={layout === "list" ? "secondary" : "ghost"}
+            size="icon"
+            aria-label="List view"
+            aria-pressed={layout === "list"}
+            onClick={() => setLayout("list")}
+          >
+            <List />
+          </Button>
+        </div>
       </div>
       {query.isError && !query.data ? (
         <div role="alert" className="rounded-xl border bg-card p-5">
@@ -189,7 +270,7 @@ function VolunteerEventsContent() {
             view === "SAVED"
               ? "You have no saved events"
               : view === "DESIGNATED"
-                ? "No events for your Organization / Institution"
+                ? "No events targeted to you"
                 : "No events open for registration"
           }
           description={
@@ -197,8 +278,11 @@ function VolunteerEventsContent() {
               ? "Save an event to find it here later."
               : "Published events will appear here when registration opens."
           }
-          filtered={Boolean(search.trim())}
-          onReset={() => setSearch("")}
+          filtered={Boolean(search.trim()) || participationFormat !== "ALL"}
+          onReset={() => {
+            setSearch("")
+            setParticipationFormat("ALL")
+          }}
           createAction={
             view !== "ALL" && (
               <Button variant="outline" onClick={() => setView("ALL")}>
@@ -209,27 +293,34 @@ function VolunteerEventsContent() {
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div
+            className={
+              layout === "grid"
+                ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                : "grid gap-3"
+            }
+          >
             {events.map((event, eventIndex) => {
               const bannerUrl = bannerQueries[eventIndex]?.data
               return (
                 <article
                   key={event.id}
-                  className="flex flex-col overflow-hidden rounded-xl border bg-card"
+                  className={
+                    layout === "list"
+                      ? "flex flex-col overflow-hidden rounded-xl border bg-card sm:flex-row"
+                      : "flex flex-col overflow-hidden rounded-xl border bg-card"
+                  }
                 >
                   <div
                     role={bannerUrl ? "img" : undefined}
                     aria-label={bannerUrl ? `${event.title} banner` : undefined}
-                    className={`relative h-36 overflow-hidden ${bannerUrl ? "bg-cover bg-center" : "bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200"}`}
-                    style={
-                      bannerUrl
-                        ? {
-                            backgroundImage: `linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.35)), url("${bannerUrl}")`,
-                          }
-                        : undefined
+                    className={
+                      layout === "list"
+                        ? "relative h-36 overflow-hidden sm:h-auto sm:w-56 sm:shrink-0"
+                        : "relative h-36 overflow-hidden"
                     }
                   >
-                    <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-r from-orange-600/70 via-orange-400/25 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]" />
+                    <EventBannerBackground imageUrl={bannerUrl} />
                     <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
                       <span className="text-[10px] leading-none font-semibold uppercase">
                         {
@@ -374,7 +465,23 @@ function VolunteerEventsContent() {
                               (event.capacity !== null &&
                                 event.registered_count >= event.capacity)
                             }
-                            onClick={() => mutation.mutate({ id: event.id })}
+                            onClick={async () => {
+                              const result = await onboarding.refetch()
+                              if (!result.data) {
+                                toast.error(
+                                  "Could not check your participation requirements. Please try again."
+                                )
+                                return
+                              }
+                              if (
+                                !result.data.volunteer
+                                  .eligible_for_participation
+                              ) {
+                                setRequirementsOpen(true)
+                                return
+                              }
+                              mutation.mutate({ id: event.id })
+                            }}
                           >
                             {event.capacity !== null &&
                             event.registered_count >= event.capacity

@@ -6,6 +6,12 @@ import {
 import { getApiBaseUrl } from "@/lib/api/http"
 
 export type ChatTurn = { role: "user" | "assistant"; content: string }
+export type ChatInput = {
+  conversation_id: string
+  turn_id: string
+  content: string
+  create: boolean
+}
 export type NameProposal = {
   proposal_id: string
   username: string
@@ -15,12 +21,13 @@ export type NameProposal = {
 }
 
 export async function streamChat(
-  messages: ChatTurn[],
+  input: ChatTurn[] | ChatInput,
   signal: AbortSignal,
   onText: (text: string) => void,
   onThinking?: (text: string) => void,
   onProposal?: (proposal: NameProposal) => void,
-  sessionId?: string
+  sessionId?: string,
+  onStart?: () => void
 ): Promise<void> {
   async function send(token: string) {
     return fetch(`${getApiBaseUrl()}/api/v1/assistant/chat/stream`, {
@@ -30,7 +37,11 @@ export async function streamChat(
         "Content-Type": "application/json",
         Accept: "text/event-stream",
       },
-      body: JSON.stringify({ messages, session_id: sessionId }),
+      body: JSON.stringify(
+        Array.isArray(input)
+          ? { messages: input, session_id: sessionId }
+          : input
+      ),
       credentials: "omit",
       cache: "no-store",
       signal,
@@ -106,6 +117,7 @@ export async function streamChat(
         }
         if (kind === "delta" && typeof payload.text === "string")
           onText(payload.text)
+        if (kind === "start") onStart?.()
         if (kind === "thinking" && typeof payload.text === "string")
           onThinking?.(payload.text)
         if (

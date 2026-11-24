@@ -52,6 +52,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { coordinatorDetailsHref } from "@/features/portfolios/lib/profile-paths"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { workflowLabel } from "@/features/management/lib/workflow"
 import {
@@ -356,7 +357,6 @@ export function MyCoordinatorApplicationsPage() {
     directory.data &&
     !portfolio.isError &&
     !directory.isError &&
-    !missing.length &&
     !needsVerification
   )
   const applicationActions = (
@@ -530,16 +530,14 @@ export function MyCoordinatorApplicationsPage() {
           </Button>
         </div>
       )}
-      {portfolio.data && (missing.length > 0 || needsVerification) && (
+      {portfolio.data && needsVerification && (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
           <div className="space-y-1">
             <h2 className="text-sm font-semibold">
-              Complete your profile before applying
+              Verify your email before applying
             </h2>
             <p className="text-sm text-muted-foreground">
-              {missing.length > 0 &&
-                `Add your ${missing.join(", ")} in your profile.`}
-              {needsVerification && " Verify your email before applying."}
+              Verify your email before applying.
             </p>
           </div>
           <Button
@@ -557,7 +555,9 @@ export function MyCoordinatorApplicationsPage() {
           <DialogHeader>
             <DialogTitle>Choose a coordinator role</DialogTitle>
             <DialogDescription>
-              Select where you would like to support volunteers.
+              {missing.length
+                ? "Choose a role, then add your missing personal details to continue."
+                : "Select where you would like to support volunteers."}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
@@ -566,7 +566,18 @@ export function MyCoordinatorApplicationsPage() {
               className="h-auto justify-start p-4 text-left whitespace-normal"
               nativeButton={false}
               role="link"
-              render={<Link href={coordinatorApplicationPaths.cluster} />}
+              render={
+                <Link
+                  href={
+                    missing.length
+                      ? coordinatorDetailsHref(
+                          "cluster",
+                          !missing.includes("first name")
+                        )
+                      : coordinatorApplicationPaths.cluster
+                  }
+                />
+              }
             >
               <span>
                 <span className="block font-medium">Cluster Coordinator</span>
@@ -580,7 +591,18 @@ export function MyCoordinatorApplicationsPage() {
               className="h-auto justify-start p-4 text-left whitespace-normal"
               nativeButton={false}
               role="link"
-              render={<Link href={coordinatorApplicationPaths.dzongkhag} />}
+              render={
+                <Link
+                  href={
+                    missing.length
+                      ? coordinatorDetailsHref(
+                          "dzongkhag",
+                          !missing.includes("first name")
+                        )
+                      : coordinatorApplicationPaths.dzongkhag
+                  }
+                />
+              }
             >
               <span>
                 <span className="block font-medium">Dzongkhag Coordinator</span>

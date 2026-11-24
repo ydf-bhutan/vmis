@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Annotated, ClassVar, Self
 
 from pydantic import (
+    BaseModel,
     EmailStr,
     Field,
     StringConstraints,
@@ -108,6 +109,12 @@ class OrganizationUpdate(OrganizationDetailsPatch):
     logo_file_id: uuid.UUID | None = None
     latitude: Latitude | None = None
     longitude: Longitude | None = None
+
+
+class OrganizationOption(BaseModel):
+    id: uuid.UUID
+    name: str
+    logo_file_id: uuid.UUID | None
 
 
 class OrganizationSummary(OrganizationDirectoryDetailsRead, Read):

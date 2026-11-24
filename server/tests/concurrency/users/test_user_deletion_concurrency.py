@@ -40,7 +40,7 @@ async def test_concurrent_deletions_are_idempotent_and_audited_once():
     try:
         async with AsyncSession(engine) as db:
             permission = await db.scalar(
-                select(Permission.id).where(Permission.code == "users.delete")
+                select(Permission.id).where(Permission.code == "accounts.delete")
             )
             assert permission
             db.add_all(

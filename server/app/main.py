@@ -57,11 +57,9 @@ from app.modules.testimonials.routers import router as testimonials_router
 from app.modules.users.routers.account import router as account_router
 from app.modules.users.routers.lookups import router as lookups_router
 from app.modules.users.routers.management import router as users_router
-from app.modules.users.routers.volunteers import router as volunteers_router
 from app.modules.volunteer_shortlists.routers import (
     router as volunteer_shortlists_router,
 )
-from app.modules.volunteer_terms.routers import router as volunteer_terms_router
 from app.modules.volunteers.routers import router as volunteer_onboarding_router
 from app.shared import ApiResponse
 
@@ -111,7 +109,7 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Turnstile-Token"],
 )
 
 app.include_router(users_router)
@@ -136,7 +134,6 @@ app.include_router(resource_categories_router)
 app.include_router(resources_router)
 app.include_router(reports_router)
 app.include_router(public_resources_router)
-app.include_router(volunteer_terms_router)
 app.include_router(public_catalogs_router)
 app.include_router(qualifications_router)
 app.include_router(auth_router)
@@ -152,7 +149,6 @@ app.include_router(onboarding_router)
 app.include_router(review_policy_router)
 app.include_router(audit_router)
 app.include_router(health_router)
-app.include_router(volunteers_router)
 app.include_router(roles_router)
 app.include_router(permissions_router)
 app.include_router(locations_router)
@@ -173,7 +169,6 @@ async def credential_validation_error(request: Request, exc: RequestValidationEr
                 "/api/v1/testimonials",
             )
         )
-        or request.url.path == "/api/v1/volunteers/register"
     ):
         # FastAPI's default includes rejected input, which may contain passwords.
         return JSONResponse(

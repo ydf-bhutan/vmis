@@ -34,7 +34,6 @@ export type OrganizationDraft = OrganizationDetailsDraft & {
 export type RegistrationDraft = PersonalDraft &
   OrganizationDraft & {
     address: string
-    volunteerTerm: string
     motivation: string
     guardianName: string
     guardianRelationship: string

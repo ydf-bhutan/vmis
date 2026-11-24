@@ -26,7 +26,7 @@ docs: |-
   | `account` | id, email, username, status, sorted effective permissions, first_name, middle_name, last_name, full_name, nullable avatar_file_id. Split-name fields can be null. full_name joins available names, falls back to legacy full_name, then username. GET /me/avatar provides the expiring private image URL. |
   | `roles` | Active, unexpired role records: id, code, name. |
   | `profile` | Personal-profile response or null if absent or profile.read is missing. |
-  | `volunteer_profile` | Volunteer fields or null; requires an effective VOLUNTEER role and profile.read. Includes volunteer_term_id/name, skills, interests, education_details, motivation. |
+  | `volunteer_profile` | Volunteer fields or null; requires an effective VOLUNTEER role and profile.read. Includes skills, interests, education_details, motivation. |
   | `country` | Canonical id, name, iso2, or null. |
   | `location_path` | Ordered root-to-leaf array with id, name, type_code, type_name; empty when unset or withheld. Uses configured country types, not a fixed district chain. |
   | `membership` | Primary ACTIVE or PENDING affiliation: organization_id, organization_name, status; null when absent or withheld. Pending affiliations are not approved memberships. |

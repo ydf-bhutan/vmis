@@ -1,24 +1,45 @@
 # Workspace navigation
 
-The dashboard sidebar groups pages by task: People, Events, Categories & Frameworks,
+The dashboard sidebar groups pages by task: My activities, People, Events, Categories & Frameworks,
 Reviews & Requests, Communication, Reports and Administration, with Dashboard and Vimo Assistant
 always visible as sibling links. Notifications, Vimo and account settings also
 remain available from the header and navigation search.
 Placeholder destinations are not displayed.
 
+**My activities** contains the signed-in user's Organizations / Institutions,
+coordinator applications, skills and achievements, and event participation.
+People contains the directories and management views available to the user.
+
+Under **People → Volunteers**, the **Directory** and **Shortlists** tabs share
+the volunteer read permissions. Shortlist forms and details live under
+`/dashboard/volunteers/shortlists/`, and older shortlisting links redirect
+to the corresponding view.
+
+The volunteer directory defaults its current-country filter to Bhutan when the
+country is available; users can choose another country or clear all filters. The
+location selector searches active locations within the selected country.
+The volunteer directory filters by account status, current address and, where
+authorized, Organization / Institution. Coordinator assignments can be filtered
+by account status, coordinator type, assignment status and target. Filters apply
+to the paginated server results and retain the viewer's access scope.
+
+Under **People → Coordinators**, use **Assignments** to manage appointments
+and **Public directory** to review the profiles that appear on the website.
+The public directory has a dedicated URL at
+`/dashboard/coordinators/public-profiles`. The previous directory and profile
+links redirect to their corresponding views.
+
 Reports is a main sidebar group for Administrators, Dzongkhag Coordinators and
 School/Cluster Coordinators. Its subpages follow the active reporting role, with
 Administrator taking precedence for accounts that hold multiple reporting roles.
 
-The dashboard home reuses permitted sidebar destinations for management shortcuts.
-Personal event discovery and public content do not by themselves make an account a
-manager. Management links stay available when personal onboarding fails. Accounts
-without an active Volunteer role see optional volunteer setup rather than missing
-affiliation/consent warnings. Enrolled volunteers, including managers who also
-volunteer, continue to see current participation requirements. Personal coordinator
-applications are reached from the avatar/account menu, the sidebar account menu
-and navigation search; the dashboard home has no applications card. Neither management permissions nor these
-presentation rules bypass backend participation eligibility.
+The dashboard home shows event operations, pending reviews, and personal
+participation based on the signed-in account's permissions. Event metrics and
+review counts come from the same scoped APIs as their management pages. The
+personal panels show upcoming registrations, attendance confirmation, service
+hours, profile requirements, and any recent coordinator application awaiting
+review or requiring changes. Each panel handles its own loading and errors.
+Quick links reuse permitted sidebar destinations.
 
 `lib/navigation.ts` defines the shared destination labels, permission requirements,
 catalog descriptions and route matching. `hooks/use-navigation.ts` filters this

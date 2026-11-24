@@ -12,6 +12,7 @@ from app.modules.auth.routers.auth import (
     set_verification_cookie,
     verify_cookie_request_origin,
 )
+from app.modules.auth.routers.turnstile import require_turnstile
 from app.modules.auth.schemas.auth import (
     VerificationSessionRead,
     VerificationSessionRequest,
@@ -68,6 +69,7 @@ async def registration_options(settings: Settings = Depends(get_settings)):
 
 @router.post(
     "/auth/register",
+    dependencies=[Depends(require_turnstile("signup"))],
     status_code=201,
     response_model=ApiResponse[VolunteerRead],
     description=operation_description("/api/v1/auth/register", "POST"),
@@ -81,6 +83,7 @@ async def basic_account(data: BasicAccountRegister, db: AsyncSession = Depends(g
 
 @router.post(
     "/auth/email-verification/request",
+    dependencies=[Depends(require_turnstile("email_code"))],
     response_model=ApiResponse[EmailVerificationResponse],
     summary="POST auth/email-verification/request",
     description=operation_description(
@@ -123,6 +126,7 @@ async def confirm_email(
 
 @router.post(
     "/auth/email-verification/session",
+    dependencies=[Depends(require_turnstile("verification_session"))],
     response_model=ApiResponse[VerificationSessionRead],
     summary="Begin email verification using password proof",
     description="Checks password and lockout, returning a 15-minute verification-only bearer and HttpOnly resume cookie. Neither grants private access. Confirmation establishes the normal refresh session.",

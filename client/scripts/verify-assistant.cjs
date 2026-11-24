@@ -2,12 +2,7 @@
 const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const path = require("node:path")
-const { chromium } = require(
-  path.resolve(
-    __dirname,
-    "../../server/tmp/registration-browser/node_modules/playwright"
-  )
-)
+const { chromium } = require("@playwright/test")
 
 const web = process.env.ASSISTANT_TEST_WEB || "http://localhost:3000"
 const output = path.resolve(__dirname, "../../server/tmp/assistant-browser")
@@ -21,6 +16,7 @@ async function main() {
   })
   const errors = []
   const chatRequests = []
+  const conversations = new Map()
   let checks = 0
   let failNext = false
   let approvals = 0
@@ -68,15 +64,32 @@ async function main() {
         "access-control-allow-origin": web,
         "access-control-allow-credentials": "true",
         "access-control-allow-headers": "authorization,content-type",
-        "access-control-allow-methods": "GET,POST,PUT,OPTIONS",
+        "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
       }
       if (request.method() === "OPTIONS")
         return route.fulfill({ status: 204, headers })
       if (endpoint.endsWith("/assistant/chat/stream")) {
-        chatRequests.push(request.postDataJSON())
+        const input = request.postDataJSON()
+        chatRequests.push(input)
+        const conversation = conversations.get(input.conversation_id) ?? {
+          id: input.conversation_id,
+          title: input.content,
+          turns: [],
+        }
+        conversation.turns.push({
+          id: input.turn_id,
+          prompt: input.content,
+          answer: failNext ? null : markdownAnswer,
+          status: failNext ? "interrupted" : "complete",
+          proposal:
+            !failNext && input.content === "Hello"
+              ? { ...review, status: "pending" }
+              : null,
+        })
+        conversations.set(conversation.id, conversation)
         const frames = failNext
-          ? 'event: delta\ndata: {"text":"Partial"}\n\nevent: error\ndata: {"message":"Provider unavailable"}\n\n'
-          : `event: start\ndata: {}\n\nevent: thinking\ndata: {"text":"Considering the request"}\n\nevent: delta\ndata: ${JSON.stringify({ text: markdownAnswer.slice(0, 12) })}\n\nevent: delta\ndata: ${JSON.stringify({ text: markdownAnswer.slice(12) })}\n\nevent: name_proposal\ndata: ${JSON.stringify(review)}\n\nevent: done\ndata: {}\n\n`
+          ? 'event: start\ndata: {}\n\nevent: delta\ndata: {"text":"Partial"}\n\nevent: error\ndata: {"message":"Provider unavailable"}\n\n'
+          : `event: start\ndata: {}\n\nevent: thinking\ndata: {"text":"Considering the request"}\n\nevent: delta\ndata: ${JSON.stringify({ text: markdownAnswer.slice(0, 12) })}\n\nevent: delta\ndata: ${JSON.stringify({ text: markdownAnswer.slice(12) })}\n\n${input.content === "Hello" ? `event: name_proposal\ndata: ${JSON.stringify(review)}\n\n` : ""}event: done\ndata: {}\n\n`
         failNext = false
         return route.fulfill({
           status: 200,
@@ -86,12 +99,38 @@ async function main() {
         })
       }
       let data = []
-      if (
+      const savedChat = endpoint.match(
+        /\/assistant\/conversations\/([^/]+)(\/turns)?$/
+      )
+      if (endpoint.endsWith("/assistant/conversations")) {
+        data = {
+          items: [...conversations.values()].map(({ id, title }) => ({
+            id,
+            title,
+          })),
+          next_cursor: null,
+        }
+      } else if (savedChat && request.method() === "DELETE") {
+        assert(conversations.delete(savedChat[1]))
+        return route.fulfill({ status: 204, headers })
+      } else if (savedChat) {
+        const { turns } = conversations.get(savedChat[1])
+        const before = new URL(request.url()).searchParams.get("before")
+        const end = before === null ? turns.length : Number(before) - 1
+        const begin = Math.max(0, end - 2)
+        data = {
+          items: turns.slice(begin, end),
+          next_before: begin ? begin + 1 : null,
+        }
+      } else if (
         endpoint.endsWith(
           `/assistant/name-proposals/${review.proposal_id}/approve`
         )
       ) {
         approvals++
+        conversations.get(
+          chatRequests[0].conversation_id
+        ).turns[0].proposal.status = "applied"
         data = { status: "applied" }
       } else if (endpoint.endsWith("/auth/refresh"))
         data = { access_token: "synthetic-token", token_type: "bearer" }
@@ -241,11 +280,7 @@ async function main() {
       .first()
       .getByRole("button", { name: "Confirm name change" })
       .click()
-    await page
-      .getByText(
-        `The name for @${review.username} has been updated to ${review.proposed_name}.`
-      )
-      .waitFor()
+    await page.getByText("Confirmed", { exact: true }).waitFor()
     assert.equal(approvals, 1)
     assert.equal(await responses.first().getByRole("table").count(), 1)
     await page.setViewportSize({ width: 320, height: 740 })
@@ -253,6 +288,10 @@ async function main() {
     await page.getByRole("button", { name: "Conversation history" }).click()
     await page.getByRole("button", { name: "Hello", exact: true }).waitFor()
     await noOverflow()
+    await page.screenshot({
+      path: path.join(output, "chat-history-320.png"),
+      animations: "disabled",
+    })
     await page.keyboard.press("Escape")
     await page.screenshot({
       path: path.join(output, "chat-markdown-320.png"),
@@ -261,9 +300,8 @@ async function main() {
     await page.setViewportSize({ width: 1440, height: 900 })
     await responses.first().getByRole("button", { name: "Thinking" }).click()
     await responses.first().getByText("Considering the request").waitFor()
-    assert.deepEqual(chatRequests[0].messages, [
-      { role: "user", content: "Hello" },
-    ])
+    assert.equal(chatRequests[0].content, "Hello")
+    assert.equal(chatRequests[0].create, true)
     checks += 2
     failNext = true
     await prompt.fill("Another question")
@@ -271,15 +309,13 @@ async function main() {
     await page.getByText("Provider unavailable").waitFor()
     await page.getByRole("button", { name: "Retry", exact: true }).click()
     await responses.last().locator("strong").getByText("from Vimo").waitFor()
-    assert.deepEqual(chatRequests[2].messages, [
-      { role: "user", content: "Hello" },
-      { role: "assistant", content: markdownAnswer },
-      {
-        role: "assistant",
-        content: `The name for @${review.username} has been updated to ${review.proposed_name}.`,
-      },
-      { role: "user", content: "Another question" },
-    ])
+    assert.equal(chatRequests[2].content, "Another question")
+    assert.equal(
+      chatRequests[2].conversation_id,
+      chatRequests[0].conversation_id
+    )
+    assert.equal(chatRequests[2].create, false)
+    assert.notEqual(chatRequests[2].turn_id, chatRequests[1].turn_id)
     checks += 2
     await page
       .getByRole("button", { name: "New conversation", exact: true })
@@ -298,7 +334,9 @@ async function main() {
       .getByRole("dialog", { name: "Conversations" })
       .getByRole("button", { name: "Hello", exact: true })
       .click()
-    assert.equal(await responses.count(), 4)
+    await page.getByRole("button", { name: "Load earlier messages" }).click()
+    await page.getByText("Confirmed", { exact: true }).waitFor()
+    assert.equal(await responses.count(), 3)
     await prompt.fill("Unsent draft")
     await page
       .getByRole("button", { name: "New conversation", exact: true })
@@ -392,6 +430,17 @@ async function main() {
     assert(panelWidth <= 321, `Mobile Vimo panel is ${panelWidth}px wide`)
     await panel.getByRole("button", { name: "Conversation history" }).click()
     const historyDialog = page.getByRole("dialog", { name: "Conversations" })
+    await historyDialog
+      .getByRole("button", { name: "Hello", exact: true })
+      .waitFor()
+    await historyDialog
+      .getByRole("button", { name: "Actions for Hello" })
+      .click()
+    await page.getByRole("menuitem", { name: "Delete conversation" }).click()
+    await page
+      .getByRole("alertdialog", { name: "Delete this conversation?" })
+      .getByRole("button", { name: "Delete conversation" })
+      .click()
     await historyDialog
       .getByText("Your conversations will appear here.")
       .waitFor()

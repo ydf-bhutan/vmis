@@ -24,7 +24,6 @@ http:
         "phone": "+97517123456",
         "qualification": "College Degree/Diploma",
         "country": "Bhutan",
-        "volunteer_term": "1 Year",
         "organization": "GCIT",
         "dzongkhag": "Sarpang",
         "gewog": "Samtenling",
@@ -64,7 +63,7 @@ docs: |-
 
   | Editable | Read-only / separate endpoint |
   | --- | --- |
-  | Full name, CID, email, DOB, gender, marital status, phone, qualification, country, volunteer term, organization, Dzongkhag, Gewog, chiwog, role | User ID, invitation-link time, email verification time, last login, created/updated timestamps |
+  | Full name, CID, email, DOB, gender, marital status, phone, qualification, country, organization, Dzongkhag, Gewog, chiwog, role | User ID, invitation-link time, email verification time, last login, created/updated timestamps |
 
   Account status is changed separately with **Activate User** or **Deactivate User**.
 
@@ -100,7 +99,7 @@ docs: |-
 
   ## Integrated registration contract
 
-  Dashboard labels resolve to canonical country/location records, volunteer terms and organization memberships. Ambiguous organization names are rejected. Declaring an organization does not bypass affiliation review.
+  Dashboard labels resolve to canonical country/location records and organization memberships. Ambiguous organization names are rejected. Declaring an organization does not bypass affiliation review.
   Dzongkhag coordinators need a current role and a live assignment, can manage users only inside that area, and can assign only VOLUNTEER/APPLICANT. Administrator appointments use the coordinator approval/assignment workflows.
 
   `chiwog` is optional (maximum 200 characters). Omit it or send null for a

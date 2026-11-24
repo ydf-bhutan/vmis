@@ -19,6 +19,7 @@ from app.modules.files.constants import FileStatus
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
+from app.modules.service_hours.contributions import coordinator_totals
 from app.modules.service_hours.models import (
     ServiceHourAction,
     ServiceHourRecord,
@@ -609,8 +610,13 @@ async def my_service_hours(
         if event.service_hours is not None
     )
     entries.sort(key=lambda entry: entry.submitted_at, reverse=True)
+    coordinator_hours, combined_hours = await coordinator_totals(
+        db, volunteer_user_id, verified_value
+    )
     return MyServiceHoursRead(
         verified_hours=verified_value,
+        coordinator_hours=coordinator_hours,
+        combined_hours=combined_hours,
         pending_hours=Decimal(pending or 0)
         + sum(
             (

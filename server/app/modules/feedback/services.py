@@ -108,10 +108,10 @@ async def current_form(db: AsyncSession) -> FeedbackFormRead:
 
 
 def submitter_role(actor: WorkflowActor) -> str:
-    for role in ("DZONGKHAG_COORDINATOR", "CLUSTER_COORDINATOR", "VOLUNTEER"):
+    for role in ("DZONGKHAG_COORDINATOR", "CLUSTER_COORDINATOR"):
         if role in actor.roles:
             return role
-    return "AUTHENTICATED_USER"
+    return "VOLUNTEER" if actor.volunteer_enrolled else "AUTHENTICATED_USER"
 
 
 def submission_retry_after(
@@ -228,6 +228,7 @@ async def submit(
                 FeedbackAnswer(
                     submission_id=submission.id,
                     question_id=question_id,
+                    form_version_id=submission.form_version_id,
                     rating_value=rating,
                     text_value=text,
                     selected_options=selected_options,

@@ -91,8 +91,6 @@ async function main() {
         const participation = {
           qualification_id: null,
           qualification: null,
-          volunteer_term_id: null,
-          volunteer_term: null,
           skills: ["Teamwork"],
           education_details: null,
           motivation: "Serve my community",

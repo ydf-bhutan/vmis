@@ -41,6 +41,7 @@ export type FormValues = {
   certificateReleaseEnabled: boolean
   timezoneName: string
   feedbackQuestions: EventFeedbackQuestion[]
+  audienceUsers: EventAudienceTarget[]
   organizationIds: string[]
   dzongkhagIds: string[]
 }

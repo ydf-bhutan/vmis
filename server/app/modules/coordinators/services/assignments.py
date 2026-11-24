@@ -22,8 +22,8 @@ from app.modules.onboarding.services.common import (
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.services.organizations import active_organization
 from app.modules.roles.models import Role, UserRole
+from app.modules.roles.repositories.roles import assign_account_role, get_default_role
 from app.modules.users.models import User, UserStatus
-from app.modules.volunteers.services.registration import ensure_volunteer_access
 
 
 async def ensure_role(
@@ -36,20 +36,36 @@ async def ensure_role(
         raise HTTPException(
             503, "Required coordinator role is not seeded or is inactive"
         )
-    relation = await db.get(UserRole, (user_id, role.id))
-    if relation is None:
-        db.add(
-            UserRole(
-                user_id=user_id,
-                role_id=role.id,
-                assigned_by_user_id=actor.user_id,
-                granted_by_assignment=True,
-            )
+    current = (
+        await db.execute(
+            select(Role.code, UserRole.expires_at)
+            .join(UserRole)
+            .where(UserRole.user_id == user_id)
         )
-    elif relation.expires_at is not None:
-        relation.expires_at = None
-        relation.assigned_by_user_id = actor.user_id
-        relation.assigned_at = now()
+    ).one_or_none()
+    if current is not None and current.code == "ADMIN":
+        raise HTTPException(
+            409, "Administrator accounts cannot take coordinator appointments"
+        )
+    other = OCA if code == "DZONGKHAG_COORDINATOR" else ACA
+    if await db.scalar(
+        select(other.id)
+        .where(other.user_id == user_id, other.is_active.is_(True))
+        .limit(1)
+    ):
+        raise HTTPException(
+            409,
+            "End the existing coordinator appointment before changing coordinator type",
+        )
+    if (
+        current is not None
+        and current.code == code
+        and (current.expires_at is None or current.expires_at > now())
+    ):
+        return
+    await assign_account_role(
+        db, user_id, role, assigned_by=actor.user_id, coordinator_assignment=True
+    )
     await emit(
         db,
         actor,
@@ -64,7 +80,7 @@ async def ensure_role(
 async def revoke_assignment_role_if_unused(
     db: AsyncSession, actor: WorkflowActor, user_id: uuid.UUID, *, area: bool
 ) -> None:
-    """Remove only roles created by assignment when no same-type assignment remains.
+    """Restore the default role when no same-type appointment remains.
 
     Caller holds the user's row lock and has flushed the ended assignment.
     """
@@ -83,9 +99,11 @@ async def revoke_assignment_role_if_unused(
     if role is None:
         return
     relation = await db.get(UserRole, (user_id, role.id))
-    if relation is None or not relation.granted_by_assignment:
+    if relation is None:
         return
-    await db.delete(relation)
+    await assign_account_role(
+        db, user_id, await get_default_role(db), assigned_by=actor.user_id
+    )
     await emit(
         db,
         actor,
@@ -159,7 +177,6 @@ async def create_assignment(
     db.add(row)
     await db.flush()
     await ensure_role(db, actor, user_id, code)
-    await ensure_volunteer_access(db, actor, user_id)
     await emit(
         db,
         actor,

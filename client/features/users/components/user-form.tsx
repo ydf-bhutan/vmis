@@ -158,7 +158,7 @@ export function UserForm({
             ? [
                 {
                   value: KEEP_ROLES,
-                  label: `Keep current roles (${user?.role ?? ""})`,
+                  label: `Keep current role (${user?.role ?? ""})`,
                 },
               ]
             : []),
@@ -184,7 +184,7 @@ export function UserForm({
         <p className="text-sm text-muted-foreground">
           Changing the email address requires verification again and revokes
           existing sessions. Selecting a new role replaces the account’s current
-          roles.
+          role.
         </p>
       )}
     </>

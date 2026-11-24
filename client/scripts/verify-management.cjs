@@ -531,7 +531,6 @@ async function browserChecks() {
     },
     volunteering: {
       skills: ["Teaching"],
-      volunteer_term: "1 Year",
     },
     eligibility: {
       organization_membership_status: "ACTIVE",
@@ -653,7 +652,6 @@ async function browserChecks() {
       if (p.endsWith("/locations/roots")) return list([area])
       if (p.endsWith("/locations/areas")) return list([area])
       if (p.endsWith("/public/qualifications")) return list([])
-      if (p.endsWith("/public/volunteer-terms")) return list([])
       if (p.endsWith("/path")) return respond({ country, locations: [area] })
       if (p.endsWith("/locations/search")) return respond([area])
       if (p.includes("document-url"))

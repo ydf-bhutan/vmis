@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Download, FileText, Search } from "lucide-react"
 import { ListEmptyState } from "@/components/empty-state"
+import { ListToolbar } from "@/components/list-toolbar"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -292,7 +293,7 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {metrics.map((metric) => (
               <Card key={metric.key}>
-                <CardHeader className="pb-2">
+                <CardHeader>
                   <CardTitle className="text-sm font-medium text-muted-foreground">
                     {metric.label}
                   </CardTitle>
@@ -318,12 +319,12 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
             <CardHeader>
               <CardTitle>Activities requiring attention</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="divide-y">
               {overview.data.attention.map((item) => (
                 <Link
                   key={item.key}
                   href={item.href}
-                  className="flex items-center justify-between rounded-md border p-3 text-sm hover:bg-muted"
+                  className="flex items-center justify-between gap-3 py-3 text-sm first:pt-0 last:pb-0 hover:text-primary"
                 >
                   <span>{item.label}</span>
                   <span className="font-semibold tabular-nums">
@@ -337,13 +338,13 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
             <CardHeader>
               <CardTitle>Recent completed events</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="divide-y">
               {overview.data.recent_completed_events.length ? (
                 overview.data.recent_completed_events.map((item) => (
                   <Link
                     key={item.id}
                     href={`/dashboard/events/${item.id}`}
-                    className="block rounded-md border p-3 hover:bg-muted"
+                    className="block py-3 first:pt-0 last:pb-0 hover:text-primary"
                   >
                     <span className="font-medium">{item.title}</span>
                     <span className="mt-1 block text-xs text-muted-foreground">
@@ -475,9 +476,9 @@ function SkillsInsightSummary({
         <CardTitle>Verified skills and achievement insights</CardTitle>
       </CardHeader>
       <CardContent>
-        <ul className="space-y-2 text-sm text-muted-foreground">
+        <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
           {insights.map((insight) => (
-            <li key={insight}>• {insight}</li>
+            <li key={insight}>{insight}</li>
           ))}
         </ul>
       </CardContent>
@@ -534,9 +535,9 @@ function InsightSummary({
         <CardTitle>Insights and improvement areas</CardTitle>
       </CardHeader>
       <CardContent>
-        <ul className="space-y-2 text-sm text-muted-foreground">
+        <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
           {insights.map((insight) => (
-            <li key={insight}>• {insight}</li>
+            <li key={insight}>{insight}</li>
           ))}
         </ul>
       </CardContent>
@@ -673,8 +674,8 @@ function ReportTableArea({
           : `/dashboard/events/${row.id}${kind === "events" ? "" : "?tab=report"}`
   const content = (
     <>
-      <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row">
-        <div className="relative flex-1">
+      <ListToolbar>
+        <div className="relative w-full sm:max-w-xs">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             aria-label={`Search ${kind} reports`}
@@ -689,7 +690,7 @@ function ReportTableArea({
           onValueChange={(value) => setPageSize(Number(value))}
         >
           <SelectTrigger className="w-full sm:w-36" aria-label="Rows per page">
-            <SelectValue />
+            <SelectValue>{pageSize} rows</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {[10, 20, 50, 100].map((size) => (
@@ -701,7 +702,13 @@ function ReportTableArea({
         </Select>
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={<Button variant="outline" disabled={exporting} />}
+            render={
+              <Button
+                className="ml-auto"
+                variant="outline"
+                disabled={exporting}
+              />
+            }
           >
             <Download />
             {exporting ? "Exporting..." : "Export"}
@@ -721,7 +728,7 @@ function ReportTableArea({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
+      </ListToolbar>
       {query.isPending ? (
         <Skeleton className="h-72" />
       ) : query.isError ? (
@@ -774,7 +781,7 @@ function ReportTableArea({
                 >
                   <TableCell className="font-medium">
                     {detailHref(row) ? (
-                      <Link className="hover:underline" href={detailHref(row)!}>
+                      <Link className="hover:text-primary-text" href={detailHref(row)!}>
                         {row.primary}
                       </Link>
                     ) : (
@@ -819,27 +826,46 @@ function ReportTableArea({
                   )}
                   {query.data.data.some((item) => item.actions.length > 0) && (
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        {row.actions.map((action) => (
+                      <div className="flex justify-end">
+                        {row.actions.length === 1 &&
+                        row.actions[0] !== "RETURN" ? (
                           <Button
-                            key={action}
                             size="sm"
-                            variant={
-                              action === "RETURN" ? "outline" : "default"
-                            }
                             disabled={workflow.isPending}
-                            onClick={() => {
-                              if (action === "RETURN") setReturning(row)
-                              else workflow.mutate({ row, action })
-                            }}
+                            onClick={() =>
+                              workflow.mutate({ row, action: row.actions[0] })
+                            }
                           >
-                            {action === "FORWARD"
-                              ? "Forward"
-                              : action === "RESUBMIT"
-                                ? "Resubmit"
-                                : action[0] + action.slice(1).toLowerCase()}
+                            {actionLabel(row.actions[0])}
                           </Button>
-                        ))}
+                        ) : row.actions.length > 0 ? (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={workflow.isPending}
+                                />
+                              }
+                            >
+                              Actions
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {row.actions.map((action) => (
+                                <DropdownMenuItem
+                                  key={action}
+                                  onClick={() => {
+                                    if (action === "RETURN") setReturning(row)
+                                    else workflow.mutate({ row, action })
+                                  }}
+                                >
+                                  {actionLabel(action)}
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : null}
                       </div>
                     </TableCell>
                   )}
@@ -993,6 +1019,10 @@ function ReportTableArea({
       </Dialog>
     </section>
   )
+}
+
+function actionLabel(action: string) {
+  return action[0] + action.slice(1).toLowerCase()
 }
 
 function parseCsv(value: string) {

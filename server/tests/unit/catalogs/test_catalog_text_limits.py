@@ -36,10 +36,6 @@ from app.modules.resource_categories.schemas.resource_category import (
 from app.modules.sdgs.models import Sdg
 from app.modules.sdgs.schemas.sdg import SdgCreate
 from app.modules.skills.schemas.named_catalog import SkillCreate
-from app.modules.volunteer_terms.schemas.volunteer_term import (
-    VolunteerTermCreate,
-    VolunteerTermUpdate,
-)
 from app.shared import catalog_service
 from app.shared.catalog_limits import (
     CATALOG_DESCRIPTION_MAX_LENGTH,
@@ -60,8 +56,6 @@ CATALOGS = [
     (OrganizationTypeUpdate, {}),
     (ResourceCategoryCreate, {}),
     (ResourceCategoryUpdate, {}),
-    (VolunteerTermCreate, {"duration_years": 1}),
-    (VolunteerTermUpdate, {"duration_years": 1}),
     (BadgeRuleCreate, payload()),
     (BadgeRuleUpdate, payload()),
 ]
@@ -94,7 +88,6 @@ DESCRIPTION_TABLES = [
     "qualifications",
     "organization_types",
     "resource_categories",
-    "volunteer_terms",
     "recognition_levels",
 ]
 

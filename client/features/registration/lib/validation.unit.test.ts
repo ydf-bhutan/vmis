@@ -86,7 +86,7 @@ describe("registration validation", () => {
   })
 
   it("requires a consent document only when policy says it is required", () => {
-    const draft = { ...initialDraft, volunteerTerm: id }
+    const draft = initialDraft
     expect(validateStep(2, draft, null, false, true).consent).toBeDefined()
     expect(validateStep(2, draft, null, false, false).consent).toBeUndefined()
   })

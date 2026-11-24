@@ -135,7 +135,7 @@ The table below is a partial reference. Mounted routers and generated `/docs` / 
 
 | Method     | Path                                               | Purpose                                                                                                          |
 | ---------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `POST`     | `/api/v1/volunteers/register`                      | Create a volunteer user and profile and assign the seeded `VOLUNTEER` role; returns a standard response envelope |
+| `POST`     | `/api/v1/auth/register`                      | Create a basic user account and profile |
 | `POST`     | `/api/v1/auth/login`                               | Authenticate; return the access token in the response envelope and refresh token in an HttpOnly cookie           |
 | `POST`     | `/api/v1/auth/refresh`                             | Rotate the refresh cookie and return the new access token in the response envelope                               |
 | `POST`     | `/api/v1/auth/logout`                              | Revoke the refresh session, clear the cookie, and return a standard response envelope                            |
@@ -156,10 +156,6 @@ The table below is a partial reference. Mounted routers and generated `/docs` / 
 | `POST`     | `/api/v1/users/{user_id}/deactivate`               | Deactivate an account (`users.deactivate`)                                                                       |
 | `POST`     | `/api/v1/users/{user_id}/resend-invitation`        | Replace a pending user's invitation (`users.resend_invitation`)                                                  |
 | `POST`     | `/api/v1/users/{user_id}/recovery-link`            | Queue an active user's recovery link (`users.send_recovery_link`)                                                |
-| `GET/POST` | `/api/v1/volunteer-terms`                          | Search/list or create volunteer terms (`volunteer_terms.read`/`volunteer_terms.create`)                          |
-| `GET/PUT`  | `/api/v1/volunteer-terms/{term_id}`                | Retrieve or update a volunteer term (`volunteer_terms.read`/`volunteer_terms.update`)                            |
-| `PATCH`    | `/api/v1/volunteer-terms/{term_id}/status`         | Activate or deactivate a volunteer term (`volunteer_terms.deactivate`)                                           |
-| `DELETE`   | `/api/v1/volunteer-terms/{term_id}`                | Delete an unused volunteer term (`volunteer_terms.delete`)                                                       |
 | `GET/POST` | `/api/v1/resource-categories`                      | Search/list or create resource categories (`resource_categories.read`/`resource_categories.create`)              |
 | `GET/PUT`  | `/api/v1/resource-categories/{category_id}`        | Retrieve or update a resource category (`resource_categories.read`/`resource_categories.update`)                 |
 | `PATCH`    | `/api/v1/resource-categories/{category_id}/status` | Activate or deactivate a resource category (`resource_categories.deactivate`)                                    |
@@ -179,7 +175,7 @@ refresh sessions.
 
 Registration requires `email`, `username`, `password`, and `first_name`; `middle_name`, `last_name`, `date_of_birth`, `gender`, and `phone` are optional. Passwords must have at least 12 characters. Usernames allow letters, digits, `_`, `.`, and `-`. Email and username are normalized to lowercase. Duplicate email or username returns HTTP 409. Registration does not log the user in; call login next.
 
-Volunteer-term and resource-category names are unique without regard to letter
+Resource category names are unique without regard to letter
 case. New records are active by default and are retained when deactivated.
 Volunteer durations are whole years from 1 through 100. Both list endpoints
 support `search`, `is_active`, `sort_by`, `sort_order`, `page`, and `page_size`.
@@ -254,7 +250,7 @@ $volunteer = @{
   first_name = 'Demo'
   last_name = 'Volunteer'
 } | ConvertTo-Json
-Invoke-RestMethod "$base/api/v1/volunteers/register" -Method Post -ContentType 'application/json' -Body $volunteer
+Invoke-RestMethod "$base/api/v1/auth/register" -Method Post -ContentType 'application/json' -Body $volunteer
 
 $webSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 $login = @{ email = 'volunteer@example.com'; password = 'replace-with-a-long-unique-password' } | ConvertTo-Json
@@ -272,7 +268,7 @@ The registration password in this example is only for local testing. PowerShell 
 - `app/main.py`: routers, middleware and lifespan.
 - `app/core/`: working-directory-dependent Settings and health.
 - `app/db/`: async session, model registry and historical migration compatibility.
-- `app/modules/`: domain models/schemas/repositories/services/routers. Catalogs are separate packages (`event_types`, `skills`, `occupations`, `qualifications`, `volunteer_terms`, `resource_categories`, `gnh_pillars`, `sdgs`, `focus_areas`, `badge_rules`); `resources` is the managed Resource Library domain rather than a catalog aggregation package.
+- `app/modules/`: domain models/schemas/repositories/services/routers. Catalogs are separate packages (`event_types`, `skills`, `occupations`, `qualifications`, `resource_categories`, `gnh_pillars`, `sdgs`, `focus_areas`, `badge_rules`); `resources` is the managed Resource Library domain rather than a catalog aggregation package.
 - `app/shared/`: response/pagination/workflow/date/catalog helpers.
 - `app/integrations/`: private object storage, SMTP and Celery.
 - `app/seeders/`, `app/scripts/`: bootstrap/reference writes, workers and cleanup.

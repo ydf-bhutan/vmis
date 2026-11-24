@@ -30,8 +30,8 @@ def operation_description(path: str, method: str) -> str:
     )
     if path == "/api/v1/onboarding/options":
         auth = "Public registration policy flags only. SMTP credentials and internal reviewer settings are excluded."
-    elif path in {"/api/v1/auth/register", "/api/v1/volunteers/register"}:
-        auth = "Public registration endpoint. Register once: duplicate normalized email or username returns 409; existing users must log in. Basic registration grants APPLICANT; Volunteer registration grants VOLUNTEER. Neither grants coordinator privileges."
+    elif path == "/api/v1/auth/register":
+        auth = "Public registration endpoint. Register once: duplicate normalized email or username returns 409; existing users must log in. Public registration assigns User. The volunteer registration endpoint also records volunteer enrollment."
     elif path == "/api/v1/auth/login":
         auth = "Public login using email/password and a trusted Origin header. The account must be ACTIVE. Returns an access JWT; the opaque refresh token remains in the HttpOnly vmis_refresh cookie jar."
     elif path in {"/api/v1/auth/refresh", "/api/v1/auth/logout"}:
@@ -40,7 +40,7 @@ def operation_description(path: str, method: str) -> str:
         "/api/v1/coordinator-applications",
         "/api/v1/organization-registration-requests",
     }:
-        auth += " Only the current user's records are accessible. Volunteer-specific profile, affiliation and consent submission require the VOLUNTEER role; coordinator applicants can use a basic APPLICANT account."
+        auth += " Only the current user's records are accessible. Volunteer-specific profile, affiliation and consent submission require volunteer enrollment. Coordinator applicants can use a User account."
     if "volunteer-consents" in path:
         auth += " Requires the corresponding volunteers.consents read/review permission and current review policy. Coordinator routing requires a live organization assignment and active CLUSTER_COORDINATOR role; the primary affiliation may be pending, revision-required or active. Admin override is explicit. Saving runtime settings selects coordinator/admin routing and disables legacy area fallback. Outside-scope direct access returns 403. Consent decisions accept optional expected_updated_at to reject a stale document snapshot."
     elif "/coordinator/organization-memberships" in path:

@@ -112,7 +112,7 @@ EVENT_SCOPE = """
     WHERE eo.event_id = e.id AND eo.organization_id = :organization_id
   ))
   AND (:dzongkhag_id IS NULL OR EXISTS (
-    SELECT 1 FROM event_dzongkhags ed
+    SELECT 1 FROM event_reporting_dzongkhags ed
     WHERE ed.event_id = e.id AND ed.dzongkhag_id = :dzongkhag_id
   ))
   AND (:event_type_id IS NULL OR e.event_type_id = :event_type_id)
@@ -133,7 +133,7 @@ EVENT_SCOPE = """
     OR (
       :scope_role = 'DZONGKHAG_COORDINATOR'
       AND EXISTS (
-        SELECT 1 FROM event_dzongkhags scope_ed
+        SELECT 1 FROM event_reporting_dzongkhags scope_ed
         JOIN administrative_area_coordinator_assignments scope_aca
           ON scope_aca.administrative_area_id = scope_ed.dzongkhag_id
         WHERE scope_ed.event_id = e.id
@@ -287,7 +287,7 @@ async def overview(
     )
     top_dz = await _all(
         db,
-        f"""SELECT l.name label,count(DISTINCT er.volunteer_user_id) value FROM locations l JOIN event_dzongkhags ed ON ed.dzongkhag_id=l.id JOIN events e ON e.id=ed.event_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' AND er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved) WHERE {EVENT_SCOPE} GROUP BY l.id,l.name ORDER BY value DESC,l.name LIMIT 20""",
+        f"""SELECT l.name label,count(DISTINCT er.volunteer_user_id) value FROM locations l JOIN event_reporting_dzongkhags ed ON ed.dzongkhag_id=l.id JOIN events e ON e.id=ed.event_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' AND er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved) WHERE {EVENT_SCOPE} GROUP BY l.id,l.name ORDER BY value DESC,l.name LIMIT 20""",
         params,
     )
     reports_by_org = await _all(
@@ -297,7 +297,7 @@ async def overview(
     )
     reports_by_dz = await _all(
         db,
-        f"""SELECT l.name label,count(DISTINCT rep.id) value FROM event_reports rep JOIN events e ON e.id=rep.event_id JOIN event_dzongkhags ed ON ed.event_id=e.id JOIN locations l ON l.id=ed.dzongkhag_id WHERE {EVENT_SCOPE} AND rep.status<>'DRAFT' AND (:date_from IS NULL OR rep.submitted_at::date>=:date_from) AND (:date_to IS NULL OR rep.submitted_at::date<=:date_to) GROUP BY l.id,l.name ORDER BY value DESC,l.name LIMIT 20""",
+        f"""SELECT l.name label,count(DISTINCT rep.id) value FROM event_reports rep JOIN events e ON e.id=rep.event_id JOIN event_reporting_dzongkhags ed ON ed.event_id=e.id JOIN locations l ON l.id=ed.dzongkhag_id WHERE {EVENT_SCOPE} AND rep.status<>'DRAFT' AND (:date_from IS NULL OR rep.submitted_at::date>=:date_from) AND (:date_to IS NULL OR rep.submitted_at::date<=:date_to) GROUP BY l.id,l.name ORDER BY value DESC,l.name LIMIT 20""",
         params,
     )
     submission_trends = await _all(
@@ -317,12 +317,12 @@ async def overview(
     )
     org_options = await _all(
         db,
-        """SELECT o.id,o.name label FROM organizations o WHERE o.status='ACTIVE' AND (:scope_role='ADMIN' OR (:scope_role='CLUSTER_COORDINATOR' AND EXISTS (SELECT 1 FROM organization_coordinator_assignments a WHERE a.organization_id=o.id AND a.user_id=:scope_user_id AND a.is_active)) OR (:scope_role='DZONGKHAG_COORDINATOR' AND EXISTS (SELECT 1 FROM event_organizations eo JOIN event_dzongkhags ed ON ed.event_id=eo.event_id JOIN administrative_area_coordinator_assignments a ON a.administrative_area_id=ed.dzongkhag_id WHERE eo.organization_id=o.id AND a.user_id=:scope_user_id AND a.is_active))) ORDER BY o.name""",
+        """SELECT o.id,o.name label FROM organizations o WHERE o.status='ACTIVE' AND (:scope_role='ADMIN' OR (:scope_role='CLUSTER_COORDINATOR' AND EXISTS (SELECT 1 FROM organization_coordinator_assignments a WHERE a.organization_id=o.id AND a.user_id=:scope_user_id AND a.is_active)) OR (:scope_role='DZONGKHAG_COORDINATOR' AND EXISTS (SELECT 1 FROM event_organizations eo JOIN event_reporting_dzongkhags ed ON ed.event_id=eo.event_id JOIN administrative_area_coordinator_assignments a ON a.administrative_area_id=ed.dzongkhag_id WHERE eo.organization_id=o.id AND a.user_id=:scope_user_id AND a.is_active))) ORDER BY o.name""",
         params,
     )
     dz_options = await _all(
         db,
-        """SELECT l.id,l.name label FROM locations l JOIN location_types lt ON lt.id=l.location_type_id WHERE lt.code='DZONGKHAG' AND l.is_active AND (:scope_role='ADMIN' OR (:scope_role='DZONGKHAG_COORDINATOR' AND EXISTS (SELECT 1 FROM administrative_area_coordinator_assignments a WHERE a.administrative_area_id=l.id AND a.user_id=:scope_user_id AND a.is_active)) OR (:scope_role='CLUSTER_COORDINATOR' AND EXISTS (SELECT 1 FROM events e JOIN event_dzongkhags ed ON ed.event_id=e.id JOIN event_organizations eo ON eo.event_id=e.id JOIN organization_coordinator_assignments a ON a.organization_id=eo.organization_id WHERE ed.dzongkhag_id=l.id AND a.user_id=:scope_user_id AND a.is_active))) ORDER BY l.sort_order,l.name""",
+        """SELECT l.id,l.name label FROM locations l JOIN location_types lt ON lt.id=l.location_type_id WHERE lt.code='DZONGKHAG' AND l.is_active AND (:scope_role='ADMIN' OR (:scope_role='DZONGKHAG_COORDINATOR' AND EXISTS (SELECT 1 FROM administrative_area_coordinator_assignments a WHERE a.administrative_area_id=l.id AND a.user_id=:scope_user_id AND a.is_active)) OR (:scope_role='CLUSTER_COORDINATOR' AND EXISTS (SELECT 1 FROM events e JOIN event_reporting_dzongkhags ed ON ed.event_id=e.id JOIN event_organizations eo ON eo.event_id=e.id JOIN organization_coordinator_assignments a ON a.organization_id=eo.organization_id WHERE ed.dzongkhag_id=l.id AND a.user_id=:scope_user_id AND a.is_active))) ORDER BY l.sort_order,l.name""",
         params,
     )
     event_type_options = await _all(
@@ -625,13 +625,13 @@ async def rows(
         )
     queries = {
         "volunteers": (
-            f"""FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles role ON role.id=ur.role_id LEFT JOIN user_profiles up ON up.user_id=u.id LEFT JOIN event_registrations er ON er.volunteer_user_id=u.id AND er.status='REGISTERED' AND er.event_id IN (SELECT e.id FROM events e WHERE {EVENT_SCOPE}) WHERE role.code='VOLUNTEER' AND u.deleted_at IS NULL AND (:scope_role='ADMIN' OR er.id IS NOT NULL) AND (coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\' OR u.email ILIKE :pattern ESCAPE '\\')""",
+            f"""FROM users u LEFT JOIN user_profiles up ON up.user_id=u.id LEFT JOIN event_registrations er ON er.volunteer_user_id=u.id AND er.status='REGISTERED' AND er.event_id IN (SELECT e.id FROM events e WHERE {EVENT_SCOPE}) WHERE u.volunteer_enrolled_at IS NOT NULL AND u.deleted_at IS NULL AND (:scope_role='ADMIN' OR er.id IS NOT NULL) AND (coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\' OR u.email ILIKE :pattern ESCAPE '\\')""",
             "u.id,coalesce(up.full_name,u.username) AS \"primary\",u.email secondary,u.status::text status,count(DISTINCT er.event_id)::float events,count(DISTINCT er.event_id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float attendance,max(er.registered_at)::text last_participation",
             "u.id,up.full_name,u.username,u.email,u.status",
             '"primary"',
         ),
         "events": (
-            f"""FROM events e JOIN event_types et ON et.id=e.event_type_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' LEFT JOIN event_reports rep ON rep.event_id=e.id LEFT JOIN event_report_files rf ON rf.report_id=rep.id LEFT JOIN event_organizations eo ON eo.event_id=e.id LEFT JOIN organizations o ON o.id=eo.organization_id LEFT JOIN event_dzongkhags ed ON ed.event_id=e.id LEFT JOIN locations l ON l.id=ed.dzongkhag_id WHERE {EVENT_SCOPE} AND (e.title ILIKE :pattern ESCAPE '\\' OR et.name ILIKE :pattern ESCAPE '\\' OR coalesce(o.name,'') ILIKE :pattern ESCAPE '\\')""",
+            f"""FROM events e JOIN event_types et ON et.id=e.event_type_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' LEFT JOIN event_reports rep ON rep.event_id=e.id LEFT JOIN event_report_files rf ON rf.report_id=rep.id LEFT JOIN event_organizations eo ON eo.event_id=e.id LEFT JOIN organizations o ON o.id=eo.organization_id LEFT JOIN event_reporting_dzongkhags ed ON ed.event_id=e.id LEFT JOIN locations l ON l.id=ed.dzongkhag_id WHERE {EVENT_SCOPE} AND (e.title ILIKE :pattern ESCAPE '\\' OR et.name ILIKE :pattern ESCAPE '\\' OR coalesce(o.name,'') ILIKE :pattern ESCAPE '\\')""",
             "e.id,rep.id report_id,e.title AS \"primary\",coalesce(string_agg(DISTINCT o.name,', ' ORDER BY o.name),'') secondary,coalesce(rep.status,'NOT_STARTED') status,rep.workflow_stage,e.status event_status,to_char(e.start_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') event_date,coalesce(string_agg(DISTINCT l.name,', ' ORDER BY l.name),'') dzongkhag,count(DISTINCT er.id)::float registered_volunteers,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float verified_participants,left(regexp_replace(rep.event_summary,'<[^>]+>','','g'),160) activities,left(regexp_replace(coalesce(nullif(rep.activity_key_outcomes,''),rep.results_challenges),'<[^>]+>','','g'),160) outcomes,left(regexp_replace(coalesce(nullif(rep.challenges_risks,''),rep.results_challenges),'<[^>]+>','','g'),160) challenges,left(regexp_replace(coalesce(nullif(rep.upcoming_plans,''),rep.opportunities),'<[^>]+>','','g'),160) recommendations,count(DISTINCT rf.file_id)::float attachments,rep.review_comment,to_char(rep.submitted_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') submitted_at",
             "e.id,e.title,e.status,e.start_at,rep.id,rep.status,rep.workflow_stage,rep.event_summary,rep.activity_key_outcomes,rep.results_challenges,rep.challenges_risks,rep.upcoming_plans,rep.opportunities,rep.review_comment,rep.submitted_at",
             "e.start_at",

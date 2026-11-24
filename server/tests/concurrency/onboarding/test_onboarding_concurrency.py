@@ -17,6 +17,8 @@ from app.modules.coordinators.models import (
     OrganizationCoordinatorAssignment,
 )
 from app.modules.coordinators.services.applications import review
+from app.modules.files.constants import FileStatus
+from app.modules.files.models import File
 from app.modules.onboarding.models import AuditLog, WorkflowEvent
 from app.modules.onboarding.services.common import WorkflowActor, now
 from app.modules.organizations.models import Organization, OrganizationType
@@ -39,6 +41,7 @@ async def test_concurrent_approval_creates_exactly_one_role_assignment_and_histo
     reviewer, applicant, org_id, type_id, application_id = [
         uuid.uuid4() for _ in range(5)
     ]
+    interest_id, certificate_id = uuid.uuid4(), uuid.uuid4()
     role_id = None
     created_role = False
     actor = WorkflowActor(
@@ -85,12 +88,33 @@ async def test_concurrent_approval_creates_exactly_one_role_assignment_and_histo
                 )
             )
             await db.flush()
+            for file_id in (interest_id, certificate_id):
+                db.add(
+                    File(
+                        id=file_id,
+                        bucket="synthetic",
+                        object_key=f"approval-race/{file_id}",
+                        original_filename="evidence.pdf",
+                        mime_type="application/pdf",
+                        detected_mime_type="application/pdf",
+                        size_bytes=100,
+                        status=FileStatus.READY,
+                        verified_at=now(),
+                        is_temporary=False,
+                        purpose="COORDINATOR_DOCUMENT",
+                        uploaded_by_user_id=applicant,
+                    )
+                )
+            await db.flush()
             db.add(
                 CoordinatorApplication(
                     id=application_id,
                     applicant_user_id=applicant,
                     application_type="ORGANIZATION",
                     organization_id=org_id,
+                    supporting_file_id=interest_id,
+                    psea_certificate_file_id=certificate_id,
+                    designation="Coordinator",
                     reason="Concurrency QA",
                     status="PENDING",
                     submitted_at=now(),
@@ -162,6 +186,9 @@ async def test_concurrent_approval_creates_exactly_one_role_assignment_and_histo
                 delete(CoordinatorApplication).where(
                     CoordinatorApplication.id == application_id
                 )
+            )
+            await db.execute(
+                delete(File).where(File.id.in_((interest_id, certificate_id)))
             )
             await db.execute(delete(Organization).where(Organization.id == org_id))
             await db.execute(

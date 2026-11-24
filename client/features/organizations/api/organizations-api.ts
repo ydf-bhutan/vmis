@@ -5,6 +5,28 @@ import type { OrganizationInput } from "../schemas/organization-schema"
 import { listQuery } from "@/features/management/lib/workflow"
 import { apiRequest } from "@/lib/api/http"
 const base = "/api/v1/admin/organizations"
+type OrganizationOption = Pick<Organization, "id" | "name" | "logo_file_id">
+
+export const getManagedOrganizationOptions = (
+  search: string,
+  page: number,
+  signal?: AbortSignal
+) =>
+  request<PaginatedApiResponse<OrganizationOption>>(
+    `${base}/options${listQuery({ search, page, page_size: 20 })}`,
+    { signal }
+  )
+
+export const getPublicOrganizationOptions = (
+  search: string,
+  page: number,
+  signal?: AbortSignal
+) =>
+  apiRequest<PaginatedApiResponse<OrganizationOption>>(
+    `/api/v1/organizations/options${listQuery({ search, page, page_size: 20 })}`,
+    { signal }
+  )
+
 export const getOrganizations = (
   filters: OrganizationFilters,
   signal?: AbortSignal

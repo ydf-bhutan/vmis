@@ -1,5 +1,7 @@
 "use client"
 
+import { EventBannerBackground } from "@/features/events/components/event-banner-background"
+
 import { StatusBadge } from "@/components/ui/status-badge"
 
 import Link from "next/link"
@@ -14,7 +16,6 @@ import {
   FileText,
   MapPin,
   Share2,
-  Star,
 } from "lucide-react"
 import { toast } from "sonner"
 import { ApiError } from "@/lib/api/http"
@@ -60,7 +61,11 @@ import { Textarea } from "@/components/ui/textarea"
 import { Progress } from "@/components/ui/progress"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
-import { ParticipationNotice } from "@/features/registration/components/participation-notice"
+import {
+  ParticipationNotice,
+  ParticipationRequirementsDialog,
+} from "@/features/registration/components/participation-notice"
+import { useMyOnboarding } from "@/features/registration/hooks/use-my-onboarding"
 import {
   cancelMyEventRegistration,
   downloadMyEventCertificate,
@@ -157,6 +162,8 @@ function VolunteerEventDetailsContent({
   attendanceToken?: string
 }) {
   const access = usePermissions()
+  const onboarding = useMyOnboarding()
+  const [requirementsOpen, setRequirementsOpen] = useState(false)
   const queryClient = useQueryClient()
   const user = useCurrentUser()
   const query = useVolunteerEventDetail(eventId)
@@ -259,7 +266,20 @@ function VolunteerEventDetailsContent({
       }
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: async (error: Error, input) => {
+      if (
+        input.action === "REGISTER" &&
+        error instanceof ApiError &&
+        error.status === 403
+      ) {
+        const result = await onboarding.refetch()
+        if (result.data && !result.data.volunteer.eligible_for_participation) {
+          setRequirementsOpen(true)
+          return
+        }
+      }
+      toast.error(error.message)
+    },
   })
   const attendanceMutation = useMutation({
     mutationFn: (intent: AttendanceQrIntent) =>
@@ -555,19 +575,16 @@ function VolunteerEventDetailsContent({
         Back to events
       </Button>
       <ParticipationNotice />
+      <ParticipationRequirementsDialog
+        open={requirementsOpen}
+        onOpenChange={setRequirementsOpen}
+      />
       <section
         role="img"
         aria-label={`${event.title} event banner`}
-        className="relative h-48 overflow-hidden rounded-xl border bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200 bg-cover bg-center"
-        style={
-          bannerQuery.data?.download_url
-            ? {
-                backgroundImage: `linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.35)), url("${bannerQuery.data.download_url}")`,
-              }
-            : undefined
-        }
+        className="relative h-48 overflow-hidden rounded-xl border"
       >
-        <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-r from-orange-600/70 via-orange-400/25 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]" />
+        <EventBannerBackground imageUrl={bannerQuery.data?.download_url} />
       </section>
 
       <Card>
@@ -722,9 +739,7 @@ function VolunteerEventDetailsContent({
                   className="text-sm break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
                   dangerouslySetInnerHTML={{ __html: event.description }}
                 />
-              ) : (
-                <p className="text-sm">No description provided.</p>
-              )}
+              ) : null}
               <div className="text-sm">
                 <p className="font-medium">Event type</p>
                 <p className="text-muted-foreground">{event.event_type_name}</p>
@@ -774,12 +789,16 @@ function VolunteerEventDetailsContent({
                         .join(", ")}
                 </p>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Required skills</p>
-                <div className="mt-1 min-w-0">
-                  <CatalogBadges items={event.required_skills} />
+              {event.required_skills.length > 0 && (
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">
+                    Required skills
+                  </p>
+                  <div className="mt-1 min-w-0">
+                    <CatalogBadges items={event.required_skills} />
+                  </div>
                 </div>
-              </div>
+              )}
             </CardContent>
           </Card>
           <Card>
@@ -922,31 +941,41 @@ function VolunteerEventDetailsContent({
               </p>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Impact alignment</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <p className="mb-2 text-xs text-muted-foreground">
-                  Sustainable Development Goals
-                </p>
-                <CatalogBadges items={event.sdgs} />
-              </div>
-              <div>
-                <p className="mb-2 text-xs text-muted-foreground">
-                  Gross National Happiness pillars
-                </p>
-                <CatalogBadges items={event.gnh_pillars} />
-              </div>
-              <div>
-                <p className="mb-2 text-xs text-muted-foreground">
-                  Focus areas
-                </p>
-                <CatalogBadges items={event.focus_areas} />
-              </div>
-            </CardContent>
-          </Card>
+          {(event.focus_areas.length > 0 ||
+            event.sdgs.length > 0 ||
+            event.gnh_pillars.length > 0) && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Impact alignment</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {event.sdgs.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-xs text-muted-foreground">
+                      Sustainable Development Goals
+                    </p>
+                    <CatalogBadges items={event.sdgs} />
+                  </div>
+                )}
+                {event.gnh_pillars.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-xs text-muted-foreground">
+                      Gross National Happiness pillars
+                    </p>
+                    <CatalogBadges items={event.gnh_pillars} />
+                  </div>
+                )}
+                {event.focus_areas.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-xs text-muted-foreground">
+                      Focus areas
+                    </p>
+                    <CatalogBadges items={event.focus_areas} />
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
           {event.attachments.length > 0 && (
             <Card>
               <CardHeader>
@@ -1151,9 +1180,22 @@ function VolunteerEventDetailsContent({
                         disabled={
                           registrationMutation.isPending || spotsLeft === 0
                         }
-                        onClick={() =>
+                        onClick={async () => {
+                          const result = await onboarding.refetch()
+                          if (!result.data) {
+                            toast.error(
+                              "Could not check your participation requirements. Please try again."
+                            )
+                            return
+                          }
+                          if (
+                            !result.data.volunteer.eligible_for_participation
+                          ) {
+                            setRequirementsOpen(true)
+                            return
+                          }
                           registrationMutation.mutate({ action: "REGISTER" })
-                        }
+                        }}
                       >
                         {event.current_user_registration_status === "CANCELLED"
                           ? "Register again"
@@ -1162,9 +1204,8 @@ function VolunteerEventDetailsContent({
                     )}
                   {registrationOpen && !event.current_user_audience_matches && (
                     <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
-                      Registration is limited to volunteers designated by this
-                      event&apos;s Organization / Institution or Dzongkhag. You
-                      can still view and save the event.
+                      Registration is limited to the selected audience for this
+                      event.
                     </p>
                   )}
                   {!registrationOpen && (
@@ -1274,316 +1315,319 @@ function VolunteerEventDetailsContent({
         </aside>
       </div>
       {canViewFeedback && (
-        <Card
+        <section
           id="participation-feedback"
-          size={event.current_user_feedback ? "sm" : "default"}
-          className="scroll-mt-5"
+          aria-labelledby="participation-feedback-title"
+          className="mx-auto w-full max-w-[900px] scroll-mt-5 space-y-5"
         >
-          <CardHeader>
-            <CardTitle>
+          <div className="space-y-1">
+            <h2
+              id="participation-feedback-title"
+              className="text-xl font-semibold"
+            >
               {event.current_user_feedback
                 ? "Your submitted feedback"
                 : "Event feedback"}
-            </CardTitle>
-            <CardDescription>
+            </h2>
+            <p className="text-sm text-muted-foreground">
               Your response is visible to event administrators.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {event.current_user_feedback ? (
-              <Accordion>
-                <AccordionItem value="submitted-answers" className="border-0">
-                  <AccordionTrigger className="py-0">
-                    View submitted answers
-                  </AccordionTrigger>
-                  <AccordionContent className="pt-4 pb-0">
-                    <div className="space-y-4">
-                      {(event.feedback_questions ?? []).length > 0 && (
-                        <div className="space-y-3">
-                          {(event.feedback_questions ?? []).map((question) => {
-                            const answer =
-                              event.current_user_feedback?.custom_answers?.[
-                                question.id
-                              ]
-                            return (
-                              <div
-                                key={question.id}
-                                className="rounded-lg border bg-card p-5"
-                              >
-                                <p className="text-sm font-medium">
-                                  {question.prompt}
-                                </p>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                  {Array.isArray(answer)
-                                    ? answer.join(", ")
-                                    : typeof answer === "boolean"
-                                      ? answer
-                                        ? "Yes"
-                                        : "No"
-                                      : answer === undefined
-                                        ? "No answer"
-                                        : question.response_type === "RATING"
-                                          ? `${String(answer)}/${question.rating_max}`
-                                          : String(answer)}
-                                </p>
-                              </div>
-                            )
-                          })}
-                        </div>
-                      )}
-                      {event.current_user_feedback.content ? (
-                        <div className="rounded-lg bg-muted p-4 text-sm whitespace-pre-wrap">
-                          {event.current_user_feedback.content}
-                        </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">
-                          No additional comment provided.
-                        </p>
-                      )}
-                      <p className="text-xs text-muted-foreground">
-                        Last submitted{" "}
-                        {formatEventDate(
-                          event.current_user_feedback.submitted_at,
-                          event.timezone_name
+            </p>
+          </div>
+          {event.current_user_feedback ? (
+            <Card>
+              <CardContent>
+                <Accordion>
+                  <AccordionItem value="submitted-answers" className="border-0">
+                    <AccordionTrigger className="py-0">
+                      View submitted answers
+                    </AccordionTrigger>
+                    <AccordionContent className="pt-4 pb-0">
+                      <div className="space-y-4">
+                        {(event.feedback_questions ?? []).length > 0 && (
+                          <div className="space-y-3">
+                            {(event.feedback_questions ?? []).map(
+                              (question) => {
+                                const answer =
+                                  event.current_user_feedback?.custom_answers?.[
+                                    question.id
+                                  ]
+                                return (
+                                  <div
+                                    key={question.id}
+                                    className="rounded-lg border bg-card p-5"
+                                  >
+                                    <p className="text-sm font-medium">
+                                      {question.prompt}
+                                    </p>
+                                    <p className="mt-1 text-sm text-muted-foreground">
+                                      {Array.isArray(answer)
+                                        ? answer.join(", ")
+                                        : typeof answer === "boolean"
+                                          ? answer
+                                            ? "Yes"
+                                            : "No"
+                                          : answer === undefined
+                                            ? "No answer"
+                                            : question.response_type ===
+                                                "RATING"
+                                              ? `${String(answer)}/${question.rating_max}`
+                                              : String(answer)}
+                                    </p>
+                                  </div>
+                                )
+                              }
+                            )}
+                          </div>
                         )}
-                      </p>
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-              </Accordion>
-            ) : (
-              <form className="space-y-4" onSubmit={saveFeedback}>
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-medium">Your feedback</p>
-                    <p className="text-sm text-muted-foreground">
-                      {requiredFeedbackQuestions.length > 0
-                        ? `${answeredRequiredFeedbackCount} of ${requiredFeedbackQuestions.length} required questions answered`
-                        : "All questions are optional"}
-                    </p>
-                  </div>
-                  {requiredFeedbackQuestions.length > 0 && (
-                    <Progress
-                      value={
-                        (answeredRequiredFeedbackCount /
-                          requiredFeedbackQuestions.length) *
-                        100
-                      }
-                      aria-label="Required feedback questions answered"
-                    />
-                  )}
-                </div>
-                <div className="min-w-0 space-y-4">
-                  {feedbackQuestions.map((question, index) => {
-                    const value = customFeedbackAnswers[question.id]
-                    return (
-                      <fieldset
-                        key={question.id}
-                        className="min-w-0 space-y-4 rounded-lg border bg-card p-5"
-                      >
-                        <legend className="max-w-full [overflow-wrap:anywhere] break-words">
-                          <span className="mb-1 block text-xs font-medium text-muted-foreground">
-                            Question {index + 1} of {feedbackQuestions.length}
-                          </span>
-                          <span className="text-sm font-medium">
-                            {question.prompt}{" "}
-                            {question.required ? (
-                              <span className="text-destructive">*</span>
-                            ) : (
-                              <span className="text-muted-foreground">
-                                (optional)
-                              </span>
-                            )}
-                          </span>
-                        </legend>
-                        {question.response_type === "RATING" ? (
-                          <div
-                            role="radiogroup"
-                            aria-label={question.prompt}
-                            className="flex flex-wrap items-center gap-1"
-                          >
-                            {Array.from(
-                              { length: question.rating_max },
-                              (_, index) => index + 1
-                            ).map((rating) => (
-                              <Button
-                                key={rating}
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                role="radio"
-                                aria-label={`${rating} of ${question.rating_max}`}
-                                aria-checked={value === rating}
-                                onClick={() =>
-                                  setCustomFeedbackAnswers((current) => ({
-                                    ...current,
-                                    [question.id]: rating,
-                                  }))
-                                }
-                              >
-                                <Star
-                                  aria-hidden="true"
-                                  className={
-                                    typeof value === "number" && value >= rating
-                                      ? "fill-current text-primary"
-                                      : "text-muted-foreground"
-                                  }
-                                />
-                              </Button>
-                            ))}
-                            {typeof value === "number" && (
-                              <span className="ml-1 text-xs text-muted-foreground">
-                                {value}/{question.rating_max}
-                              </span>
-                            )}
-                          </div>
-                        ) : question.response_type === "YES_NO" ? (
-                          <RadioGroup
-                            aria-label={question.prompt}
-                            value={
-                              typeof value === "boolean" ? String(value) : ""
-                            }
-                            onValueChange={(choice) =>
-                              setCustomFeedbackAnswers((current) => ({
-                                ...current,
-                                [question.id]: choice === "true",
-                              }))
-                            }
-                            className="flex flex-wrap gap-x-4 gap-y-2"
-                          >
-                            {[true, false].map((choice) => (
-                              <label
-                                key={String(choice)}
-                                className="inline-flex items-center gap-2 text-sm"
-                              >
-                                <RadioGroupItem value={String(choice)} />
-                                {choice ? "Yes" : "No"}
-                              </label>
-                            ))}
-                          </RadioGroup>
-                        ) : question.response_type === "SINGLE_CHOICE" ? (
-                          <RadioGroup
-                            aria-label={question.prompt}
-                            value={typeof value === "string" ? value : ""}
-                            onValueChange={(choice) =>
-                              setCustomFeedbackAnswers((current) => ({
-                                ...current,
-                                [question.id]: choice,
-                              }))
-                            }
-                            className="grid min-w-0 gap-2"
-                          >
-                            {question.options.map((option) => (
-                              <label
-                                key={option}
-                                className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2 text-sm [overflow-wrap:anywhere] hover:bg-muted/40"
-                              >
-                                <RadioGroupItem
-                                  value={option}
-                                  className="mt-0.5"
-                                />
-                                <span className="min-w-0">{option}</span>
-                              </label>
-                            ))}
-                          </RadioGroup>
-                        ) : question.response_type === "MULTIPLE_CHOICE" ? (
-                          <div className="grid min-w-0 gap-2">
-                            {question.options.map((option) => {
-                              const selected =
-                                Array.isArray(value) && value.includes(option)
-                              return (
-                                <label
-                                  key={option}
-                                  className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted/40"
-                                >
-                                  <Checkbox
-                                    className="mt-0.5 shrink-0"
-                                    checked={selected}
-                                    onCheckedChange={(checked) =>
-                                      setCustomFeedbackAnswers((current) => {
-                                        const previous = Array.isArray(
-                                          current[question.id]
-                                        )
-                                          ? (current[question.id] as string[])
-                                          : []
-                                        return {
-                                          ...current,
-                                          [question.id]:
-                                            checked === true
-                                              ? [...previous, option]
-                                              : previous.filter(
-                                                  (item) => item !== option
-                                                ),
-                                        }
-                                      })
-                                    }
-                                  />
-                                  <span className="min-w-0 [overflow-wrap:anywhere] break-words">
-                                    {option}
-                                  </span>
-                                </label>
-                              )
-                            })}
-                          </div>
-                        ) : question.response_type === "SHORT_TEXT" ? (
-                          <div className="space-y-1">
-                            <Input
-                              value={typeof value === "string" ? value : ""}
-                              maxLength={8000}
-                              placeholder="Your answer"
-                              onChange={(change) => {
-                                if (
-                                  feedbackWordCount(change.target.value) <=
-                                  EVENT_FEEDBACK_WORD_LIMITS.shortAnswer
-                                ) {
-                                  setCustomFeedbackAnswers((current) => ({
-                                    ...current,
-                                    [question.id]: change.target.value,
-                                  }))
-                                }
-                              }}
-                            />
-                            <p className="text-right text-xs text-muted-foreground">
-                              Word count:{" "}
-                              {feedbackWordCount(
-                                typeof value === "string" ? value : ""
-                              )}{" "}
-                              / {EVENT_FEEDBACK_WORD_LIMITS.shortAnswer} words
-                            </p>
+                        {event.current_user_feedback.content ? (
+                          <div className="rounded-lg bg-muted p-4 text-sm whitespace-pre-wrap">
+                            {event.current_user_feedback.content}
                           </div>
                         ) : (
-                          <div className="space-y-1">
-                            <Textarea
-                              value={typeof value === "string" ? value : ""}
-                              maxLength={30000}
-                              rows={3}
-                              placeholder="Your answer"
-                              onChange={(change) => {
-                                if (
-                                  feedbackWordCount(change.target.value) <=
-                                  EVENT_FEEDBACK_WORD_LIMITS.paragraphAnswer
-                                ) {
-                                  setCustomFeedbackAnswers((current) => ({
-                                    ...current,
-                                    [question.id]: change.target.value,
-                                  }))
-                                }
-                              }}
-                            />
-                            <p className="text-right text-xs text-muted-foreground">
-                              Word count:{" "}
-                              {feedbackWordCount(
-                                typeof value === "string" ? value : ""
-                              )}{" "}
-                              / {EVENT_FEEDBACK_WORD_LIMITS.paragraphAnswer}{" "}
-                              words
-                            </p>
-                          </div>
+                          <p className="text-sm text-muted-foreground">
+                            No additional comment provided.
+                          </p>
                         )}
-                      </fieldset>
-                    )
-                  })}
-                  <div className="space-y-3 rounded-lg border bg-card p-5">
+                        <p className="text-xs text-muted-foreground">
+                          Last submitted{" "}
+                          {formatEventDate(
+                            event.current_user_feedback.submitted_at,
+                            event.timezone_name
+                          )}
+                        </p>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              </CardContent>
+            </Card>
+          ) : (
+            <form className="space-y-4" onSubmit={saveFeedback}>
+              {requiredFeedbackQuestions.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    {answeredRequiredFeedbackCount} of{" "}
+                    {requiredFeedbackQuestions.length} required questions
+                    answered
+                  </p>
+                  <Progress
+                    value={
+                      (answeredRequiredFeedbackCount /
+                        requiredFeedbackQuestions.length) *
+                      100
+                    }
+                    aria-label="Required feedback questions answered"
+                  />
+                </div>
+              )}
+              <div className="min-w-0 space-y-4">
+                {feedbackQuestions.map((question, index) => {
+                  const value = customFeedbackAnswers[question.id]
+                  return (
+                    <Card key={question.id}>
+                      <CardContent className="px-5 py-1 sm:px-6 sm:py-2">
+                        <fieldset className="w-full min-w-0 space-y-4">
+                          <legend className="w-full max-w-full [overflow-wrap:anywhere]">
+                            <span className="block text-xs text-muted-foreground">
+                              Question {index + 1}
+                              {question.required
+                                ? " · Required"
+                                : " · Optional"}
+                            </span>
+                            <span
+                              id={`event-feedback-question-${question.id}`}
+                              className="mt-2 block text-sm leading-6 font-semibold"
+                            >
+                              {question.prompt}
+                            </span>
+                          </legend>
+                          {question.response_type === "RATING" ? (
+                            <RadioGroup
+                              aria-label={question.prompt}
+                              value={
+                                typeof value === "number" ? String(value) : ""
+                              }
+                              disabled={feedbackMutation.isPending}
+                              onValueChange={(rating) =>
+                                setCustomFeedbackAnswers((current) => ({
+                                  ...current,
+                                  [question.id]: Number(rating),
+                                }))
+                              }
+                              className={
+                                question.rating_max === 10
+                                  ? "mx-auto w-fit grid-cols-5 gap-1 sm:grid-cols-10 sm:gap-2"
+                                  : "mx-auto flex w-fit max-w-full flex-wrap justify-center gap-1 sm:gap-2"
+                              }
+                            >
+                              {Array.from(
+                                { length: question.rating_max },
+                                (_, index) => index + 1
+                              ).map((rating) => (
+                                <Label
+                                  key={rating}
+                                  className="flex min-h-12 w-9 cursor-pointer flex-col items-center justify-center gap-2 text-sm font-normal text-muted-foreground has-[[data-checked]]:font-medium has-[[data-checked]]:text-foreground has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-50 sm:w-11"
+                                >
+                                  <span aria-hidden="true">{rating}</span>
+                                  <RadioGroupItem
+                                    value={String(rating)}
+                                    aria-label={`${rating} out of ${question.rating_max}`}
+                                  />
+                                </Label>
+                              ))}
+                            </RadioGroup>
+                          ) : question.response_type === "YES_NO" ? (
+                            <RadioGroup
+                              aria-label={question.prompt}
+                              value={
+                                typeof value === "boolean" ? String(value) : ""
+                              }
+                              onValueChange={(choice) =>
+                                setCustomFeedbackAnswers((current) => ({
+                                  ...current,
+                                  [question.id]: choice === "true",
+                                }))
+                              }
+                              className="flex flex-wrap gap-x-4 gap-y-2"
+                            >
+                              {[true, false].map((choice) => (
+                                <label
+                                  key={String(choice)}
+                                  className="inline-flex items-center gap-2 text-sm"
+                                >
+                                  <RadioGroupItem value={String(choice)} />
+                                  {choice ? "Yes" : "No"}
+                                </label>
+                              ))}
+                            </RadioGroup>
+                          ) : question.response_type === "SINGLE_CHOICE" ? (
+                            <RadioGroup
+                              aria-label={question.prompt}
+                              value={typeof value === "string" ? value : ""}
+                              onValueChange={(choice) =>
+                                setCustomFeedbackAnswers((current) => ({
+                                  ...current,
+                                  [question.id]: choice,
+                                }))
+                              }
+                              className="grid min-w-0 gap-2"
+                            >
+                              {question.options.map((option) => (
+                                <label
+                                  key={option}
+                                  className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2 text-sm [overflow-wrap:anywhere] hover:bg-muted/40"
+                                >
+                                  <RadioGroupItem
+                                    value={option}
+                                    className="mt-0.5"
+                                  />
+                                  <span className="min-w-0">{option}</span>
+                                </label>
+                              ))}
+                            </RadioGroup>
+                          ) : question.response_type === "MULTIPLE_CHOICE" ? (
+                            <div className="grid min-w-0 gap-2">
+                              {question.options.map((option) => {
+                                const selected =
+                                  Array.isArray(value) && value.includes(option)
+                                return (
+                                  <label
+                                    key={option}
+                                    className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted/40"
+                                  >
+                                    <Checkbox
+                                      className="mt-0.5 shrink-0"
+                                      checked={selected}
+                                      onCheckedChange={(checked) =>
+                                        setCustomFeedbackAnswers((current) => {
+                                          const previous = Array.isArray(
+                                            current[question.id]
+                                          )
+                                            ? (current[question.id] as string[])
+                                            : []
+                                          return {
+                                            ...current,
+                                            [question.id]:
+                                              checked === true
+                                                ? [...previous, option]
+                                                : previous.filter(
+                                                    (item) => item !== option
+                                                  ),
+                                          }
+                                        })
+                                      }
+                                    />
+                                    <span className="min-w-0 [overflow-wrap:anywhere] break-words">
+                                      {option}
+                                    </span>
+                                  </label>
+                                )
+                              })}
+                            </div>
+                          ) : question.response_type === "SHORT_TEXT" ? (
+                            <div className="space-y-1">
+                              <Input
+                                value={typeof value === "string" ? value : ""}
+                                maxLength={8000}
+                                placeholder="Your answer"
+                                aria-labelledby={`event-feedback-question-${question.id}`}
+                                onChange={(change) => {
+                                  if (
+                                    feedbackWordCount(change.target.value) <=
+                                    EVENT_FEEDBACK_WORD_LIMITS.shortAnswer
+                                  ) {
+                                    setCustomFeedbackAnswers((current) => ({
+                                      ...current,
+                                      [question.id]: change.target.value,
+                                    }))
+                                  }
+                                }}
+                              />
+                              <p className="text-right text-xs text-muted-foreground">
+                                Word count:{" "}
+                                {feedbackWordCount(
+                                  typeof value === "string" ? value : ""
+                                )}{" "}
+                                / {EVENT_FEEDBACK_WORD_LIMITS.shortAnswer} words
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              <Textarea
+                                value={typeof value === "string" ? value : ""}
+                                maxLength={30000}
+                                rows={3}
+                                placeholder="Your answer"
+                                aria-labelledby={`event-feedback-question-${question.id}`}
+                                onChange={(change) => {
+                                  if (
+                                    feedbackWordCount(change.target.value) <=
+                                    EVENT_FEEDBACK_WORD_LIMITS.paragraphAnswer
+                                  ) {
+                                    setCustomFeedbackAnswers((current) => ({
+                                      ...current,
+                                      [question.id]: change.target.value,
+                                    }))
+                                  }
+                                }}
+                              />
+                              <p className="text-right text-xs text-muted-foreground">
+                                Word count:{" "}
+                                {feedbackWordCount(
+                                  typeof value === "string" ? value : ""
+                                )}{" "}
+                                / {EVENT_FEEDBACK_WORD_LIMITS.paragraphAnswer}{" "}
+                                words
+                              </p>
+                            </div>
+                          )}
+                        </fieldset>
+                      </CardContent>
+                    </Card>
+                  )
+                })}
+                <Card>
+                  <CardContent className="space-y-3 px-5 sm:px-6">
                     <Label htmlFor="volunteer-event-feedback">
                       Additional comment{" "}
                       <span className="text-muted-foreground">(optional)</span>
@@ -1622,12 +1666,12 @@ function VolunteerEventDetailsContent({
                         Submit feedback
                       </Button>
                     </div>
-                  </div>
-                </div>
-              </form>
-            )}
-          </CardContent>
-        </Card>
+                  </CardContent>
+                </Card>
+              </div>
+            </form>
+          )}
+        </section>
       )}
       <AlertDialog
         open={withdrawDialogOpen}

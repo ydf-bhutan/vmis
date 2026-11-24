@@ -26,7 +26,7 @@ export function AboutClosingCta() {
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           <Button
             nativeButton={false}
-            render={<Link href="/register/volunteer" />}
+            render={<Link href="/register" />}
             className="w-full bg-white text-[#8f2f0c] hover:bg-[#fff7ec] sm:w-auto"
           >
             Sign up <ArrowUpRight aria-hidden="true" />

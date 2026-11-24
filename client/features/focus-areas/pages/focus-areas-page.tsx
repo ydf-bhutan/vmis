@@ -231,7 +231,7 @@ function Content() {
                         <BulkSelectRow id={area.id} name={area.name}>
                           <Link
                             href={`/dashboard/focus-areas/${area.id}/edit`}
-                            className="hover:underline"
+                            className="hover:text-primary-text"
                           >
                             {area.name}
                           </Link>

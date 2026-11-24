@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.onboarding.models import AuditLog
-from app.modules.onboarding.services.common import WorkflowActor
+from app.modules.onboarding.services.common import WorkflowActor, lock_users
 from app.modules.testimonials import repositories as repo
 from app.modules.testimonials.models import Testimonial, TestimonialStatusEvent
 from app.modules.testimonials.schemas import (
@@ -76,6 +76,8 @@ def role_codes(user: User) -> set[str]:
             and (user_role.expires_at is None or user_role.expires_at > stamp)
         ):
             codes.add(role.code)
+    if user.volunteer_enrolled_at is not None:
+        codes.add("VOLUNTEER")
     return codes
 
 
@@ -197,6 +199,8 @@ async def change_status(
     }[target]
     require_permission(actor, permission)
     async with write(db):
+        existing = await retrieve(db, identifier)
+        await lock_users(db, actor.user_id, existing.submitter_user_id)
         row = await retrieve(db, identifier, lock=True)
         previous = row.status
         if row.deleted_at is not None:

@@ -3,7 +3,6 @@
 import { StatusBadge } from "@/components/ui/status-badge"
 import Link from "next/link"
 import { useMyOnboarding } from "../hooks/use-my-onboarding"
-import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -22,8 +21,14 @@ const reasons: Record<string, string> = {
 
 export function ParticipationStatus() {
   const query = useMyOnboarding()
-  const access = usePermissions()
   const volunteer = query.data?.volunteer
+  const applications = query.data?.coordinator_applications ?? []
+  const changesRequested = applications.some(
+    ({ status }) => status === "REVISION_REQUIRED"
+  )
+  const applicationPending = applications.some(
+    ({ status }) => status === "PENDING"
+  )
   const profileComplete =
     volunteer?.profile_complete ??
     !volunteer?.blocking_reasons.includes("PROFILE_INCOMPLETE")
@@ -53,7 +58,7 @@ export function ParticipationStatus() {
         <CardTitle role="heading" aria-level={3}>
           {volunteer?.volunteer_role
             ? !profileComplete
-              ? "Your account is ready"
+              ? "Complete your profile"
               : "My volunteering"
             : "My profile"}
         </CardTitle>
@@ -71,9 +76,7 @@ export function ParticipationStatus() {
         ) : !query.data.volunteer.volunteer_role ? (
           <>
             <p className="text-sm text-muted-foreground">
-              Complete your personal and programme details in your profile. You
-              can continue coordinator applications from My coordinator
-              applications.
+              Manage your personal details and participation setup.
             </p>
             <Button
               variant="outline"
@@ -93,57 +96,58 @@ export function ParticipationStatus() {
                   ? "Setup or review needed"
                   : "Awaiting review"}
             </StatusBadge>
-            <p className="text-sm text-muted-foreground">
-              {profileComplete
-                ? "Your saved participation details are shown below. Each event checks its own requirements."
-                : "Welcome to VMIS. Complete your participation details before joining events. You can save your progress and return later."}
-            </p>
-            <dl className="space-y-3 text-sm">
-              {[
-                [
-                  "Personal details",
-                  profileComplete ? "Complete" : "Action needed",
-                ],
-                [
-                  "Location and organization / institution",
-                  volunteer?.organization_membership_status === "PENDING"
-                    ? "Awaiting organization / institution approval"
-                    : volunteer?.organization_membership_status === "ACTIVE"
-                      ? "Complete"
-                      : volunteer?.blocking_reasons.includes(
-                            "ORGANIZATION_MEMBERSHIP_NOT_ACTIVE"
-                          )
-                        ? "Action needed"
-                        : "Not required",
-                ],
-                ...(volunteer?.consent_required === false
-                  ? []
-                  : [
-                      [
-                        "Guardian consent",
-                        !profileComplete
-                          ? "Checked after personal details"
-                          : volunteer?.consent_status === "PENDING"
-                            ? "Awaiting consent review"
-                            : volunteer?.consent_status === "VERIFIED"
-                              ? "Complete"
-                              : volunteer?.blocking_reasons.includes(
-                                    "PARENT_GUARDIAN_CONSENT_NOT_VERIFIED"
-                                  )
-                                ? "Action needed"
-                                : "Not required",
-                      ],
-                    ]),
-              ].map(([label, status]) => (
-                <div
-                  key={label}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 last:border-0 last:pb-0"
-                >
-                  <dt className="font-medium">{label}</dt>
-                  <dd className="text-muted-foreground">{status}</dd>
-                </div>
-              ))}
-            </dl>
+            {query.data.volunteer.eligible_for_participation ? (
+              <p className="text-sm text-muted-foreground">
+                Your participation requirements are complete.
+              </p>
+            ) : (
+              <dl className="space-y-3 text-sm">
+                {[
+                  [
+                    "Personal details",
+                    profileComplete ? "Complete" : "Action needed",
+                  ],
+                  [
+                    "Location and organization / institution",
+                    volunteer?.organization_membership_status === "PENDING"
+                      ? "Awaiting organization / institution approval"
+                      : volunteer?.organization_membership_status === "ACTIVE"
+                        ? "Complete"
+                        : volunteer?.blocking_reasons.includes(
+                              "ORGANIZATION_MEMBERSHIP_NOT_ACTIVE"
+                            )
+                          ? "Action needed"
+                          : "Not required",
+                  ],
+                  ...(volunteer?.consent_required === false
+                    ? []
+                    : [
+                        [
+                          "Guardian consent",
+                          !profileComplete
+                            ? "Checked after personal details"
+                            : volunteer?.consent_status === "PENDING"
+                              ? "Awaiting consent review"
+                              : volunteer?.consent_status === "VERIFIED"
+                                ? "Complete"
+                                : volunteer?.blocking_reasons.includes(
+                                      "PARENT_GUARDIAN_CONSENT_NOT_VERIFIED"
+                                    )
+                                  ? "Action needed"
+                                  : "Not required",
+                        ],
+                      ]),
+                ].map(([label, status]) => (
+                  <div
+                    key={label}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 last:border-0 last:pb-0"
+                  >
+                    <dt className="font-medium">{label}</dt>
+                    <dd className="text-muted-foreground">{status}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             {otherReasons.length > 0 && (
               <ul className="list-disc space-y-2 pl-5 text-sm">
                 {otherReasons.map((reason) => (
@@ -165,18 +169,25 @@ export function ParticipationStatus() {
                     Complete my profile
                   </Button>
                 )}
-              {access.can("activities.read") && (
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  role="link"
-                  render={<Link href="/dashboard/volunteer-events" />}
-                >
-                  Explore events
-                </Button>
-              )}
             </div>
           </>
+        )}
+        {!query.isError && (changesRequested || applicationPending) && (
+          <div className="space-y-2 border-t pt-4">
+            <p className="text-sm font-medium">
+              {changesRequested
+                ? "Changes requested on a coordinator application"
+                : "Coordinator application awaiting review"}
+            </p>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              role="link"
+              render={<Link href="/dashboard/my-coordinator-applications" />}
+            >
+              View my applications
+            </Button>
+          </div>
         )}
       </CardContent>
     </Card>

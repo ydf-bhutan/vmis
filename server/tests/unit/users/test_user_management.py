@@ -30,6 +30,10 @@ def scope_isolation(monkeypatch):
     monkeypatch.setattr(
         "app.modules.users.services.management_scope.require_write", AsyncMock()
     )
+    monkeypatch.setattr(
+        "app.modules.users.services.management.get_user_permission_codes",
+        AsyncMock(return_value=set()),
+    )
 
 
 def managed_user_create_fields() -> dict[str, object]:
@@ -40,8 +44,8 @@ def managed_user(status: UserStatus = UserStatus.ACTIVE) -> User:
     now = datetime.now(UTC)
     role = Role(
         id=uuid.uuid4(),
-        code="COORDINATOR",
-        name="Coordinator",
+        code="USER",
+        name="User",
         is_system_role=True,
         is_active=True,
     )
@@ -126,8 +130,8 @@ def test_invitation_rejects_invalid_phone() -> None:
 async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> None:
     role = Role(
         id=uuid.uuid4(),
-        code="COORDINATOR",
-        name="Coordinator",
+        code="USER",
+        name="User",
         is_system_role=True,
         is_active=True,
     )
@@ -174,7 +178,7 @@ async def test_create_user_sends_invitation(monkeypatch: pytest.MonkeyPatch) -> 
     )
 
     assert result.status == UserStatus.PENDING
-    assert result.roles[0].code == "COORDINATOR"
+    assert result.roles[0].code == "USER"
     issue.assert_awaited_once()
     session.commit.assert_awaited_once()
 
@@ -310,6 +314,7 @@ async def test_update_user_updates_profile_and_role(
         is_active=True,
     )
     session = AsyncMock()
+    session.scalar.return_value = target.roles[0]
     session.add = lambda row: None
     monkeypatch.setattr(
         "app.modules.users.services.management.get_managed_user",
@@ -342,7 +347,7 @@ async def test_update_user_updates_profile_and_role(
     assert result.email == "updated@example.com"
     assert result.full_name == "Updated Person"
     assert "qualification" not in result.model_dump()
-    assert result.roles[0].id == replacement_role.id
+    assert [role.id for role in result.roles] == [replacement_role.id]
     session.commit.assert_awaited_once()
 
 

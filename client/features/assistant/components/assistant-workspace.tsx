@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -86,7 +87,18 @@ export function AssistantWorkspace({
   const composer = useRef<HTMLTextAreaElement>(null)
   const conversation = useRef<HTMLDivElement>(null)
   const followResponse = useRef(true)
+  const olderAnchor = useRef<{ height: number; top: number } | null>(null)
   const lastContent = assistant.messages.at(-1)?.content
+  const composerBlocked =
+    assistant.loading || assistant.loadError || assistant.respondingElsewhere
+
+  useLayoutEffect(() => {
+    const element = conversation.current
+    const anchor = olderAnchor.current
+    if (!element || !anchor || assistant.loadingOlder) return
+    olderAnchor.current = null
+    element.scrollTop = anchor.top + element.scrollHeight - anchor.height
+  }, [assistant.loadingOlder, assistant.messages.length])
 
   useEffect(() => {
     const element = conversation.current
@@ -102,6 +114,8 @@ export function AssistantWorkspace({
     }
   }
   function reset() {
+    olderAnchor.current = null
+    followResponse.current = true
     assistant.reset()
     setPrompt("")
     setCopiedId(null)
@@ -118,6 +132,7 @@ export function AssistantWorkspace({
     }
   }
   function selectConversation(id: string) {
+    olderAnchor.current = null
     assistant.selectConversation(id)
     setCopiedId(null)
     followResponse.current = true
@@ -125,10 +140,14 @@ export function AssistantWorkspace({
   }
   const historyList = (
     <ConversationHistory
-      conversations={assistant.history}
+      ownerId={assistant.ownerId}
+      open={historyOpen}
       currentId={assistant.conversationId}
       busy={assistant.busy}
       onSelect={selectConversation}
+      onDelete={(id) => {
+        if (id === assistant.conversationId) reset()
+      }}
     />
   )
 
@@ -157,8 +176,8 @@ export function AssistantWorkspace({
               <SheetContent side="left" className="w-[min(20rem,85vw)]! gap-0">
                 <SheetHeader>
                   <SheetTitle>Conversations</SheetTitle>
-                  <SheetDescription>
-                    Available during this session
+                  <SheetDescription className="sr-only">
+                    Browse your saved Vimo conversations.
                   </SheetDescription>
                 </SheetHeader>
                 {historyList}
@@ -210,10 +229,31 @@ export function AssistantWorkspace({
           aria-label="Assistant conversation"
           aria-live="polite"
           aria-relevant="additions"
-          aria-busy={assistant.busy}
+          aria-busy={assistant.busy || assistant.loading}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-7"
         >
-          {!assistant.messages.length ? (
+          {(assistant.loading && !assistant.messages.length) ||
+          assistant.loadError ? (
+            <div
+              className="mx-auto max-w-[760px] space-y-2 py-8 text-sm text-muted-foreground"
+              role="status"
+            >
+              <p>
+                {assistant.loading
+                  ? "Loading conversation…"
+                  : "Could not load this conversation."}
+              </p>
+              {assistant.loadError && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void assistant.reload()}
+                >
+                  Retry
+                </Button>
+              )}
+            </div>
+          ) : !assistant.messages.length ? (
             <div className="mx-auto flex min-h-full max-w-[720px] flex-col items-center justify-center py-6 text-center">
               <VimoCompanion motionEnabled={motionEnabled} compact={compact} />
               <h2
@@ -245,6 +285,31 @@ export function AssistantWorkspace({
             </div>
           ) : (
             <div className="mx-auto max-w-[760px] space-y-7 py-8">
+              {assistant.hasOlder && (
+                <div className="text-center">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={assistant.loadingOlder || assistant.busy}
+                    onClick={() => {
+                      const element = conversation.current
+                      if (element)
+                        olderAnchor.current = {
+                          height: element.scrollHeight,
+                          top: element.scrollTop,
+                        }
+                      followResponse.current = false
+                      void assistant.loadOlder()
+                    }}
+                  >
+                    {assistant.loadingOlder
+                      ? "Loading…"
+                      : assistant.olderError
+                        ? "Retry loading earlier messages"
+                        : "Load earlier messages"}
+                  </Button>
+                </div>
+              )}
               {assistant.messages.map((message) =>
                 message.role === "user" ? (
                   <article
@@ -311,7 +376,7 @@ export function AssistantWorkspace({
                           {copiedId === message.id ? <Check /> : <Copy />}
                         </Button>
                       )}
-                      {message.proposal && (
+                      {message.proposal && message.status === "complete" && (
                         <NameChangeProposal
                           proposal={message.proposal}
                           status={message.proposalStatus}
@@ -330,11 +395,14 @@ export function AssistantWorkspace({
                   className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
                 >
                   <span>{assistant.notice}</span>
-                  {assistant.failedText && (
+                  {assistant.canRetry && (
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => assistant.send(assistant.failedText)}
+                      disabled={assistant.busy || composerBlocked}
+                      onClick={() => {
+                        if (assistant.retry()) followResponse.current = true
+                      }}
                     >
                       Retry
                     </Button>
@@ -349,7 +417,7 @@ export function AssistantWorkspace({
             <Label htmlFor="assistant-message" className="sr-only">
               Your message
             </Label>
-            <InputGroup className="bg-card! opacity-100!">
+            <InputGroup className="rounded-2xl bg-card! opacity-100!">
               <InputGroupTextarea
                 ref={composer}
                 id="assistant-message"
@@ -357,7 +425,7 @@ export function AssistantWorkspace({
                 onChange={(event) => setPrompt(event.target.value)}
                 placeholder="Ask Vimo…"
                 maxLength={2000}
-                disabled={assistant.busy}
+                disabled={assistant.busy || composerBlocked}
                 className="px-4 pt-4 text-base leading-6 md:text-sm"
                 onKeyDown={(event) => {
                   if (
@@ -389,7 +457,7 @@ export function AssistantWorkspace({
                     type="submit"
                     size="icon"
                     aria-label="Send"
-                    disabled={!prompt.trim()}
+                    disabled={!prompt.trim() || composerBlocked}
                   >
                     <ArrowUp />
                   </Button>
@@ -402,8 +470,8 @@ export function AssistantWorkspace({
             </div>
           </form>
           <p className="mt-3 text-center text-[10px] leading-4 text-muted-foreground">
-            Messages and permitted user search results are sent to the
-            configured AI provider. Vimo can make mistakes.
+            Messages are saved in your chat history. Messages and permitted user
+            search results are sent to the configured AI provider.
           </p>
         </div>
         <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
@@ -413,7 +481,7 @@ export function AssistantWorkspace({
               <AlertDialogTitle>Start a new conversation?</AlertDialogTitle>
               <AlertDialogDescription>
                 Your unsent message will be discarded. Your current conversation
-                will remain available during this session.
+                will remain in your history.
               </AlertDialogDescription>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="outline" onClick={() => setResetOpen(false)}>

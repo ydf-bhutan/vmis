@@ -19,8 +19,12 @@ from app.modules.auth.services.security import hash_password, hash_refresh_token
 from app.modules.emails.schemas import EmailEnqueue
 from app.modules.emails.services import EmailService
 from app.modules.onboarding.models import AuditLog
-from app.modules.roles.models import UserRole
-from app.modules.roles.repositories.roles import get_role
+from app.modules.permissions.repositories.permissions import (
+    get_user_permission_codes,
+    user_has_active_role,
+)
+from app.modules.roles.models import Role, UserRole
+from app.modules.roles.repositories.roles import assign_account_role, get_role
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.repositories.users import (
     find_duplicate,
@@ -36,6 +40,38 @@ from app.modules.users.schemas import (
     UserRoleRead,
 )
 from app.shared import PaginationMeta, PaginationParams
+
+COORDINATOR_ROLES = {"CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"}
+
+
+async def require_assignable_role(
+    session: AsyncSession, actor: User, role: Role
+) -> None:
+    if role.code in COORDINATOR_ROLES:
+        raise HTTPException(422, "Use coordinator appointments to assign this role")
+    if role.code == "ADMIN" and not await user_has_active_role(
+        session, actor.id, "ADMIN"
+    ):
+        raise HTTPException(
+            403, "Only an administrator can assign the administrator role"
+        )
+    permissions = await get_user_permission_codes(session, actor.id)
+    if not {grant.permission.code for grant in role.permissions} <= permissions:
+        raise HTTPException(403, "You can assign only roles whose permissions you hold")
+
+
+async def require_account_management(
+    session: AsyncSession, actor: User, user: User
+) -> None:
+    if user.id == actor.id or await user_has_active_role(session, actor.id, "ADMIN"):
+        return
+    if any(assignment.role.code == "ADMIN" for assignment in user.roles):
+        raise HTTPException(
+            403, "Only an administrator can manage administrator accounts"
+        )
+    target_permissions = await get_user_permission_codes(session, user.id)
+    if not target_permissions <= await get_user_permission_codes(session, actor.id):
+        raise HTTPException(403, "You can manage only accounts within your own access")
 
 
 def managed_user_read(user: User) -> ManagedUserRead:
@@ -187,6 +223,7 @@ async def create_user(
         raise HTTPException(422, "Selected role is unavailable")
     # New accounts have no programme geography. Area-limited administrators may
     # manage existing in-scope accounts, but cannot invent scope while inviting.
+    await require_assignable_role(session, assigned_by, role)
     await require_write(session, assigned_by, role, None)
     user = User(
         email=str(data.email),
@@ -233,6 +270,7 @@ async def update_user(
     user = await get_managed_user(session, user_id, for_update=True)
     if user is None:
         raise HTTPException(404, "User not found")
+    await require_account_management(session, assigned_by, user)
     if await find_duplicate(
         session, str(data.email), data.username, exclude_user_id=user.id
     ):
@@ -269,15 +307,13 @@ async def update_user(
         data.last_name,
     )
     profile.full_name = None
-    if role:
-        assignment = next((a for a in user.roles if a.role_id == role.id), None)
-        if assignment is not None:
-            # An explicit administrator role selection is an independent grant.
-            assignment.granted_by_assignment = False
-        user.roles = [
-            assignment
-            or UserRole(role_id=role.id, role=role, assigned_by_user_id=assigned_by.id)
-        ]
+    if role and all(assignment.role_id != role.id for assignment in user.roles):
+        if any(assignment.role.code in COORDINATOR_ROLES for assignment in user.roles):
+            raise HTTPException(
+                409, "End the coordinator's appointments before changing their role"
+            )
+        await require_assignable_role(session, assigned_by, role)
+        await assign_account_role(session, user.id, role, assigned_by=assigned_by.id)
     user.updated_at = datetime.now(UTC)
     session.add(
         AuditLog(
@@ -305,6 +341,7 @@ async def set_user_status(
     user = await get_managed_user(session, user_id, for_update=True)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    await require_account_management(session, current_user, user)
     if user.id == current_user.id and new_status == UserStatus.DEACTIVATED:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "You cannot deactivate your own account"

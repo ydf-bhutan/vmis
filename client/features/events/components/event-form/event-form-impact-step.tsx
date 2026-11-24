@@ -1,6 +1,6 @@
 "use client"
 
-import { Search, X } from "lucide-react"
+import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -29,7 +29,7 @@ export function EventFormImpactStep({
     else update("gnhPillarIds", ids)
   }
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {(
         [
           {
@@ -64,14 +64,19 @@ export function EventFormImpactStep({
           },
         ] as const
       ).map((group) => (
-        <div key={group.title} className="rounded-xl border bg-muted/10 p-4">
-          <div>
+        <div key={group.title} className="space-y-2">
+          <div className="flex items-baseline justify-between gap-3">
             <div>
               <p className="text-sm font-medium">{group.title}</p>
-              <p className="text-xs text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {group.description}
               </p>
             </div>
+            {values[group.key].length > 0 && (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {values[group.key].length} selected
+              </span>
+            )}
           </div>
           {options.isPending ? (
             <div
@@ -116,12 +121,16 @@ export function EventFormImpactStep({
                   [group.searchKey]: inputValue,
                 }))
               }
-              onValueChange={(selected) =>
-                updateImpactSelection(
-                  group.key,
-                  selected.map((item) => item.id)
+              onValueChange={(selected) => {
+                const availableIds = new Set(group.rows.map((item) => item.id))
+                const retained = values[group.key].filter(
+                  (id) => !availableIds.has(id)
                 )
-              }
+                updateImpactSelection(group.key, [
+                  ...retained,
+                  ...selected.map((item) => item.id),
+                ])
+              }}
               itemToStringLabel={(item) => item.name}
               itemToStringValue={(item) => item.id}
               isItemEqualToValue={(item, value) => item.id === value.id}
@@ -132,18 +141,14 @@ export function EventFormImpactStep({
                   .includes(query.trim().toLocaleLowerCase())
               }
             >
-              <div className="relative mt-3">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-2.5 z-10 size-4 -translate-y-1/2 text-muted-foreground"
-                />
-                <ComboboxInput
-                  showTrigger={false}
-                  placeholder={group.placeholder}
-                  aria-label={group.placeholder}
-                  className="w-full bg-card [&_[data-slot=input-group-control]]:pl-9"
-                />
-              </div>
+              <ComboboxInput
+                placeholder={group.placeholder.replace(
+                  "Search",
+                  "Select or search"
+                )}
+                aria-label={group.title}
+                className="w-full bg-card"
+              />
               <ComboboxContent className="max-w-[calc(100vw-2rem)]">
                 <ComboboxEmpty>No matching records.</ComboboxEmpty>
                 <ComboboxList>
@@ -155,44 +160,63 @@ export function EventFormImpactStep({
                 </ComboboxList>
               </ComboboxContent>
               {values[group.key].length > 0 && (
-                <div className="mt-3 space-y-2 rounded-lg border bg-muted/20 p-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      {values[group.key].length} selected
-                    </p>
+                <div
+                  className="flex flex-wrap items-center gap-2 pt-1"
+                  aria-label={`Selected ${group.title.toLowerCase()}`}
+                >
+                  {group.rows
+                    .filter((item) => values[group.key].includes(item.id))
+                    .map((item) => (
+                      <Button
+                        key={item.id}
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        aria-label={`Remove ${item.name}`}
+                        onClick={() =>
+                          updateImpactSelection(
+                            group.key,
+                            values[group.key].filter((id) => id !== item.id)
+                          )
+                        }
+                        className="h-7 max-w-full gap-1 px-2 hover:bg-accent hover:text-accent-foreground"
+                      >
+                        <span className="truncate">{item.name}</span>
+                        <X aria-hidden="true" className="size-3.5 shrink-0" />
+                      </Button>
+                    ))}
+                  {values[group.key]
+                    .filter((id) => !group.rows.some((item) => item.id === id))
+                    .map((id) => (
+                      <Button
+                        key={id}
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          updateImpactSelection(
+                            group.key,
+                            values[group.key].filter((value) => value !== id)
+                          )
+                        }
+                        className="h-7 gap-1 px-2 hover:bg-accent hover:text-accent-foreground"
+                        aria-label="Remove unavailable selection"
+                      >
+                        Unavailable selection{" "}
+                        <X aria-hidden="true" className="size-3.5" />
+                      </Button>
+                    ))}
+                  {values[group.key].length > 1 && (
                     <Button
                       type="button"
-                      variant="link"
+                      variant="ghost"
                       size="sm"
                       onClick={() => updateImpactSelection(group.key, [])}
-                      className="h-auto p-0 text-xs"
+                      className="h-7 px-2 text-xs text-muted-foreground"
                     >
                       Clear all
                     </Button>
-                  </div>
-                  <div className="flex max-h-28 [scrollbar-width:thin] flex-wrap gap-2 overflow-y-auto overscroll-contain">
-                    {group.rows
-                      .filter((item) => values[group.key].includes(item.id))
-                      .map((item) => (
-                        <Button
-                          key={item.id}
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          aria-label={`Remove ${item.name}`}
-                          onClick={() =>
-                            updateImpactSelection(
-                              group.key,
-                              values[group.key].filter((id) => id !== item.id)
-                            )
-                          }
-                          className="h-7 max-w-full gap-1 px-2"
-                        >
-                          <span className="truncate">{item.name}</span>
-                          <X aria-hidden="true" className="size-3.5 shrink-0" />
-                        </Button>
-                      ))}
-                  </div>
+                  )}
                 </div>
               )}
             </Combobox>

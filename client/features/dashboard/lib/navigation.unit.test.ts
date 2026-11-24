@@ -9,10 +9,27 @@ import {
   personalizeItem,
   routeMatches,
   primaryItems,
+  personalItems,
   myOrganizationsItem,
 } from "./navigation"
 
 describe("workspace navigation", () => {
+  it("keeps shortlist screens under the Volunteers sidebar item", () => {
+    const people = navigationGroups.find((group) => group.id === "people")!
+    const volunteers = people.items.find(
+      (item) => item.href === "/dashboard/volunteers"
+    )!
+    expect(
+      navigationItemActive(
+        "/dashboard/volunteers/shortlists/id/edit",
+        volunteers
+      )
+    ).toBe(true)
+    expect(people.items.map((item) => item.href)).not.toContain(
+      "/dashboard/volunteer-shortlisting"
+    )
+  })
+
   it("shows the full organization directory only to users with unscoped access", () => {
     const directory = navigationGroups
       .flatMap((group) => group.items)
@@ -35,11 +52,51 @@ describe("workspace navigation", () => {
       )
     ).toBe(true)
   })
-  it("groups owner organizations under People and only shows them to profile readers", () => {
-    expect(primaryItems).not.toContain(myOrganizationsItem)
+  it("groups personal activities separately from directories and preserves access checks", () => {
+    const personal = navigationGroups.find(
+      (group) => group.id === "my-activities"
+    )!
+    const people = navigationGroups.find((group) => group.id === "people")!
+    const events = navigationGroups.find((group) => group.id === "events")!
+    expect(personal.items.map((item) => item.href)).toEqual([
+      "/dashboard/my-organizations",
+      "/dashboard/my-coordinator-applications",
+      "/dashboard/my-skills-achievements",
+      "/dashboard/my-participation",
+    ])
+    for (const item of personal.items) {
+      expect(
+        primaryItems.some((candidate) => candidate.href === item.href)
+      ).toBe(false)
+      expect(
+        people.items.some((candidate) => candidate.href === item.href)
+      ).toBe(false)
+      expect(
+        events.items.some((candidate) => candidate.href === item.href)
+      ).toBe(false)
+      expect(navigationItemActive(item.href, item)).toBe(true)
+      expect(
+        personalItems.some((candidate) => candidate.href === item.href)
+      ).toBe(false)
+    }
+    expect(navigationItemVisible(personal.items[2], new Set(), false)).toBe(
+      false
+    )
     expect(
-      navigationGroups.find((group) => group.id === "people")?.items
-    ).toContain(myOrganizationsItem)
+      navigationItemVisible(personal.items[2], new Set(["profile.read"]), false)
+    ).toBe(true)
+    expect(navigationItemVisible(personal.items[3], new Set(), false)).toBe(
+      false
+    )
+    expect(
+      navigationItemVisible(
+        personal.items[3],
+        new Set(["activities.read"]),
+        false
+      )
+    ).toBe(true)
+    expect(primaryItems).not.toContain(myOrganizationsItem)
+    expect(personal.items).toContain(myOrganizationsItem)
     expect(
       navigationItemVisible(
         myOrganizationsItem,

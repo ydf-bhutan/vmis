@@ -1,4 +1,6 @@
-import { PublicProfileEditorPage } from "@/features/public-coordinators/pages/profile-editor-page"
+import { redirect } from "next/navigation"
+import { publicCoordinatorProfileBase } from "@/features/public-coordinators/lib/routes"
+
 export default async function Page({
   params,
   searchParams,
@@ -6,7 +8,7 @@ export default async function Page({
   params: Promise<{ id: string }>
   searchParams: Promise<{ preview?: string }>
 }) {
-  const { id } = await params
-  const query = await searchParams
-  return <PublicProfileEditorPage id={id} preview={query.preview === "1"} />
+  const [{ id }, query] = await Promise.all([params, searchParams])
+  const suffix = query.preview === "1" ? "?preview=1" : ""
+  redirect(`${publicCoordinatorProfileBase}/${encodeURIComponent(id)}${suffix}`)
 }

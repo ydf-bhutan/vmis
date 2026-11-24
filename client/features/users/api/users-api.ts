@@ -9,6 +9,27 @@ import type {
   UpdateApiUserInput,
 } from "@/features/users/types/managed-user"
 
+type UserOption = { id: string; name: string; avatar_file_id?: string | null }
+
+export function getUserOptions(
+  search: string,
+  page: number,
+  signal?: AbortSignal,
+  { activeOnly = false, includeAvatar = false } = {}
+) {
+  const params = new URLSearchParams({
+    search: search.trim(),
+    page: String(page),
+    page_size: "20",
+  })
+  if (activeOnly) params.set("status", "ACTIVE")
+  if (includeAvatar) params.set("include_avatar", "true")
+  return authenticatedApiRequest<PaginatedApiResponse<UserOption>>(
+    `/api/v1/lookups/users?${params}`,
+    { signal }
+  )
+}
+
 function formatTimestamp(value: string | null): string {
   if (!value) return "Never"
   const date = new Date(value)

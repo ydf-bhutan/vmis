@@ -235,13 +235,13 @@ function PercentageBars({
   title: string
   data: { label: string; value: number }[]
 }) {
-  if (!data.length) return null
+  if (!data.some((item) => item.value > 0)) return <EmptyChart title={title} />
   return (
     <Shell title={title}>
       <ChartContainer
         config={config}
         className="w-full"
-        style={{ height: Math.max(256, data.length * 32) }}
+        style={{ height: Math.max(180, data.length * 36) }}
       >
         <BarChart data={data} layout="vertical" margin={{ left: 16 }}>
           <CartesianGrid horizontal={false} />
@@ -270,7 +270,8 @@ function AchievementTrend({
 }: {
   data: ReportsOverview["verified_achievement_trends"]
 }) {
-  if (!data.length) return null
+  if (!data.some((item) => item.skills > 0 || item.achievements > 0))
+    return <EmptyChart title="Verified skills and achievements over time" />
   return (
     <Shell title="Verified skills and achievements over time">
       <ChartContainer config={config} className="h-64 w-full">
@@ -279,7 +280,7 @@ function AchievementTrend({
           <XAxis dataKey="period" />
           <YAxis allowDecimals={false} />
           <ChartTooltip content={<ChartTooltipContent />} />
-          <Legend />
+          <Legend formatter={(value) => config[value]?.label ?? value} />
           <Line
             dataKey="skills"
             stroke="var(--color-skills)"
@@ -306,12 +307,22 @@ function Shell({
   children: React.ReactNode
 }) {
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
+  )
+}
+
+function EmptyChart({ title }: { title: string }) {
+  return (
+    <Shell title={title}>
+      <div className="flex min-h-44 items-center justify-center rounded-lg bg-muted/30 p-4 text-center text-sm text-muted-foreground">
+        No values above zero for this period.
+      </div>
+    </Shell>
   )
 }
 function Trend({
@@ -323,7 +334,8 @@ function Trend({
   data: ReportsOverview["trends"]
   lines: ("registrations" | "participation" | "events")[]
 }) {
-  if (!data.some((row) => lines.some((key) => row[key] > 0))) return null
+  if (!data.some((row) => lines.some((key) => row[key] > 0)))
+    return <EmptyChart title={title} />
   return (
     <Shell title={title}>
       <ChartContainer config={config} className="h-64 w-full">
@@ -332,7 +344,7 @@ function Trend({
           <XAxis dataKey="period" />
           <YAxis allowDecimals={false} />
           <ChartTooltip content={<ChartTooltipContent />} />
-          <Legend />
+          <Legend formatter={(value) => config[value]?.label ?? value} />
           {lines.map((key) => (
             <Line
               key={key}
@@ -356,7 +368,8 @@ function TimeBars({
   data: ReportsOverview["trends"]
   keys: ("registrations" | "participation" | "events")[]
 }) {
-  if (!data.some((row) => keys.some((key) => row[key] > 0))) return null
+  if (!data.some((row) => keys.some((key) => row[key] > 0)))
+    return <EmptyChart title={title} />
   return (
     <Shell title={title}>
       <ChartContainer config={config} className="h-64 w-full">
@@ -365,7 +378,7 @@ function TimeBars({
           <XAxis dataKey="period" />
           <YAxis allowDecimals={false} />
           <ChartTooltip content={<ChartTooltipContent />} />
-          <Legend />
+          <Legend formatter={(value) => config[value]?.label ?? value} />
           {keys.map((key) => (
             <Bar
               key={key}
@@ -386,13 +399,13 @@ function HorizontalBars({
   title: string
   data: { label: string; value: number }[]
 }) {
-  if (!data.length) return null
+  if (!data.some((item) => item.value > 0)) return <EmptyChart title={title} />
   return (
     <Shell title={title}>
       <ChartContainer
         config={config}
         className="w-full"
-        style={{ height: Math.max(256, data.length * 32) }}
+        style={{ height: Math.max(180, data.length * 36) }}
       >
         <BarChart data={data} layout="vertical" margin={{ left: 16 }}>
           <CartesianGrid horizontal={false} />

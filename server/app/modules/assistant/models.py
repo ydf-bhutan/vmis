@@ -6,13 +6,60 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     LargeBinary,
     String,
+    Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+
+
+class AssistantConversation(Base):
+    __tablename__ = "assistant_conversations"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    title: Mapped[str] = mapped_column(String(120))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_turn: Mapped[int] = mapped_column(default=0)
+    active_turn_id: Mapped[uuid.UUID | None]
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    summary: Mapped[str | None] = mapped_column(Text)
+    summarized_through: Mapped[int] = mapped_column(default=0)
+
+    __table_args__ = (
+        Index(
+            "ix_assistant_conversations_owner_updated", "owner_id", "updated_at", "id"
+        ),
+    )
+
+
+class AssistantConversationTurn(Base):
+    __tablename__ = "assistant_conversation_turns"
+
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assistant_conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    position: Mapped[int]
+    prompt: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[dict | None] = mapped_column(JSON)
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("assistant_name_proposals.id", ondelete="SET NULL"), index=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "conversation_id", "position", name="uq_assistant_turn_position"
+        ),
+    )
 
 
 class AssistantSettings(Base):
@@ -52,6 +99,7 @@ class AssistantChatRateLimit(Base):
     __table_args__ = (
         CheckConstraint("request_count > 0", name="ck_assistant_chat_rate_count"),
     )
+
 
 class AssistantCredential(Base):
     __tablename__ = "assistant_credentials"

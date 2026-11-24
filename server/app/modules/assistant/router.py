@@ -1,33 +1,26 @@
 import uuid
-from typing import cast
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
-from sqlalchemy import case, func, or_, text
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db, get_session_factory
-from app.modules.assistant.credentials import decrypt_key
-from app.modules.assistant.models import (
-    AssistantChatRateLimit,
-    AssistantCredential,
-    AssistantSettings,
-)
-from app.modules.assistant.providers import (
-    ProviderError,
-    resolve_provider,
-)
 from app.modules.assistant.schemas import (
     AssistantSettingsRead,
     AssistantSettingsUpdate,
     ChatRequest,
-    Provider,
+    ConversationPage,
+    PersistentChatRequest,
+    TurnPage,
 )
+from app.modules.assistant.services import conversations, user_tools
 from app.modules.assistant.services import settings as settings_service
-from app.modules.assistant.services import user_tools
+from app.modules.assistant.services.provider_access import (
+    active_provider,
+    consume_request,
+)
 from app.modules.assistant.services.streaming import stream_events
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -95,58 +88,15 @@ def _bearer_credentials(request: Request) -> HTTPAuthorizationCredentials:
 
 
 @router.post("/assistant/chat/stream", dependencies=[Depends(_bearer_credentials)])
-async def chat(request: Request, data: ChatRequest):
+async def chat(request: Request, data: ChatRequest | PersistentChatRequest):
     # Close the authentication/settings session before opening a long-lived stream.
     credentials = _bearer_credentials(request)
     settings = get_settings()
     async with get_session_factory()() as db:
         user = await get_current_user(credentials, db, settings)
         user_id = user.id
-        row = await db.get(AssistantSettings, 1)
-        if not row or not row.enabled:
-            raise HTTPException(
-                503, "Vimo is not configured. Contact an administrator."
-            )
-        try:
-            credential = await db.get(AssistantCredential, row.provider)
-            saved_key = (
-                decrypt_key(settings, row.provider, credential.ciphertext)
-                if credential
-                else None
-            )
-            config = resolve_provider(
-                settings, cast(Provider, row.provider), row.model, saved_key
-            )
-            settings_version = row.version
-        except ProviderError as exc:
-            raise HTTPException(503, str(exc)) from None
-        expired = AssistantChatRateLimit.window_started_at <= func.now() - text(
-            "INTERVAL '1 minute'"
-        )
-        allowed = await db.scalar(
-            insert(AssistantChatRateLimit)
-            .values(user_id=user_id, window_started_at=func.now(), request_count=1)
-            .on_conflict_do_update(
-                index_elements=[AssistantChatRateLimit.user_id],
-                set_={
-                    "window_started_at": case(
-                        (expired, func.now()),
-                        else_=AssistantChatRateLimit.window_started_at,
-                    ),
-                    "request_count": case(
-                        (expired, 1), else_=AssistantChatRateLimit.request_count + 1
-                    ),
-                },
-                where=or_(
-                    expired,
-                    AssistantChatRateLimit.request_count
-                    < settings.vimo_chat_requests_per_minute,
-                ),
-            )
-            .returning(AssistantChatRateLimit.request_count)
-        )
-        if allowed is None:
-            raise HTTPException(429, "Too many requests. Please try again shortly.")
+        config, settings_version = await active_provider(db, settings)
+        await consume_request(db, settings, user_id)
         await db.commit()
 
     return StreamingResponse(
@@ -156,3 +106,45 @@ async def chat(request: Request, data: ChatRequest):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/assistant/conversations", response_model=ApiResponse[ConversationPage])
+async def list_conversations(
+    response: Response,
+    limit: int = Query(25, ge=1, le=50),
+    cursor: str | None = Query(None, max_length=160),
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        data=await conversations.list_conversations(db, actor.id, limit, cursor)
+    )
+
+
+@router.get(
+    "/assistant/conversations/{conversation_id}/turns",
+    response_model=ApiResponse[TurnPage],
+)
+async def read_turns(
+    conversation_id: uuid.UUID,
+    response: Response,
+    limit: int = Query(20, ge=1, le=30),
+    before: int | None = Query(None, ge=1, le=2147483647),
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        data=await conversations.read_turns(db, actor, conversation_id, limit, before)
+    )
+
+
+@router.delete("/assistant/conversations/{conversation_id}", status_code=204)
+async def delete_conversation(
+    conversation_id: uuid.UUID,
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await conversations.delete_conversation(db, actor.id, conversation_id)
+    return Response(status_code=204)

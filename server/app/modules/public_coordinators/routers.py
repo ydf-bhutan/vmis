@@ -30,6 +30,7 @@ from .policy import MANAGE, READ
 from .schemas import (
     ContentInput,
     ProfileRead,
+    ProfileSummaryRead,
     PublicProfileRead,
     ReviewInput,
     ReviewStatus,
@@ -70,16 +71,18 @@ async def directory(
         select(Profile, Revision)
         .join(User, User.id == Profile.user_id)
         .join(Revision, Revision.id == Profile.published_revision_id)
-        .where(Profile.user_id.in_(user_ids), repo.eligible(), repo.published())
+        .where(Profile.user_id.in_(user_ids), repo.eligible(), repo.publicly_listed())
     )
     publications = {
         profile.user_id: (profile, revision) for profile, revision in published_rows
     }
     return {
         "data": [
-            service.public_read(user, *publications[user.id], assignments[user.id])
+            service.public_read(name, *publications[user.id], assignments[user.id])
             for user in users
-            if user.id in publications and assignments[user.id]
+            if user.id in publications
+            and assignments[user.id]
+            and (name := service.display_name(user))
         ],
         "meta": meta,
     }
@@ -92,7 +95,7 @@ async def options(response: Response, db: AsyncSession = Depends(get_db)):
         await db.scalars(
             select(User.id)
             .join(Profile, Profile.user_id == User.id)
-            .where(repo.eligible(), repo.published())
+            .where(repo.eligible(), repo.publicly_listed())
         )
     )
     areas, organizations = set(), set()
@@ -108,7 +111,8 @@ async def options(response: Response, db: AsyncSession = Depends(get_db)):
 
 
 @router.get(
-    "/admin/public-coordinators", response_model=PaginatedApiResponse[ProfileRead]
+    "/admin/public-coordinators",
+    response_model=PaginatedApiResponse[ProfileSummaryRead],
 )
 async def admin_list(
     response: Response,
@@ -129,13 +133,7 @@ async def admin_list(
         review_status=review_status,
         kind=kind,
     )
-    return {
-        "data": [
-            await service.detail(db, actor, user.id, admin=True, history=False)
-            for user in users
-        ],
-        "meta": meta,
-    }
+    return {"data": await service.summaries(db, users), "meta": meta}
 
 
 @router.get("/me/public-coordinator-eligibility")
@@ -261,36 +259,43 @@ async def admin_action(
 async def public_portrait(
     profile_id: uuid.UUID,
     response: Response,
+    revision: int | None = Query(None, ge=1),
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
 ):
     no_store(response)
     async with mutation(db):
         # Publication/eligibility are checked again for the image, never just for the JSON.
-        user = await db.scalar(
-            select(User)
-            .outerjoin(Profile, Profile.user_id == User.id)
-            .where(Profile.public_id == profile_id, repo.eligible(), repo.published())
-            .with_for_update(of=User)
+        public_user = (
+            select(User.id)
+            .join(Profile, Profile.user_id == User.id)
+            .where(
+                Profile.public_id == profile_id, repo.eligible(), repo.publicly_listed()
+            )
         )
-        if user is None:
+        user_id = await db.scalar(public_user.with_for_update(of=User))
+        if user_id is None or await db.scalar(public_user) is None:
             raise HTTPException(404, "Public portrait not found")
-        profile = await db.get(Profile, user.id)
+        profile = await db.get(Profile, user_id)
         if profile is None or profile.published_revision_id is None:
             raise HTTPException(404, "Public portrait not found")
-        revision = await db.get(Revision, profile.published_revision_id)
-        if revision is None or revision.portrait_file_id is None:
+        published = await db.get(Revision, profile.published_revision_id)
+        if (
+            published is None
+            or published.portrait_file_id is None
+            or (revision is not None and published.number != revision)
+        ):
             raise HTTPException(404, "Public portrait not found")
 
         async def authorized(file):
             return (
-                file.id == revision.portrait_file_id
+                file.id == published.portrait_file_id
                 and file.purpose == "COORDINATOR_PUBLIC_PORTRAIT"
                 and file.deleted_at is None
             )
 
         download = await files.create_domain_download_url(
-            revision.portrait_file_id, actor=None, authorize=authorized, preview=True
+            published.portrait_file_id, actor=None, authorize=authorized, preview=True
         )
     return ApiResponse(
         data={"download_url": download.download_url, "expires_at": download.expires_at}

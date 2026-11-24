@@ -9,6 +9,15 @@ import { NotificationBell } from "@/features/notifications/components/notificati
 import { AssistantLauncher } from "@/features/assistant/components/assistant-launcher"
 import { AssistantSessionProvider } from "@/features/assistant/components/assistant-session"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import {
+  publicCoordinatorDirectoryRoute,
+  publicCoordinatorProfileBase,
+} from "@/features/public-coordinators/lib/routes"
+import {
+  shortlistDetailBase,
+  shortlistListRoute,
+  shortlistWorkspace,
+} from "@/features/volunteer-shortlisting/lib/routes"
 
 import { AppSidebar } from "@/features/dashboard/components/app-sidebar"
 import { NavigationSearch, NavigationSearchProvider } from "./navigation-search"
@@ -45,6 +54,7 @@ import {
 type DashboardPage = {
   route: string
   title: string
+  href?: string
   add?: string
   edit?: string
   details?: string
@@ -53,8 +63,17 @@ type DashboardPage = {
 
 const dashboardPages: DashboardPage[] = [
   {
-    route: "/dashboard/volunteer-shortlisting",
-    title: "Volunteer Shortlisting",
+    route: shortlistWorkspace("coordinator").detailBase,
+    href: shortlistWorkspace("coordinator").listRoute,
+    title: "Coordinator shortlists",
+    add: "Create shortlist",
+    details: "Shortlist",
+    edit: "Edit shortlist",
+  },
+  {
+    route: shortlistDetailBase,
+    href: shortlistListRoute,
+    title: "Shortlists",
     add: "Create shortlist",
     details: "Shortlist",
     edit: "Edit shortlist",
@@ -62,8 +81,9 @@ const dashboardPages: DashboardPage[] = [
   { route: "/dashboard/assistant-settings", title: "Vimo Settings" },
   { route: "/dashboard/feedback", title: "Feedback" },
   {
-    route: "/dashboard/public-coordinators",
-    title: "Public Coordinator Directory",
+    route: publicCoordinatorProfileBase,
+    href: publicCoordinatorDirectoryRoute,
+    title: "Public directory",
     details: "Public profile",
   },
   {
@@ -360,9 +380,9 @@ function DashboardHeader() {
           className="-ml-1 shrink-0"
         />
 
-        <Separator orientation="vertical" className="h-5 shrink-0" />
+        <Separator orientation="vertical" className="h-4 shrink-0 my-auto" />
 
-        <CatalogNavigation>
+        <CatalogNavigation nestedContext={isNested ? nestedTitle : undefined}>
           <Breadcrumb className="min-w-0 flex-1">
             <BreadcrumbList className="flex-nowrap gap-2 sm:gap-3">
               {isAnnouncementView ? (
@@ -381,7 +401,7 @@ function DashboardHeader() {
               <BreadcrumbItem className="min-w-0">
                 {isNested && page ? (
                   <BreadcrumbLink
-                    render={<Link href={page.route} />}
+                    render={<Link href={page.href ?? page.route} />}
                     className="truncate"
                   >
                     {sectionTitle}
@@ -445,7 +465,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AssistantSessionProvider key={user?.id ?? "signed-out"}>
+    <AssistantSessionProvider key={user?.id ?? "signed-out"} ownerId={user?.id}>
       <SidebarProvider defaultOpen>
         <NavigationSearchProvider>
           <Dialog

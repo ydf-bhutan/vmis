@@ -26,7 +26,7 @@ async def pending_account(client, db):
     email = f"otp-{uuid.uuid4().hex}@example.com"
     credentials = {"email": email, "password": PASSWORD}
     created = await client.post(
-        "/api/v1/volunteers/register",
+        "/api/v1/auth/register",
         json={**credentials, "first_name": "OTP volunteer"},
     )
     assert created.status_code == 201

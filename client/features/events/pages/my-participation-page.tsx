@@ -1,5 +1,7 @@
 "use client"
 
+import { EventBannerBackground } from "@/features/events/components/event-banner-background"
+
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -514,16 +516,9 @@ function MyParticipationContent() {
                       aria-label={
                         bannerUrl ? `${event.event_title} banner` : undefined
                       }
-                      className={`absolute inset-0 ${bannerUrl ? "bg-cover bg-center" : "bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200"}`}
-                      style={
-                        bannerUrl
-                          ? {
-                              backgroundImage: `linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.35)), url("${bannerUrl}")`,
-                            }
-                          : undefined
-                      }
+                      className="absolute inset-0"
                     >
-                      <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-r from-orange-600/70 via-orange-400/25 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]" />
+                      <EventBannerBackground imageUrl={bannerUrl} />
                     </div>
                     <div className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm">
                       <span className="text-[10px] leading-none font-semibold uppercase">

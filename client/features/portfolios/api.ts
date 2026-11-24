@@ -57,11 +57,20 @@ export async function saveProfileDraft(input: SetupDraftInput) {
     )
   ).data
 }
-export async function finishProfileDraft(version: number) {
+export async function finishProfileDraft(
+  version: number,
+  joinVolunteer = false
+) {
   return (
     await authenticatedApiRequest<ApiResponse<Portfolio>>(
       "/api/v1/me/portfolio/draft/finish",
-      { method: "POST", body: JSON.stringify({ version }) }
+      {
+        method: "POST",
+        body: JSON.stringify({
+          version,
+          ...(joinVolunteer && { join_volunteer: true }),
+        }),
+      }
     )
   ).data
 }
@@ -130,7 +139,7 @@ export async function saveProfileOrganization(
   ).data
 }
 export function updatePortfolioParticipation(
-  input: Partial<Omit<ProgrammeProfile, "qualification" | "volunteer_term">>
+  input: Partial<Omit<ProgrammeProfile, "qualification">>
 ) {
   return authenticatedApiRequest("/api/v1/me/portfolio/participation", {
     method: "PATCH",

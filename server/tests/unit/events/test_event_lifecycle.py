@@ -80,7 +80,7 @@ async def test_submit_draft_respects_publication_policy(
     monkeypatch.setattr(
         service,
         "get_submission_policy",
-        AsyncMock(return_value=SimpleNamespace(submission_mode=mode)),
+        AsyncMock(return_value=service.EventSubmissionPolicy(submission_mode=mode)),
     )
 
     assert await service.publish_event(db, event_id, actor_id) is event
@@ -109,9 +109,16 @@ async def test_rejected_event_is_hidden_from_nonowner_before_permission_check(co
     [("APPROVE", "OPEN"), ("REJECT", "REJECTED")],
 )
 async def test_review_records_decision_and_resolves_latest_request(
-    context, decision, status
+    context, monkeypatch, decision, status
 ):
     db, event, event_id, actor_id, _, _ = context
+    monkeypatch.setattr(
+        service,
+        "get_submission_policy",
+        AsyncMock(
+            return_value=service.EventSubmissionPolicy(submission_mode="DIRECT_PUBLISH")
+        ),
+    )
     older = SimpleNamespace(
         request_type="PUBLICATION",
         status="PENDING",

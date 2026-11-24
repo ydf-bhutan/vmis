@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.modules.auth.routers.turnstile import require_turnstile
 from app.modules.auth.schemas import (
     CurrentUserRead,
     LoginRequest,
@@ -93,7 +94,11 @@ def verify_cookie_request_origin(request: Request, settings: Settings) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Invalid request origin")
 
 
-@router.post("/login", response_model=ApiResponse[TokenData])
+@router.post(
+    "/login",
+    response_model=ApiResponse[TokenData],
+    dependencies=[Depends(require_turnstile("login"))],
+)
 async def login_endpoint(
     data: LoginRequest,
     response: Response,

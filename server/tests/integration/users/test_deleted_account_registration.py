@@ -21,13 +21,10 @@ from tests.support.deletion import credentials, remove
 pytestmark = flows.pytestmark
 
 
-@pytest.mark.parametrize(
-    "endpoint,role",
-    [("/volunteers/register", "VOLUNTEER"), ("/auth/register", "APPLICANT")],
-)
 async def test_deleted_user_registers_again_without_inheriting_history_or_credentials(
-    deletion, endpoint, role
+    deletion,
 ):
+    endpoint = "/auth/register"
     w = deletion
     db = w["db"]
     original_id = w["users"]["volunteer"]
@@ -60,7 +57,8 @@ async def test_deleted_user_registers_again_without_inheriting_history_or_creden
         await db.scalars(
             select(Role.code).join(UserRole).where(UserRole.user_id == new_id)
         )
-    ) == {role}
+    ) == {"USER"}
+    assert new_user.volunteer_enrolled_at is None
     assert not await db.scalar(
         select(OrganizationMembership.id).where(
             OrganizationMembership.user_id == new_id
@@ -159,7 +157,7 @@ async def test_undeleted_accounts_keep_their_identifiers_reserved(
     await flows.call(
         w,
         "POST",
-        "/volunteers/register",
+        "/auth/register",
         {
             "email": user.email,
             "username": user.username,
@@ -183,7 +181,7 @@ async def test_database_rejects_case_insensitive_live_duplicates_after_reuse(
     await flows.call(
         w,
         "POST",
-        "/volunteers/register",
+        "/auth/register",
         {
             "email": email,
             "username": username,

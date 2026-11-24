@@ -10,7 +10,7 @@ permissions and the geography `locations.read_inactive` guard are unchanged.
 | Admin Qualifications                                                          | `sort_order=asc` or `desc`; defaults to ascending name                                                                              |
 | Admin Countries and location-area table                                       | `sort=name` or `sort=-name`                                                                                                         |
 | Admin Location Types                                                          | optional `sort=name` or `sort=-name`; omission retains level / display order / name hierarchy                                       |
-| Organization Types, Resource Categories, Volunteer Terms                      | Existing full-reference-list consumers sort before client pagination; Organization Types also supports its existing sequence number |
+| Organization Types and Resource Categories                      | Existing full-reference-list consumers sort before client pagination; Organization Types also supports its existing sequence number |
 
 `GET /api/v1/admin/qualifications` accepts the new optional `sort_order` query
 parameter. `GET /api/v1/admin/locations/types` accepts the new optional `sort`

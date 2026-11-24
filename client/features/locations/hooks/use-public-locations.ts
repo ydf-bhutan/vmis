@@ -19,11 +19,12 @@ export const useCountries = (
     queryKey: [...keys.publicCountries, "list", params],
     queryFn: ({ signal }) => api.getCountries(params, signal),
   })
-export const useCountryOptions = (structuredOnly = false) =>
+export const useCountryOptions = (structuredOnly = false, enabled = true) =>
   useQuery({
     queryKey: keys.countryOptions(structuredOnly),
     queryFn: ({ signal }) => api.getCountryOptions(structuredOnly, signal),
     staleTime: 300_000,
+    enabled,
   })
 export const useCountry = (id: string) =>
   useQuery({

@@ -16,6 +16,7 @@ from app.modules.onboarding.services.common import (
     mutation,
     now,
     require_comment,
+    require_submission_owner,
     transition,
 )
 from app.modules.organizations import repositories as repo
@@ -76,6 +77,9 @@ async def review_scope(
     permission: str,
 ) -> None:
     actor.require(permission)
+    await require_submission_owner(
+        db, row.applicant_user_id, "Organization / Institution request"
+    )
     if (
         permission.endswith(("read_all", "read_scoped"))
     ) and "organizations.requests.read_all" in actor.permissions:

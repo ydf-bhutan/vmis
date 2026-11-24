@@ -6,9 +6,17 @@ const rows = [
     username: "a",
     name: "A",
     location: null,
+    verified_participation_hours: null,
     shortlisted: false,
   },
-  { user_id: "b", username: "b", name: "B", location: null, shortlisted: true },
+  {
+    user_id: "b",
+    username: "b",
+    name: "B",
+    location: null,
+    shortlisted: true,
+    verified_participation_hours: null,
+  },
 ]
 describe("shortlist page selection", () => {
   it("separates additions from existing members", () => {

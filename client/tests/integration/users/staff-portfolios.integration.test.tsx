@@ -58,7 +58,6 @@ const portfolio = {
   participation: {
     qualification: "Degree",
     education_details: null,
-    volunteer_term: null,
   },
   country: null,
   location_path: [],
@@ -108,6 +107,12 @@ beforeEach(() => {
   failPortfolio = false
   avatarRequests = []
   server.use(
+    http.get(`${origin}/locations/countries`, () =>
+      HttpResponse.json({
+        data: [{ id: "bhutan", name: "Bhutan", iso2: "BT" }],
+        meta: { ...paged.meta, total_items: 1 },
+      })
+    ),
     http.get(`${origin}/auth/me`, () =>
       HttpResponse.json({ data: { id: "viewer", permissions } })
     ),
@@ -155,6 +160,61 @@ beforeEach(() => {
 })
 
 describe("Staff portfolio pages", () => {
+  it("shows the service summary first and distinguishes participation from coordinator contributions", async () => {
+    navigation.pathname = "/dashboard/volunteers/person"
+    permissions = ["volunteers.read_scoped", "hours.read", "events.read"]
+    server.use(
+      http.get(`${origin}/admin/:kind/:id/portfolio`, () =>
+        HttpResponse.json({
+          data: {
+            ...portfolio,
+            volunteer_hours: {
+              verified: 2,
+              pending: 1,
+              coordinator: 3,
+              combined: 4,
+            },
+          },
+        })
+      ),
+      http.get(`${origin}/admin/:kind/:id/event-experience`, ({ request }) => {
+        const kind = new URL(request.url).searchParams.get("kind")
+        return HttpResponse.json({
+          ...paged,
+          data: [
+            {
+              event_id: "event",
+              title: "Community event",
+              start_at: "2026-11-01T04:00:00Z",
+              timezone_name: "Asia/Thimphu",
+              event_status: "COMPLETED",
+              registration_status: "REGISTERED",
+              attendance_status: "PRESENT",
+              attendance_review_required: false,
+              hours_status: "VERIFIED",
+              contribution_status: kind === "coordinated" ? "PENDING" : null,
+              verified_hours: kind === "coordinated" ? null : "2",
+            },
+          ],
+        })
+      })
+    )
+    renderWithProviders(<VolunteersPage />)
+    expect(
+      await screen.findByRole("heading", { name: "Service hours" })
+    ).toBeVisible()
+    expect(
+      await screen.findByRole("link", { name: /Community event/ })
+    ).toBeVisible()
+    expect(screen.getByText("Attended")).toBeVisible()
+    await userEvent.click(screen.getByRole("tab", { name: "Coordinated" }))
+    expect(await screen.findByText("Pending")).toBeVisible()
+    expect(
+      screen.getByText(
+        "Shows events you manage. Other event experience may not be visible."
+      )
+    ).toBeVisible()
+  })
   it("shows an Organization / Institution coordinator and retains the end-assignment confirmation", async () => {
     permissions = [
       "coordinators.assignments.read",

@@ -124,16 +124,12 @@ class VolunteerProfileUpdate(PatchInput):
         {
             "education_details",
             "motivation",
-            "volunteer_term",
-            "volunteer_term_id",
             "qualification_id",
         }
     )
     qualification_id: uuid.UUID | None = None
     education_details: str | None = Field(None, max_length=2000)
     motivation: str | None = Field(None, max_length=2000)
-    volunteer_term: str | None = Field(None, min_length=1, max_length=150)
-    volunteer_term_id: uuid.UUID | None = None
 
 
 class VolunteerProfileResponse(Read):
@@ -143,8 +139,6 @@ class VolunteerProfileResponse(Read):
     skills: list[str]
     education_details: str | None
     motivation: str | None
-    volunteer_term: str | None
-    volunteer_term_id: uuid.UUID | None
 
 
 class ConsentCreate(Input):

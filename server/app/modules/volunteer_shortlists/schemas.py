@@ -1,7 +1,12 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+ShortlistKind = Literal["volunteer", "coordinator"]
+AssignmentType = Literal["ORGANIZATION", "ADMINISTRATIVE_AREA"]
 
 
 class ShortlistCreate(BaseModel):
@@ -45,3 +50,5 @@ class CandidateRead(BaseModel):
     name: str
     location: str | None
     shortlisted: bool
+    verified_participation_hours: Decimal | None = None
+    verified_coordinator_hours: Decimal | None = None

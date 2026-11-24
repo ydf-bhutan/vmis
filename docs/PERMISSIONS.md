@@ -28,13 +28,15 @@ Resource and announcement readers can access published records addressed to them
 
 The review made coarse permissions explicit on 92 actor-based endpoint functions while retaining the existing service checks. Role creation now requires both `roles.create` and `permissions.update`, matching its ability to assign permissions. Inactive/retired permission IDs are rejected by role writes and excluded from effective grants/catalog choices. API metadata is consistent before and after database backfill.
 
-`GET /api/v1/lookups/roles` requires `roles.assign`, returns only active role IDs/names, and restricts administrative-area coordinators to Volunteer/Applicant roles using their live assignment. User forms use public qualification, volunteer-term and organization references instead of unrelated catalog administration APIs. `GET /api/v1/events/options` accepts any of `events.read`, `events.create`, `events.update` and returns only active reference IDs/names. Event editing therefore does not require catalog-management rights. Each reference family is bounded to 1,000; larger catalogs return a clear conflict rather than silent truncation.
+`GET /api/v1/lookups/roles` requires `roles.assign`, returns only active role IDs/names, and restricts administrative-area coordinators to Volunteer/Applicant roles using their live assignment. User forms use public qualification and organization references instead of unrelated catalog administration APIs. `GET /api/v1/events/options` accepts any of `events.read`, `events.create`, `events.update` and returns only active reference IDs/names. Event editing therefore does not require catalog-management rights. Each reference family is bounded to 1,000; larger catalogs return a clear conflict rather than silent truncation.
 
 ## Frontend protection
 
 The dashboard shell checks the [route policy](../client/features/permissions/lib/route-access.ts) before mounting private feature children. Direct editor URLs are gated as well as sidebar entries. Unknown sections fail closed, and a coverage test requires every dashboard page to have a policy. Authentication-only pages remain behind the existing AuthGate.
 
 Read-only user readers see account information without mounting edit forms or private edit lookups. User creation/editing checks role-assignment prerequisites; activation and deactivation controls require their respective rights. The client uses the corresponding POST activation endpoint, rather than a combined status API requiring both. Role readers do not call the permission-administration API unless granted access. Role edit/delete/status controls, announcement publishing/uploads, resource archiving/uploads, volunteer registration/withdrawal/feedback and event participant tabs follow their action permissions. Existing domain components retain their permission and workflow checks.
+
+Picker lookups support search and bounded pagination. `GET /api/v1/lookups/users` requires `users.read` and applies the same live administrative-area scope as the user directory. It returns IDs and display names, with avatar file IDs available on request. Public `GET /api/v1/organizations/options` lists active Organizations / Institutions of active types, and `GET /api/v1/admin/organizations/options` follows the managed directory's `organizations.read` or `organizations.read_scoped` access and assignment scope. Both organization lookups return IDs, names, and logo file IDs.
 
 Permission revalidation errors fail closed even when old grants are cached. Role changes invalidate the current identity. Login/logout cancel queries and clear all private query families. Session revision checks prevent delayed refresh responses from restoring an old account or clearing a new identity. Backend checks remain authoritative; frontend gates are presentation controls.
 
@@ -125,9 +127,6 @@ Migration data-update behavior is tested against an isolated in-memory SQLite sc
 | Skills | Delete skills | Permanently delete unused skills. | `skills.delete` |
 | Skills | Manage skills | View, add, edit, activate and deactivate skills. Deletion is separate. | `skills.read`, `skills.create`, `skills.update`, `skills.deactivate` |
 | Skills | View skills | View and search skills. | `skills.read` |
-| Volunteer terms | Delete volunteer terms | Delete unused volunteer terms. | `volunteer_terms.delete` |
-| Volunteer terms | Manage volunteer terms | View, add, edit, activate and deactivate volunteer terms. Deletion is separate. | `volunteer_terms.read`, `volunteer_terms.create`, `volunteer_terms.update`, `volunteer_terms.deactivate` |
-| Volunteer terms | View volunteer terms | View and search volunteer terms. | `volunteer_terms.read` |
 | Announcements | Manage announcement drafts | View management history and create or edit announcement drafts and attachments. Publishing is separate. | `announcements.read`, `announcements.create`, `announcements.update` |
 | Announcements | Publish announcements | Publish, schedule, reschedule, or cancel announcements. | `announcements.publish`, `announcements.archive` |
 | Resource Library | Manage library resources | View all library records, create and edit resources, and archive or restore them. | `resources.read`, `resources.create`, `resources.update`, `resources.archive` |

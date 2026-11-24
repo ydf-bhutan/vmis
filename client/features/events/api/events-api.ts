@@ -1,3 +1,5 @@
+import { getPublicOrganizationOptions } from "@/features/organizations/api/organizations-api"
+import { getUserOptions } from "@/features/users/api/users-api"
 import {
   authenticatedApiBlobRequest,
   authenticatedApiRequest,
@@ -20,7 +22,11 @@ export type EventApprovalStatus =
 export type EventParticipationFormat = "IN_PERSON" | "VIRTUAL" | "HYBRID"
 
 export type EventCatalogItem = { id: string; name: string }
-export type EventAudienceTarget = { id: string; name: string }
+export type EventAudienceTarget = {
+  id: string
+  name: string
+  logo_file_id?: string | null
+}
 export type EventAttachment = {
   id: string
   original_filename: string
@@ -81,6 +87,7 @@ export type EventRecord = {
   allowance_amount: number | string | null
   allowance_payment_basis: "FIXED_AMOUNT" | "PER_DAY" | "PER_HOUR" | null
   visibility_scope: "ALL_VOLUNTEERS" | "RESTRICTED"
+  audience_users?: EventAudienceTarget[]
   audience_organizations: EventAudienceTarget[]
   audience_dzongkhags: EventAudienceTarget[]
   status: EventStatus
@@ -152,6 +159,7 @@ export type EventInput = {
   allowance_amount: number | null
   allowance_payment_basis: "FIXED_AMOUNT" | "PER_DAY" | "PER_HOUR" | null
   visibility_scope: "ALL_VOLUNTEERS" | "RESTRICTED"
+  audience_user_ids?: string[]
   organization_ids: string[]
   dzongkhag_ids: string[]
   skill_ids: string[]
@@ -191,6 +199,9 @@ export type EventSummary = {
 }
 export type EventSubmissionPolicy = {
   submission_mode: "APPROVAL_REQUIRED" | "DIRECT_PUBLISH"
+  restricted: boolean
+  organizations: EventCatalogItem[]
+  dzongkhags: EventCatalogItem[]
 }
 export type EventAttendanceQrCode = {
   payload: string
@@ -396,6 +407,13 @@ export type EventFeedbackFilters = {
   hasComment: boolean
   sortBy: "newest" | "oldest" | "lowest_rating" | "highest_rating"
 }
+export type EventFeedbackView = "summary" | "question" | "individual"
+export type EventFeedbackAnswerFilters = {
+  questionId: string
+  search: string
+  sortBy: "newest" | "oldest"
+}
+type EventFeedbackAnswer = { id: string; answer: string; submitted_at: string }
 export type EventFeedbackRatingSummary = {
   average: number | null
   distribution: number[]
@@ -487,6 +505,13 @@ export const eventKeys = {
   ) => [...eventRootKey, "feedback", id, userId, page, filters] as const,
   feedbackSummary: (id: string, userId: string) =>
     [...eventRootKey, "feedback-summary", id, userId] as const,
+  feedbackAnswers: (
+    id: string,
+    userId: string,
+    page: number,
+    filters: EventFeedbackAnswerFilters
+  ) =>
+    [...eventRootKey, "feedback-answers", id, userId, page, filters] as const,
   myFeedback: (userId: string, page: number) =>
     [...eventRootKey, "my-feedback", userId, page] as const,
   myParticipation: (
@@ -591,21 +616,14 @@ function queryString(filters: EventFilters) {
   return params.toString()
 }
 
-export async function getAudienceOrganizations(
+export const getAudienceOrganizations = getPublicOrganizationOptions
+
+export async function searchAudienceUsers(
   search: string,
-  page: number,
   signal?: AbortSignal
 ) {
-  const params = new URLSearchParams({
-    page: String(page),
-    page_size: "20",
-    include_unlocated: "true",
-  })
-  if (search.trim()) params.set("search", search.trim())
-  return apiRequest<PaginatedApiResponse<EventAudienceTarget>>(
-    `/api/v1/organizations?${params}`,
-    { signal }
-  )
+  const result = await getUserOptions(search, 1, signal, { activeOnly: true })
+  return result.data
 }
 
 export async function getAudienceDzongkhags(
@@ -699,17 +717,23 @@ export async function getEventReports(
     { signal }
   )
 }
+function eventFeedbackFilterParams(filters: EventFeedbackFilters) {
+  const params = new URLSearchParams()
+  if (filters.search.trim()) params.set("search", filters.search.trim())
+  if (filters.rating !== "ALL") params.set("rating", filters.rating)
+  if (filters.hasComment) params.set("has_comment", "true")
+  if (filters.sortBy !== "newest") params.set("sort_by", filters.sortBy)
+  return params
+}
 export async function getEventFeedback(
   id: string,
   page: number,
   filters: EventFeedbackFilters,
   signal?: AbortSignal
 ) {
-  const params = new URLSearchParams({ page: String(page), page_size: "1" })
-  if (filters.search.trim()) params.set("search", filters.search.trim())
-  if (filters.rating !== "ALL") params.set("rating", filters.rating)
-  if (filters.hasComment) params.set("has_comment", "true")
-  if (filters.sortBy !== "newest") params.set("sort_by", filters.sortBy)
+  const params = eventFeedbackFilterParams(filters)
+  params.set("page", String(page))
+  params.set("page_size", "1")
   return authenticatedApiRequest<PaginatedApiResponse<EventFeedbackRecord>>(
     `/api/v1/events/${encodeURIComponent(id)}/feedback?${params.toString()}`,
     { signal }
@@ -724,9 +748,48 @@ export async function getEventFeedbackSummary(
     { signal }
   )
 }
-export async function downloadEventFeedbackCsv(id: string) {
+export async function getEventFeedbackAnswers(
+  id: string,
+  page: number,
+  filters: EventFeedbackAnswerFilters,
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams({
+    question_id: filters.questionId,
+    sort_by: filters.sortBy,
+    page: String(page),
+    page_size: "10",
+  })
+  if (filters.search.trim()) params.set("search", filters.search.trim())
+  return authenticatedApiRequest<PaginatedApiResponse<EventFeedbackAnswer>>(
+    `/api/v1/events/${encodeURIComponent(id)}/feedback/answers?${params}`,
+    { signal }
+  )
+}
+export async function downloadEventFeedback(
+  id: string,
+  format: "csv" | "xlsx",
+  selection:
+    | { view: "individual"; filters: EventFeedbackFilters }
+    | { view: "summary"; search: string }
+    | { view: "question"; filters: EventFeedbackAnswerFilters }
+) {
+  const params =
+    selection.view === "individual"
+      ? eventFeedbackFilterParams(selection.filters)
+      : new URLSearchParams()
+  params.set("format", format)
+  params.set("view", selection.view)
+  if (selection.view === "question") {
+    params.set("question_id", selection.filters.questionId)
+    params.set("sort_by", selection.filters.sortBy)
+    if (selection.filters.search.trim())
+      params.set("search", selection.filters.search.trim())
+  } else if (selection.view === "summary" && selection.search.trim()) {
+    params.set("search", selection.search.trim())
+  }
   return authenticatedApiBlobRequest(
-    `/api/v1/events/${encodeURIComponent(id)}/feedback/export`
+    `/api/v1/events/${encodeURIComponent(id)}/feedback/export?${params}`
   )
 }
 export async function deleteAllEventFeedback(id: string) {
@@ -885,16 +948,18 @@ export async function getVolunteerOpportunities(
   search: string,
   view: VolunteerEventView,
   page: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  participationFormat = "ALL"
 ) {
   const params = new URLSearchParams({
     page: String(page),
     page_size: "12",
   })
   if (search.trim()) params.set("search", search.trim())
+  if (participationFormat !== "ALL")
+    params.set("participation_format", participationFormat)
   const path = view === "SAVED" ? "/saved" : "/opportunities"
-  if (view !== "SAVED")
-    params.set("audience", view === "DESIGNATED" ? "ORGANIZATION" : view)
+  if (view !== "SAVED") params.set("audience", view)
   return authenticatedApiRequest<PaginatedApiResponse<EventOpportunity>>(
     `/api/v1/events${path}?${params}`,
     { signal }

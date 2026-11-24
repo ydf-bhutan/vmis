@@ -13,7 +13,6 @@ class CoordinatorDraftFields(BaseModel):
     """Bounded incomplete form values. Credentials and workflow fields are forbidden."""
 
     model_config = ConfigDict(extra="forbid", str_max_length=4000)
-    legacyOrganizationAddress: str | None = Field(None, max_length=2000, exclude=True)
     firstName: str = Field("", max_length=100)
     middleName: str = Field("", max_length=100)
     lastName: str = Field("", max_length=100)

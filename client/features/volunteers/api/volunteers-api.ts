@@ -8,7 +8,13 @@ import type { Volunteer, VolunteerDetail } from "../types/volunteer"
 import { listQuery, type ConsentMode } from "@/features/management/lib/workflow"
 export const getVolunteers = (
   mode: ConsentMode,
-  filters: PaginationParams & { search?: string; organization_id?: string },
+  filters: PaginationParams & {
+    search?: string
+    organization_id?: string
+    account_status?: string
+    country_id?: string
+    location_id?: string
+  },
   signal?: AbortSignal
 ) =>
   request<PaginatedApiResponse<Volunteer>>(

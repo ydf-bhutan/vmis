@@ -36,7 +36,7 @@ async def _in_scope(db: AsyncSession, report_id: uuid.UUID, scope: ReportScope) 
             SELECT EXISTS (
               SELECT 1 FROM event_reports rep
               JOIN events e ON e.id=rep.event_id
-              JOIN event_dzongkhags ed ON ed.event_id=e.id
+              JOIN event_reporting_dzongkhags ed ON ed.event_id=e.id
               JOIN administrative_area_coordinator_assignments a
                 ON a.administrative_area_id=ed.dzongkhag_id
               WHERE rep.id=:report_id AND a.user_id=:user_id AND a.is_active

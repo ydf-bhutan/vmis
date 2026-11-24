@@ -55,22 +55,25 @@ async def api():
             expire_on_commit=False,
             join_transaction_mode="create_savepoint",
         ) as session:
-            permissions = {}
-            for code, (name, description) in LOCATION_PERMISSIONS.items():
-                permission = await session.scalar(
-                    select(Permission).where(Permission.code == code)
-                )
-                if permission is None:
-                    permission = Permission(
-                        code=code,
-                        name=name,
-                        description=description,
-                        module="locations",
+            grouped = {
+                row.code: row
+                for row in await session.scalars(
+                    select(Permission).where(
+                        Permission.code.in_({"catalogs.view", "geography.manage"})
                     )
-                    session.add(permission)
-                    await session.flush()
-                permissions[code] = permission
-            role = Role(code="TEST_LOCATION_MANAGER", name="Test location manager")
+                )
+            }
+            permissions = {
+                code: grouped[
+                    "catalogs.view" if code == "locations.read" else "geography.manage"
+                ]
+                for code in LOCATION_PERMISSIONS
+            }
+            role = Role(
+                code="TEST_LOCATION_MANAGER",
+                name="Test location manager",
+                is_system_role=False,
+            )
             admin = User(
                 email="location-admin@example.com",
                 email_verified_at=datetime.now(UTC),
@@ -88,7 +91,7 @@ async def api():
             session.add_all([role, admin, ordinary])
             await session.flush()
             session.add(UserRole(user_id=admin.id, role_id=role.id))
-            for p in permissions.values():
+            for p in grouped.values():
                 session.add(RolePermission(role_id=role.id, permission_id=p.id))
             await session.commit()
 

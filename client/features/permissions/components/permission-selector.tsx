@@ -1,20 +1,21 @@
-﻿"use client"
+"use client"
 
 import { useId, useState } from "react"
 import { Search } from "lucide-react"
+import { EmptyState } from "@/components/empty-state"
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { EmptyState } from "@/components/empty-state"
+import { Label } from "@/components/ui/label"
+import { cn } from "@/lib/utils"
 import type { PermissionGroup } from "../data/permission-groups"
-import type { PermissionCapability, PermissionCode } from "../types/permission"
+import type { PermissionCode } from "../types/permission"
 
 type Props = {
   groups: PermissionGroup[]
@@ -23,64 +24,30 @@ type Props = {
   error?: string
 }
 
-function choicesFor(
-  group: PermissionGroup,
-  individual: boolean
-): PermissionCapability[] {
-  if (!individual && group.capabilities?.length) return group.capabilities
-  return group.permissions.map((permission) => ({
-    id: permission.code,
-    name: permission.label,
-    description: permission.description ?? "Allow this action.",
-    codes: [permission.code],
-    risk: permission.risk ?? "standard",
-  }))
-}
-
 export function PermissionSelector({ groups, value, onChange, error }: Props) {
   const id = useId()
   const [search, setSearch] = useState("")
-  const [individual, setIndividual] = useState(false)
   const [open, setOpen] = useState<string[]>(
     groups[0] ? [groups[0].module] : []
   )
   const query = search.trim().toLocaleLowerCase()
+  const selected = new Set(value)
   const visible = groups
     .map((group) => ({
       ...group,
-      choices: choicesFor(group, individual).filter((choice) =>
-        [
-          group.title,
-          group.category,
-          choice.name,
-          choice.description,
-          ...choice.codes,
-        ]
+      permissions: group.permissions.filter((permission) =>
+        [group.title, permission.label, permission.description, permission.code]
           .join(" ")
           .toLocaleLowerCase()
           .includes(query)
       ),
     }))
-    .filter((group) => group.choices.length)
-  const visibleCodes = [
-    ...new Set(
-      visible.flatMap((group) =>
-        group.choices.flatMap((choice) => choice.codes)
-      )
-    ),
-  ]
-  const allSelected =
-    visibleCodes.length > 0 &&
-    visibleCodes.every((code) => value.includes(code))
-  const allChoices = groups.flatMap((group) => choicesFor(group, individual))
-  const selected = allChoices.filter((choice) =>
-    choice.codes.every((code) => value.includes(code))
-  ).length
-  const custom = allChoices.filter(
-    (choice) =>
-      choice.codes.some((code) => value.includes(code)) &&
-      !choice.codes.every((code) => value.includes(code))
-  ).length
+    .filter((group) => group.permissions.length)
+  const visibleCodes = visible.flatMap((group) =>
+    group.permissions.map((permission) => permission.code)
+  )
+  const allDisplayedSelected =
+    visibleCodes.length > 0 && visibleCodes.every((code) => selected.has(code))
 
   function setSelection(codes: PermissionCode[], checked: boolean) {
     const affected = new Set(codes)
@@ -92,15 +59,15 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
   }
 
   return (
-    <fieldset className="min-w-0" aria-describedby={`${id}-help`}>
-      <legend className="text-sm font-semibold">
-        Permissions <span aria-hidden="true">*</span>
-      </legend>
-      <p id={`${id}-help`} className="mt-1 text-sm text-muted-foreground">
-        Choose what this role can do. Custom selections keep their existing
-        access until you change them.
+    <fieldset
+      className="min-w-0"
+      aria-describedby={error ? `${id}-error` : undefined}
+    >
+      <legend className="text-base font-semibold">Permissions</legend>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Choose what this role can access.
       </p>
-      <div className="my-4 flex flex-wrap items-center gap-3">
+      <div className="mt-5 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-sm">
           <Search
             aria-hidden="true"
@@ -108,130 +75,96 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
           />
           <Input
             aria-label="Search permissions"
-            placeholder="Search actions, features or descriptions"
+            placeholder="Search permissions"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="pl-9"
+            className="bg-card pl-9"
           />
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setIndividual(!individual)}
-          aria-pressed={individual}
-        >
-          {individual ? "Show simple choices" : "Customize individual actions"}
-        </Button>
-        <span className="text-xs text-muted-foreground">
-          {selected} selected{custom ? `, ${custom} custom` : ""}
-        </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="ml-auto"
-          disabled={!visibleCodes.length}
-          onClick={() => setSelection(visibleCodes, !allSelected)}
-        >
-          {allSelected
-            ? "Clear displayed permissions"
-            : "Select displayed permissions"}
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+          <span
+            className="text-sm text-muted-foreground tabular-nums"
+            aria-live="polite"
+          >
+            {selected.size} selected
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!visibleCodes.length}
+            onClick={() => setSelection(visibleCodes, !allDisplayedSelected)}
+          >
+            {allDisplayedSelected
+              ? "Clear displayed permissions"
+              : "Select displayed permissions"}
+          </Button>
+        </div>
       </div>
       {visible.length ? (
         <Accordion
           multiple
           value={query ? visible.map((group) => group.module) : open}
           onValueChange={setOpen}
-          className={`overflow-hidden rounded-lg border bg-card ${error ? "border-destructive" : "border-border"}`}
+          className={cn(
+            "overflow-hidden rounded-lg border bg-card",
+            error && "border-destructive"
+          )}
         >
           {visible.map((group) => {
-            const codes = [
-              ...new Set(group.choices.flatMap((choice) => choice.codes)),
-            ]
-            const complete = codes.every((code) => value.includes(code))
-            const count = group.choices.filter((choice) =>
-              choice.codes.every((code) => value.includes(code))
+            const count = group.permissions.filter(({ code }) =>
+              selected.has(code)
             ).length
             return (
               <AccordionItem key={group.module} value={group.module}>
-                <AccordionTrigger className="items-center gap-3 px-4 text-sm font-semibold">
-                  <span className="min-w-0 text-left">
-                    <span className="block">{group.title}</span>
-                    {group.category && (
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        {group.category}
-                      </span>
-                    )}
-                  </span>
-                  <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">
-                    {count} / {group.choices.length}
+                <AccordionTrigger className="items-center gap-3 px-4 py-3.5 text-sm font-semibold hover:bg-muted/40 sm:px-5">
+                  <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                    <span className="text-left">{group.title}</span>
+                    <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+                      {count} / {group.permissions.length} selected
+                    </span>
                   </span>
                 </AccordionTrigger>
                 <AccordionContent>
-                  <div className="flex justify-end px-4 pb-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setSelection(codes, !complete)}
-                    >
-                      {complete ? "Clear section" : "Select displayed actions"}
-                    </Button>
-                  </div>
-                  <div className="grid gap-3 px-4 pb-3 lg:grid-cols-2">
-                    {group.choices.map((choice) => {
-                      const key = `${id}-${choice.id}`
-                      const matches = choice.codes.filter((code) =>
-                        value.includes(code)
-                      ).length
-                      const mixed = matches > 0 && matches < choice.codes.length
+                  <div className="grid gap-1 px-3 pb-3 sm:grid-cols-2 sm:px-4">
+                    {group.permissions.map((permission) => {
+                      const key = `${id}-${permission.code}`
                       return (
-                        <label
-                          key={choice.id}
+                        <Label
+                          key={permission.code}
                           htmlFor={key}
-                          className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3"
+                          className={cn(
+                            "flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-md px-3 py-3 transition-colors hover:bg-muted",
+                            selected.has(permission.code) && "bg-muted/50"
+                          )}
                         >
                           <Checkbox
                             id={key}
-                            checked={matches === choice.codes.length}
-                            indeterminate={mixed}
+                            checked={selected.has(permission.code)}
                             onCheckedChange={(checked) =>
-                              setSelection(choice.codes, checked)
+                              setSelection([permission.code], checked)
                             }
-                            aria-labelledby={`${key}-title`}
-                            aria-describedby={`${key}-description`}
+                            aria-describedby={
+                              permission.description
+                                ? `${key}-description`
+                                : undefined
+                            }
                             className="mt-0.5"
                           />
                           <span className="min-w-0">
-                            <span
-                              id={`${key}-title`}
-                              className="block text-sm font-medium"
-                            >
-                              {choice.name}
+                            <span className="block leading-5 break-words">
+                              {permission.label}
                             </span>
-                            <span
-                              id={`${key}-description`}
-                              className="mt-1 block text-xs leading-relaxed text-muted-foreground"
-                            >
-                              {choice.description}
-                            </span>
-                            {mixed && (
-                              <Badge variant="outline" className="mt-2">
-                                Custom access
-                              </Badge>
-                            )}
-                            {choice.risk !== "standard" && (
-                              <Badge variant="secondary" className="mt-2">
-                                {choice.risk === "access"
-                                  ? "Access administration"
-                                  : choice.risk === "destructive"
-                                    ? "Deletion"
-                                    : "Sensitive action"}
-                              </Badge>
+                            {permission.description && (
+                              <span
+                                id={`${key}-description`}
+                                className="mt-1 block text-xs leading-relaxed font-normal text-muted-foreground"
+                              >
+                                {permission.description}
+                              </span>
                             )}
                           </span>
-                        </label>
+                        </Label>
                       )
                     })}
                   </div>
@@ -243,7 +176,6 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
       ) : (
         <EmptyState
           title="No matching permissions"
-          description="Try another action, feature or keyword."
           action={
             <Button
               type="button"
@@ -256,7 +188,11 @@ export function PermissionSelector({ groups, value, onChange, error }: Props) {
         />
       )}
       {error && (
-        <p role="alert" className="mt-2 text-xs text-destructive">
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="mt-2 text-sm text-destructive"
+        >
           {error}
         </p>
       )}

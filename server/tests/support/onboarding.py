@@ -14,10 +14,9 @@ from app.modules.onboarding.services.common import now
 from app.modules.organizations.models import (
     OrganizationType,
 )
-from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission, UserRole
+from app.modules.roles.models import Role, UserRole
+from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserProfile, UserStatus
-from app.seeders.onboarding_permissions import ONBOARDING_PERMISSIONS
 from app.seeders.seed_organization_types import seed as seed_types
 from app.seeders.seed_rbac import seed as seed_rbac
 from tests.support import files as file_tests
@@ -47,16 +46,15 @@ async def workflow(files_api, monkeypatch):
     get_settings.cache_clear()
     await seed_rbac(db)
     await seed_types(db)
-    role = await db.scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
-    for code in ONBOARDING_PERMISSIONS:
-        perm = await db.scalar(select(Permission).where(Permission.code == code))
-        db.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    volunteer_role = await db.scalar(select(Role).where(Role.code == "VOLUNTEER"))
-    applicant_role = await db.scalar(select(Role).where(Role.code == "APPLICANT"))
-    db.add(UserRole(user_id=vol_id, role_id=volunteer_role.id))
+    admin_role = await db.scalar(select(Role).where(Role.code == "ADMIN"))
+    user_role = await db.scalar(select(Role).where(Role.code == "USER"))
+    await assign_account_role(db, admin_id, admin_role)
+    await assign_account_role(db, vol_id, user_role)
     for uid, label in [(vol_id, "Volunteer"), (admin_id, "Admin")]:
         user = await db.get(User, uid)
         user.email_verified_at = now()
+        if uid == vol_id:
+            user.volunteer_enrolled_at = now()
         if await db.get(UserProfile, uid) is None:
             db.add(
                 UserProfile(
@@ -69,21 +67,18 @@ async def workflow(files_api, monkeypatch):
                 )
             )
     users = {}
-    for label, role_obj in [
-        ("applicant", applicant_role),
-        ("other_applicant", applicant_role),
-        ("other_volunteer", volunteer_role),
-    ]:
+    for label in ("applicant", "other_applicant", "other_volunteer"):
         user = User(
             email=f"{label}@workflow.example.com",
             username=f"workflow-{label}",
             password_hash=file_tests.geography_tests.password_hash(),
             status=UserStatus.ACTIVE,
             email_verified_at=now(),
+            volunteer_enrolled_at=now() if label == "other_volunteer" else None,
         )
         db.add(user)
         await db.flush()
-        db.add(UserRole(user_id=user.id, role_id=role_obj.id))
+        db.add(UserRole(user_id=user.id, role_id=user_role.id))
         db.add(
             UserProfile(
                 user_id=user.id,
@@ -131,6 +126,10 @@ async def workflow(files_api, monkeypatch):
             Location.name == "Thimphu",
         )
     )
+    profile = await db.get(UserProfile, vol_id)
+    profile.nationality_country_id = area.country_id
+    profile.cid_status = "NO_CID"
+    await db.commit()
     yield {
         "client": client,
         "db": db,
@@ -139,6 +138,7 @@ async def workflow(files_api, monkeypatch):
         "headers": headers,
         "users": {"admin": admin_id, "volunteer": vol_id, **users},
         "type": str(typ.id),
+        "country": str(area.country_id),
         "area": str(area.id),
         "settings": settings,
     }
@@ -188,6 +188,10 @@ async def application(
     body = {
         "application_type": "ADMINISTRATIVE_AREA" if area else "ORGANIZATION",
         "reason": "Support VMIS",
+        "supporting_file_id": await ready_document(w, as_user, "COORDINATOR_DOCUMENT"),
+        "psea_certificate_file_id": await ready_document(
+            w, as_user, "COORDINATOR_DOCUMENT"
+        ),
     }
     body.update(
         {"administrative_area_id": w["area"]}

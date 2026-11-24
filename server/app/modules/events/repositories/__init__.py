@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, false, func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -15,6 +15,7 @@ from app.modules.event_types.models.event_type import EventType
 from app.modules.events.models import (
     Event,
     EventApprovalRequest,
+    EventAudienceUser,
     EventDzongkhag,
     EventFeedback,
     EventFile,
@@ -33,6 +34,7 @@ from app.modules.events.models import (
 from app.modules.events.schemas import EventSummary
 from app.modules.users.models import GenderCode, User, UserProfile
 from app.shared import PaginationParams, paginate_statement
+from app.shared.responses import paginate_mappings
 
 EVENT_LOAD = (
     selectinload(Event.event_type),
@@ -40,6 +42,7 @@ EVENT_LOAD = (
     selectinload(Event.focus_area_links).selectinload(EventFocusArea.focus_area),
     selectinload(Event.sdg_links).selectinload(EventSdg.sdg),
     selectinload(Event.gnh_pillar_links).selectinload(EventGnhPillar.gnh_pillar),
+    selectinload(Event.audience_user_links).selectinload(EventAudienceUser.user),
     selectinload(Event.organization_links).selectinload(EventOrganization.organization),
     selectinload(Event.dzongkhag_links).selectinload(EventDzongkhag.dzongkhag),
     selectinload(Event.banner_image_file),
@@ -115,33 +118,39 @@ async def get_event_feedback(
     )
 
 
-async def list_event_feedback(
-    db: AsyncSession,
+def _event_feedback_statement(
     event_id: uuid.UUID,
-    pagination: PaginationParams,
     *,
     search: str | None = None,
     rating: int | None = None,
     has_comment: bool = False,
     sort_by: str = "newest",
     rating_question_id: uuid.UUID | None = None,
+    question_id: uuid.UUID | None = None,
+    answer_search: str | None = None,
 ):
     query = (
         select(EventFeedback)
         .join(User, User.id == EventFeedback.volunteer_user_id)
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .where(EventFeedback.event_id == event_id, User.deleted_at.is_(None))
-        .options(selectinload(EventFeedback.volunteer).selectinload(User.profile))
     )
     if search and search.strip():
-        term = f"%{search.strip()}%"
+        term = search.strip()
         query = query.where(
             or_(
-                User.email.ilike(term),
-                UserProfile.full_name.ilike(term),
-                EventFeedback.content.ilike(term),
+                User.email.icontains(term, autoescape=True),
+                UserProfile.full_name.icontains(term, autoescape=True),
+                EventFeedback.content.icontains(term, autoescape=True),
             )
         )
+    if question_id is not None:
+        answer = EventFeedback.custom_answers[str(question_id)].as_string()
+        query = query.where(answer.is_not(None))
+        if answer_search and answer_search.strip():
+            query = query.where(
+                answer.icontains(answer_search.strip(), autoescape=True)
+            )
     rating_value = (
         EventFeedback.custom_answers[str(rating_question_id)].as_integer()
         if rating_question_id
@@ -170,7 +179,40 @@ async def list_event_feedback(
         )
     else:
         query = query.order_by(EventFeedback.submitted_at.desc(), EventFeedback.id)
+    return query
+
+
+async def list_event_feedback(
+    db: AsyncSession, event_id: uuid.UUID, pagination: PaginationParams, **filters: Any
+):
+    query = _event_feedback_statement(event_id, **filters).options(
+        selectinload(EventFeedback.volunteer).selectinload(User.profile)
+    )
     return await paginate_statement(db, query, pagination)
+
+
+async def list_event_feedback_answers(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    pagination: PaginationParams,
+    *,
+    question_id: uuid.UUID,
+    answer_search: str | None,
+    sort_by: str,
+):
+    answer = EventFeedback.custom_answers[str(question_id)].as_string()
+    query = _event_feedback_statement(
+        event_id, question_id=question_id, answer_search=answer_search, sort_by=sort_by
+    ).with_only_columns(
+        EventFeedback.id.label("id"),
+        answer.label("answer"),
+        EventFeedback.submitted_at.label("submitted_at"),
+    )
+    query = query.where(
+        func.jsonb_typeof(EventFeedback.custom_answers[str(question_id)]) == "string",
+        func.length(func.trim(answer)) > 0,
+    )
+    return await paginate_mappings(db, query, pagination)
 
 
 async def summarize_event_feedback(
@@ -281,13 +323,11 @@ async def summarize_event_feedback(
     }
 
 
-async def list_all_event_feedback(db: AsyncSession, event_id: uuid.UUID):
-    query = (
-        select(EventFeedback)
-        .join(User, User.id == EventFeedback.volunteer_user_id)
-        .where(EventFeedback.event_id == event_id, User.deleted_at.is_(None))
-        .options(selectinload(EventFeedback.volunteer).selectinload(User.profile))
-        .order_by(EventFeedback.submitted_at.desc(), EventFeedback.id)
+async def list_all_event_feedback(
+    db: AsyncSession, event_id: uuid.UUID, **filters: Any
+):
+    query = _event_feedback_statement(event_id, **filters).options(
+        selectinload(EventFeedback.volunteer).selectinload(User.profile)
     )
     result = await db.execute(query)
     return result.scalars().unique().all()
@@ -795,14 +835,19 @@ async def volunteer_opportunities(
     pagination: PaginationParams,
     *,
     user_id: uuid.UUID,
-    organization_id: uuid.UUID | None,
+    organization_ids: set[uuid.UUID],
     location_ids: set[uuid.UUID],
     search: str | None,
     audience: str = "ALL",
     saved_only: bool = False,
+    participation_format: str | None = None,
 ):
     now = datetime.now(UTC)
-    query = select(Event).join(EventType).options(*EVENT_LOAD)
+    query = (
+        select(Event)
+        .join(EventType)
+        .options(selectinload(Event.event_type), selectinload(Event.banner_image_file))
+    )
     if saved_only:
         query = query.where(
             Event.status.in_(("OPEN", "COMPLETED", "ARCHIVED")),
@@ -828,6 +873,8 @@ async def volunteer_opportunities(
                 ),
             ),
         )
+    if participation_format:
+        query = query.where(Event.participation_format == participation_format)
     query = query.order_by(Event.start_at, Event.id)
     if search and search.strip():
         term = f"%{search.strip()}%"
@@ -838,27 +885,20 @@ async def volunteer_opportunities(
                 EventType.name.ilike(term),
             )
         )
+    organization_match = Event.organization_links.any(
+        EventOrganization.organization_id.in_(organization_ids)
+    )
+    designated = or_(
+        organization_match,
+        Event.dzongkhag_links.any(EventDzongkhag.dzongkhag_id.in_(location_ids)),
+        Event.audience_user_links.any(EventAudienceUser.user_id == user_id),
+    )
     if audience == "ORGANIZATION":
-        query = query.where(
-            Event.organization_links.any(
-                EventOrganization.organization_id == organization_id
-            )
-            if organization_id
-            else false()
-        )
+        query = query.where(organization_match)
     elif audience == "DESIGNATED":
-        audience_matches = []
-        if organization_id:
-            audience_matches.append(
-                Event.organization_links.any(
-                    EventOrganization.organization_id == organization_id
-                )
-            )
-        if location_ids:
-            audience_matches.append(
-                Event.dzongkhag_links.any(EventDzongkhag.dzongkhag_id.in_(location_ids))
-            )
-        query = query.where(or_(*audience_matches) if audience_matches else false())
+        query = query.where(Event.visibility_scope == "RESTRICTED", designated)
+    else:
+        query = query.where(or_(Event.visibility_scope == "ALL_VOLUNTEERS", designated))
     return await paginate_statement(db, query, pagination)
 
 

@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import nullcontext, suppress
 from time import perf_counter
 
+from anyio import CancelScope
 from fastapi import HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
 
@@ -22,8 +23,14 @@ from app.modules.assistant.providers import (
     ProviderError,
     ThinkingDelta,
 )
-from app.modules.assistant.schemas import ChatRequest
-from app.modules.assistant.services import admission, observability
+from app.modules.assistant.schemas import ChatRequest, PersistentChatRequest
+from app.modules.assistant.services import (
+    admission,
+    conversations,
+    memory,
+    observability,
+)
+from app.modules.assistant.services.evidence import Evidence
 from app.modules.permissions.services.authorization import get_current_user
 
 # Use the application's Uvicorn logger so aggregate outcomes are emitted with
@@ -37,7 +44,7 @@ def _event(kind: str, payload: dict) -> str:
 
 async def stream_events(
     request: Request,
-    data: ChatRequest,
+    data: ChatRequest | PersistentChatRequest,
     settings: Settings,
     credentials: HTTPAuthorizationCredentials,
     config: ProviderConfig,
@@ -72,20 +79,28 @@ async def stream_events(
     started_at = perf_counter()
     first_chunk_ms: int | None = None
     last_auth_check = time.monotonic()
-    provider_stream = stream_text(
-        config, data.messages, runtime.http, credentials, settings
-    )
+    persistent = data if isinstance(data, PersistentChatRequest) else None
+    conversation = None
+    evidence = Evidence()
+    compacted = None
+    saved_answer: list[str] = []
+    proposal_id: uuid.UUID | None = None
     queue: asyncio.Queue[str | NameProposalEvent | Exception | None] = asyncio.Queue(
         maxsize=1
     )
 
     async def produce() -> None:
+        nonlocal compacted
         tracer = getattr(runtime, "observability", None)
         context = (
             tracer.turn(
                 user_id,
-                data.session_id,
-                data.messages[-1].content,
+                data.conversation_id
+                if isinstance(data, PersistentChatRequest)
+                else data.session_id,
+                data.content
+                if isinstance(data, PersistentChatRequest)
+                else data.messages[-1].content,
                 config.provider,
                 config.model,
             )
@@ -99,15 +114,46 @@ async def stream_events(
             proposals = []
             status = "interrupted"
             try:
-                async for chunk in provider_stream:
-                    if span is not None:
-                        if isinstance(chunk, ThinkingDelta):
-                            thinking.append(chunk)
-                        elif isinstance(chunk, NameProposalEvent):
-                            proposals.append(chunk.proposal)
-                        elif isinstance(chunk, str):
-                            answer.append(chunk)
-                    await queue.put(chunk)
+                if persistent and conversation is not None:
+                    async with get_session_factory()() as db:
+                        batch = await memory.load_compaction_batch(db, conversation)
+                    compacted = await memory.compact(
+                        config, runtime.http, conversation.summary, batch
+                    )
+                    through = (
+                        compacted.through
+                        if compacted
+                        else conversation.summarized_through
+                    )
+                    summary = compacted.summary if compacted else conversation.summary
+                    async with get_session_factory()() as db:
+                        actor = await get_current_user(credentials, db, settings)
+                        recent, access = await memory.load_recent(
+                            db, actor, conversation, through
+                        )
+                    turns = memory.messages_for_model(
+                        persistent.content, recent, access, evidence, summary, through
+                    )
+                    provider_stream = stream_text(
+                        config, turns, runtime.http, credentials, settings, evidence
+                    )
+                else:
+                    assert isinstance(data, ChatRequest)
+                    provider_stream = stream_text(
+                        config, data.messages, runtime.http, credentials, settings
+                    )
+                try:
+                    async for chunk in provider_stream:
+                        if span is not None:
+                            if isinstance(chunk, ThinkingDelta):
+                                thinking.append(chunk)
+                            elif isinstance(chunk, NameProposalEvent):
+                                proposals.append(chunk.proposal)
+                            elif isinstance(chunk, str):
+                                answer.append(chunk)
+                        await queue.put(chunk)
+                finally:
+                    await provider_stream.aclose()
                 status = "complete"
             except Exception as exc:  # noqa: BLE001 - Propagate sanitized errors to the consumer.
                 status = "error"
@@ -127,11 +173,13 @@ async def stream_events(
                     },
                     level="ERROR" if status == "error" else "DEFAULT",
                 )
-                await provider_stream.aclose()
 
     producer: asyncio.Task[None] | None = None
     pending: asyncio.Task[str | NameProposalEvent | Exception | None] | None = None
     try:
+        if persistent:
+            async with get_session_factory()() as db:
+                conversation = await conversations.begin_turn(db, user_id, persistent)
         yield _event("start", {})
         async with asyncio.timeout(180):
             producer = asyncio.create_task(produce())
@@ -193,6 +241,8 @@ async def stream_events(
                 pending = asyncio.create_task(queue.get())
                 if isinstance(chunk, NameProposalEvent):
                     has_proposal = True
+                    if persistent:
+                        proposal_id = uuid.UUID(chunk.proposal["proposal_id"])
                     yield _event("name_proposal", chunk.proposal)
                     continue
                 if first_chunk_ms is None:
@@ -200,6 +250,8 @@ async def stream_events(
                 output_size += len(chunk)
                 if not isinstance(chunk, ThinkingDelta):
                     answer_size += len(chunk)
+                    if persistent:
+                        saved_answer.append(chunk)
                 if output_size > 48000:
                     outcome = "output_limit"
                     yield _event(
@@ -217,8 +269,33 @@ async def stream_events(
                 "error", {"message": "The provider returned an empty response."}
             )
             return
+        if persistent:
+            async with get_session_factory()() as db:
+                await get_current_user(credentials, db, settings)
+                if not await conversations.finish_turn(
+                    db,
+                    user_id,
+                    persistent,
+                    answer="".join(saved_answer),
+                    evidence=evidence.snapshot(),
+                    proposal_id=proposal_id,
+                    compaction=compacted,
+                ):
+                    raise HTTPException(
+                        409, "The conversation changed. Reopen it to continue."
+                    )
         outcome = "complete"
         yield _event("done", {})
+    except HTTPException as exc:
+        outcome = "conversation_error"
+        yield _event(
+            "error",
+            {
+                "message": exc.detail
+                if isinstance(exc.detail, str)
+                else "Could not open this conversation."
+            },
+        )
     except ProviderError as exc:
         outcome = "provider_error"
         yield _event("error", {"message": str(exc)})
@@ -233,7 +310,7 @@ async def stream_events(
             {"message": "The response could not be completed. Please try again."},
         )
     finally:
-        try:
+        with CancelScope(shield=True):
             if pending:
                 if not pending.done():
                     pending.cancel()
@@ -244,9 +321,14 @@ async def stream_events(
                     producer.cancel()
                 with suppress(asyncio.CancelledError, Exception):
                     await producer
-            else:
-                await provider_stream.aclose()
-        finally:
+            if persistent and conversation is not None and outcome != "complete":
+                try:
+                    async with asyncio.timeout(5), get_session_factory()() as db:
+                        await conversations.finish_turn(
+                            db, user_id, persistent, compaction=compacted
+                        )
+                except Exception:  # noqa: BLE001 - The database lease can expire after a crash or outage.
+                    logger.warning("vimo_conversation_release_failed")
             await admission.release(runtime.redis, lease)
             logger.info(
                 "vimo_stream_finished provider=%s outcome=%s duration_ms=%d first_chunk_ms=%s output_chars=%d",

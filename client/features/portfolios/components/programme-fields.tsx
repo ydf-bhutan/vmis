@@ -23,27 +23,15 @@ export function ProgrammeFields({
 }) {
   const id = useId(),
     p = data.participation
-  const { term, qualification, education } = draft
-  const setTerm = (v: string) => onChange("term", v)
+  const { qualification, education } = draft
   const setQualification = (v: string) => onChange("qualification", v)
   const setEducation = (v: string) => onChange("education", v)
-  const showTerm =
-    data.roles.some((role) => role.code === "VOLUNTEER") ||
-    Boolean(p?.volunteer_term_id)
   const qualifications = useQuery({
     queryKey: ["public", "qualifications"],
     queryFn: ({ signal }) =>
       publicCatalog<DirectoryItem>("/public/qualifications", signal),
     staleTime: 60_000,
   })
-  const terms = useQuery({
-    queryKey: ["public", "volunteer-terms"],
-    queryFn: ({ signal }) =>
-      publicCatalog<DirectoryItem>("/public/volunteer-terms", signal),
-    staleTime: 60_000,
-    enabled: showTerm,
-  })
-  const available = terms.data ?? []
   const availableQualifications = qualifications.data ?? []
   const qualificationOptions =
     p?.qualification_id &&
@@ -54,15 +42,6 @@ export function ProgrammeFields({
           ...availableQualifications,
         ]
       : availableQualifications
-  const options =
-    p?.volunteer_term_id &&
-    p.volunteer_term &&
-    !available.some((t) => t.id === p.volunteer_term_id)
-      ? [
-          { id: p.volunteer_term_id, name: `${p.volunteer_term} (current)` },
-          ...available,
-        ]
-      : available
   return (
     <>
       <Choice
@@ -87,30 +66,6 @@ export function ProgrammeFields({
             type="button"
             variant="ghost"
             onClick={() => void qualifications.refetch()}
-          >
-            Try again
-          </Button>
-        </p>
-      )}
-      {showTerm && (
-        <Choice
-          label="Volunteer term"
-          value={term || "none"}
-          onChange={(v) => setTerm(v === "none" ? "" : v)}
-          options={[
-            { value: "none", label: "Not specified" },
-            ...options.map((t) => ({ value: t.id, label: t.name })),
-          ]}
-          disabled={terms.isPending || terms.isError || disabled}
-        />
-      )}
-      {showTerm && terms.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          Terms could not be loaded.{" "}
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => void terms.refetch()}
           >
             Try again
           </Button>

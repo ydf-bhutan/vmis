@@ -15,7 +15,6 @@ import {
 import {
   ChevronLeft,
   ChevronRight,
-  Download,
   MessageSquareText,
   Search,
   Star,
@@ -40,18 +39,13 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Choice } from "@/features/locations/components/management-controls"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { FeedbackExportMenu } from "../components/feedback-export-menu"
 import { deleteFeedbackSubmission, exportFeedback } from "../api"
 import {
   feedbackKeys,
@@ -191,48 +185,11 @@ function ExportMenu({
   view: FeedbackView
   filters: FeedbackFilters
 }) {
-  const [format, setFormat] = useState<"csv" | "xlsx" | null>(null)
-  async function download(next: "csv" | "xlsx") {
-    setFormat(next)
-    try {
-      const blob = await exportFeedback(next, filters, view)
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement("a")
-      anchor.href = url
-      anchor.download = `vmis-feedback-${view}.${next}`
-      anchor.click()
-      URL.revokeObjectURL(url)
-      toast.success("Feedback export downloaded.")
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Feedback export failed."
-      )
-    } finally {
-      setFormat(null)
-    }
-  }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            className="bg-white"
-            disabled={Boolean(format)}
-          />
-        }
-      >
-        <Download /> {format ? "Exporting..." : "Export"}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => void download("csv")}>
-          Export as CSV
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => void download("xlsx")}>
-          Export as XLSX
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <FeedbackExportMenu
+      download={(format) => exportFeedback(format, filters, view)}
+      filename={(format) => `vmis-feedback-${view}.${format}`}
+    />
   )
 }
 

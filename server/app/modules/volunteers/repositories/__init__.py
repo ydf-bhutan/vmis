@@ -1,8 +1,9 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.users.models import User, UserProfile
 from app.modules.volunteers.models import VolunteerConsent
 from app.shared import PaginationParams, paginate_statement
 
@@ -29,7 +30,11 @@ async def consents(
     submitted_to=None,
     volunteer_search=None,
 ):
-    stmt = select(VolunteerConsent).where(scope)
+    stmt = (
+        select(VolunteerConsent)
+        .join(User, User.id == VolunteerConsent.volunteer_user_id)
+        .where(scope, User.deleted_at.is_(None))
+    )
     for column, value in [
         (VolunteerConsent.status, status),
         (VolunteerConsent.organization_id, organization_id),
@@ -41,23 +46,15 @@ async def consents(
     if submitted_to:
         stmt = stmt.where(VolunteerConsent.submitted_at <= submitted_to)
     if volunteer_search:
-        from sqlalchemy import func, or_
-
-        from app.modules.users.models import User, UserProfile
-
-        stmt = (
-            stmt.join(User, User.id == VolunteerConsent.volunteer_user_id)
-            .outerjoin(UserProfile, UserProfile.user_id == User.id)
-            .where(
-                or_(
-                    User.username.icontains(volunteer_search, autoescape=True),
-                    func.concat_ws(
-                        " ",
-                        UserProfile.first_name,
-                        UserProfile.middle_name,
-                        UserProfile.last_name,
-                    ).icontains(volunteer_search, autoescape=True),
-                )
+        stmt = stmt.outerjoin(UserProfile, UserProfile.user_id == User.id).where(
+            or_(
+                User.username.icontains(volunteer_search, autoescape=True),
+                func.concat_ws(
+                    " ",
+                    UserProfile.first_name,
+                    UserProfile.middle_name,
+                    UserProfile.last_name,
+                ).icontains(volunteer_search, autoescape=True),
             )
         )
     return await paginate_statement(

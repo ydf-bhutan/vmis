@@ -11,6 +11,7 @@ from app.modules.announcements.services.sanitizer import sanitize_html
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.services.files import FileService
+from app.modules.onboarding.models import AuditLog
 from app.modules.resource_categories.models import ResourceCategory
 from app.modules.resources import repositories as repo
 from app.modules.resources.models import Resource, ResourceAttachment, ResourceRole
@@ -29,13 +30,7 @@ from app.modules.resources.schemas import (
 )
 from app.modules.resources.youtube import extract_youtube_video_id
 from app.modules.roles.models import Role
-
-SUPPORTED_ROLE_CODES = {
-    "VOLUNTEER",
-    "CLUSTER_COORDINATOR",
-    "DZONGKHAG_COORDINATOR",
-    "ADMIN",
-}
+from app.modules.roles.repositories.roles import audience_role_available
 
 
 @asynccontextmanager
@@ -85,8 +80,7 @@ async def validate_roles(db: AsyncSession, access_all: bool, role_ids: list[uuid
             await db.scalars(
                 select(Role).where(
                     Role.id.in_(role_ids),
-                    Role.is_active.is_(True),
-                    Role.code.in_(SUPPORTED_ROLE_CODES),
+                    audience_role_available(),
                 )
             )
         ).all()
@@ -212,6 +206,24 @@ async def archive(service: FileService, actor: FileActor, identifier: uuid.UUID)
         row.archived_at = datetime.now(UTC)
         row.updated_by_user_id = actor.user_id
     return await retrieve(service.db, identifier)
+
+
+async def remove(service: FileService, actor: FileActor, identifier: uuid.UUID) -> None:
+    actor.require("resources.delete")
+    async with write(service.db):
+        row = await retrieve(service.db, identifier, lock=True)
+        row.deleted_at = datetime.now(UTC)
+        row.deleted_by_user_id = actor.user_id
+        row.updated_by_user_id = actor.user_id
+        service.db.add(
+            AuditLog(
+                actor_user_id=actor.user_id,
+                action="resource_deleted",
+                entity_type="resource",
+                entity_id=row.id,
+                changes={"status": row.status},
+            )
+        )
 
 
 async def restore(service: FileService, actor: FileActor, identifier: uuid.UUID):

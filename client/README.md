@@ -6,7 +6,7 @@ The public frontend for the Volunteer Management Information System (VMIS), supp
 
 ## Current functionality
 
-- Responsive public landing/about/coordinator/gallery/resources pages using supplied local content; district map statistics are explicitly mock.
+- Responsive public landing/about/coordinator/resources pages using supplied local content; district map statistics are explicitly mock.
 - Integrated login/refresh/logout, guest onboarding, backend-derived permissions and dashboard session gate.
 - Multi-step volunteer/applicant/coordinator registration, email verification, profile/affiliation/consent/application APIs and private uploads.
 - Administrative users/RBAC, organizations/proposals/appointments, memberships/consents, scoped volunteer directory and audit access.

@@ -53,15 +53,15 @@ beforeEach(() => {
     http.get(`${origin}/admin/coordinators`, () =>
       HttpResponse.json({ data: [], meta })
     ),
-    http.get(`${origin}/users`, () =>
+    http.get(`${origin}/lookups/users`, () =>
       HttpResponse.json({
         data: [
-          { id: "person", full_name: "Pema Dorji", email: "pema@example.com" },
+          { id: "person", name: "Pema Dorji" },
         ],
         meta,
       })
     ),
-    http.get(`${origin}/admin/organizations`, () =>
+    http.get(`${origin}/admin/organizations/options`, () =>
       HttpResponse.json({
         data: [{ id: "school", name: "Community School" }],
         meta,
@@ -121,7 +121,7 @@ it("selects a person and organization before reviewing an assignment", async () 
 it("loads more users on scroll and keeps previous results selectable", async () => {
   let requestedPage = ""
   server.use(
-    http.get(`${origin}/users`, ({ request }) => {
+    http.get(`${origin}/lookups/users`, ({ request }) => {
       requestedPage = new URL(request.url).searchParams.get("page") ?? ""
       const page = Number(requestedPage)
       return HttpResponse.json({
@@ -130,15 +130,13 @@ it("loads more users on scroll and keeps previous results selectable", async () 
             ? [
                 {
                   id: "person",
-                  full_name: "Pema Dorji",
-                  email: "pema@example.com",
+                  name: "Pema Dorji",
                 },
               ]
             : [
                 {
                   id: "person-2",
-                  full_name: "Sonam",
-                  email: "sonam@example.com",
+                  name: "Sonam",
                 },
               ],
         meta: {
@@ -172,7 +170,7 @@ it("loads more users on scroll and keeps previous results selectable", async () 
 it("loads more Organizations / Institutions on scroll", async () => {
   let requestedPage = ""
   server.use(
-    http.get(`${origin}/admin/organizations`, ({ request }) => {
+    http.get(`${origin}/admin/organizations/options`, ({ request }) => {
       requestedPage = new URL(request.url).searchParams.get("page") ?? ""
       const page = Number(requestedPage)
       return HttpResponse.json({
@@ -210,7 +208,7 @@ it("searches users and Organizations / Institutions inside each dropdown", async
   let userSearch = ""
   let organizationSearch = ""
   server.use(
-    http.get(`${origin}/users`, ({ request }) => {
+    http.get(`${origin}/lookups/users`, ({ request }) => {
       userSearch = new URL(request.url).searchParams.get("search") ?? ""
       return HttpResponse.json({
         data:
@@ -218,15 +216,14 @@ it("searches users and Organizations / Institutions inside each dropdown", async
             ? [
                 {
                   id: "person",
-                  full_name: "Purna Bdr",
-                  email: "purna@example.com",
+                  name: "Purna Bdr",
                 },
               ]
             : [],
         meta,
       })
     }),
-    http.get(`${origin}/admin/organizations`, ({ request }) => {
+    http.get(`${origin}/admin/organizations/options`, ({ request }) => {
       organizationSearch = new URL(request.url).searchParams.get("search") ?? ""
       return HttpResponse.json({
         data:
@@ -268,13 +265,12 @@ it("searches users and Organizations / Institutions inside each dropdown", async
 it("requests an avatar through the managed-user endpoint", async () => {
   let avatarRequested = false
   server.use(
-    http.get(`${origin}/users`, () =>
+    http.get(`${origin}/lookups/users`, () =>
       HttpResponse.json({
         data: [
           {
             id: "person",
-            full_name: "Pema Dorji",
-            email: "pema@example.com",
+            name: "Pema Dorji",
             avatar_file_id: "photo",
           },
         ],
@@ -306,7 +302,7 @@ it("requests an avatar through the managed-user endpoint", async () => {
 it("loads an Organization / Institution logo through its authorized endpoint", async () => {
   let logoRequested = false
   server.use(
-    http.get(`${origin}/admin/organizations`, () =>
+    http.get(`${origin}/admin/organizations/options`, () =>
       HttpResponse.json({
         data: [
           { id: "school", name: "Community School", logo_file_id: "logo" },
@@ -338,7 +334,7 @@ it("loads an Organization / Institution logo through its authorized endpoint", a
 it("keeps loaded users and offers retry when loading the next page fails", async () => {
   let failSecondPage = true
   server.use(
-    http.get(`${origin}/users`, ({ request }) => {
+    http.get(`${origin}/lookups/users`, ({ request }) => {
       const page = Number(new URL(request.url).searchParams.get("page") || "1")
       if (page === 2 && failSecondPage)
         return HttpResponse.json(
@@ -351,15 +347,13 @@ it("keeps loaded users and offers retry when loading the next page fails", async
             ? [
                 {
                   id: "person",
-                  full_name: "Pema Dorji",
-                  email: "pema@example.com",
+                  name: "Pema Dorji",
                 },
               ]
             : [
                 {
                   id: "person-2",
-                  full_name: "Sonam",
-                  email: "sonam@example.com",
+                  name: "Sonam",
                 },
               ],
         meta: {
@@ -395,7 +389,7 @@ it("keeps loaded users and offers retry when loading the next page fails", async
 it("restarts at the first page for a new search and ignores older results", async () => {
   let pageTwoStarted = false
   server.use(
-    http.get(`${origin}/users`, async ({ request }) => {
+    http.get(`${origin}/lookups/users`, async ({ request }) => {
       const url = new URL(request.url)
       const page = Number(url.searchParams.get("page") || "1")
       const term = url.searchParams.get("search") || ""
@@ -406,8 +400,7 @@ it("restarts at the first page for a new search and ignores older results", asyn
           data: [
             {
               id: "old-page",
-              full_name: "Old result",
-              email: "old@example.com",
+              name: "Old result",
             },
           ],
           meta: { ...meta, page, has_next: false },
@@ -418,15 +411,13 @@ it("restarts at the first page for a new search and ignores older results", asyn
           ? [
               {
                 id: "new-result",
-                full_name: "New result",
-                email: "new@example.com",
+                name: "New result",
               },
             ]
           : [
               {
                 id: "person",
-                full_name: "Pema Dorji",
-                email: "pema@example.com",
+                name: "Pema Dorji",
               },
             ],
         meta: {
@@ -484,7 +475,7 @@ it("automatically loads another page when the scroll sentinel is visible", async
     }
   )
   server.use(
-    http.get(`${origin}/users`, ({ request }) => {
+    http.get(`${origin}/lookups/users`, ({ request }) => {
       const page = Number(new URL(request.url).searchParams.get("page") || "1")
       return HttpResponse.json({
         data:
@@ -492,15 +483,13 @@ it("automatically loads another page when the scroll sentinel is visible", async
             ? [
                 {
                   id: "person",
-                  full_name: "Pema Dorji",
-                  email: "pema@example.com",
+                  name: "Pema Dorji",
                 },
               ]
             : [
                 {
                   id: "person-2",
-                  full_name: "Sonam",
-                  email: "sonam@example.com",
+                  name: "Sonam",
                 },
               ],
         meta: {

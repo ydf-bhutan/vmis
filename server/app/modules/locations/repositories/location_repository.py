@@ -117,18 +117,24 @@ async def active_exists(
     return await session.scalar(statement.limit(1)) is not None
 
 
-def hierarchy_cte(location_id: uuid.UUID, *, ancestors: bool = False):
+def hierarchy_cte(
+    location_id: uuid.UUID | set[uuid.UUID],
+    *,
+    ancestors: bool = False,
+    max_depth: int = MAX_HIERARCHY_DEPTH,
+):
     table = Location.__table__
+    roots = location_id if isinstance(location_id, set) else {location_id}
     cte = (
         select(table.c.id, table.c.parent_id, literal(0).label("depth"))
-        .where(table.c.id == location_id)
+        .where(table.c.id.in_(roots))
         .cte("location_hierarchy", recursive=True)
     )
     join = table.c.id == cte.c.parent_id if ancestors else table.c.parent_id == cte.c.id
     return cte.union_all(
         select(table.c.id, table.c.parent_id, (cte.c.depth + 1).label("depth"))
         .join(cte, join)
-        .where(cte.c.depth < MAX_HIERARCHY_DEPTH)
+        .where(cte.c.depth < max_depth)
     )
 
 

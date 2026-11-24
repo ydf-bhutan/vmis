@@ -53,4 +53,5 @@ class OrganizationMembership(IdentityTimestamps, Base):
             postgresql_where=text("status = 'ACTIVE' AND is_primary"),
         ),
         Index("ix_org_memberships_scope", "organization_id", "status", "user_id"),
+        Index("ix_org_memberships_user_status", "user_id", "status"),
     )

@@ -100,7 +100,7 @@ export function OwnOrganizationsTable({
                       decorative
                     />
                     {row ? (
-                      <Link href={hrefFor(row.id)} className="hover:underline">
+                      <Link href={hrefFor(row.id)} className="hover:text-primary-text">
                         {entry.organization_name}
                       </Link>
                     ) : (
@@ -234,7 +234,7 @@ export function OwnerMembershipTable({
                   title={row.organization_name}
                 >
                   <Link
-                    className="block truncate hover:underline"
+                    className="block truncate hover:text-primary-text"
                     href={hrefFor(row.id)}
                   >
                     {row.organization_name}
@@ -302,7 +302,7 @@ export function OwnerOrganizationRequestsTable({
             <TableRow key={row.id}>
               <TableCell className="font-medium">
                 <Link
-                  className="block truncate hover:underline"
+                  className="block truncate hover:text-primary-text"
                   href={hrefFor(row.id)}
                   title={row.organization_name}
                 >

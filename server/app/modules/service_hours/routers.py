@@ -1,10 +1,12 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.modules.events import repositories as event_repo
+from app.modules.events.models import Event
 from app.modules.events.services import events as event_service
 from app.modules.files.policies.access import FileActor
 from app.modules.files.routers.dependencies import (
@@ -12,8 +14,12 @@ from app.modules.files.routers.dependencies import (
     get_file_service,
 )
 from app.modules.files.services.files import FileService
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    require_any_actor_permission,
+)
 from app.modules.permissions.services import require_permission
-from app.modules.service_hours import services
+from app.modules.service_hours import contributions, services
 from app.modules.service_hours.schemas import (
     BadgeCelebrationAcknowledgedRead,
     MyServiceHoursRead,
@@ -126,3 +132,94 @@ async def review_participant_service_hours(
         else "Service hours rejected"
     )
     return ApiResponse(message=message, data=result)
+
+
+@router.get(
+    "/me/service-hours/contributions",
+    response_model=ApiResponse[contributions.ContributionPage],
+)
+async def my_contributions(
+    response: Response,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    actor: User = Depends(require_permission("hours.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": await contributions.contribution_view(db, None, actor.id, offset)}
+
+
+@router.get(
+    "/events/{event_id}/coordinator-contributions",
+    response_model=ApiResponse[contributions.ContributionPage],
+)
+async def event_contributions(
+    event_id: uuid.UUID,
+    response: Response,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission("hours.verify", "events.update")
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await db.get(Event, event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await event_service.require_event_management_access(db, event, actor.user_id)
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": await contributions.contribution_view(db, event_id, None, offset)}
+
+
+@router.post(
+    "/events/{event_id}/coordinator-contributions",
+    response_model=ApiResponse[contributions.ContributionReceipt],
+)
+async def assign_event_contributor(
+    event_id: uuid.UUID,
+    data: contributions.ContributorAssignment,
+    actor: User = Depends(require_permission("events.update")),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await db.get(Event, event_id, with_for_update=True)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await event_service.require_event_management_access(db, event, actor.id)
+    record = await contributions.assign_contributor(db, event, data.email, actor.id)
+    return {"data": {"id": record.id, "version": record.version}}
+
+
+@router.put(
+    "/me/service-hours/contributions/{event_id}",
+    response_model=ApiResponse[contributions.ContributionReceipt],
+)
+async def submit_my_contribution(
+    event_id: uuid.UUID,
+    data: contributions.ContributionSubmission,
+    actor: User = Depends(require_permission("hours.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await db.get(Event, event_id, with_for_update=True)
+    if event is None:
+        raise HTTPException(404, "Coordinator contribution not found.")
+    record = await contributions.change_contribution(
+        db, event, actor.id, actor.id, data
+    )
+    return {"data": {"id": record.id, "version": record.version}}
+
+
+@router.patch(
+    "/events/{event_id}/coordinator-contributions/{user_id}",
+    response_model=ApiResponse[contributions.ContributionReceipt],
+)
+async def review_coordinator_contribution(
+    event_id: uuid.UUID,
+    user_id: uuid.UUID,
+    data: contributions.ContributionReview,
+    actor: User = Depends(require_permission("hours.verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await db.get(Event, event_id, with_for_update=True)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await event_service.require_event_management_access(db, event, actor.id)
+    record = await contributions.change_contribution(db, event, user_id, actor.id, data)
+    return {"data": {"id": record.id, "version": record.version}}

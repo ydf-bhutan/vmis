@@ -56,7 +56,7 @@ async def require_write(db, actor, role, location_id, target=None):
     if location_id not in ids:
         raise HTTPException(403, "Selected location is outside your assigned area")
     codes = {role.code} if role is not None else await active_roles(db, target)
-    if not codes <= {"VOLUNTEER", "APPLICANT"}:
+    if not codes <= {"USER"}:
         raise HTTPException(
             403,
             "Coordinator appointments and privileged role assignments require an administrator",

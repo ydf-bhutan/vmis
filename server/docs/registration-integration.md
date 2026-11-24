@@ -21,7 +21,7 @@ uv run uvicorn app.main:app --reload
 ```
 
 Migration `20261006_0007_registration_form_fields.py` adds nullable personal
-marital-status/qualification/address fields, Volunteer term and a separate PSEA
+marital-status/qualification/address fields and a separate PSEA
 certificate reference. It follows the existing email migration. The migration was
 applied only to the disposable validation DB during implementation; run the command
 above against your configured application DB before using these fields.
@@ -38,9 +38,9 @@ browser PUT CORS/required headers and exposed ETag for multipart completion.
 ## Implemented flows
 
 **Volunteer:** personal details → live organization/Dzongkhag selection (or a missing
-organization request) → Volunteer term/motivation/guardian consent → account and
-review. A new account uses `/volunteers/register`; an existing account signs in and
-self-registers VOLUNTEER through the current-account endpoint if needed. Email is
+organization request) → Motivation and guardian consent → account and
+review. A new account uses `/auth/register`; an existing account signs in and
+enrolls in volunteer participation through the current-account endpoint if needed. Email is
 verified before completing registration. Profiles, primary membership and private
 consent are saved through their existing endpoints. Success shows the actual
 membership/consent states; it does not claim participation eligibility while required
@@ -48,7 +48,7 @@ review is pending. Independent affiliation is offered only when the server polic
 enables it. A requested organization remains pending until approval; affiliation
 to its canonical record can be completed afterward.
 
-**Cluster Coordinator:** create basic APPLICANT or sign in to the existing account;
+**Cluster Coordinator:** create a basic User account or sign in to the existing account;
 verify email when required; complete personal/designation details; select an approved
 organization or request one; review and submit reason/experience/supporting letter/
 PSEA certificate. Missing-organization application references the owned proposal.
@@ -102,7 +102,7 @@ keyboard selection and a compact mobile layout.
 | GET /api/v1/onboarding/options | Public policy flags only; no SMTP credentials or internal reviewer settings. |
 | POST /api/v1/me/volunteer-registration | Idempotently add VOLUNTEER to the authenticated ACTIVE account. Cannot grant coordinator privileges or revive an expired Volunteer role. |
 | PATCH /api/v1/me/profile | Existing endpoint extended with nullable marital_status, qualification, address_text. |
-| PATCH /api/v1/me/volunteer-profile | Existing endpoint extended with volunteer_term. |
+| PATCH /api/v1/me/volunteer-profile | Saves programme details. |
 | Coordinator application create/edit/read | Separate optional psea_certificate_file_id, with owned PRIVATE READY COORDINATOR_DOCUMENT validation and historical references. |
 | GET /api/v1/coordinator-applications/{id}/supporting-document-url?document_kind=psea | Existing download endpoint extended; current applicant or authorized Admin only. Default remains supporting letter. |
 

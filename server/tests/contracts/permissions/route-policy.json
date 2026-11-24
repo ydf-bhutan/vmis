@@ -211,6 +211,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/coordinators/{user_id}/event-experience",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.coordinator_event_experience",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/coordinators/{user_id}/portfolio",
     "authenticated": true,
     "all": [],
@@ -877,6 +888,20 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/admin/organizations/options",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.read",
+        "organizations.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.admin.managed_organization_options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/admin/organizations/{organization_id}",
     "authenticated": true,
@@ -1506,6 +1531,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/volunteers/{user_id}/event-experience",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.volunteer_event_experience",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/volunteers/{user_id}/portfolio",
     "authenticated": true,
     "all": [],
@@ -1662,6 +1698,33 @@
     "any": [],
     "endpoint": "app.modules.assistant.router.chat",
     "policy": "bearer-stream"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/assistant/conversations",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.list_conversations",
+    "policy": "owner-scoped"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/assistant/conversations/{conversation_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.delete_conversation",
+    "policy": "owner-scoped"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/assistant/conversations/{conversation_id}/turns",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.read_turns",
+    "policy": "owner-scoped"
   },
   {
     "method": "POST",
@@ -2470,10 +2533,14 @@
     "method": "GET",
     "path": "/api/v1/events/submission-policy",
     "authenticated": true,
-    "all": [
-      "events.publish"
+    "all": [],
+    "any": [
+      [
+        "events.create",
+        "events.publish",
+        "events.update"
+      ]
     ],
-    "any": [],
     "endpoint": "app.modules.events.routers.events.event_submission_policy",
     "policy": "permission-and-domain-scope"
   },
@@ -2630,6 +2697,42 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/coordinator-contributions",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "events.update",
+        "hours.verify"
+      ]
+    ],
+    "endpoint": "app.modules.service_hours.routers.event_contributions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/coordinator-contributions",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.assign_event_contributor",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/events/{event_id}/coordinator-contributions/{user_id}",
+    "authenticated": true,
+    "all": [
+      "hours.verify"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.review_coordinator_contribution",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/events/{event_id}/feedback",
     "authenticated": true,
@@ -2660,6 +2763,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.update_event_feedback_questions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/feedback/answers",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.event_feedback_answers",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3423,6 +3537,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/lookups/users",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.lookups.user_options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/me/account",
     "authenticated": true,
     "all": [],
@@ -4022,6 +4147,28 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/me/service-hours/contributions",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.my_contributions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/service-hours/contributions/{event_id}",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.submit_my_contribution",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/me/volunteer-consent",
     "authenticated": true,
     "all": [],
@@ -4232,6 +4379,15 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/organizations/options",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.public.public_organization_options",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/organizations/{organization_id}",
     "authenticated": false,
     "all": [],
@@ -4412,15 +4568,6 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/public/volunteer-terms",
-    "authenticated": false,
-    "all": [],
-    "any": [],
-    "endpoint": "app.modules.catalogs.routers.public.terms",
-    "policy": "public-auth-or-reference"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/resource-categories",
     "authenticated": true,
     "all": [
@@ -4527,6 +4674,17 @@
       ]
     ],
     "endpoint": "app.modules.resources.routers.resources.options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/resources/{resource_id}",
+    "authenticated": true,
+    "all": [
+      "resources.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.delete_resource",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4997,6 +5155,7 @@
     "all": [],
     "any": [
       [
+        "coordinators.assignments.read",
         "volunteers.read_all",
         "volunteers.read_scoped"
       ]
@@ -5011,6 +5170,7 @@
     "all": [],
     "any": [
       [
+        "coordinators.assignments.read",
         "volunteers.read_all",
         "volunteers.read_scoped"
       ]
@@ -5025,6 +5185,7 @@
     "all": [],
     "any": [
       [
+        "coordinators.assignments.read",
         "volunteers.read_all",
         "volunteers.read_scoped"
       ]
@@ -5039,11 +5200,27 @@
     "all": [],
     "any": [
       [
+        "coordinators.assignments.read",
         "volunteers.read_all",
         "volunteers.read_scoped"
       ]
     ],
     "endpoint": "app.modules.volunteer_shortlists.routers.update",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/interpret",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.interpret_request",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -5053,6 +5230,7 @@
     "all": [],
     "any": [
       [
+        "coordinators.assignments.read",
         "volunteers.read_all",
         "volunteers.read_scoped"
       ]
@@ -5067,6 +5245,7 @@
     "all": [],
     "any": [
       [
+        "coordinators.assignments.read",
         "volunteers.read_all",
         "volunteers.read_scoped"
       ]
@@ -5081,87 +5260,13 @@
     "all": [],
     "any": [
       [
+        "coordinators.assignments.read",
         "volunteers.read_all",
         "volunteers.read_scoped"
       ]
     ],
     "endpoint": "app.modules.volunteer_shortlists.routers.status",
     "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/volunteer-terms",
-    "authenticated": true,
-    "all": [
-      "volunteer_terms.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.volunteer_terms.routers.volunteer_terms.list_terms",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/volunteer-terms",
-    "authenticated": true,
-    "all": [
-      "volunteer_terms.create"
-    ],
-    "any": [],
-    "endpoint": "app.modules.volunteer_terms.routers.volunteer_terms.post_term",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/volunteer-terms/{term_id}",
-    "authenticated": true,
-    "all": [
-      "volunteer_terms.delete"
-    ],
-    "any": [],
-    "endpoint": "app.modules.volunteer_terms.routers.volunteer_terms.remove_term",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/volunteer-terms/{term_id}",
-    "authenticated": true,
-    "all": [
-      "volunteer_terms.read"
-    ],
-    "any": [],
-    "endpoint": "app.modules.volunteer_terms.routers.volunteer_terms.retrieve_term",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "PUT",
-    "path": "/api/v1/volunteer-terms/{term_id}",
-    "authenticated": true,
-    "all": [
-      "volunteer_terms.update"
-    ],
-    "any": [],
-    "endpoint": "app.modules.volunteer_terms.routers.volunteer_terms.put_term",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/volunteer-terms/{term_id}/status",
-    "authenticated": true,
-    "all": [
-      "volunteer_terms.deactivate"
-    ],
-    "any": [],
-    "endpoint": "app.modules.volunteer_terms.routers.volunteer_terms.patch_term_status",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/volunteers/register",
-    "authenticated": false,
-    "all": [],
-    "any": [],
-    "endpoint": "app.modules.users.routers.volunteers.register",
-    "policy": "public-auth-or-reference"
   },
   {
     "method": "GET",

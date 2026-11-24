@@ -1,5 +1,71 @@
 # Database architecture and migration guide
 
+## Schema cleanup at revision `20261121_0114`
+
+The current schema installs from an empty PostgreSQL database using the existing
+Alembic graph. Revision `20261121_0114` removes superseded compatibility data and
+aligns the canonical schema with the ORM. Historical revisions still execute
+their original transforms in order. Apply the cleanup with the matching server
+after validating the target and taking a pre-upgrade backup when rollback is
+needed. A pre-cleanup backup is the rollback path for removed structures.
+
+| Removed structure | Canonical destination and reason |
+| --- | --- |
+| `legacy_countries` | `countries` holds the ISO-based catalog. |
+| `legacy_dzongkhags`, `legacy_gewogs`, `legacy_villages` | The hierarchy is represented by typed `locations`, with parent rules in `location_type_parent_rules`. |
+| `legacy_organizations` | `organizations` holds typed organization records and lifecycle state. |
+| `legacy_focus_areas`, `legacy_gnh_pillars`, optional `legacy_sdgs` | Canonical framework catalogs own identity and classification metadata. |
+| `legacy_audit_logs` | `audit_logs` is the active audit store. The older archive format is discarded by this cleanup. |
+| `legacy_address_text` on organizations and registration requests, plus `legacyOrganizationAddress` in drafts | The live address contracts use canonical country and location references. The old text has no active consumer. Unrelated draft fields and their file references are preserved. |
+
+The earlier geography consolidation and catalog imports already moved the
+canonical data to their destinations. This revision creates no new table or
+additional entity merge. Appointment tables have separate typed targets and
+foreign keys. Proposals, approved organizations, and historical review actions
+have different owners and lifecycles. The public profile and its versions keep
+publication separate from appointment authority. These boundaries preserve
+version history and avoid polymorphic references the database cannot validate.
+
+### Keys, normalization, and query paths
+
+- Owner records use a unique owner key where the business cardinality is at
+  most one. Repeating memberships, audiences, event skills, and report sources
+  use child rows or junction tables. Per-state unique indexes protect active
+  appointments and current or primary memberships under concurrent writes.
+  The active-target appointment index subsumes the active user/target index.
+- Each feedback answer records its form version as an integrity key.
+  Composite foreign keys require both its submission and question to use
+  that version. An answer belongs to one submission and one question.
+  Deleting a submission removes its answers, and deleting a referenced
+  question is restricted. The migration derives this key from the submission
+  and fails atomically if a pre-existing answer references a different version.
+- Indexes support role member counts by role, membership history by account
+  and status, feedback history by respondent and submission order, and
+  appointment history by target and start time. Existing unique or composite
+  indexes cover the removed shorter indexes on feedback, appointments, and
+  event approval requests. The unique event report key already supports
+  report-by-event lookups.
+- Announcement audience ancestry uses one bounded hierarchy query, and event
+  certificate and attendance attachment lookups fetch file metadata in batches.
+  Public profile summaries, coordinator listings and shortlists already use
+  bounded pages with batch relationship loading. Offset pagination serves
+  numbered admin lists, and inboxes with append-heavy history use cursors.
+  PostgreSQL used the respondent-history index for a newest-first page in a
+  disposable dataset of 20,000 feedback submissions. Search, export, and
+  concurrent write performance on production-size data still need measurement.
+- Immutable report and certificate snapshots, revision payloads, and audit
+  context intentionally capture what was recorded at a point in time. Bounded
+  JSON drafts store incomplete form fields, with a 128 KiB database limit per
+  draft and typed foreign keys for owned file and proposal references. Typed
+  reporting references and country
+  consistency witnesses remain relational. Published documents keep the
+  original evidence and signing values when a display name or catalog changes.
+- Foreign keys default to `ON UPDATE NO ACTION` because identifiers are stable.
+  Cascade deletes cover owned children only where allowed by the workflow.
+  Restrictions protect reusable catalogs, evidence and retained relationships.
+  Nullable actor references preserve history if an identity is physically
+  removed. Production application account deletion retains the identity row.
+
 Revisions `20261117_0100` and `20261117_0101` grant scoped coordinator membership and Organization / Institution management permissions. They must be deployed with the matching server and client after a verified backup; they do not grant national organization administration.
 
 Revision `20261117_0102` removes coordinator primary flags and the multiple-coordinator setting, and enforces one active coordinator per Organization / Institution or Dzongkhag. It refuses to upgrade if a target has multiple active assignments; resolve those through the application before retrying. It retains assignment records, but removed primary flags cannot be restored by downgrading, so verify a backup first and deploy the matching client and server together.
@@ -13,6 +79,21 @@ SELECT administrative_area_id, count(*) FROM administrative_area_coordinator_ass
 WHERE is_active GROUP BY administrative_area_id HAVING count(*) > 1;
 ```
 
+Revision `20261120_0113` enforces one role per account and installs 50 permission
+grants. Existing active volunteer access is backfilled into
+`users.volunteer_enrolled_at`. Existing accounts keep Administrator first,
+then the role matching their latest active appointment, then their latest
+nonexpired custom role, or User by default. Appointments incompatible with
+the retained role are ended and kept in assignment history. Custom roles carry
+a consolidated grant forward only when they previously held every operation
+covered by it. Built-in roles are initialized from the new system defaults.
+
+Apply the revision with the matching server and client after verifying a
+database backup. The migration seeds the catalog and built-in roles. Rolling
+back requires restoring the pre-migration backup. The existing
+`app.seeders.restore_admin` command can restore the Administrator role's access
+to the role editor when run with `--restore-role-management`.
+
 ## Source of truth
 
 Revision `20261119_0110` stores reviewed public coordinator profiles, portrait references, and revision history. A profile's draft and published pointers and each history entry can reference only a revision owned by that profile. Applying the migration leaves the directory empty until a profile is approved for a coordinator with an active appointment.
@@ -25,37 +106,30 @@ Revision `20261116_0096` removes Organization / Institution registration numbers
 
 PostgreSQL/asyncpg is required. Setup documentation recommends PostgreSQL 17; identity indexes use PostgreSQL features such as NULLS NOT DISTINCT (15+). Do not claim compatibility with an arbitrary older server without checking migrations.
 
-## Entity groups
+## Final tables by purpose
 
-| Tables                                                                                                                                                                                                                                    | Relationships and purpose                                                                                                                 | Model source                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| users, user_profiles                                                                                                                                                                                                                      | Account/status/retained deletion; one personal profile keyed by user; identity/contact, bio, country/location and avatar references          | [users/models](../server/app/modules/users/models)                                                                                                                                                                                                                                                                                                    |
-| roles, user_roles, role_permissions, permissions                                                                                                                                                                                          | Many-to-many user roles and role grants; active/expiry affects effective access                                                           | [roles/models](../server/app/modules/roles/models), [permissions/models](../server/app/modules/permissions/models)                                                                                                                                                                                                                                    |
-| auth_sessions, account_action_tokens                                                                                                                                                                                                      | Hashed refresh and one-time invitation/recovery credentials                                                                               | [auth/models](../server/app/modules/auth/models)                                                                                                                                                                                                                                                                                                      |
-| countries, location_types, location_type_parent_rules, locations                                                                                                                                                                          | Country-specific type/parent metadata and constrained parent tree                                                                         | [locations/models](../server/app/modules/locations/models)                                                                                                                                                                                                                                                                                            |
-| organization_types, organizations, organization_memberships                                                                                                                                                                               | Canonical organization and historical user affiliations; primary/current uniqueness                                                       | [organizations/models](../server/app/modules/organizations/models)                                                                                                                                                                                                                                                                                    |
-| organization_registration_requests, organization_registration_request_actions                                                                                                                                                             | Owner/reviewer/approved organization/private evidence and retained action history (application append-only, not DB-enforced immutability) | [organizations/models](../server/app/modules/organizations/models)                                                                                                                                                                                                                                                                                    |
-| user_portfolios, volunteer_consents, volunteer_consent_actions                                                                                                                                                                         | Shared portfolio/user; qualification and term FKs; private guardian evidence and review history                        | [volunteers/models](../server/app/modules/volunteers/models)                                                                                                                                                                                                                                                                                          |
-| coordinator_applications, coordinator_application_actions                                                                                                                                                                                 | Organization/proposal or area target, private supporting/PSEA files, approval history                                                     | [coordinators/models](../server/app/modules/coordinators/models)                                                                                                                                                                                                                                                                                      |
-| organization_coordinator_assignments, administrative_area_coordinator_assignments                                                                                                                                                         | Appointed user→target, status/dates/source application/provenance                                                                 | [coordinators/models](../server/app/modules/coordinators/models)                                                                                                                                                                                                                                                                                      |
-| audit_logs, workflow_events, email_verifications                                                                                                                                                                                          | Actor/entity audit, durable dispatch progress, email-bound hashed challenge                                                               | [onboarding/models](../server/app/modules/onboarding/models)                                                                                                                                                                                                                                                                                          |
-| files, file_upload_sessions                                                                                                                                                                                                               | Ownership/purpose, generated storage identities, verification/retention and durable upload lifecycle                                      | [files/models](../server/app/modules/files/models)                                                                                                                                                                                                                                                                                                    |
-| email_jobs, email_send_reservations                                                                                                                                                                                                       | Durable rendered-message context, retry/lease/publication tokens and sender quotas                                                        | [emails/models](../server/app/modules/emails/models)                                                                                                                                                                                                                                                                                                  |
-| notification_messages, notification_receipts, notification_preferences                                                                                                                                                                    | Idempotent content, per-user read/dismiss state and category delivery preferences                                                         | [notifications/models](../server/app/modules/notifications/models)                                                                                                                                                                                                                                                                                    |
-| announcements and three audience joins, announcement_attachments                                                                                                                                                                          | Draft/scheduled/published/archived content, normalized role/location/organization targeting and private file references                   | [announcements/models](../server/app/modules/announcements/models)                                                                                                                                                                                                                                                                                    |
-| resources, resource_roles, resource_attachments                                                                                                                                                                                           | Draft/active/archived learning resources, optional validated YouTube video IDs, role targeting, categories and private PDF references   | [resources/models](../server/app/modules/resources/models)                                                                                                                                                                                                                                                                                            |
-| event_types, skills, occupations, qualifications, resource_categories, volunteer_terms                                                                                                                                                    | Reference catalogs; qualification/term profiles use IDs, declared skill strings are not verified Skill FKs                                | [event types](../server/app/modules/event_types/models), [skills](../server/app/modules/skills/models), [occupations](../server/app/modules/occupations/models), [qualifications](../server/app/modules/qualifications/models), [categories](../server/app/modules/resource_categories/models), [terms](../server/app/modules/volunteer_terms/models) |
-| gnh_pillars, sdgs, focus_areas                                                                                                                                                                                                            | Framework reference catalogs, not implemented event join tables                                                                           | [GNH](../server/app/modules/gnh_pillars/models), [SDGs](../server/app/modules/sdgs/models), [focus](../server/app/modules/focus_areas/models)                                                                                                                                                                                                         |
-| events, event_required_skills, event_focus_areas, event_sdgs, event_gnh_pillars, event_files, event_approval_requests, event_approval_actions, event_registrations, event_reports, event_report_files, event_feedback, event_saved_events, event_certificate_template_versions, event_certificate_template_assets | Event lifecycle, audience targeting, registrations, attendance, post-completion reports and feedback, and volunteer saved-event bookmarks | [event models](../server/app/modules/events/models), [Events API](../server/docs/events-api.md)                                                                                                                                                                                                                                                       |
-| feedback_form_versions, feedback_questions, feedback_submissions, feedback_answers                                                                                                                                                         | Versioned overall-feedback forms, immutable submitted question wording, repeat user submissions and typed answers                         | [feedback models](../server/app/modules/feedback/models), [overall feedback](FEEDBACK.md)                                                                                                                                                                                                                                                             |
-| recognition_levels, recognition_rules                                                                                                                                                                                                     | Level/rule configuration, compatible recipients/thresholds/dates and artwork                                                              | [badge_rules/models](../server/app/modules/badge_rules/models)                                                                                                                                                                                                                                                                                        |
+The [physical schema reference](DATABASE_SCHEMA_REFERENCE.md) lists every table's primary key and owning model, and every foreign key's columns, cardinality, and delete/update behavior. The view `event_reporting_dzongkhags` derives reporting scope from district and organization targets. The `alembic_version` table records the applied migration revision.
 
-Historical `legacy_*` tables may remain in migrated databases; Alembic excludes them from automatic schema-diff removal. Event management, registration, and attendance tables are implemented; verified-hour ledger, issued award and GYA tables are not. Participation certificates use pinned immutable event template versions.
+| Domain | Tables and purpose |
+| --- | --- |
+| Accounts and access | `users` owns account identity and lifecycle. `user_profiles` stores personal and contact details. `user_roles` stores one current role per account. `roles` and `permissions` define access, joined by `role_permissions`. `auth_sessions` stores refresh sessions. `account_action_tokens` and `email_verifications` store expiring one-time account credentials and verification attempts. |
+| Geography | `countries` defines country identity. `location_types` and `location_type_parent_rules` define allowed levels and parent types. `locations` stores the canonical hierarchy for all administrative levels. |
+| Organizations and memberships | `organization_types` classifies `organizations`. `organization_registration_requests` stores proposals and `organization_registration_request_actions` records decisions. `organization_memberships` records affiliation and `organization_membership_actions` retains its history. |
+| Appointments | `coordinator_application_drafts` stores private drafts. `coordinator_applications` stores submitted applications and `coordinator_application_actions` records review events. `organization_coordinator_assignments` and `administrative_area_coordinator_assignments` hold appointments against two different target types and retain ended terms. `onboarding_review_policy` configures review routing. |
+| Public directory | `public_coordinator_profiles` identifies profiles. `public_coordinator_revisions` stores separately reviewed versions and portrait references. `public_coordinator_events` stores publication history. |
+| Volunteer and portfolio | `volunteer_consents` stores consent review and `volunteer_consent_actions` retains decisions. `user_portfolios` stores programme details and `profile_setup_drafts` stores incomplete profile forms. `portfolio_records` represents skills and achievements, `portfolio_record_actions` holds evidence review history, and `portfolio_review_policies` configures verification. `volunteer_shortlists` owns saved lists and `volunteer_shortlist_members` maps selected volunteers. |
+| Catalogs | `event_types` classifies events. `skills`, `occupations`, `qualifications` and `achievement_categories` define programme choices. `resource_categories` groups library items. `focus_areas`, `gnh_pillars`, and `sdgs` define impact frameworks. |
+| Event lifecycle | `events` holds event configuration. `event_approval_requests` and `event_approval_actions` track publication and change reviews. `event_saved_events` holds bookmarks and `event_files` attaches event documents. |
+| Event audiences and catalog links | `event_audience_users`, `event_dzongkhags`, and `event_organizations` target users, districts, and organizations. `event_required_skills`, `event_focus_areas`, `event_sdgs`, and `event_gnh_pillars` connect events to catalogs. |
+| Registration and attendance | `event_registrations` records participation. `event_sessions` defines scheduled days. `event_session_attendance` records attendance for a registration on a day of the same event. `event_session_files` holds attendance evidence. `event_feedback` stores responses from registered volunteers. |
+| Reporting | `event_reports` holds one report per event and `event_report_files` stores attachments. `consolidated_reports` holds district reports. `consolidated_report_sources` joins those reports to approved event reports. `system_reports` stores system report parameters, history, and export snapshots. |
+| Hours, recognition, and certificates | `service_hour_records` and `service_hour_actions` store credited hours and verification history. `recognition_levels`, `recognition_rules`, and `volunteer_awards` store eligibility rules and issued recognition. `event_certificate_template_versions` and `event_certificate_template_assets` version certificate templates and assets. `event_certificates` stores issued, signed certificates and revocation state. |
+| Feedback | `feedback_form_versions` versions questionnaires. `feedback_questions` defines questions. `feedback_submissions` links the respondent to the answered form version. `feedback_answers` contains one answer per question and submission. |
+| Files and communications | `files` owns object metadata and `file_upload_sessions` tracks verified staging and upload state. `announcements` is targeted through `announcement_roles`, `announcement_locations`, and `announcement_organizations`, with `announcement_attachments` for files. `resources` contains library content with `resource_roles` for targeting and `resource_attachments` for files. |
+| Delivery and audit | `workflow_events` provides the durable outbox. `notification_messages`, `notification_receipts`, and `notification_preferences` hold inbox content, per-user delivery state and channel preferences. `email_jobs` and `email_send_reservations` coordinate mail delivery and quota. `audit_logs` stores canonical audit history. |
+| Testimonials and assistant | `testimonials` and `testimonial_status_events` store stories and publication decisions. `assistant_settings`, `assistant_credentials`, and `assistant_provider_models` configure Vimo. `assistant_chat_rate_limits` tracks per-user rates and `assistant_name_proposals` records confirmation of proposed profile changes. Migration `20261124_0118` adds `assistant_conversations` and `assistant_conversation_turns` for private transcripts, turn leases and rolling summaries. |
 
-Application sessions and Alembic both call `app.db.models.register_models()` so
-standalone commands and schema comparison include every domain, including
-testimonials, the Resource Library and notifications. Event reports use a unique
-`event_id` constraint and a separate lookup index, matching the published migration.
+Revision `20261124_0119` removes the Volunteer Term catalog, portfolio assignments and obsolete permissions. Deploy the matching client and server with the migration after verifying a database backup. Restoring that backup recovers the removed data.
 
 Revision `20261030_0056` adds `profile_setup_drafts`, one private draft per user,
 with a positive version, validated tab and JSON object bounded to 64 KiB. Owned
@@ -79,9 +153,8 @@ Revision `20261031_0059` names organization/request geography explicitly as
 `address_country_id` and `address_location_id`, preserving restrictive country,
 location and composite consistency FKs plus identity indexes. Existing API/Python
 names remain `country_id`/`location_id`. The old `address_text` column becomes
-`legacy_address_text`, retained only for historical preservation and excluded from
-current input/output contracts. Draft text notes move to retained legacy JSON keys;
-affected draft versions advance. Normal saves preserve those keys server-side.
+`legacy_address_text`, and draft text notes moved to legacy JSON keys.
+Revision `20261121_0114` removes both historical representations.
 
 Nullable indexed `logo_file_id` FKs on organizations/requests and
 `organization_logo_file_id` FKs on profile/coordinator drafts reference private
@@ -125,11 +198,9 @@ For an explicitly authorized **development reset**, back up the full database an
 verify a restore into a disposable database before rebuilding from migrations.
 Historical migrations can recreate superseded geography tables and compatibility
 copies of countries, organizations, audit logs and framework catalogs, depending on
-which merged branch executes first. Inventory these against the full model registry.
-After a full reset, confirmed archives can be removed in dependency order using
-ordinary restricted drops; no application model or route reads them. Do not turn
-this into a blanket `legacy_*` drop on a database
-whose historical records must be preserved. Keep applied migration history intact.
+which merged branch executes first. Revision `20261121_0114` removes the listed
+archives automatically, in dependency order with restricted drops. Keep applied
+migration history intact.
 Seed the configured administrator/RBAC, organization types and reviewed Bhutan
 hierarchy with `app.seeders.seed_rbac`, `app.seeders.seed_organization_types` and
 `app.seeders.seed_bhutan_locations`; the geography seeder also loads countries.
@@ -142,7 +213,7 @@ Database resets do not delete objects from private file storage.
 erDiagram
     users ||--o| user_profiles : has
     users ||--o| user_portfolios : has
-    users ||--o{ user_roles : receives
+    users ||--o| user_roles : receives
     roles ||--o{ user_roles : assigned
     roles ||--o{ role_permissions : grants
     permissions ||--o{ role_permissions : included
@@ -200,9 +271,18 @@ erDiagram
     users ||--o{ event_registrations : registers
     event_approval_requests ||--o{ event_approval_actions : records
     recognition_levels ||--o| recognition_rules : configures
+    feedback_form_versions ||--o{ feedback_questions : defines
+    feedback_form_versions ||--o{ feedback_submissions : answered_as
+    feedback_submissions ||--o{ feedback_answers : contains_same_version
+    feedback_questions ||--o{ feedback_answers : answered_same_version
+    users ||--o| public_coordinator_profiles : owns
+    public_coordinator_profiles ||--o{ public_coordinator_revisions : versions
+    public_coordinator_profiles ||--o{ public_coordinator_events : logs
+    consolidated_reports ||--o{ consolidated_report_sources : cites
+    event_reports ||--o{ consolidated_report_sources : cited_by
 ```
 
-This is a selected FK relationship diagram, not an exhaustive ERD or a claim of mandatory account completeness immediately after every creation path.
+The [physical schema reference](DATABASE_SCHEMA_REFERENCE.md#foreign-keys-and-cardinality) lists all relationships, including foreign keys omitted from this diagram.
 
 ## Constraints and persistence rules
 
@@ -359,6 +439,8 @@ Migration `20261102_0066` adds nullable `organization_memberships.application_me
 Migration `20261102_0067` seeds empty `user_profiles.bio` values from the former `user_portfolios.motivation` field. It does not overwrite an existing bio or remove the legacy programme column.
 
 ## Integrated event schema
+
+Revision `20261122_0115` adds `coordinator_service_contributions` and `coordinator_service_actions`. The first table allows one versioned contribution per event and user. The second stores the immutable snapshot and actor for each version. Existing `service_hour_records` remain the registration-linked source of volunteer attendance credit. Apply the migration with `uv run alembic upgrade head` from `server/`. Existing records need neither a reset nor a backfill, and this revision adds no seed data. See [coordinator service hours](../server/docs/events-api.md#coordinator-service-hours).
 
 The profile/resource history ends at `20261102_0069`; selected event updates continue through `20261102_0082`. Original event-branch revision identifiers were renumbered on development because they collided with portfolio migrations. No migration history reset or application data wipe is required.
 

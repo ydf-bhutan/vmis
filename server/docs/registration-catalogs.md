@@ -1,13 +1,12 @@
 # Registration catalogs and country relationships
 
-Volunteer, cluster coordinator, and Dzongkhag coordinator forms now obtain their choices from the backend. Qualifications have a new permission-controlled dashboard at `/dashboard/qualifications`; volunteer terms, organization types, countries, and locations retain their existing management interfaces.
+Volunteer, cluster coordinator, and Dzongkhag coordinator forms now obtain their choices from the backend. Qualifications have a new permission-controlled dashboard at `/dashboard/qualifications`; organization types, countries, and locations retain their existing management interfaces.
 
 ## Public reads
 
 | Endpoint | Registration use |
 | --- | --- |
 | `GET /api/v1/public/qualifications` | Active highest qualification choices |
-| `GET /api/v1/public/volunteer-terms` | Active managed volunteer terms |
 | `GET /api/v1/organization-types` | Active organization types |
 | `GET /api/v1/organizations` | Accepted active organizations |
 | `GET /api/v1/locations/countries` | Active countries, including those without configured geography |
@@ -25,7 +24,7 @@ Volunteer and both coordinator registration flows collect required first name, o
 
 Country is required. Bhutan shows Dzongkhag, Gewog, and village selectors; changing a parent clears dependent values. Other countries hide these fields and submit `location_id=null`. Dzongkhag is required for Bhutan; Gewog and village are optional because the geography catalog may be incomplete. Empty child lists show a message and never manufacture values. Dzongkhag coordinator applications require Bhutan.
 
-Qualification and volunteer-term selections submit catalog UUIDs through `/me/profile` and `/me/volunteer-profile`. Unknown/inactive selections are rejected. Existing references survive catalog deactivation and display the current catalog label. The legacy name-based profile API accepts names only when they resolve to an active catalog entry. The existing dashboard name-based user DTO remains compatible with historical qualification text.
+Qualification selections submit catalog UUIDs through the profile and portfolio APIs. Unknown/inactive selections are rejected. Existing references survive catalog deactivation and display the current catalog label. The legacy name-based profile API accepts names only when they resolve to an active catalog entry. The existing dashboard name-based user DTO remains compatible with historical qualification text.
 
 ## Persistence and permissions
 
@@ -37,7 +36,7 @@ Migration `20261007_0013_registration_catalog_relationships.py` adds:
 - Country-aware organization and active-proposal identity indexes. Matching names in different countries are distinct; registered identities still enforce registration-number uniqueness.
 - `qualifications.read`, `.create`, `.update`, and `.deactivate`, granted to the existing ADMIN role.
 
-The existing volunteer-term FK and generic country/location hierarchy are reused. Qualification admin read-one, create, edit, and status operations use `/api/v1/admin/qualifications`, require their respective permissions, and emit audit/workflow records. There is no hard-delete action. The dashboard uses `/dashboard/qualifications/new` and `/dashboard/qualifications/{id}/edit` for its full-page forms; status is changed with the list toggle.
+Registration uses the generic country and location hierarchy. Qualification admin read-one, create, edit, and status operations use `/api/v1/admin/qualifications`, require their respective permissions, and emit audit/workflow records. There is no hard-delete action. The dashboard uses `/dashboard/qualifications/new` and `/dashboard/qualifications/{id}/edit` for its full-page forms; status is changed with the list toggle.
 
 Run `uv run alembic upgrade head` when deploying the code. Apply the migration before serving the updated models. Downgrade preserves current qualification labels and refuses incompatible old organization identities rather than deleting data.
 

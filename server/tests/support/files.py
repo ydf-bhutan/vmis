@@ -14,8 +14,8 @@ from app.modules.files.models import FileUploadSession
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.services.files import FileService
 from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission, UserRole
-from app.seeders.file_permissions import FILE_PERMISSIONS, OWN_FILE_PERMISSIONS
+from app.modules.roles.models import Role, RolePermission
+from app.modules.roles.repositories.roles import assign_account_role
 from tests.support import geography as geography_tests
 from tests.support.fake_object_storage import FakeObjectStorage
 
@@ -31,20 +31,18 @@ pytestmark = geography_tests.pytestmark
 @pytest_asyncio.fixture
 async def files_api(api):
     db = api[1]
-    permissions = {}
-    for code, (name, description) in FILE_PERMISSIONS.items():
-        row = await db.scalar(select(Permission).where(Permission.code == code))
-        if row is None:
-            row = Permission(
-                code=code, name=name, description=description, module="files"
-            )
-            db.add(row)
-            await db.flush()
-        permissions[code] = row
+    permissions = {
+        row.code: row
+        for row in await db.scalars(
+            select(Permission).where(Permission.code.in_({"files.own", "files.admin"}))
+        )
+    }
     admin_role = await db.scalar(
         select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
     )
-    own_role = Role(code="TEST_FILE_UPLOADER", name="Test file uploader")
+    own_role = Role(
+        code="TEST_FILE_UPLOADER", name="Test file uploader", is_system_role=False
+    )
     db.add(own_role)
     await db.flush()
     from app.modules.users.models import User
@@ -55,10 +53,10 @@ async def files_api(api):
     admin = await db.scalar(
         select(User).where(User.email == "location-admin@example.com")
     )
-    db.add(UserRole(user_id=ordinary.id, role_id=own_role.id))
+    await assign_account_role(db, ordinary.id, own_role)
     for code, row in permissions.items():
         db.add(RolePermission(role_id=admin_role.id, permission_id=row.id))
-        if code in OWN_FILE_PERMISSIONS:
+        if code == "files.own":
             db.add(RolePermission(role_id=own_role.id, permission_id=row.id))
     await db.commit()
     settings = get_settings().model_copy(update={"s3_private_bucket": "vmis-private"})

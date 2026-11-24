@@ -38,12 +38,7 @@ def test_resource_endpoints_require_permissions() -> None:
     app.dependency_overrides[get_settings] = lambda: settings
     try:
         with TestClient(app) as client:
-            assert client.get("/api/v1/volunteer-terms").status_code == 401
             assert client.get("/api/v1/resource-categories").status_code == 401
-            assert (
-                client.delete(f"/api/v1/volunteer-terms/{uuid.uuid4()}").status_code
-                == 401
-            )
             assert (
                 client.delete(f"/api/v1/resource-categories/{uuid.uuid4()}").status_code
                 == 401
@@ -51,17 +46,7 @@ def test_resource_endpoints_require_permissions() -> None:
             token = create_access_token(user.id, settings)
             headers = {"Authorization": f"Bearer {token}"}
             assert (
-                client.get("/api/v1/volunteer-terms", headers=headers).status_code
-                == 403
-            )
-            assert (
                 client.get("/api/v1/resource-categories", headers=headers).status_code
-                == 403
-            )
-            assert (
-                client.delete(
-                    f"/api/v1/volunteer-terms/{uuid.uuid4()}", headers=headers
-                ).status_code
                 == 403
             )
             assert (

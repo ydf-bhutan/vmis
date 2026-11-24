@@ -14,6 +14,8 @@ import { usePortfolio } from "../hooks"
 import { PortfolioPersonalForm } from "../components/portfolio-personal-form"
 import { PortfolioBioForm } from "../components/portfolio-bio-form"
 import { PortfolioProgrammeForm } from "../components/portfolio-programme-form"
+import { missingCoordinatorProfileFields } from "@/features/registration/lib/coordinator-profile"
+import { coordinatorApplicationPaths } from "@/features/registration/data/registration-paths"
 import { ProfileOverview } from "../components/profile-overview"
 import { ProfileCompletionWizard } from "../components/profile-completion-wizard"
 import { ProfileOrganizationStep } from "../components/profile-organization-step"
@@ -26,10 +28,12 @@ import {
 export function ProfilePage({
   view = "overview",
   application,
+  joinVolunteer = false,
   organizationIntent,
 }: {
   view?: ProfileView
   application?: ProfileApplication
+  joinVolunteer?: boolean
   organizationIntent?: "request"
 }) {
   const query = usePortfolio(),
@@ -94,10 +98,11 @@ export function ProfilePage({
           >
             {view === "overview" ? (
               <ProfileOverview data={data} application={application} />
-            ) : view === "complete" ? (
+            ) : view === "complete" && !application ? (
               <ProfileCompletionWizard
-                key={data.account.id}
+                key={`${data.account.id}:${joinVolunteer}`}
                 data={data}
+                joinVolunteer={joinVolunteer}
                 onClose={close}
               />
             ) : view === "organization" ? (
@@ -123,17 +128,46 @@ export function ProfilePage({
                   )
                 }}
               />
-            ) : view === "personal" ? (
-              <PortfolioPersonalForm data={data} onClose={close} />
+            ) : view === "personal" || view === "complete" ? (
+              <PortfolioPersonalForm
+                data={data}
+                onClose={close}
+                coordinatorApplication={Boolean(application)}
+                onSaved={
+                  application
+                    ? () =>
+                        router.push(coordinatorApplicationPaths[application])
+                    : undefined
+                }
+              />
             ) : view === "bio" ? (
               <PortfolioBioForm data={data} onClose={close} />
             ) : view === "programme" ? (
               <PortfolioProgrammeForm data={data} onClose={close} />
             ) : view === "identity" ? (
-              <ProfileEditForm data={data} mode="identity" onClose={close} />
+              <ProfileEditForm
+                data={data}
+                mode="identity"
+                onClose={close}
+                onSaved={
+                  application
+                    ? () => {
+                        const needsContactDetails =
+                          missingCoordinatorProfileFields(data.profile).some(
+                            (field) => field !== "first name"
+                          )
+                        router.push(
+                          needsContactDetails
+                            ? profileHref("personal", application)
+                            : coordinatorApplicationPaths[application]
+                        )
+                      }
+                    : undefined
+                }
+              />
             ) : view === "photo" ? (
               <AvatarEditor data={data} onClose={close} />
-            ) : data.roles.some((r) => r.code === "VOLUNTEER") ? (
+            ) : data.eligibility.volunteer_role ? (
               <ProfileConsentManager
                 data={data}
                 onClose={close}

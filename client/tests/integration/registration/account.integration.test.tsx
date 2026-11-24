@@ -50,7 +50,7 @@ describe("registration account and authenticated API", () => {
           data: { access_token: "registration-access" },
         })
       }),
-      http.post(`${origin}/api/v1/volunteers/register`, async ({ request }) => {
+      http.post(`${origin}/api/v1/auth/register`, async ({ request }) => {
         const body = (await request.json()) as AccountInput
         expect(body.email).toBe("volunteer@example.test")
         expect(body).not.toHaveProperty("username")

@@ -14,5 +14,7 @@ export type Candidate = {
   name: string
   location: string | null
   shortlisted: boolean
+  verified_participation_hours: string | null
+  verified_coordinator_hours?: string | null
 }
 export type ShortlistInput = { name: string; purpose: string }

@@ -53,6 +53,12 @@ const record = {
 beforeEach(() => {
   setAccessToken("synthetic-staff-access")
   server.use(
+    http.get(`${origin}/locations/countries`, () =>
+      HttpResponse.json({
+        data: [{ id: "bhutan", name: "Bhutan", iso2: "BT" }],
+        meta: { ...meta, total_items: 1 },
+      })
+    ),
     http.get(`${origin}/auth/me`, () =>
       HttpResponse.json({ data: { id: "coordinator", permissions } })
     )

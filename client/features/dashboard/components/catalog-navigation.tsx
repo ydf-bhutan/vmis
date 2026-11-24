@@ -23,34 +23,71 @@ import {
 import { useNavigation } from "../hooks/use-navigation"
 import { routeMatches } from "../lib/navigation"
 
-export function CatalogNavigation({ children }: { children?: ReactNode }) {
+export function CatalogNavigation({
+  children,
+  nestedContext,
+}: {
+  children?: ReactNode
+  nestedContext?: string
+}) {
   const pathname = usePathname().replace(/\/+$/, "") || "/"
   const router = useRouter()
-  const { catalogs } = useNavigation()
+  const { catalogs, groups } = useNavigation()
   const [search, setSearch] = useState("")
   const triggerRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const items = catalogs.flatMap((group) =>
+  const catalogItems = catalogs.flatMap((group) =>
     group.items.map((item) => ({ ...item, group: group.label }))
   )
-  const current = items.find((item) => routeMatches(pathname, item.href))
+  const catalogCurrent = catalogItems.find((item) =>
+    routeMatches(pathname, item.href)
+  )
+  const matchingGroup = groups
+    .filter((group) => group.id !== "catalogs")
+    .flatMap((group) =>
+      group.items
+        .filter((item) => routeMatches(pathname, item.href))
+        .map((item) => ({ group, item }))
+    )
+    .sort((a, b) => b.item.href.length - a.item.href.length)[0]
+  const items = catalogCurrent
+    ? catalogItems
+    : (matchingGroup?.group.items.map((item) => ({
+        ...item,
+        group: matchingGroup.group.label,
+      })) ?? [])
+  const current =
+    catalogCurrent ??
+    items.find((item) => item.href === matchingGroup?.item.href)
   if (!current) return children
+  const groupLabel = catalogCurrent
+    ? "Categories & Frameworks"
+    : matchingGroup!.group.label
   const pageContext = pathname.endsWith("/new")
     ? "Add"
     : pathname.endsWith("/edit")
       ? "Edit"
-      : undefined
+      : pathname !== current.href
+        ? nestedContext
+        : undefined
 
   return (
-    <Breadcrumb aria-label="Catalog navigation" className="min-w-0 flex-1">
+    <Breadcrumb
+      aria-label={`${groupLabel} navigation`}
+      className="min-w-0 flex-1"
+    >
       <BreadcrumbList className="flex-nowrap gap-2 sm:gap-3">
         <BreadcrumbItem className="hidden min-w-0 shrink-0 lg:inline-flex">
-          <BreadcrumbLink
-            render={<Link href="/dashboard/catalogs" />}
-            className="rounded-sm whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            Categories &amp; Frameworks
-          </BreadcrumbLink>
+          {catalogCurrent ? (
+            <BreadcrumbLink
+              render={<Link href="/dashboard/catalogs" />}
+              className="rounded-sm whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              Categories &amp; Frameworks
+            </BreadcrumbLink>
+          ) : (
+            <span className="whitespace-nowrap">{groupLabel}</span>
+          )}
         </BreadcrumbItem>
         <BreadcrumbSeparator className="hidden shrink-0 lg:block" />
         <BreadcrumbItem className="min-w-0 flex-1 gap-2 sm:flex-initial">
@@ -78,7 +115,7 @@ export function CatalogNavigation({ children }: { children?: ReactNode }) {
           >
             <ComboboxTrigger
               ref={triggerRef}
-              aria-label={`Switch catalog, current: ${current.label}`}
+              aria-label={`Switch ${catalogCurrent ? "catalog" : groupLabel}, current: ${current.label}`}
               aria-current={pageContext ? undefined : "page"}
               render={
                 <Button
@@ -103,11 +140,15 @@ export function CatalogNavigation({ children }: { children?: ReactNode }) {
               <ComboboxInput
                 ref={searchRef}
                 showTrigger={false}
-                aria-label="Search catalogs"
-                placeholder="Search catalogs…"
+                aria-label={
+                  catalogCurrent ? "Search catalogs" : `Search ${groupLabel}`
+                }
+                placeholder={
+                  catalogCurrent ? "Search catalogs…" : `Search ${groupLabel}…`
+                }
                 autoComplete="off"
               />
-              <ComboboxEmpty>No matching catalogs.</ComboboxEmpty>
+              <ComboboxEmpty>No matching pages.</ComboboxEmpty>
               <ComboboxList
                 className="max-h-none min-h-0 flex-1"
                 data-lenis-prevent

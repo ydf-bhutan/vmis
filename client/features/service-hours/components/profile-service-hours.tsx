@@ -29,6 +29,7 @@ import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { CoordinatorContributions } from "./coordinator-contributions"
 import { useMyServiceHours } from "../hooks"
 
 const artworkColorCache = new Map<string, Promise<string | null>>()
@@ -304,10 +305,10 @@ export function ProfileServiceHours({
   if (!fullPage) {
     return (
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-4">
+        <CardHeader className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <CardTitle className="flex items-center gap-2">
-              Volunteer Progress
+              Service hours
             </CardTitle>
             <CardDescription>
               Your verified hours, review status, and badges.
@@ -324,25 +325,52 @@ export function ProfileServiceHours({
             <ArrowRight className="size-4" />
           </Button>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <p className="text-sm text-muted-foreground">
-                Verified volunteer hours
-              </p>
-              <p className="text-xl font-semibold">
-                {Number(data.verified_hours).toLocaleString()}
-              </p>
+        <CardContent className="space-y-5">
+          <dl>
+            <div className="rounded-xl bg-muted/50 px-5 py-4">
+              <dt className="text-sm font-medium text-muted-foreground">
+                Total verified service hours
+              </dt>
+              <dd className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
+                {Number(
+                  data.combined_hours ?? data.verified_hours
+                ).toLocaleString()}
+                <span className="ml-1.5 text-sm font-normal text-muted-foreground">
+                  hours
+                </span>
+              </dd>
             </div>
-            <div>
-              <p className="text-sm text-muted-foreground">
-                Awaiting coordinator review
-              </p>
-              <p className="text-xl font-semibold">
-                {Number(data.pending_hours).toLocaleString()} hours
-              </p>
+            <div className="grid gap-x-6 gap-y-4 px-1 pt-5 sm:grid-cols-3">
+              {[
+                {
+                  label: "Volunteer participation",
+                  value: data.verified_hours,
+                },
+                ...(data.coordinator_hours === undefined
+                  ? []
+                  : [
+                      {
+                        label: "Coordinator contributions",
+                        value: data.coordinator_hours,
+                      },
+                    ]),
+                {
+                  label: "Participation hours pending review",
+                  value: data.pending_hours,
+                },
+              ].map(({ label, value }) => (
+                <div key={label} className="min-w-0">
+                  <dt className="text-sm text-muted-foreground">{label}</dt>
+                  <dd className="mt-1 text-lg font-semibold tabular-nums">
+                    {Number(value).toLocaleString()}{" "}
+                    <span className="text-sm font-normal text-muted-foreground">
+                      hours
+                    </span>
+                  </dd>
+                </div>
+              ))}
             </div>
-          </div>
+          </dl>
           {nextMilestone && (
             <div className="space-y-2 border-t pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -613,6 +641,12 @@ export function ProfileServiceHours({
         </Card>
       </section>
 
+      <CoordinatorHourTotals
+        coordinator={data.coordinator_hours}
+        combined={data.combined_hours ?? data.verified_hours}
+      />
+      <CoordinatorContributions />
+
       <section
         aria-label="Volunteer milestones"
         className="grid min-w-0 grid-cols-1"
@@ -777,26 +811,14 @@ export function ProfileServiceHours({
             }
             className="w-full"
           >
-            <TabsList
-              variant="line"
-              className="h-auto w-full flex-wrap justify-start gap-2 rounded-none border-b p-0 sm:w-fit"
-            >
-              <TabsTrigger
-                value="all"
-                className="flex-none gap-2 rounded-lg px-4 py-2 data-active:bg-secondary data-active:text-secondary-foreground"
-              >
+            <TabsList aria-label="Badge collection filters">
+              <TabsTrigger value="all">
                 All badges <Badge variant="secondary">{journey.length}</Badge>
               </TabsTrigger>
-              <TabsTrigger
-                value="earned"
-                className="flex-none gap-2 rounded-lg px-4 py-2 data-active:bg-secondary data-active:text-secondary-foreground"
-              >
+              <TabsTrigger value="earned">
                 Earned <Badge variant="secondary">{earnedBadges.length}</Badge>
               </TabsTrigger>
-              <TabsTrigger
-                value="up-next"
-                className="flex-none gap-2 rounded-lg px-4 py-2 data-active:bg-secondary data-active:text-secondary-foreground"
-              >
+              <TabsTrigger value="up-next">
                 Up next{" "}
                 <Badge variant="secondary">{upcomingBadges.length}</Badge>
               </TabsTrigger>
@@ -998,5 +1020,35 @@ export function ProfileServiceHours({
         )}
       </section>
     </main>
+  )
+}
+
+function CoordinatorHourTotals({
+  coordinator,
+  combined,
+}: {
+  coordinator?: number
+  combined: number
+}) {
+  if (coordinator === undefined) return null
+  return (
+    <dl className="grid gap-4 rounded-lg bg-muted/50 p-4 sm:grid-cols-2">
+      <div>
+        <dt className="text-sm text-muted-foreground">
+          Verified coordinator hours
+        </dt>
+        <dd className="text-xl font-semibold">
+          {Number(coordinator).toLocaleString()}
+        </dd>
+      </div>
+      <div>
+        <dt className="text-sm text-muted-foreground">
+          Combined verified hours
+        </dt>
+        <dd className="text-xl font-semibold">
+          {Number(combined).toLocaleString()}
+        </dd>
+      </div>
+    </dl>
   )
 }

@@ -34,6 +34,7 @@ const profile = {
   first_name: "Pema",
   middle_name: null,
   last_name: "Dorji",
+  nationality_country_id: "test-nationality",
   date_of_birth: null,
   gender: null,
   phone: null,
@@ -50,8 +51,6 @@ const portfolio = {
   participation: {
     qualification: "Degree",
     qualification_id: "qualification-1",
-    volunteer_term: "One year",
-    volunteer_term_id: "term-1",
     skills: ["Teamwork"],
     education_details: null,
   },
@@ -391,7 +390,7 @@ describe("combined owner profile and separate settings", () => {
     ).toBeVisible()
     expect(
       screen.getByRole("link", { name: "Complete details" })
-    ).toHaveAttribute("href", "/dashboard/profile/complete?application=cluster")
+    ).toHaveAttribute("href", "/dashboard/profile/edit?application=cluster")
     expect(
       screen.getByRole("link", { name: "Edit experience & education" })
     ).toHaveAttribute(
@@ -402,17 +401,63 @@ describe("combined owner profile and separate settings", () => {
       screen.queryByRole("tab", { name: "Volunteer registration" })
     ).not.toBeInTheDocument()
   })
+  it("returns a volunteer to their chosen coordinator application after saving personal details", async () => {
+    server.use(
+      http.get(`${origin}/api/v1/me/portfolio`, () =>
+        HttpResponse.json({
+          data: {
+            ...portfolio,
+            profile: {
+              ...profile,
+              date_of_birth: "2000-01-01",
+              gender: "OTHER",
+              nationality_country_id: null,
+            },
+          },
+        })
+      ),
+      http.patch(
+        `${origin}/api/v1/me/portfolio/personal`,
+        async ({ request }) => {
+          expect(await request.json()).toEqual({ phone: "+97517123456" })
+          return HttpResponse.json({ data: {} })
+        }
+      )
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<ProfilePage view="personal" application="cluster" />)
+    await user.type(
+      await screen.findByLabelText(/Contact number/, { selector: "input" }),
+      "17123456"
+    )
+    expect(screen.queryByText("Guardian consent")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Save and continue" }))
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledWith(
+        "/dashboard/my-coordinator-applications/cluster"
+      )
+    )
+  })
   it("edits programme information without an interests field or payload", async () => {
     let saved: Record<string, unknown> | undefined
-    server.use(http.patch(`${origin}/api/v1/me/portfolio/participation`, async ({ request }) => {
-      saved = (await request.json()) as Record<string, unknown>
-      return HttpResponse.json({ data: {} })
-    }))
+    server.use(
+      http.patch(
+        `${origin}/api/v1/me/portfolio/participation`,
+        async ({ request }) => {
+          saved = (await request.json()) as Record<string, unknown>
+          return HttpResponse.json({ data: {} })
+        }
+      )
+    )
     const user = userEvent.setup()
     renderWithProviders(<ProfilePage view="programme" />)
-    expect(await screen.findByLabelText("Education and experience")).toBeVisible()
+    expect(
+      await screen.findByLabelText("Education and experience")
+    ).toBeVisible()
     expect(screen.queryByLabelText("Interests")).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Save programme details" }))
+    await user.click(
+      screen.getByRole("button", { name: "Save programme details" })
+    )
     await waitFor(() => expect(saved).toBeDefined())
     expect(saved).not.toHaveProperty("interests")
   })
@@ -440,7 +485,7 @@ describe("combined owner profile and separate settings", () => {
     )
     await waitFor(() =>
       expect(navigation.push).toHaveBeenCalledWith(
-        "/dashboard/profile?application=dzongkhag"
+        "/dashboard/profile/edit?application=dzongkhag"
       )
     )
   })

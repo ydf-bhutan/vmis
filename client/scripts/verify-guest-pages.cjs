@@ -97,7 +97,7 @@ async function main() {
         state.signedIn = true
         return reply({ access_token: "fixture-access", token_type: "bearer" })
       }
-      if (p.endsWith("/volunteers/register")) return reply({ id: user.id })
+      if (p.endsWith("/auth/register")) return reply({ id: user.id })
       if (p.endsWith("/onboarding/options")) return reply(options)
       if (p.endsWith("/countries"))
         return reply(
@@ -117,8 +117,6 @@ async function main() {
       if (p.endsWith("/organization-types")) return reply([])
       if (p.endsWith("/public/qualifications"))
         return reply([{ id: uid(3), name: "Undergraduate" }], 200, true)
-      if (p.endsWith("/public/volunteer-terms"))
-        return reply([{ id: uid(4), name: "One year" }], 200, true)
       if (p.endsWith("/roles")) return reply([], 200, true)
       if (p.endsWith("/me/onboarding-status"))
         return reply({
@@ -249,7 +247,6 @@ async function main() {
         .click()
       await select("country", "India")
       await next()
-      await select("volunteerTerm", "One year")
       await next()
       await s.page.locator("#username").fill(user.username)
       await s.page.locator("#email").fill(user.email)

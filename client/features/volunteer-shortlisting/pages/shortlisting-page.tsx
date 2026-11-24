@@ -5,11 +5,9 @@ import { useRouter } from "next/navigation"
 import { Plus, ClipboardList } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/ui/status-badge"
-import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { useManagementQuery as useQuery } from "@/features/management/hooks/use-management-mutation"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import {
-  ManagementPage,
   FilterBar,
   SearchField,
   Choice,
@@ -22,20 +20,14 @@ import {
 } from "@/features/management/components/workflow-ui"
 import { listShortlists } from "../api/shortlists-api"
 import { formatDate } from "@/features/management/lib/workflow"
-export const shortlistPermissions = [
-  "volunteers.read_all",
-  "volunteers.read_scoped",
-] as const
-export const baseRoute = "/dashboard/volunteer-shortlisting"
+import { shortlistWorkspace, type ShortlistKind } from "../lib/routes"
 
-export function VolunteerShortlistingPage() {
-  return (
-    <PermissionGate permissions={shortlistPermissions} mode="any">
-      <Shortlists />
-    </PermissionGate>
-  )
-}
-function Shortlists() {
+export function VolunteerShortlists({
+  kind = "volunteer",
+}: {
+  kind?: ShortlistKind
+}) {
+  const { detailBase: shortlistDetailBase, people } = shortlistWorkspace(kind)
   const router = useRouter()
   const [search, setSearch] = useState(""),
     [status, setStatus] = useState("ACTIVE"),
@@ -48,8 +40,14 @@ function Shortlists() {
     page_size: "20",
   })
   const query = useQuery({
-    queryKey: ["management", "volunteer-shortlists", "list", params.toString()],
-    queryFn: ({ signal }) => listShortlists(params, signal),
+    queryKey: [
+      "management",
+      "volunteer-shortlists",
+      kind,
+      "list",
+      params.toString(),
+    ],
+    queryFn: ({ signal }) => listShortlists(params, signal, kind),
   })
   if (query.isSuccess && page > Math.max(1, query.data.meta.total_pages)) {
     setPage(Math.max(1, query.data.meta.total_pages))
@@ -60,10 +58,7 @@ function Shortlists() {
     setPage(1)
   }
   return (
-    <ManagementPage
-      title="Volunteer Shortlisting"
-      description="Create and manage your saved volunteer shortlists. Only volunteers within your permitted scope are shown."
-    >
+    <>
       <FilterBar
         activeCount={
           [search.trim(), status !== "ACTIVE"].filter(Boolean).length
@@ -74,7 +69,7 @@ function Shortlists() {
         action={
           <Button
             nativeButton={false}
-            render={<Link href={`${baseRoute}/new`} />}
+            render={<Link href={`${shortlistDetailBase}/new`} />}
           >
             <Plus />
             Create shortlist
@@ -118,14 +113,14 @@ function Shortlists() {
         emptyMessage={
           search
             ? "Try another name or clear your filters."
-            : "Create a shortlist, then choose volunteers to add to it."
+            : `Create a shortlist, then choose ${people} to add to it.`
         }
       >
         <RecordsTable
           headers={[
             "Shortlist",
             "Purpose",
-            "Volunteers",
+            kind === "coordinator" ? "Coordinators" : "Volunteers",
             "Updated",
             "Status",
             "Actions",
@@ -144,7 +139,8 @@ function Shortlists() {
               <TableCell>
                 <Button
                   variant="link"
-                  onClick={() => router.push(`${baseRoute}/${row.id}`)}
+                  nativeButton={false}
+                  render={<Link href={`${shortlistDetailBase}/${row.id}`} />}
                 >
                   {row.name}
                 </Button>
@@ -167,14 +163,17 @@ function Shortlists() {
                   actions={[
                     {
                       label: "Open shortlist",
-                      run: () => router.push(`${baseRoute}/${row.id}`),
+                      run: () =>
+                        router.push(`${shortlistDetailBase}/${row.id}`),
                     },
                     ...(row.status === "ACTIVE"
                       ? [
                           {
                             label: "Edit details",
                             run: () =>
-                              router.push(`${baseRoute}/${row.id}/edit`),
+                              router.push(
+                                `${shortlistDetailBase}/${row.id}/edit`
+                              ),
                           },
                         ]
                       : []),
@@ -185,10 +184,6 @@ function Shortlists() {
           ))}
         </RecordsTable>
       </QueryState>
-      <p className="mt-4 text-xs text-muted-foreground">
-        Shortlists are private to your account. Shortlisting does not register,
-        approve or notify volunteers.
-      </p>
-    </ManagementPage>
+    </>
   )
 }

@@ -1,5 +1,5 @@
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,7 +23,6 @@ from app.modules.users.services.usernames import (
     is_username_conflict,
     username_conflict,
 )
-from app.modules.volunteer_terms.models.volunteer_term import VolunteerTerm
 from app.modules.volunteers.models import VolunteerProfile
 from app.modules.volunteers.schemas import PersonalProfileUpdate, VolunteerProfileUpdate
 
@@ -168,31 +167,6 @@ async def apply_programme_update(
         row = VolunteerProfile(user_id=actor.user_id)
         db.add(row)
         await db.flush()
-    if {"volunteer_term", "volunteer_term_id"} & data.model_fields_set:
-        if "volunteer_term_id" in data.model_fields_set:
-            term = (
-                await db.get(VolunteerTerm, data.volunteer_term_id)
-                if data.volunteer_term_id
-                else None
-            )
-            if data.volunteer_term_id and (term is None or not term.is_active):
-                raise HTTPException(422, "Selected volunteer term is unavailable")
-            if "volunteer_term" in data.model_fields_set and data.volunteer_term != (
-                term.name if term else None
-            ):
-                raise HTTPException(422, "Volunteer term ID and name do not match")
-        else:
-            term = await db.scalar(
-                select(VolunteerTerm).where(
-                    func.lower(VolunteerTerm.name)
-                    == (data.volunteer_term or "").lower(),
-                    VolunteerTerm.is_active.is_(True),
-                )
-            )
-            if data.volunteer_term and term is None:
-                raise HTTPException(422, "Selected volunteer term is unavailable")
-        row.volunteer_term_id = term.id if term else None
-        row.term = term
     if "qualification_id" in data.model_fields_set:
         qualification = (
             await qualifications.get(db, data.qualification_id)
@@ -210,7 +184,7 @@ async def apply_programme_update(
         {
             key: value
             for key, value in data.model_dump(exclude_unset=True).items()
-            if key not in {"volunteer_term", "volunteer_term_id", "qualification_id"}
+            if key != "qualification_id"
         },
     )
     await emit(

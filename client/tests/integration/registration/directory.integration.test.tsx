@@ -35,9 +35,6 @@ describe("public registration directory", () => {
       http.get(`${origin}/api/v1/public/qualifications`, () =>
         paged([{ id: "qualification-1", name: "Secondary" }], 1)
       ),
-      http.get(`${origin}/api/v1/public/volunteer-terms`, () =>
-        paged([{ id: "term-1", name: "Current term" }], 1)
-      ),
       http.get(`${origin}/api/v1/locations/areas`, ({ request }) => {
         expect(new URL(request.url).searchParams.get("country_id")).toBe(
           "bhutan"
@@ -60,7 +57,6 @@ describe("public registration directory", () => {
       countries: [{ id: "bhutan" }, { id: "india" }],
       districts: [{ id: "district-1" }],
       qualifications: [{ id: "qualification-1" }],
-      volunteerTerms: [{ id: "term-1" }],
       organizationTypes: [{ id: "type-1" }],
       policies: { consent_policy: "UNDER_AGE" },
     })
@@ -85,8 +81,7 @@ describe("public registration directory", () => {
               { status: 503 }
             )
           : paged([], 1)
-      ),
-      http.get(`${origin}/api/v1/public/volunteer-terms`, () => paged([], 1))
+      )
     )
     const queryClient = createTestQueryClient()
     // Consume query fields during render, as UI components do, to track refetch notifications.

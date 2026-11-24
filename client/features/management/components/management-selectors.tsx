@@ -17,14 +17,13 @@ import {
 } from "@/features/locations/hooks/use-public-locations"
 import type { LocationSummary } from "@/features/locations/types"
 import {
-  useOrganizations,
   useOrganization,
 } from "@/features/organizations/hooks/use-organizations"
 import {
-  getOrganizations,
+  getManagedOrganizationOptions,
   getPublicOrganization,
 } from "@/features/organizations/api/organizations-api"
-import { findAssignableUsers } from "../api/management-api"
+import { getUserOptions } from "@/features/users/api/users-api"
 import { Choice, SearchField, QueryState } from "./workflow-ui"
 import { RemoteSearchChoice } from "./remote-search-choice"
 
@@ -172,7 +171,7 @@ export function LocationFilter({
 }
 export function LocationName({ id }: { id: string | null }) {
   const query = useLocationPath(id ?? "")
-  if (!id) return <span>—</span>
+  if (!id) return <span>â€”</span>
   return (
     <QueryState
       loading={query.isPending}
@@ -227,23 +226,16 @@ export function OrganizationChoice({
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(1)
   const owner = useCurrentUser().data?.id
-  const term = useDebouncedValue(search.trim()),
-    query = useOrganizations(
-      {
-        search: term,
-        page,
-        page_size: 20,
-        status: "ACTIVE",
-      },
-      !searchInDropdown
-    )
+  const term = useDebouncedValue(search.trim())
+  const query = useManagementQuery({
+    queryKey: ["management", "organizations", "choice-page", term, page],
+    queryFn: ({ signal }) => getManagedOrganizationOptions(term, page, signal),
+    enabled: !searchInDropdown,
+  })
   const infinite = useInfiniteQuery({
     queryKey: ["management", "organizations", owner, "choice", term],
     queryFn: ({ pageParam, signal }) =>
-      getOrganizations(
-        { search: term, page: pageParam, page_size: 20, status: "ACTIVE" },
-        signal
-      ),
+      getManagedOrganizationOptions(term, pageParam, signal),
     initialPageParam: 1,
     getNextPageParam: (last) =>
       last.meta.has_next ? last.meta.page + 1 : undefined,
@@ -354,25 +346,20 @@ export function UserChoice({
   const term = useDebouncedValue(search.trim())
   const query = useManagementQuery({
     queryKey: ["management", "assignable-users", term, page],
-    queryFn: ({ signal }) => findAssignableUsers(term, page, signal),
+    queryFn: ({ signal }) => getUserOptions(term, page, signal),
     enabled: !searchInDropdown,
   })
   const infinite = useInfiniteQuery({
     queryKey: ["management", "assignable-users", owner, "choice", term],
     queryFn: ({ pageParam, signal }) =>
-      findAssignableUsers(term, pageParam, signal),
+      getUserOptions(term, pageParam, signal, { includeAvatar: true }),
     initialPageParam: 1,
     getNextPageParam: (last) =>
       last.meta.has_next ? last.meta.page + 1 : undefined,
     enabled: Boolean(owner && searchInDropdown),
     retry: retryChoice,
   })
-  const rows = (query.data?.data ?? []).map((row) => ({
-    id: row.id,
-    name: row.full_name || row.email,
-    description: row.full_name ? row.email : null,
-    avatarFileId: row.avatar_file_id,
-  }))
+  const rows = query.data?.data ?? []
   const options =
     value && !rows.some((row) => row.id === value.id) ? [value, ...rows] : rows
   if (searchInDropdown) {
@@ -386,8 +373,7 @@ export function UserChoice({
       })
       .map((row) => ({
         id: row.id,
-        name: row.full_name || row.email,
-        description: row.full_name ? row.email : null,
+        name: row.name,
         avatarFileId: row.avatar_file_id,
       }))
     return (

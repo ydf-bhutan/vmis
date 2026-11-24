@@ -56,7 +56,6 @@ describe("managed user mapping", () => {
     for (const field of [
       "qualification",
       "organization",
-      "volunteerTerm",
       "reasonForJoining",
       "dateOfBirth",
     ])

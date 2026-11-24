@@ -1078,7 +1078,7 @@ function EventsContent() {
                             : `/dashboard/events/${event.id}`
                         }
                         title={event.title}
-                        className="block truncate font-medium hover:underline"
+                        className="block truncate font-medium hover:text-primary-text"
                       >
                         {event.title}
                       </Link>
@@ -1104,7 +1104,7 @@ function EventsContent() {
                     <TableCell>
                       {access.can("registrations.read") ? (
                         <Link
-                          className="hover:underline"
+                          className="hover:text-primary-text"
                           href={`/dashboard/events/${event.id}/participants`}
                         >
                           {event.registered_count} / {event.capacity ?? "—"}

@@ -14,6 +14,7 @@ export default async function Page({
       initialTab={
         query.tab === "participants" ||
         query.tab === "report" ||
+        query.tab === "contributions" ||
         query.tab === "feedback"
           ? query.tab
           : "details"

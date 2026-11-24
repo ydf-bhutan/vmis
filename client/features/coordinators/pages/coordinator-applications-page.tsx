@@ -151,6 +151,7 @@ function ApplicationList() {
           <>
             {access.can("users.read") && (
               <UserChoice
+                searchInDropdown
                 label="Applicant"
                 searchLabel="Search applicants"
                 emptyLabel="All applicants"
@@ -163,6 +164,7 @@ function ApplicationList() {
             )}
             {type === "ORGANIZATION" && access.can("organizations.read") && (
               <OrganizationChoice
+                searchInDropdown
                 value={organization}
                 onChange={(next) => {
                   setOrganization(next)

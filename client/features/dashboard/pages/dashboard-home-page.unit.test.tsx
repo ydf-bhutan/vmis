@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { OnboardingStatus } from "@/features/registration/types/api"
 import { DashboardHomePage } from "./dashboard-home-page"
@@ -13,6 +13,64 @@ const state = vi.hoisted(() => ({
   onboardingRefetch: vi.fn(),
   onboarding: undefined as OnboardingStatus | undefined,
   membershipReview: true,
+  eventSummary: vi.fn(),
+  applications: vi.fn(),
+  consents: vi.fn(),
+}))
+
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => ({ isEnabled: false }),
+}))
+vi.mock("@/features/events/hooks/use-events", () => ({
+  useEventSummary: state.eventSummary,
+  useMyEventParticipation: (period: string) => ({
+    data: {
+      data: [
+        {
+          event_id: period === "UPCOMING" ? "event-1" : "event-2",
+          event_title:
+            period === "UPCOMING" ? "Community cleanup" : "Youth forum",
+          event_start_at: null,
+          timezone_name: "Asia/Thimphu",
+          venue_name: "Thimphu",
+        },
+      ],
+    },
+  }),
+  useVolunteerOpportunities: () => ({
+    data: {
+      pages: [
+        {
+          data: [
+            {
+              id: "event-3",
+              title: "Tree planting",
+              status: "OPEN",
+              audience_matches: true,
+            },
+            {
+              id: "event-4",
+              title: "Restricted workshop",
+              status: "OPEN",
+              audience_matches: false,
+            },
+          ],
+        },
+      ],
+    },
+  }),
+  useMyEventParticipationSummary: () => ({
+    data: { data: { attendance_days_awaiting_confirmation: 2 } },
+  }),
+}))
+vi.mock("@/features/coordinators/hooks/use-coordinators", () => ({
+  useApplications: state.applications,
+}))
+vi.mock("@/features/volunteer-consents/hooks/use-volunteer-consents", () => ({
+  useConsents: state.consents,
+}))
+vi.mock("@/features/organization-memberships/hooks/use-memberships", () => ({
+  useMemberships: () => ({ data: { meta: { total_items: 2 } } }),
 }))
 
 vi.mock("@/features/users/hooks/use-current-user", () => ({
@@ -40,7 +98,13 @@ vi.mock("@/features/registration/hooks/use-my-onboarding", () => ({
 }))
 
 beforeEach(() => {
-  state.permissions = []
+  vi.clearAllMocks()
+  state.eventSummary.mockReturnValue({
+    data: { open: 4, awaiting_approval: 3, attendance_to_review: 2 },
+  })
+  state.applications.mockReturnValue({ data: { meta: { total_items: 7 } } })
+  state.consents.mockReturnValue({ data: { meta: { total_items: 8 } } })
+  state.permissions = ["profile.read"]
   state.accessPending = false
   state.accessError = false
   state.onboardingPending = false
@@ -65,7 +129,7 @@ beforeEach(() => {
 
 describe("dashboard home", () => {
   it("welcomes a verified new volunteer and offers setup from the dashboard", () => {
-    state.permissions = ["activities.read"]
+    state.permissions = ["profile.read", "activities.read"]
     state.onboarding!.volunteer.volunteer_role = true
     state.onboarding!.volunteer.profile_complete = false
     state.onboarding!.volunteer.consent_required = false
@@ -74,7 +138,7 @@ describe("dashboard home", () => {
       "ORGANIZATION_MEMBERSHIP_NOT_ACTIVE",
     ]
     render(<DashboardHomePage />)
-    expect(screen.getByText("Your account is ready")).toBeVisible()
+    expect(screen.getByText("Complete your profile")).toBeVisible()
     expect(screen.getByText("Personal details")).toBeVisible()
     expect(screen.queryByText("Guardian consent")).not.toBeInTheDocument()
     expect(
@@ -84,7 +148,7 @@ describe("dashboard home", () => {
   })
 
   it("distinguishes pending reviews from work the user still needs to do", () => {
-    state.permissions = ["activities.read"]
+    state.permissions = ["profile.read", "activities.read"]
     Object.assign(state.onboarding!.volunteer, {
       volunteer_role: true,
       profile_complete: true,
@@ -110,6 +174,7 @@ describe("dashboard home", () => {
 
   it("gives an administrator management links and optional volunteering without setup warnings", () => {
     state.permissions = [
+      "profile.read",
       "users.read",
       "roles.read",
       "events.read",
@@ -122,30 +187,23 @@ describe("dashboard home", () => {
     ]
     render(<DashboardHomePage />)
 
-    const management = within(
-      screen.getByRole("region", { name: "Your management workspace" })
+    expect(screen.getByRole("link", { name: "User Accounts" })).toHaveAttribute(
+      "href",
+      "/dashboard/users"
     )
     expect(
-      management.getByRole("link", { name: "User Accounts" })
-    ).toHaveAttribute("href", "/dashboard/users")
-    expect(
-      management.getByRole("link", { name: "Roles & Permissions" })
+      screen.getByRole("link", { name: "Roles & Permissions" })
     ).toBeVisible()
+    expect(screen.getByRole("link", { name: "Manage events" })).toBeVisible()
     expect(
-      management.getByRole("link", { name: "Manage Events" })
+      screen.getByRole("link", { name: "Coordinator Applications" })
     ).toBeVisible()
+    expect(screen.getByText("7 pending")).toBeVisible()
+    expect(screen.getByText("Open events")).toBeVisible()
+    expect(screen.getByText("4")).toBeVisible()
     expect(
-      management.getByRole("link", { name: "Coordinator Applications" })
+      screen.getByRole("link", { name: "Categories & Frameworks" })
     ).toBeVisible()
-    expect(
-      management.getByRole("link", { name: "Categories & Frameworks" })
-    ).toHaveAttribute("href", "/dashboard/catalogs")
-    expect(
-      management.getByRole("link", { name: "Announcements" })
-    ).toBeVisible()
-    expect(
-      management.queryByRole("link", { name: "Discover Events" })
-    ).not.toBeInTheDocument()
     expect(
       screen.getByRole("link", { name: "View my profile" })
     ).toHaveAttribute("href", "/dashboard/profile")
@@ -166,6 +224,13 @@ describe("dashboard home", () => {
       "organizations.memberships.read_scoped",
     ]
     render(<DashboardHomePage />)
+    expect(state.consents).toHaveBeenCalledWith("coordinator", {
+      page: 1,
+      page_size: 1,
+      status: "PENDING",
+    })
+    expect(state.applications).not.toHaveBeenCalled()
+    expect(state.eventSummary).not.toHaveBeenCalled()
     expect(screen.getByRole("link", { name: "Volunteers" })).toBeVisible()
     expect(
       screen.getByRole("link", { name: "Consent Verification" })
@@ -177,7 +242,7 @@ describe("dashboard home", () => {
       screen.queryByRole("link", { name: "User Accounts" })
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("link", { name: "Manage Events" })
+      screen.queryByRole("link", { name: "Manage events" })
     ).not.toBeInTheDocument()
   })
 
@@ -188,11 +253,15 @@ describe("dashboard home", () => {
     expect(
       screen.getByRole("link", { name: "Membership Requests" })
     ).toBeVisible()
-    expect(screen.getByText("Your management workspace")).toBeVisible()
+    expect(screen.getByText("Quick links")).toBeVisible()
   })
 
   it("keeps participation warnings and event discovery for an enrolled volunteer", () => {
-    state.permissions = ["activities.read", "testimonials.read_own"]
+    state.permissions = [
+      "profile.read",
+      "activities.read",
+      "testimonials.read_own",
+    ]
     state.onboarding!.volunteer.volunteer_role = true
     render(<DashboardHomePage />)
     expect(screen.getByText("Setup or review needed")).toBeVisible()
@@ -206,13 +275,11 @@ describe("dashboard home", () => {
     expect(
       screen.queryByRole("link", { name: "View my applications" })
     ).not.toBeInTheDocument()
-    expect(
-      screen.queryByText("Your management workspace")
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText("Quick links")).not.toBeInTheDocument()
   })
 
   it("still enforces participation requirements for an administrator who also volunteers", () => {
-    state.permissions = ["users.read", "activities.read"]
+    state.permissions = ["profile.read", "users.read", "activities.read"]
     state.onboarding!.volunteer.volunteer_role = true
     render(<DashboardHomePage />)
     expect(screen.getByRole("link", { name: "User Accounts" })).toBeVisible()
@@ -221,12 +288,25 @@ describe("dashboard home", () => {
   })
 
   it("shows a ready volunteer's status without asking for setup", () => {
-    state.permissions = ["activities.read"]
+    state.permissions = ["profile.read", "activities.read"]
     state.onboarding!.volunteer.volunteer_role = true
     state.onboarding!.volunteer.eligible_for_participation = true
     state.onboarding!.volunteer.blocking_reasons = []
     render(<DashboardHomePage />)
     expect(screen.getByText("Participation ready")).toBeVisible()
+    expect(screen.getByRole("link", { name: "Tree planting" })).toHaveAttribute(
+      "href",
+      "/dashboard/volunteer-events/event-3"
+    )
+    expect(screen.queryByText("Restricted workshop")).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Youth forum" })).toBeVisible()
+    expect(screen.queryByText("Guardian consent")).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Community cleanup" })
+    ).toHaveAttribute("href", "/dashboard/volunteer-events/event-1")
+    expect(
+      screen.getByText("2 attendance days await confirmation.")
+    ).toBeVisible()
     expect(
       screen.queryByRole("link", { name: "Complete my profile" })
     ).not.toBeInTheDocument()
@@ -241,15 +321,13 @@ describe("dashboard home", () => {
       screen.queryByRole("link", { name: "View my applications" })
     ).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "View my profile" })).toBeVisible()
-    expect(
-      screen.queryByText("Your management workspace")
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText("Quick links")).not.toBeInTheDocument()
   })
 
-  it("keeps personal applications off the home even when a manager has applications", () => {
-    state.permissions = ["users.read"]
+  it("highlights a personal coordinator application that requires changes", () => {
+    state.permissions = ["profile.read", "users.read"]
     state.onboarding!.coordinator_applications = [
-      { id: "application-1" } as NonNullable<
+      { id: "application-1", status: "REVISION_REQUIRED" } as NonNullable<
         OnboardingStatus["coordinator_applications"]
       >[number],
     ]
@@ -257,11 +335,11 @@ describe("dashboard home", () => {
     expect(screen.getByRole("link", { name: "User Accounts" })).toBeVisible()
     expect(
       screen.queryByRole("link", { name: "View my applications" })
-    ).not.toBeInTheDocument()
+    ).toBeVisible()
   })
 
   it("keeps management available when participation data fails, with a working retry", () => {
-    state.permissions = ["users.read"]
+    state.permissions = ["profile.read", "users.read"]
     state.onboarding = undefined
     state.onboardingError = true
     render(<DashboardHomePage />)
@@ -284,7 +362,7 @@ describe("dashboard home", () => {
   })
 
   it("hides cached management grants when access revalidation fails and offers retry", () => {
-    state.permissions = ["users.read"]
+    state.permissions = ["profile.read", "users.read"]
     state.accessError = true
     render(<DashboardHomePage />)
     expect(screen.getByRole("alert")).toHaveTextContent(

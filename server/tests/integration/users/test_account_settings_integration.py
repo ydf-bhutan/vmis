@@ -57,7 +57,7 @@ async def test_current_user_returns_split_names_and_account_is_only_own(workflow
     )
     assert result["account"]["id"] == str(w["users"]["volunteer"])
     assert "password_hash" not in str(result)
-    assert "VOLUNTEER" in {role["code"] for role in result["roles"]}
+    assert {role["code"] for role in result["roles"]} == {"USER"}
     response = await w["client"].get(
         "/api/v1/me/account", headers=w["headers"]["volunteer"]
     )
@@ -65,20 +65,8 @@ async def test_current_user_returns_split_names_and_account_is_only_own(workflow
     await flows.call(w, "GET", "/me/account", as_user="anonymous", expected=401)
 
 
-async def test_summary_resolves_location_membership_and_volunteer_term(workflow):
+async def test_summary_resolves_location_membership(workflow):
     w = workflow
-    from app.modules.volunteer_terms.models import VolunteerTerm
-
-    term = VolunteerTerm(name="Account test availability", duration_years=1)
-    w["db"].add(term)
-    await w["db"].commit()
-    await flows.call(
-        w,
-        "PATCH",
-        "/me/volunteer-profile",
-        {"volunteer_term_id": str(term.id)},
-        as_user="volunteer",
-    )
     await flows.call(
         w, "PATCH", "/me/profile", {"location_id": w["area"]}, as_user="volunteer"
     )
@@ -95,8 +83,6 @@ async def test_summary_resolves_location_membership_and_volunteer_term(workflow)
     assert result["country"]["iso2"] == "BT"
     assert result["location_path"][-1]["name"] == "Thimphu"
     assert result["location_path"][-1]["type_code"] == "DZONGKHAG"
-    assert result["participation"]["volunteer_term"] == "Account test availability"
-    assert result["participation"]["volunteer_term_id"] == str(term.id)
     assert result["membership"]["organization_name"] == "Workflow Organization"
     assert result["membership"]["status"] == member["status"]
     await flows.call(

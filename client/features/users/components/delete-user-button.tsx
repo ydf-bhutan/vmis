@@ -18,6 +18,15 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import {
+  applicationKeys,
+  coordinatorKeys,
+} from "@/features/coordinators/hooks/use-coordinators"
+import { membershipKeys } from "@/features/organization-memberships/hooks/use-memberships"
+import { organizationRequestKeys } from "@/features/organization-requests/hooks/use-organization-requests"
+import { recordKeys } from "@/features/portfolio-records/hooks"
+import { testimonialKeys } from "@/features/testimonials/hooks/use-testimonials"
+import { consentKeys } from "@/features/volunteer-consents/hooks/use-volunteer-consents"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { deleteManagedUser } from "@/features/users/api/users-api"
 import { userQueryKeys } from "@/features/users/api/query-keys"
@@ -87,7 +96,13 @@ export function DeleteUserButton({
         [
           userQueryKeys.all,
           ["management", "volunteers"],
-          ["management", "coordinators"],
+          coordinatorKeys.all,
+          membershipKeys.all,
+          consentKeys.all,
+          applicationKeys.all,
+          organizationRequestKeys.all,
+          recordKeys,
+          testimonialKeys.all,
           ["audit-logs"],
         ].map((queryKey) => client.invalidateQueries({ queryKey }))
       )
@@ -137,9 +152,9 @@ export function DeleteUserButton({
             <AlertDialogTitle>Delete user account?</AlertDialogTitle>
             <AlertDialogDescription>
               Delete {user.fullName} ({user.email}) from user management and
-              revoke access. Historical activity and audit records are retained.
-              This account cannot be reactivated. Your reason will be retained
-              in Audit Logs.
+              revoke access. Their submissions will leave review queues and be
+              retained with audit records. This account cannot be reactivated.
+              Your reason will be retained in Audit Logs.
             </AlertDialogDescription>
             <form
               onSubmit={(event) => void submit(event)}

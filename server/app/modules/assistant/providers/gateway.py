@@ -135,6 +135,8 @@ async def stream_text(
     config: ProviderConfig,
     messages: list[ChatMessage],
     client: httpx.AsyncClient,
+    *,
+    system: str = SYSTEM,
 ) -> AsyncGenerator[str, None]:
     """Yield text deltas; require a provider completion marker before success."""
     provider, base, key = config.provider, config.url, config.key
@@ -145,7 +147,7 @@ async def stream_text(
         headers["Authorization"] = f"Bearer {key}"
         payload = {
             "model": config.model,
-            "instructions": SYSTEM,
+            "instructions": system,
             "input": plain,
             "stream": True,
             "max_output_tokens": 2048,
@@ -155,7 +157,7 @@ async def stream_text(
         headers.update({"x-api-key": key or "", "anthropic-version": "2023-06-01"})
         payload = {
             "model": config.model,
-            "system": SYSTEM,
+            "system": system,
             "messages": plain,
             "stream": True,
             "max_tokens": 2048,
@@ -167,7 +169,7 @@ async def stream_text(
         if config.model.startswith(("gemini-2.5", "gemini-3")):
             generation_config["thinkingConfig"] = {"includeThoughts": True}
         payload = {
-            "systemInstruction": {"parts": [{"text": SYSTEM}]},
+            "systemInstruction": {"parts": [{"text": system}]},
             "generationConfig": generation_config,
             "contents": [
                 {
@@ -181,7 +183,7 @@ async def stream_text(
         url = f"{base}/api/chat"
         payload = {
             "model": config.model,
-            "messages": [{"role": "system", "content": SYSTEM}, *plain],
+            "messages": [{"role": "system", "content": system}, *plain],
             "stream": True,
             "options": {"num_predict": 2048},
         }
@@ -190,7 +192,7 @@ async def stream_text(
         headers["Authorization"] = f"Bearer {key}"
         payload = {
             "model": config.model,
-            "messages": [{"role": "system", "content": SYSTEM}, *plain],
+            "messages": [{"role": "system", "content": system}, *plain],
             "stream": True,
             "max_tokens": 2048,
         }

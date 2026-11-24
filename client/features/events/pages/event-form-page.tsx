@@ -1,17 +1,10 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import {
-  ArrowLeft,
-  ArrowRight,
-  CalendarDays,
-  Check,
-  Info,
-  Save,
-} from "lucide-react"
+import { ArrowLeft, ArrowRight, CalendarDays, Info, Save } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
@@ -58,7 +51,6 @@ import {
 import {
   uploadEventPdf,
   uploadEventBannerImage,
-  validateEventPdf,
 } from "@/features/events/api/event-upload"
 import {
   useEventOptions,
@@ -77,27 +69,16 @@ import {
 import { getMeetingLinkDetails } from "@/features/events/lib/meeting-link"
 const steps = [
   {
-    title: "Event details",
-    description: "Provide a name, description, and supporting information.",
+    title: "Details & impact",
   },
   {
     title: "Schedule & location",
-    description: "Set the event times, volunteer hours and meeting point.",
   },
   {
     title: "Volunteer requirements",
-    description:
-      "Specify how many volunteers are needed and who can participate.",
-  },
-  {
-    title: "Impact alignment",
-    description:
-      "Select the focus areas, SDGs, and GNH pillars supported by this event.",
   },
   {
     title: "Audience & publish",
-    description:
-      "Choose who can view this event before submitting it for approval.",
   },
 ]
 const blank: FormValues = {
@@ -130,6 +111,7 @@ const blank: FormValues = {
   certificateReleaseEnabled: true,
   timezoneName: DEFAULT_EVENT_TIME_ZONE,
   feedbackQuestions: [],
+  audienceUsers: [],
   organizationIds: [],
   dzongkhagIds: [],
 }
@@ -267,6 +249,7 @@ function formFromRecord(record: EventRecord): FormValues {
     sdgIds: record.sdgs.map((row) => row.id),
     gnhPillarIds: record.gnh_pillars.map((row) => row.id),
     visibleToAll: record.visibility_scope === "ALL_VOLUNTEERS",
+    audienceUsers: record.audience_users ?? [],
     organizationIds: record.audience_organizations.map((row) => row.id),
     dzongkhagIds: record.audience_dzongkhags.map((row) => row.id),
     certificateReleaseEnabled: record.certificate_release_enabled,
@@ -331,6 +314,9 @@ function toInput(
       ? values.allowancePaymentBasis
       : null,
     visibility_scope: values.visibleToAll ? "ALL_VOLUNTEERS" : "RESTRICTED",
+    audience_user_ids: values.visibleToAll
+      ? []
+      : values.audienceUsers.map((user) => user.id),
     organization_ids: values.visibleToAll ? [] : values.organizationIds,
     dzongkhag_ids: values.visibleToAll ? [] : values.dzongkhagIds,
     skill_ids: values.skillIds,
@@ -496,7 +482,9 @@ function EventFormEditor({
   const currentUser = useCurrentUser()
   const submissionPolicy = useEventSubmissionPolicy(
     currentUser.data?.id,
-    access.can("events.publish")
+    access.can("events.create") ||
+      access.can("events.update") ||
+      access.can("events.publish")
   )
   const options = useEventOptions()
   const liveEdit = Boolean(
@@ -589,9 +577,18 @@ function EventFormEditor({
     if (!initialId) return
     const timeout = window.setTimeout(() => {
       try {
-        const storedStep = Number(
-          window.localStorage.getItem(`vmis:event-draft-step:${initialId}`)
+        const stored = window.localStorage.getItem(
+          `vmis:event-draft-step-v2:${initialId}`
         )
+        const previous = window.localStorage.getItem(
+          `vmis:event-draft-step:${initialId}`
+        )
+        const storedStep =
+          stored !== null
+            ? Number(stored)
+            : previous !== null
+              ? ([0, 1, 2, 0, 3][Number(previous)] ?? 0)
+              : 0
         if (
           Number.isInteger(storedStep) &&
           storedStep >= 0 &&
@@ -609,7 +606,7 @@ function EventFormEditor({
     if (!eventId || !resumeStepLoaded.current) return
     try {
       window.localStorage.setItem(
-        `vmis:event-draft-step:${eventId}`,
+        `vmis:event-draft-step-v2:${eventId}`,
         String(step)
       )
     } catch {
@@ -618,7 +615,13 @@ function EventFormEditor({
   }, [eventId, step])
   const bhutanId =
     countriesQuery.data?.find((country) => country.iso2 === "BT")?.id ?? ""
-  const audienceEnabled = step === 4 && !values.visibleToAll
+  const restrictedAudience =
+    submissionPolicy.data?.restricted === true ||
+    !access.can("events.manage_all")
+  const assignedOrganizations = submissionPolicy.data?.organizations ?? []
+  const assignedDzongkhags = submissionPolicy.data?.dzongkhags ?? []
+  const audienceEnabled =
+    step === 3 && !restrictedAudience && !values.visibleToAll
   const organizationsQuery = useQuery({
     queryKey: [
       "events",
@@ -733,10 +736,6 @@ function EventFormEditor({
         : targetRows.filter((item) => item.id !== row.id)
     )
   }
-  const attachmentSize = useMemo(
-    () => attachments.reduce((total, file) => total + file.size, 0),
-    [attachments]
-  )
   function validateStep(target: number) {
     const errors: Partial<Record<EventField, string>> = {}
     if (target === 0) {
@@ -916,14 +915,25 @@ function EventFormEditor({
       }
       return errors
     }
-    if (target === 4) {
+    if (target === 3) {
       if (
+        restrictedAudience &&
+        assignedOrganizations.length + assignedDzongkhags.length > 1 &&
+        !assignedOrganizations.some(({ id }) =>
+          values.organizationIds.includes(id)
+        ) &&
+        !assignedDzongkhags.some(({ id }) => values.dzongkhagIds.includes(id))
+      )
+        errors.audience = "Select at least one of your assigned audiences."
+      if (
+        !restrictedAudience &&
         !values.visibleToAll &&
         !values.organizationIds.length &&
-        !values.dzongkhagIds.length
+        !values.dzongkhagIds.length &&
+        !values.audienceUsers.length
       )
         errors.audience =
-          "Select at least one Organization / Institution or Dzongkhag."
+          "Select at least one Organization / Institution, Dzongkhag, or user."
       for (const [index, question] of values.feedbackQuestions.entries()) {
         if (!question.prompt.trim()) {
           errors.feedbackQuestions = `Enter the text for question ${index + 1}.`
@@ -959,14 +969,6 @@ function EventFormEditor({
       }
     }
     return errors
-  }
-
-  function canNavigateToStep(target: number) {
-    if (target <= step) return true
-    for (let previous = 0; previous < target; previous += 1) {
-      if (Object.keys(validateStep(previous)).length > 0) return false
-    }
-    return true
   }
 
   async function navigateToStep(target: number) {
@@ -1029,7 +1031,11 @@ function EventFormEditor({
         })
       }
       const record = await draftMutation.mutateAsync({
-        input: toInput(values, fileIds, bannerFileId),
+        input: toInput(
+          restrictedAudience ? { ...values, visibleToAll: false } : values,
+          fileIds,
+          bannerFileId
+        ),
         id: eventId,
       })
       lastSavedDraftFingerprint.current = submittedFingerprint
@@ -1086,7 +1092,7 @@ function EventFormEditor({
     setStep((current) => Math.min(steps.length - 1, current + 1))
   }
   async function publish() {
-    for (const invalidStep of [0, 1, 2, 4]) {
+    for (const invalidStep of [0, 1, 2, 3]) {
       const errors = validateStep(invalidStep)
       if (Object.keys(errors).length > 0) {
         setFieldErrors(errors)
@@ -1099,7 +1105,7 @@ function EventFormEditor({
     if (saved) publishMutation.mutate(saved.id)
   }
   async function savePublishedChanges() {
-    for (const invalidStep of [0, 1, 2, 4]) {
+    for (const invalidStep of [0, 1, 2, 3]) {
       const errors = validateStep(invalidStep)
       if (Object.keys(errors).length > 0) {
         setFieldErrors(errors)
@@ -1110,34 +1116,15 @@ function EventFormEditor({
     }
     await saveDraft()
   }
-  function addFiles(files: FileList | null) {
-    if (!files?.length) return
-    const next = [...attachments]
-    for (const file of Array.from(files)) {
-      const validation = validateEventPdf(file)
-      if (validation) {
-        setError(validation)
-        continue
-      }
-      if (next.length >= 10) {
-        setError("You can attach up to 10 PDF files.")
-        break
-      }
-      if (
-        next.some((item) => item.name === file.name && item.size === file.size)
-      )
-        continue
-      next.push({ name: file.name, size: file.size, file })
-    }
-    setAttachments(next)
-  }
   const stepContext = {
     values,
+    restrictedAudience,
+    submissionPolicy: submissionPolicy.data,
+    canSelectAudienceUsers: access.can("users.read"),
     feedbackQuestionsLocked: initialRecord?.feedback_questions_locked ?? false,
     fieldErrors,
     update,
     options,
-    addFiles,
     attachments,
     bannerImage,
     setBannerImage,
@@ -1147,7 +1134,6 @@ function EventFormEditor({
       ? (localBannerUrl ?? bannerPreviewQuery.data)
       : undefined,
     setAttachments,
-    attachmentSize,
     canUpload,
     localDatePart,
     localTimePart,
@@ -1207,87 +1193,75 @@ function EventFormEditor({
           </AlertDescription>
         </Alert>
       )}
-      <div className="mb-4 rounded-lg border bg-muted/20 px-2 py-2.5 sm:px-5">
-        <nav aria-label="Event creation steps" className="overflow-x-auto">
-          <ol className="flex min-w-[760px] items-start px-1 sm:min-w-0 sm:px-0">
-            {steps.flatMap((item, index) => {
-              const active = index === step
-              const completed =
-                index < step && Object.keys(validateStep(index)).length === 0
-              const unlocked = canNavigateToStep(index)
-              const result = [
-                <li key={`step-${index}`} className="flex-none">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={!unlocked || saving || draftMutation.isPending}
-                    aria-current={active ? "step" : undefined}
-                    onClick={() => navigateToStep(index)}
-                    className="flex h-auto w-auto min-w-0 flex-col gap-1.5 px-1 py-0 whitespace-nowrap hover:bg-transparent disabled:opacity-100"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`grid size-5 shrink-0 place-items-center rounded-full border-2 bg-background ${active || completed ? "border-primary" : "border-muted-foreground/70"}`}
-                    >
-                      {completed && (
-                        <Check
-                          className="size-3.5 text-primary"
-                          strokeWidth={2.5}
-                        />
-                      )}
-                    </span>
-                    <span
-                      className={`text-center text-xs leading-tight sm:text-sm ${active || completed ? "font-medium text-primary" : "text-muted-foreground"}`}
-                    >
-                      {item.title}
-                    </span>
-                  </Button>
-                </li>,
-              ]
-              if (index < steps.length - 1) {
-                result.push(
-                  <li
-                    key={`connector-${index}`}
-                    aria-hidden="true"
-                    className="flex min-w-6 flex-1 justify-center"
-                  >
-                    <span
-                      className={`mt-[9px] h-1 w-12 shrink-0 rounded-full ${completed ? "bg-primary" : "bg-muted-foreground/20"}`}
-                    />
-                  </li>
-                )
-              }
-              return result
-            })}
-          </ol>
-        </nav>
-      </div>
+      <nav
+        aria-label="Event form progress"
+        className="@container mb-5 rounded-lg border bg-card px-4 py-5 sm:px-6"
+      >
+        <ol className="flex">
+          {steps.map((item, index) => (
+            <li
+              key={item.title}
+              aria-current={step === index ? "step" : undefined}
+              className="flex min-w-0 flex-1 items-start @md:flex-[1_1_auto] @md:items-center @md:last:flex-none"
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={
+                  saving || draftMutation.isPending || publishMutation.isPending
+                }
+                onClick={() => void navigateToStep(index)}
+                className="h-auto min-w-0 flex-1 flex-col gap-2 px-1 py-1 text-center @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${index <= step ? "bg-primary-button text-primary-button-foreground" : "bg-muted text-muted-foreground"}`}
+                >
+                  {index + 1}
+                </span>
+                <span
+                  className={`text-xs leading-snug @md:text-sm @md:whitespace-nowrap ${index <= step ? "font-semibold text-primary-text" : "font-medium text-muted-foreground"}`}
+                >
+                  <span className="sr-only">Step {index + 1}: </span>
+                  {item.title}
+                </span>
+              </Button>
+              {index < steps.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className={`mx-4 hidden h-px min-w-0 flex-1 @md:block @lg:mx-6 ${index < step ? "bg-primary-button" : "bg-border"}`}
+                />
+              )}
+            </li>
+          ))}
+        </ol>
+      </nav>
       <section>
-        <div className="mb-5 flex items-start gap-2 rounded-lg border bg-card px-3 py-2.5">
-          <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <div>
-            <p className="text-sm font-medium">{steps[step].title}</p>
-            <p className="text-xs text-muted-foreground">
-              {steps[step].description}
-            </p>
+        {step === 0 && (
+          <div className="space-y-6">
+            <EventFormBasicsStep context={stepContext} />
+            <section className="space-y-4 border-t pt-6">
+              <h2 className="font-semibold">
+                Impact alignment{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </h2>
+              <EventFormImpactStep context={stepContext} />
+            </section>
           </div>
-        </div>
-
-        {step === 0 && <EventFormBasicsStep context={stepContext} />}
+        )}
 
         {step === 1 && <EventFormScheduleStep context={stepContext} />}
 
         {step === 2 && <EventFormRequirementsStep context={stepContext} />}
 
-        {step === 3 && <EventFormImpactStep context={stepContext} />}
-
-        {step === 4 && <EventFormAudienceStep context={stepContext} />}
+        {step === 3 && <EventFormAudienceStep context={stepContext} />}
 
         {(error ||
           draftMutation.isError ||
           publishMutation.isError ||
-          (step === 4 && submissionPolicy.isError)) && (
+          (step === 3 && submissionPolicy.isError)) && (
           <FieldError className="mt-4">
             {error ||
               draftMutation.error?.message ||

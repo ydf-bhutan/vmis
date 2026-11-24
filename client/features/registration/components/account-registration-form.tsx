@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { useTurnstile } from "@/features/auth/components/turnstile"
 import { CoordinatorAccount } from "./coordinator-account"
 import { EmailVerification } from "./email-verification"
 import { RegistrationField } from "./registration-field"
@@ -18,7 +19,8 @@ import { registrationDestination } from "../data/registration-paths"
 
 export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
   const router = useRouter()
-  const session = useRegistrationAccount()
+  const turnstile = useTurnstile()
+  const session = useRegistrationAccount(turnstile.getToken)
   const [draft, setDraft] = useState<PersonalDraft>(initialDraft)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState("")
@@ -27,7 +29,7 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending.current) return
+    if (pending.current || !turnstile.ready) return
     const problems = validateAccount(draft)
     setErrors(problems)
     const first = Object.keys(problems)[0]
@@ -40,7 +42,7 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
     setMessage("")
     try {
       const result = await session.register(
-        kind ? "applicant" : "volunteer",
+        "applicant",
         {
           email: draft.email,
           password: draft.password,
@@ -105,13 +107,18 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
           className="space-y-5"
         >
           <CoordinatorAccount field={field} />
+          {turnstile.widget}
           {message && (
             <Alert variant="destructive" role="alert">
               <AlertDescription>{message}</AlertDescription>
             </Alert>
           )}
           <div className="space-y-3 pt-2">
-            <Button type="submit" disabled={busy} className="w-full">
+            <Button
+              type="submit"
+              disabled={busy || !turnstile.ready}
+              className="w-full"
+            >
               {busy ? "Creating account…" : "Create account"}
             </Button>
             <div className="flex flex-wrap items-center justify-center gap-1 text-sm text-muted-foreground">

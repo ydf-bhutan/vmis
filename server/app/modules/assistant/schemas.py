@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 
 from app.shared.workflow_schemas import Input
 
@@ -97,6 +97,50 @@ class ChatRequest(Input):
         if sum(len(message.content) for message in self.messages) > 48000:
             raise ValueError("Conversation is too long")
         return self
+
+
+class PersistentChatRequest(Input):
+    conversation_id: UUID
+    turn_id: UUID
+    create: bool = False
+    content: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]*$")
+
+
+class ConversationRead(BaseModel):
+    id: UUID
+    title: str
+    updated_at: datetime
+
+
+class ConversationPage(BaseModel):
+    items: list[ConversationRead]
+    next_cursor: str | None = None
+
+
+SavedProposalStatus = Literal["pending", "applied", "rejected", "expired"]
+SavedTurnStatus = Literal["complete", "interrupted", "responding", "restricted"]
+
+
+class SavedProposal(BaseModel):
+    proposal_id: UUID
+    username: str
+    current_name: str
+    proposed_name: str
+    expires_at: datetime
+    status: SavedProposalStatus
+
+
+class SavedTurn(BaseModel):
+    id: UUID
+    prompt: str
+    answer: str | None
+    status: SavedTurnStatus
+    proposal: SavedProposal | None = None
+
+
+class TurnPage(BaseModel):
+    items: list[SavedTurn]
+    next_before: int | None = None
 
 
 class ProposedName(Input):

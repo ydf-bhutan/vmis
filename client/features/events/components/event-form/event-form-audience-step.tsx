@@ -10,11 +10,12 @@ import {
   LoaderCircle,
   MessageSquareText,
   Plus,
-  Search,
   Trash2,
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { OrganizationLogo } from "@/features/organizations/components/organization-logo"
 import { EmptyState } from "@/components/empty-state"
 import {
   Combobox,
@@ -52,9 +53,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import {
   eventKeys,
   getActiveCertificatePreview,
+  searchAudienceUsers,
   type EventFeedbackQuestion,
 } from "@/features/events/api/events-api"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import {
   EVENT_FEEDBACK_WORD_LIMITS,
   feedbackWordCount,
@@ -84,6 +87,19 @@ export function EventFormAudienceStep({
     string | null
   >(null)
   const currentUser = useCurrentUser()
+  const [userSearch, setUserSearch] = useState("")
+  const userTerm = useDebouncedValue(userSearch.trim())
+  const users = useQuery({
+    queryKey: ["event-audience-users", currentUser.data?.id, userTerm],
+    queryFn: ({ signal }) => searchAudienceUsers(userTerm, signal),
+    enabled: Boolean(
+      currentUser.data?.id &&
+      !context.restrictedAudience &&
+      context.canSelectAudienceUsers &&
+      !context.values.visibleToAll &&
+      userTerm.length >= 2
+    ),
+  })
   const certificatePreview = useQuery({
     queryKey: eventKeys.activeCertificatePreview(
       currentUser.data?.id ?? "signed-out"
@@ -116,6 +132,16 @@ export function EventFormAudienceStep({
     bhutanId,
   } = context
   const organizationRows = organizationsQuery.data?.data ?? []
+  const assignedAudiences = [
+    ...(context.submissionPolicy?.organizations ?? []).map((row) => ({
+      ...row,
+      field: "organizationIds" as const,
+    })),
+    ...(context.submissionPolicy?.dzongkhags ?? []).map((row) => ({
+      ...row,
+      field: "dzongkhagIds" as const,
+    })),
+  ]
   const dzongkhagRows = (dzongkhagsQuery.data?.data ?? []).map((row) => ({
     id: row.id,
     name: row.name,
@@ -193,30 +219,33 @@ export function EventFormAudienceStep({
     else if (removed) toggleAudienceTarget(key, removed, false)
   }
 
-  function renderSearch(placeholder: string) {
+  function renderSearch(placeholder: string, showLogo = false) {
     return (
-      <div className="relative mt-3">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-2.5 z-10 size-4 -translate-y-1/2 text-muted-foreground"
-        />
+      <>
         <ComboboxInput
-          showTrigger={false}
           placeholder={placeholder}
           aria-label={placeholder}
-          className="w-full bg-card [&_[data-slot=input-group-control]]:pl-9"
+          className="w-full bg-card"
         />
         <ComboboxContent className="max-w-[calc(100vw-2rem)]">
           <ComboboxEmpty>No matching records.</ComboboxEmpty>
           <ComboboxList>
             {(row) => (
               <ComboboxItem key={row.id} value={row}>
-                {row.name}
+                {showLogo && (
+                  <OrganizationLogo
+                    fileId={row.logo_file_id}
+                    path={`/api/v1/organizations/${encodeURIComponent(row.id)}/logo-url`}
+                    className="size-8 shrink-0"
+                    decorative
+                  />
+                )}
+                <span className="min-w-0 truncate">{row.name}</span>
               </ComboboxItem>
             )}
           </ComboboxList>
         </ComboboxContent>
-      </div>
+      </>
     )
   }
 
@@ -226,7 +255,7 @@ export function EventFormAudienceStep({
   ) {
     if (!rows.length) return null
     return (
-      <div className="mt-3 space-y-2 border-t pt-3">
+      <div className="mt-2 space-y-2">
         <p className="text-xs font-medium text-muted-foreground">
           {rows.length} selected
         </p>
@@ -239,8 +268,16 @@ export function EventFormAudienceStep({
               size="sm"
               aria-label={`Remove ${row.name}`}
               onClick={() => toggleAudienceTarget(key, row, false)}
-              className="h-7 max-w-full gap-1 px-2"
+              className="h-auto min-h-8 max-w-full gap-2 px-2 py-1 hover:bg-accent hover:text-accent-foreground"
             >
+              {key === "organizationIds" && (
+                <OrganizationLogo
+                  fileId={row.logo_file_id}
+                  path={`/api/v1/organizations/${encodeURIComponent(row.id)}/logo-url`}
+                  className="size-6 shrink-0"
+                  decorative
+                />
+              )}
               <span className="truncate">{row.name}</span>
               <X aria-hidden="true" className="size-3.5 shrink-0" />
             </Button>
@@ -251,26 +288,57 @@ export function EventFormAudienceStep({
   }
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between rounded-lg border px-4 py-4">
-        <div>
-          <Label htmlFor="visible-volunteers">All volunteers</Label>
+      {context.restrictedAudience ? (
+        assignedAudiences.length > 1 ? (
+          <fieldset className="space-y-3">
+            <legend className="mb-2 text-sm font-medium">Event audience</legend>
+            {assignedAudiences.map(({ id, name, field }) => (
+              <Label key={id} className="flex items-center gap-2">
+                <Checkbox
+                  checked={values[field].includes(id)}
+                  onCheckedChange={(checked) =>
+                    update(
+                      field,
+                      checked
+                        ? [...values[field], id]
+                        : values[field].filter((value) => value !== id)
+                    )
+                  }
+                />
+                {name}
+              </Label>
+            ))}
+          </fieldset>
+        ) : (
           <p className="text-sm text-muted-foreground">
-            Make this event visible to all registered volunteers when it is
-            published.
+            {assignedAudiences[0]
+              ? `This event is visible to volunteers in ${assignedAudiences[0].name}.`
+              : "Event visibility follows your active coordinator assignments."}
           </p>
+        )
+      ) : (
+        <div className="flex items-center justify-between rounded-lg border px-4 py-4">
+          <div>
+            <Label htmlFor="visible-volunteers">All volunteers</Label>
+            <p className="text-sm text-muted-foreground">
+              Show this event to everyone with access to Discover Events.
+            </p>
+          </div>
+          <Switch
+            id="visible-volunteers"
+            checked={values.visibleToAll}
+            onCheckedChange={(checked) => update("visibleToAll", checked)}
+          />
         </div>
-        <Switch
-          id="visible-volunteers"
-          checked={values.visibleToAll}
-          onCheckedChange={(checked) => update("visibleToAll", checked)}
-        />
-      </div>
-      {!values.visibleToAll && (
+      )}
+      {!context.restrictedAudience && !values.visibleToAll && (
         <>
-          <div className="rounded-xl border bg-muted/10 p-4">
+          <div className="space-y-2">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <p className="text-sm font-medium">Select Organization</p>
+                <p className="text-sm font-medium">
+                  Organizations / Institutions
+                </p>
                 <p className="text-xs text-muted-foreground">
                   Choose Organizations / Institutions whose volunteers can view
                   this event.
@@ -326,7 +394,10 @@ export function EventFormAudienceStep({
                   autoHighlight
                   filter={null}
                 >
-                  {renderSearch("Search Organization / Institution")}
+                  {renderSearch(
+                    "Select or search Organizations / Institutions",
+                    true
+                  )}
                 </Combobox>
                 {organizationsQuery.data.meta.total_pages > 1 && (
                   <div className="mt-3 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
@@ -362,10 +433,10 @@ export function EventFormAudienceStep({
             )}
             {renderSelected(selectedOrganizations, "organizationIds")}
           </div>
-          <div className="rounded-xl border bg-muted/10 p-4">
+          <div className="space-y-2">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <p className="text-sm font-medium">Select Dzongkhag</p>
+                <p className="text-sm font-medium">Dzongkhags</p>
                 <p className="text-xs text-muted-foreground">
                   Choose Dzongkhags where volunteers can view this event.
                 </p>
@@ -432,24 +503,85 @@ export function EventFormAudienceStep({
                 autoHighlight
                 filter={null}
               >
-                {renderSearch("Search Dzongkhag")}
+                {renderSearch("Select or search Dzongkhags")}
               </Combobox>
             )}
             {renderSelected(selectedDzongkhags, "dzongkhagIds")}
           </div>
-          {fieldErrors.audience && (
-            <FieldError>{fieldErrors.audience}</FieldError>
+          {context.canSelectAudienceUsers && (
+            <div className="space-y-2">
+              <Label>Individual users</Label>
+              <Combobox
+                multiple
+                items={users.data ?? []}
+                value={values.audienceUsers}
+                inputValue={userSearch}
+                onInputValueChange={setUserSearch}
+                onValueChange={(rows) => update("audienceUsers", rows)}
+                itemToStringLabel={(row) => row.name}
+                itemToStringValue={(row) => row.id}
+                isItemEqualToValue={(row, selected) => row.id === selected.id}
+                filter={null}
+              >
+                <ComboboxInput
+                  placeholder="Search by name or username"
+                  aria-label="Search individual users"
+                  className="w-full bg-card"
+                />
+                <ComboboxContent>
+                  <ComboboxEmpty>
+                    {userTerm.length < 2
+                      ? "Enter at least two characters."
+                      : users.isError
+                        ? "Could not load users. Change your search to retry."
+                        : users.isFetching
+                          ? "Searching…"
+                          : "No matching users."}
+                  </ComboboxEmpty>
+                  <ComboboxList>
+                    {(row) => (
+                      <ComboboxItem key={row.id} value={row}>
+                        {row.name}
+                      </ComboboxItem>
+                    )}
+                  </ComboboxList>
+                </ComboboxContent>
+              </Combobox>
+              <div className="flex flex-wrap gap-2">
+                {values.audienceUsers.map((row) => (
+                  <Button
+                    key={row.id}
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    aria-label={`Remove ${row.name}`}
+                    onClick={() =>
+                      update(
+                        "audienceUsers",
+                        values.audienceUsers.filter(
+                          (item) => item.id !== row.id
+                        )
+                      )
+                    }
+                  >
+                    {row.name}
+                    <X aria-hidden="true" />
+                  </Button>
+                ))}
+              </div>
+            </div>
           )}
           <div className="flex gap-2 rounded-lg border px-3 py-3 text-xs text-muted-foreground">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <p>
-              Volunteers belonging to any selected organization or located in
-              any selected Dzongkhag can view this event. Age and gender
-              requirements still determine who can register.
+              Selected users and volunteers in any selected Organization /
+              Institution or Dzongkhag can view this event. Registration also
+              requires meeting the participation requirements.
             </p>
           </div>
         </>
       )}
+      {fieldErrors.audience && <FieldError>{fieldErrors.audience}</FieldError>}
       <div className="flex flex-col gap-3 rounded-lg border px-4 py-4 md:flex-row md:items-start md:gap-4">
         <div className="min-w-0 flex-1">
           <Label htmlFor="event-certificate-release">

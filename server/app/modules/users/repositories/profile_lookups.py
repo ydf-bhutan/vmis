@@ -4,7 +4,6 @@ from sqlalchemy.orm import aliased
 
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.organizations.models import Organization
-from app.modules.volunteer_terms.models.volunteer_term import VolunteerTerm
 
 
 async def active_name_exists(session: AsyncSession, model, name: str) -> bool:
@@ -78,7 +77,6 @@ async def validate_profile_lookups(
     session: AsyncSession,
     *,
     country: str,
-    volunteer_term: str,
     organization: str | None,
     dzongkhag: str,
     gewog: str,
@@ -86,7 +84,6 @@ async def validate_profile_lookups(
 ) -> str | None:
     for model, name, label in [
         (Country, country, "Country"),
-        (VolunteerTerm, volunteer_term, "Volunteer Term"),
         (Location, dzongkhag, "Dzongkhag"),
     ]:
         if not await active_name_exists(session, model, name):

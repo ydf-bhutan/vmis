@@ -61,6 +61,10 @@ class User(Base):
     profile: Mapped["UserProfile"] = relationship(
         back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
+    volunteer_enrolled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+
     roles: Mapped[list["UserRole"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
@@ -77,6 +81,11 @@ class User(Base):
         CheckConstraint(
             "(deleted_at IS NULL AND deleted_by_user_id IS NULL AND deletion_reason IS NULL) OR (deleted_at IS NOT NULL AND deleted_by_user_id IS NOT NULL AND deletion_reason IS NOT NULL AND length(btrim(deletion_reason)) BETWEEN 3 AND 1000)",
             name="ck_users_deletion_metadata",
+        ),
+        Index(
+            "ix_users_volunteer_enrollment",
+            id,
+            postgresql_where=volunteer_enrolled_at.is_not(None),
         ),
         Index(
             "uq_users_email_lower",

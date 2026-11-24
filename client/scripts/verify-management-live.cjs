@@ -43,7 +43,7 @@ async function login(email) {
 async function createUser(label, volunteer = false) {
   const username = `${prefix}-${label}`
   const row = await api(
-    volunteer ? "/volunteers/register" : "/auth/register",
+    "/auth/register",
     null,
     "POST",
     {
@@ -56,6 +56,7 @@ async function createUser(label, volunteer = false) {
     201
   )
   const token = await login(`${username}@example.com`)
+  if (volunteer) await api("/me/volunteer-registration", token, "POST")
   if (volunteer)
     await api("/me/profile", token, "PATCH", {
       first_name: label,

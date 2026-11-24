@@ -24,6 +24,7 @@ from app.modules.onboarding.services.common import (
     found,
     get_actor,
     require_actor_permission,
+    require_submission_owner,
 )
 from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
@@ -221,15 +222,12 @@ async def admin_detail(
     db: AsyncSession = Depends(get_db),
 ):
     actor.require("coordinators.applications.read_all")
-    return {
-        "data": await service.detail(
-            db,
-            found(
-                await org_repo.get(db, CoordinatorApplication, application_id),
-                "Coordinator application",
-            ),
-        )
-    }
+    row = found(
+        await org_repo.get(db, CoordinatorApplication, application_id),
+        "Coordinator application",
+    )
+    await require_submission_owner(db, row.applicant_user_id, "Coordinator application")
+    return {"data": await service.detail(db, row)}
 
 
 @router.post(
@@ -337,6 +335,7 @@ async def document(
     )
     if row.applicant_user_id != actor.user_id:
         actor.require("coordinators.applications.read_all")
+    await require_submission_owner(db, row.applicant_user_id, "Coordinator application")
     file_id = (
         row.psea_certificate_file_id
         if document_kind == "psea"

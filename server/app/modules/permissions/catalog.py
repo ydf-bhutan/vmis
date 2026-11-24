@@ -1,9 +1,12 @@
 """Reviewed permission metadata and task-based choices; never grants access itself."""
 
 import json
+from fnmatch import fnmatchcase
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
+
+from app.modules.permissions.groups import GROUPS
 
 _catalog = json.loads(
     Path(__file__).with_name("catalog.json").read_text(encoding="utf-8")
@@ -13,6 +16,34 @@ RETIRED_CODES = frozenset(
     code for code, item in DEFINITIONS.items() if not item["active"]
 )
 CAPABILITIES = tuple(_catalog["capabilities"])
+
+PERMISSION_GROUPS = {
+    code: (category, *definition.split("|"))
+    for category, items in GROUPS.items()
+    for code, definition in items.items()
+}
+GROUP_OPERATIONS = {
+    code: frozenset(
+        operation
+        for operation in DEFINITIONS.keys() - RETIRED_CODES
+        if any(fnmatchcase(operation, pattern) for pattern in patterns.split())
+    )
+    for code, (_, _, patterns) in PERMISSION_GROUPS.items()
+}
+OPERATION_GROUPS = {
+    operation: frozenset(
+        code for code, operations in GROUP_OPERATIONS.items() if operation in operations
+    )
+    for operation in DEFINITIONS
+}
+
+
+def effective_permissions(codes: set[str]) -> set[str]:
+    return codes.union(*(GROUP_OPERATIONS.get(code, ()) for code in codes))
+
+
+def permission_groups_for(operation: str) -> frozenset[str]:
+    return OPERATION_GROUPS.get(operation) or frozenset({operation})
 
 
 def capabilities_for(code: str) -> list[dict[str, Any]]:

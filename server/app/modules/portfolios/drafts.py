@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import replace
 from datetime import date
 
 from fastapi import HTTPException
@@ -54,6 +55,7 @@ from app.modules.volunteers.services.profiles import (
     apply_personal_update,
     apply_programme_update,
 )
+from app.modules.volunteers.services.registration import ensure_volunteer_access
 from app.shared.dates import business_today
 from app.shared.draft_limits import validate_draft_size
 
@@ -180,8 +182,6 @@ async def save(
         personal["highestQualificationName"] = (
             qualification.name if qualification else ""
         )
-        if row and "legacyOrganizationAddress" in row.data:
-            values["legacyOrganizationAddress"] = row.data["legacyOrganizationAddress"]
         if row is not None and data.version != row.version:
             # Recover an ambiguous successful save without overwriting a newer edit.
             if (
@@ -237,7 +237,8 @@ async def save(
             if current is None or current.volunteer_user_id != actor.user_id:
                 raise HTTPException(404, "Consent not found")
         if data.consent_file_id:
-            actor.require_role("VOLUNTEER")
+            if not data.join_volunteer:
+                actor.require_volunteer_enrollment()
             if data.data.consent is None:
                 raise HTTPException(
                     422, "Include guardian details with the consent document"
@@ -276,12 +277,16 @@ async def finish(
     version: int,
     settings: Settings,
     files: FileService,
+    *,
+    join_volunteer: bool = False,
 ) -> PortfolioRead:
     actor.require("profile.update")
     async with mutation(db):
         await lock_users(db, actor.user_id)
         row = await own(db, actor, lock=True)
         user = found(await db.get(User, actor.user_id), "User")
+        if join_volunteer and not user.email_verified_at:
+            raise HTTPException(403, "Verify your email before joining as a volunteer")
         if row is None:
             # Retrying a completed request must not create duplicate affiliations or proposals.
             view = await portfolio_view(db, user, actor, settings)
@@ -292,6 +297,7 @@ async def finish(
                 and view.profile.gender
                 and view.profile.phone
                 and view.organization_setup.complete
+                and (not join_volunteer or view.eligibility.volunteer_role)
             ):
                 return view
             raise HTTPException(409, "Save your profile draft before finishing")
@@ -453,6 +459,15 @@ async def finish(
                         "Your organization request changed. Choose the listed organization or update your organization details.",
                     )
             validation_section = "consent"
+            if join_volunteer:
+                if data.consent is None and requires_consent(
+                    settings, age_on(validated.date_of_birth, business_today())
+                ):
+                    raise HTTPException(
+                        422, "Provide guardian consent before joining as a volunteer"
+                    )
+                await ensure_volunteer_access(db, actor, actor.user_id)
+                actor = replace(actor, volunteer_enrolled=True)
             await apply_draft_consent(
                 db,
                 actor,
@@ -507,7 +522,7 @@ async def apply_draft_consent(
         or guardian.guardianEmail
         or guardian.currentConsentId
     )
-    if "VOLUNTEER" not in actor.roles:
+    if not actor.volunteer_enrolled:
         if provided:
             raise HTTPException(403, "Guardian consent requires Volunteer access")
         return

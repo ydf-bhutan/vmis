@@ -91,7 +91,7 @@ async def test_competing_registrations_reclaim_deleted_identity_once(monkeypatch
         async def register():
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 try:
-                    account = await volunteers.register_volunteer(db, data)
+                    account = await volunteers.register_applicant(db, data)
                     assert account.id != deleted_id
                     return 201
                 except HTTPException as error:

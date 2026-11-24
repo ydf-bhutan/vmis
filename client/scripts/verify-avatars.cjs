@@ -172,7 +172,6 @@ async function main() {
           "/roles",
           "/locations/countries",
           "/public/qualifications",
-          "/public/volunteer-terms",
         ].some((suffix) => p.endsWith(suffix))
       )
         return route.fulfill({

@@ -71,16 +71,19 @@ export function PortfolioPersonalForm({
   data,
   onClose,
   complete = false,
+  coordinatorApplication = false,
   onSaved,
   progress,
 }: {
   data: Portfolio
   onClose: () => void
   complete?: boolean
-  onSaved?: (data: Portfolio) => void
+  coordinatorApplication?: boolean
+  onSaved?: () => void
   progress?: ReactNode
 }) {
   const prefix = useId()
+  const requireContactDetails = complete || coordinatorApplication
   const [original] = useState(() => initialValues(data))
   const [draft, setDraft] = useState(original)
   const [originalNames] = useState(() => ({
@@ -115,14 +118,14 @@ export function PortfolioPersonalForm({
             },
           })
         : updatePortfolioPersonal(input),
-    onSuccess: async (result) => {
+    onSuccess: async () => {
       await refresh()
       toast.success(
         complete
           ? "Your personal details have been saved."
           : "Your personal details have been updated."
       )
-      if (complete && onSaved && "account" in result.data) onSaved(result.data)
+      if (onSaved) onSaved()
       else onClose()
     },
   })
@@ -155,9 +158,10 @@ export function PortfolioPersonalForm({
     if (mutation.isPending) return
     const result = schema.safeParse(draft)
     const nextErrors: Record<string, string> = {}
-    if (!draft.nationality_country_id)
+    if (!coordinatorApplication && !draft.nationality_country_id)
       nextErrors.nationality = "Select your nationality country."
     if (
+      !coordinatorApplication &&
       countries.data?.find((c) => c.id === draft.nationality_country_id)
         ?.iso2 === "BT"
     ) {
@@ -169,6 +173,8 @@ export function PortfolioPersonalForm({
     if (complete) {
       if (!names.first_name.trim())
         nextErrors.first_name = "First name is required."
+    }
+    if (requireContactDetails) {
       if (!draft.date_of_birth)
         nextErrors.date_of_birth = "Date of birth is required."
       if (!draft.gender) nextErrors.gender = "Select your gender."
@@ -181,7 +187,7 @@ export function PortfolioPersonalForm({
       const error = registrationPhoneError(draft.phone, phoneCountry)
       if (error) nextErrors.phone = error
     }
-    if (draft.cid && !/^[0-9]{11}$/.test(draft.cid))
+    if (!coordinatorApplication && draft.cid && !/^[0-9]{11}$/.test(draft.cid))
       nextErrors.cid = "Enter an 11-digit CID number."
     const dateParts = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Thimphu",
@@ -261,7 +267,9 @@ export function PortfolioPersonalForm({
         description={
           complete
             ? "Step 1 of 3: Add your personal details and current address. Fields marked * are required."
-            : "Keep your personal and contact details up to date."
+            : coordinatorApplication
+              ? "Save your personal and contact details to continue your coordinator application."
+              : "Keep your personal and contact details up to date."
         }
         onClose={close}
         pending={mutation.isPending}
@@ -321,31 +329,33 @@ export function PortfolioPersonalForm({
                 ))}
               </div>
             )}
-            <ProfileNationalityFields
-              countryId={draft.nationality_country_id}
-              status={draft.cid_status}
-              cid={draft.cid}
-              onChange={(nationality_country_id, cid_status, cid) =>
-                setDraft((current) => ({
-                  ...current,
-                  nationality_country_id,
-                  cid_status,
-                  cid,
-                }))
-              }
-              errors={errors}
-              disabled={mutation.isPending}
-            />
+            {!coordinatorApplication && (
+              <ProfileNationalityFields
+                countryId={draft.nationality_country_id}
+                status={draft.cid_status}
+                cid={draft.cid}
+                onChange={(nationality_country_id, cid_status, cid) =>
+                  setDraft((current) => ({
+                    ...current,
+                    nationality_country_id,
+                    cid_status,
+                    cid,
+                  }))
+                }
+                errors={errors}
+                disabled={mutation.isPending}
+              />
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               {text(
                 "date_of_birth",
                 "Date of birth",
                 "date",
-                complete || Boolean(original.date_of_birth)
+                requireContactDetails || Boolean(original.date_of_birth)
               )}
               <Choice
                 label="Gender"
-                required={complete}
+                required={requireContactDetails}
                 value={draft.gender || "none"}
                 onChange={(value) =>
                   change("gender", value === "none" ? "" : value)
@@ -361,39 +371,41 @@ export function PortfolioPersonalForm({
                   {errors.gender}
                 </p>
               )}
-              <Choice
-                label="Marital status"
-                value={draft.marital_status || "none"}
-                onChange={(value) =>
-                  change("marital_status", value === "none" ? "" : value)
-                }
-                disabled={mutation.isPending}
-                options={[
-                  { value: "none", label: "Not specified" },
-                  ...[
-                    "Single",
-                    "Married",
-                    "Divorced",
-                    "Widowed",
-                    "Separated",
-                    "Other",
-                    "Prefer not to say",
-                  ].map((value) => ({ value, label: value })),
-                ]}
-              />
+              {!coordinatorApplication && (
+                <Choice
+                  label="Marital status"
+                  value={draft.marital_status || "none"}
+                  onChange={(value) =>
+                    change("marital_status", value === "none" ? "" : value)
+                  }
+                  disabled={mutation.isPending}
+                  options={[
+                    { value: "none", label: "Not specified" },
+                    ...[
+                      "Single",
+                      "Married",
+                      "Divorced",
+                      "Widowed",
+                      "Separated",
+                      "Other",
+                      "Prefer not to say",
+                    ].map((value) => ({ value, label: value })),
+                  ]}
+                />
+              )}
             </div>
           </section>
           <section className="space-y-4 border-t pt-5">
             <h2 className="font-semibold">Contact information</h2>
             <div className="space-y-2">
               <Label htmlFor={`${prefix}-phone`}>
-                Contact number{complete ? " *" : ""}
+                Contact number{requireContactDetails ? " *" : ""}
               </Label>
               <PhoneInput
                 id={`${prefix}-phone`}
                 label="Contact number"
                 value={draft.phone}
-                required={complete}
+                required={requireContactDetails}
                 onChange={(value) => {
                   change("phone", value)
                   // Clear stale feedback while editing so blur cannot move the
@@ -433,66 +445,68 @@ export function PortfolioPersonalForm({
               )}
             </div>
           </section>
-          <section className="space-y-4 border-t pt-5">
-            <h2 className="font-semibold">Current address</h2>
-            {bhutan ? (
-              <LocationCascadeSelect
-                countryId={draft.country_id}
-                includeCountry
-                layout="grid"
-                onCountryChange={(id) =>
-                  setDraft((current) => ({
-                    ...current,
-                    country_id: id,
-                    location_id: "",
-                    address_text: "",
-                  }))
-                }
-                value={draft.location_id || null}
-                onValueChange={(id) => change("location_id", id ?? "")}
-                disabled={mutation.isPending}
-              />
-            ) : (
-              <CountrySelect
-                value={draft.country_id}
-                onValueChange={(id) =>
-                  setDraft((current) => ({
-                    ...current,
-                    country_id: id,
-                    location_id: "",
-                    address_text: "",
-                  }))
-                }
-                disabled={mutation.isPending}
-              />
-            )}
-            {selectedCountry && !bhutan && (
-              <div className="space-y-2">
-                <Label htmlFor={`${prefix}-address`}>
-                  Address details (optional)
-                </Label>
-                <Textarea
-                  id={`${prefix}-address`}
-                  value={draft.address_text}
-                  onChange={(event) =>
-                    change("address_text", event.target.value)
+          {!coordinatorApplication && (
+            <section className="space-y-4 border-t pt-5">
+              <h2 className="font-semibold">Current address</h2>
+              {bhutan ? (
+                <LocationCascadeSelect
+                  countryId={draft.country_id}
+                  includeCountry
+                  layout="grid"
+                  onCountryChange={(id) =>
+                    setDraft((current) => ({
+                      ...current,
+                      country_id: id,
+                      location_id: "",
+                      address_text: "",
+                    }))
                   }
-                  maxLength={2000}
+                  value={draft.location_id || null}
+                  onValueChange={(id) => change("location_id", id ?? "")}
                   disabled={mutation.isPending}
-                  autoComplete="street-address"
                 />
-                <p className="text-xs text-muted-foreground">
-                  Add your town, street or postal address where local location
-                  choices are unavailable.
-                </p>
-                {errors.address_text && (
-                  <p role="alert" className="text-xs text-destructive">
-                    {errors.address_text}
+              ) : (
+                <CountrySelect
+                  value={draft.country_id}
+                  onValueChange={(id) =>
+                    setDraft((current) => ({
+                      ...current,
+                      country_id: id,
+                      location_id: "",
+                      address_text: "",
+                    }))
+                  }
+                  disabled={mutation.isPending}
+                />
+              )}
+              {selectedCountry && !bhutan && (
+                <div className="space-y-2">
+                  <Label htmlFor={`${prefix}-address`}>
+                    Address details (optional)
+                  </Label>
+                  <Textarea
+                    id={`${prefix}-address`}
+                    value={draft.address_text}
+                    onChange={(event) =>
+                      change("address_text", event.target.value)
+                    }
+                    maxLength={2000}
+                    disabled={mutation.isPending}
+                    autoComplete="street-address"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Add your town, street or postal address where local location
+                    choices are unavailable.
                   </p>
-                )}
-              </div>
-            )}
-          </section>
+                  {errors.address_text && (
+                    <p role="alert" className="text-xs text-destructive">
+                      {errors.address_text}
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
           {mutation.isError && (
             <p role="alert" className="text-sm text-destructive">
               {managementError(mutation.error)}
@@ -517,7 +531,7 @@ export function PortfolioPersonalForm({
               <Save className="size-4" />
               {mutation.isPending
                 ? "Saving…"
-                : complete
+                : requireContactDetails
                   ? "Save and continue"
                   : "Save changes"}
             </Button>

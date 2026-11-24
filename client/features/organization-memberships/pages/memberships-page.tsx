@@ -109,6 +109,7 @@ function MembershipList({
             "any"
           ) ? (
             <OrganizationChoice
+              searchInDropdown
               value={organization}
               onChange={(next) => {
                 setOrganization(next)
@@ -195,7 +196,7 @@ function MembershipList({
                   <div className="min-w-0">
                     <Link
                       href={`/dashboard/organization-memberships/${row.id}`}
-                      className="font-medium hover:underline"
+                      className="font-medium hover:text-primary-text"
                     >
                       {row.applicant_name}
                     </Link>

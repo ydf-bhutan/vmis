@@ -1,18 +1,31 @@
 import { authenticatedApiRequest as request } from "@/lib/api/authenticated-request"
 import { apiRequest } from "@/lib/api/http"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
-import type { Content, Profile, PublicCoordinator } from "../types"
+import type {
+  Content,
+  Profile,
+  ProfileSummary,
+  PublicCoordinator,
+} from "../types"
 
 export const adminBase = "/api/v1/admin/public-coordinators"
 export const ownBase = "/api/v1/me/public-coordinator-profile"
 export function profileBase(id?: string) {
   return id ? `${adminBase}/${encodeURIComponent(id)}` : ownBase
 }
+export function coordinatorAvatarPath(id?: string) {
+  return id
+    ? `/api/v1/admin/coordinators/${encodeURIComponent(id)}/avatar-url`
+    : "/api/v1/me/avatar"
+}
 export function listProfiles(params: URLSearchParams, signal?: AbortSignal) {
-  return request<PaginatedApiResponse<Profile>>(`${adminBase}?${params}`, {
-    signal,
-    cache: "no-store",
-  })
+  return request<PaginatedApiResponse<ProfileSummary>>(
+    `${adminBase}?${params}`,
+    {
+      signal,
+      cache: "no-store",
+    }
+  )
 }
 export async function getProfile(id?: string, signal?: AbortSignal) {
   return (

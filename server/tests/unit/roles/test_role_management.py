@@ -18,7 +18,7 @@ from app.modules.roles.services.roles import (
 
 @pytest.mark.asyncio
 async def test_create_role_with_permissions(monkeypatch: pytest.MonkeyPatch) -> None:
-    permission = Permission(id=uuid.uuid4(), code="users.read", name="Read users")
+    permission = Permission(id=uuid.uuid4(), code="accounts.view", name="Read users")
     session = AsyncMock()
     session.add = lambda value: None
 
@@ -55,7 +55,7 @@ async def test_create_role_with_permissions(monkeypatch: pytest.MonkeyPatch) -> 
     )
 
     assert result.code == "CASE_MANAGER"
-    assert result.permissions == ["users.read"]
+    assert result.permissions == ["accounts.view"]
     session.commit.assert_awaited_once()
 
 
@@ -119,8 +119,8 @@ async def test_create_role_rejects_unknown_permission(
 async def test_update_role_replaces_permissions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    old = Permission(id=uuid.uuid4(), code="users.read", name="Read users")
-    new = Permission(id=uuid.uuid4(), code="users.update", name="Update users")
+    old = Permission(id=uuid.uuid4(), code="accounts.view", name="Read users")
+    new = Permission(id=uuid.uuid4(), code="accounts.manage", name="Update users")
     role = Role(
         id=uuid.uuid4(),
         code="MANAGER",
@@ -149,7 +149,7 @@ async def test_update_role_replaces_permissions(
     )
 
     assert result.name == "Updated manager"
-    assert result.permissions == ["users.update"]
+    assert result.permissions == ["accounts.manage"]
     session.commit.assert_awaited_once()
 
 
@@ -166,7 +166,7 @@ async def test_update_role_returns_not_found(monkeypatch: pytest.MonkeyPatch) ->
 
 
 @pytest.mark.asyncio
-async def test_update_role_protects_administrator_permissions(
+async def test_update_role_protects_system_role_metadata(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     role = Role(
@@ -189,16 +189,16 @@ async def test_update_role_protects_administrator_permissions(
         )
 
     assert error.value.status_code == 409
-    assert error.value.detail == "The administrator role cannot be modified"
+    assert error.value.detail == "Only the permissions of a system role can be edited"
 
 
 @pytest.mark.asyncio
 async def test_update_role_status(monkeypatch: pytest.MonkeyPatch) -> None:
     role = Role(
         id=uuid.uuid4(),
-        code="VOLUNTEER",
-        name="Volunteer",
-        is_system_role=True,
+        code="STAFF",
+        name="Staff",
+        is_system_role=False,
         is_active=True,
     )
     role.permissions = []
@@ -237,7 +237,7 @@ async def test_admin_role_cannot_be_deactivated(
 
 @pytest.mark.asyncio
 async def test_get_role_returns_permissions(monkeypatch: pytest.MonkeyPatch) -> None:
-    permission = Permission(id=uuid.uuid4(), code="users.read", name="Read users")
+    permission = Permission(id=uuid.uuid4(), code="accounts.view", name="Read users")
     role = Role(
         id=uuid.uuid4(),
         code="MANAGER",
@@ -255,7 +255,7 @@ async def test_get_role_returns_permissions(monkeypatch: pytest.MonkeyPatch) -> 
     result = await get_role(AsyncMock(), role.id)
 
     assert result.id == role.id
-    assert result.permissions == ["users.read"]
+    assert result.permissions == ["accounts.view"]
 
 
 @pytest.mark.asyncio

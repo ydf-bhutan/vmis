@@ -226,7 +226,7 @@ function Content() {
                         <BulkSelectRow id={sdg.id} name={sdg.name}>
                           <Link
                             href={`/dashboard/sdgs/${sdg.id}/edit`}
-                            className="hover:underline"
+                            className="hover:text-primary-text"
                           >
                             {sdg.name}
                           </Link>

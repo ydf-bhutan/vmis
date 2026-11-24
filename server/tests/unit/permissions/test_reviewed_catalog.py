@@ -1,7 +1,6 @@
-"""Friendly task bundles must never broaden stored atomic grants implicitly."""
+"""The assignable permission catalog and the operations it authorizes."""
 
 import uuid
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -18,69 +17,45 @@ from app.modules.onboarding.services.common import (
     require_actor_permission,
     require_any_actor_permission,
 )
-from app.modules.permissions.catalog import CAPABILITIES, DEFINITIONS, RETIRED_CODES
-from app.modules.permissions.schemas import PermissionRead
+from app.modules.permissions.catalog import (
+    DEFINITIONS,
+    GROUP_OPERATIONS,
+    RETIRED_CODES,
+    effective_permissions,
+)
+from app.modules.roles.defaults import DEFAULT_GRANTS
 from app.modules.roles.repositories.roles import get_permissions_by_ids
 from app.seeders.seed_rbac import PERMISSIONS, ROLE_PERMISSIONS
 
 
-def test_every_active_permission_has_a_description_and_task_choice():
-    active = {code for code, definition in DEFINITIONS.items() if definition["active"]}
-    assert set(PERMISSIONS) == set(DEFINITIONS)
-    assert active and CAPABILITIES
-    assert len({item["id"] for item in CAPABILITIES}) == len(CAPABILITIES)
-    assert {code for item in CAPABILITIES for code in item["codes"]} == active
-    for item in CAPABILITIES:
-        assert item["name"] and item["description"] and item["codes"]
-        assert len({DEFINITIONS[code]["module"] for code in item["codes"]}) == 1, item
-    for code in active:
-        assert DEFINITIONS[code]["description"] and DEFINITIONS[code]["module_name"]
-    for grants in ROLE_PERMISSIONS.values():
-        assert not set(grants) & RETIRED_CODES
+def test_catalog_defines_grants_and_covers_supported_operations():
+    assert len(PERMISSIONS) == 51
+    assert set(PERMISSIONS) == set(GROUP_OPERATIONS)
+    assert set().union(*GROUP_OPERATIONS.values()) == DEFINITIONS.keys() - RETIRED_CODES
+    assert all(GROUP_OPERATIONS.values())
 
 
-@pytest.mark.parametrize(
-    "role_code",
-    [
-        "ADMIN",
-        "APPLICANT",
-        "VOLUNTEER",
-        "COORDINATOR",
-        "CLUSTER_COORDINATOR",
-        "DZONGKHAG_COORDINATOR",
-    ],
-)
-def test_standard_roles_initially_allow_users_to_delete_own_feedback(role_code: str):
-    assert "feedback.delete_own" in ROLE_PERMISSIONS[role_code]
+def test_resource_deletion_requires_its_own_grant():
+    assert "resources.delete" not in effective_permissions({"resources.manage"})
+    assert "resources.delete" in effective_permissions({"resources.delete"})
 
 
-def test_testimonial_removal_requires_a_separate_task_choice():
-    choices = {item["id"]: set(item["codes"]) for item in CAPABILITIES}
-    removal = {"testimonials.withdraw_own", "testimonials.delete_own"}
-    assert not choices["testimonials.submit"] & removal
-    assert not choices["testimonials.review"] & removal
-    assert choices["testimonials.withdraw"] == {"testimonials.withdraw_own"}
-    assert choices["testimonials.delete"] == {"testimonials.delete_own"}
+@pytest.mark.parametrize("role_code", DEFAULT_GRANTS)
+def test_system_roles_keep_basic_participation_permissions(role_code: str):
+    permissions = effective_permissions(ROLE_PERMISSIONS[role_code])
+    assert {
+        "feedback.delete_own",
+        "registrations.create",
+        "profile.read",
+    } <= permissions
 
 
-def test_api_metadata_is_consistent_before_database_backfill():
-    stamp = datetime.now(UTC)
-    permission = PermissionRead(
-        id=uuid.uuid4(),
-        code="skills.create",
-        name="Old name",
-        description=None,
-        module="old",
-        category="old",
-        is_active=True,
-        created_at=stamp,
-        updated_at=stamp,
+def test_scoped_permissions_do_not_imply_system_wide_access():
+    permissions = effective_permissions(DEFAULT_GRANTS["CLUSTER_COORDINATOR"])
+    assert {"volunteers.read_scoped", "events.publish", "files.view_own"} <= permissions
+    assert (
+        not {"volunteers.read_all", "events.manage_all", "files.view_all"} & permissions
     )
-    assert permission.name == DEFINITIONS[permission.code]["name"]
-    assert permission.description
-    assert any("skills.create" in item.codes for item in permission.capabilities)
-    disabled = permission.model_copy(update={"is_active": False})
-    assert PermissionRead.model_validate(disabled).is_active is False
 
 
 @pytest.mark.asyncio
@@ -90,14 +65,13 @@ async def test_assignment_repository_rejects_inactive_and_retired_permission_ids
     assert await get_permissions_by_ids(session, [uuid.uuid4()]) == []
     query = session.scalars.call_args.args[0]
     assert "permissions.is_active IS true" in str(query)
-    assert RETIRED_CODES <= set(
-        next(
-            value
-            for value in query.compile().params.values()
-            if isinstance(value, (list, tuple, set, frozenset))
-            and "activities.create" in value
-        )
+    groups = next(
+        value
+        for value in query.compile().params.values()
+        if "account.self_service" in value
     )
+    assert set(groups) == set(PERMISSIONS)
+    assert not RETIRED_CODES.intersection(groups)
 
 
 @pytest.mark.asyncio

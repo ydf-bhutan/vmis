@@ -37,13 +37,6 @@ class AdministrativeAreaCoordinatorAssignment(IdentityTimestamps, Base):
             "source IN ('APPLICATION','ADMIN_MANUAL')", name="ck_area_assignment_source"
         ),
         Index(
-            "uq_area_assignment_user",
-            "user_id",
-            "administrative_area_id",
-            unique=True,
-            postgresql_where=text("is_active"),
-        ),
-        Index(
             "uq_area_assignment_active_target",
             "administrative_area_id",
             unique=True,
@@ -51,5 +44,11 @@ class AdministrativeAreaCoordinatorAssignment(IdentityTimestamps, Base):
         ),
         Index(
             "ix_area_assignment_scope", "user_id", "is_active", "administrative_area_id"
+        ),
+        Index(
+            "ix_area_assignment_target_history",
+            "administrative_area_id",
+            "started_at",
+            "id",
         ),
     )

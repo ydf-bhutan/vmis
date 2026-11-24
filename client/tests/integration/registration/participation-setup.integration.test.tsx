@@ -144,14 +144,6 @@ describe("dashboard participation setup", () => {
       http.get(`${origin}/api/v1/public/qualifications`, () =>
         HttpResponse.json({ data: [], meta })
       ),
-      http.get(`${origin}/api/v1/public/volunteer-terms`, () =>
-        HttpResponse.json({
-          data: [
-            { id: "00000000-0000-4000-8000-000000000003", name: "One year" },
-          ],
-          meta,
-        })
-      ),
       http.get(`${origin}/api/v1/onboarding/options`, () =>
         HttpResponse.json({
           data: {

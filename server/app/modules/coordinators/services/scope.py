@@ -119,7 +119,7 @@ def authorized_volunteers(actor: WorkflowActor):
     )
     return select(User).where(
         User.deleted_at.is_(None),
-        role_exists(User.id, "VOLUNTEER"),
+        User.volunteer_enrolled_at.is_not(None),
         volunteer_scope(actor),
     )
 

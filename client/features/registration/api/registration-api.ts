@@ -34,12 +34,16 @@ async function checkOwner(token: string): Promise<string> {
 export async function registrationRequest<T>(
   path: string,
   method = "GET",
-  body?: unknown
+  body?: unknown,
+  getHeaders?: () => Promise<Record<string, string>>
 ): Promise<T> {
   async function send(token: string) {
     return apiRequest<ApiResponse<T>>(`/api/v1${path}`, {
       method,
-      headers: { Authorization: `Bearer ${await checkOwner(token)}` },
+      headers: {
+        Authorization: `Bearer ${await checkOwner(token)}`,
+        ...(await getHeaders?.()),
+      },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
   }
@@ -84,15 +88,19 @@ export async function ownRecords<T>(path: string): Promise<T[]> {
 }
 
 export async function registerAccount(
-  kind: "volunteer" | "applicant",
-  data: AccountInput
+  data: AccountInput,
+  turnstileToken?: string
 ) {
   return (
     await apiRequest<ApiResponse<{ id: string }>>(
-      kind === "volunteer"
-        ? "/api/v1/volunteers/register"
-        : "/api/v1/auth/register",
-      { method: "POST", body: JSON.stringify(data) }
+      "/api/v1/auth/register",
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+        ...(turnstileToken
+          ? { headers: { "X-Turnstile-Token": turnstileToken } }
+          : {}),
+      }
     )
   ).data
 }
@@ -103,7 +111,6 @@ export async function loadDirectory(signal?: AbortSignal) {
     organizationTypes,
     policies,
     qualifications,
-    volunteerTerms,
   ] = await Promise.all([
     getCountryOptions(false, signal),
     apiRequest<ApiResponse<DirectoryItem[]>>("/api/v1/organization-types", {
@@ -113,7 +120,6 @@ export async function loadDirectory(signal?: AbortSignal) {
       signal,
     }),
     publicCatalog<DirectoryItem>("/public/qualifications", signal),
-    publicCatalog<DirectoryItem>("/public/volunteer-terms", signal),
   ])
   const country = countries.find((row) => row.iso2 === "BT")
   const districts = country
@@ -125,7 +131,6 @@ export async function loadDirectory(signal?: AbortSignal) {
   return {
     countries,
     qualifications,
-    volunteerTerms,
     districts,
     organizationTypes: organizationTypes.data,
     policies: policies.data,

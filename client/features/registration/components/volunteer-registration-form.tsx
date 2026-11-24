@@ -478,8 +478,6 @@ export function VolunteerRegistrationForm() {
       const previousVolunteer = savedDetails?.participation
       if (previousVolunteer?.motivation !== (draft.motivation.trim() || null))
         volunteer.motivation = draft.motivation.trim() || null
-      if (previousVolunteer?.volunteer_term_id !== draft.volunteerTerm)
-        volunteer.volunteer_term_id = draft.volunteerTerm
       volunteer.qualification_id = draft.qualification || null
       if (Object.keys(volunteer).length)
         await registrationRequest(
@@ -767,12 +765,6 @@ export function VolunteerRegistrationForm() {
                     "Address details",
                     draft.countryCode === "BT" ? null : draft.address,
                   ],
-                  [
-                    "Volunteer term",
-                    directory.data?.volunteerTerms.find(
-                      (row) => row.id === draft.volunteerTerm
-                    )?.name,
-                  ],
                   ["Motivation", draft.motivation],
                   ["Consent form", consent?.name],
                   ["Parent or guardian", draft.guardianName],
@@ -954,18 +946,6 @@ export function VolunteerRegistrationForm() {
             )}
             {step === 2 && (
               <>
-                {field("volunteerTerm", "Volunteer term", {
-                  required: true,
-                  options:
-                    directory.data?.volunteerTerms.map((row) => ({
-                      label: row.name,
-                      value: row.id,
-                    })) ?? [],
-                  description:
-                    directory.data && !directory.data.volunteerTerms.length
-                      ? "No active volunteer terms are available. Please contact support."
-                      : undefined,
-                })}
                 {field("motivation", "Why would you like to join Y-VIA?", {
                   type: "textarea",
                   maxLength: 2000,

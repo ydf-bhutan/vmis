@@ -30,6 +30,7 @@ from app.modules.onboarding.services.common import (
     mutation,
     now,
     require_comment,
+    require_submission_owner,
     transition,
 )
 from app.modules.organizations import repositories as org_repo
@@ -300,6 +301,11 @@ async def review(
             await org_repo.get(db, Application, identifier, lock=True),
             "Coordinator application",
         )
+        if row.applicant_user_id is None:
+            raise HTTPException(409, "Application has no current applicant account")
+        await require_submission_owner(
+            db, row.applicant_user_id, "Coordinator application"
+        )
         if row.applicant_user_id == actor.user_id:
             raise HTTPException(
                 403, "Another reviewer must review your coordinator application"
@@ -307,8 +313,6 @@ async def review(
         require_comment(target, comment)
         previous = transition(row, target, allowed={"PENDING"})
         if target == "APPROVED":
-            if row.applicant_user_id is None:
-                raise HTTPException(409, "Application has no current applicant account")
             if row.organization_registration_request_id:
                 request = found(
                     await org_repo.get(

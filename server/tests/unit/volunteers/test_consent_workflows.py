@@ -13,8 +13,12 @@ from app.modules.volunteers.schemas import ConsentCreate, ConsentUpdate
 from app.modules.volunteers.services import consents
 
 
-def actor(*roles: str, permissions: tuple[str, ...] = ()) -> WorkflowActor:
-    return WorkflowActor(uuid.uuid4(), frozenset(permissions), frozenset(roles), True)
+def actor(
+    *roles: str, permissions: tuple[str, ...] = (), enrolled: bool = False
+) -> WorkflowActor:
+    return WorkflowActor(
+        uuid.uuid4(), frozenset(permissions), frozenset(roles), True, enrolled
+    )
 
 
 def consent(*, status: str = "PENDING", user_id: uuid.UUID | None = None):
@@ -50,8 +54,8 @@ def db_stub():
 @pytest.mark.asyncio
 async def test_submit_creates_consent_for_volunteer_without_membership(monkeypatch):
     user = uuid.uuid4()
-    volunteer = actor("VOLUNTEER")
-    volunteer = WorkflowActor(user, volunteer.permissions, volunteer.roles, True)
+    volunteer = actor("USER", enrolled=True)
+    volunteer = WorkflowActor(user, volunteer.permissions, volunteer.roles, True, True)
     db = db_stub()
     files = SimpleNamespace(promote_file=AsyncMock())
     monkeypatch.setattr(consents.repo, "current_consent", AsyncMock(return_value=None))
@@ -81,7 +85,7 @@ async def test_submit_creates_consent_for_volunteer_without_membership(monkeypat
 async def test_submit_rejects_existing_non_rejected_consent(monkeypatch):
     db = db_stub()
     current = consent(status="PENDING")
-    volunteer = actor("VOLUNTEER")
+    volunteer = actor("USER", enrolled=True)
     monkeypatch.setattr(
         consents.repo, "current_consent", AsyncMock(return_value=current)
     )
@@ -107,7 +111,7 @@ async def test_submit_rejects_existing_non_rejected_consent(monkeypatch):
 async def test_edit_is_restricted_to_revision_required_consent(monkeypatch, status):
     db = db_stub()
     row = consent(status=status)
-    volunteer = actor("VOLUNTEER")
+    volunteer = actor("USER", enrolled=True)
     monkeypatch.setattr(consents, "lock_users", AsyncMock())
     monkeypatch.setattr(consents, "owned_current", AsyncMock(return_value=row))
 
@@ -124,7 +128,7 @@ async def test_edit_is_restricted_to_revision_required_consent(monkeypatch, stat
 async def test_edit_updates_revision_and_promotes_replacement_document(monkeypatch):
     db = db_stub()
     row = consent(status="REVISION_REQUIRED")
-    volunteer = actor("VOLUNTEER")
+    volunteer = actor("USER", enrolled=True)
     files = SimpleNamespace(promote_file=AsyncMock())
     monkeypatch.setattr(consents, "lock_users", AsyncMock())
     monkeypatch.setattr(consents, "owned_current", AsyncMock(return_value=row))
@@ -151,7 +155,7 @@ async def test_resubmit_transitions_revision_to_pending_and_clears_review(monkey
     row.reviewed_by_user_id = uuid.uuid4()
     row.reviewed_at = datetime.now(UTC)
     row.review_comment = "Please correct"
-    volunteer = actor("VOLUNTEER")
+    volunteer = actor("USER", enrolled=True)
     monkeypatch.setattr(consents, "lock_users", AsyncMock())
     monkeypatch.setattr(consents, "owned_current", AsyncMock(return_value=row))
     monkeypatch.setattr(consents, "history", AsyncMock())
@@ -178,7 +182,7 @@ async def test_resubmit_rejects_invalid_state(monkeypatch):
     )
 
     with pytest.raises(HTTPException) as error:
-        await consents.resubmit(db, actor("VOLUNTEER"))
+        await consents.resubmit(db, actor("USER", enrolled=True))
 
     assert error.value.status_code == 409
     db.rollback.assert_awaited_once()
@@ -245,7 +249,7 @@ async def test_owner_document_preview_keeps_exact_consent_authorization(
     from app.modules.volunteers.routers import own
 
     row = consent()
-    viewer = actor("VOLUNTEER")
+    viewer = actor("USER", enrolled=True)
     db = db_stub()
     owned = AsyncMock(return_value=row)
     monkeypatch.setattr(own.consents, "owned_current", owned)
@@ -275,6 +279,6 @@ async def test_owner_document_preview_cannot_bypass_missing_consent(monkeypatch)
     files = SimpleNamespace(create_domain_download_url=AsyncMock())
     with pytest.raises(HTTPException):
         await own.document(
-            preview=True, actor=actor("VOLUNTEER"), db=db_stub(), files=files
+            preview=True, actor=actor("USER", enrolled=True), db=db_stub(), files=files
         )
     files.create_domain_download_url.assert_not_awaited()

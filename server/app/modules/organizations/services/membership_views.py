@@ -21,6 +21,7 @@ from app.modules.organizations.schemas.membership_review import (
     OwnerMembershipDetail,
 )
 from app.modules.users.models import User, UserProfile
+from app.modules.users.repositories.users import undeleted_user_exists
 from app.modules.volunteers.repositories import current_consent
 from app.modules.volunteers.services import consents
 from app.modules.volunteers.services.review_profile import read_review_profile
@@ -111,6 +112,7 @@ async def reviewer_record(
         await db.scalar(
             select(Membership).where(
                 Membership.id == identifier,
+                undeleted_user_exists(Membership.user_id),
                 or_(
                     membership_scope(actor, settings),
                     and_(
@@ -146,7 +148,7 @@ async def reviewer_detail(
                     db, actor, settings, current.id
                 )
             except HTTPException as error:
-                if error.status_code != 403:
+                if error.status_code not in {403, 404}:
                     raise
             else:
                 consent = MembershipConsentSummary.model_validate(authorized_consent)

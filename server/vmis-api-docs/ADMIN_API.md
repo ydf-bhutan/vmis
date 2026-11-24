@@ -7,27 +7,6 @@ This guide documents the implemented API under `/api/v1`. Protected requests use
 
 ## Implementation audit
 
-| Capability | Status | Method and route | Required permission | Body |
-| --- | --- | --- | --- | --- |
-| List roles | WORKING | `GET /roles` | `roles.read` | None |
-| Get role | WORKING | `GET /roles/{role_id}` | `roles.read` | None |
-| List permissions | WORKING | `GET /permissions` | `permissions.read` | None |
-| Create role | WORKING | `POST /roles` | `roles.create` + `permissions.update` | `RoleCreate` |
-| Update role and permissions | WORKING | `PUT /roles/{role_id}` | `roles.update` + `permissions.update` | `RoleUpdate` |
-| Replace role permissions | WORKING | `PUT /roles/{role_id}/permissions` | `permissions.update` | `RolePermissionsUpdate` |
-| Activate/deactivate role | WORKING | `PATCH /roles/{role_id}/status` | `roles.update` | `{"is_active":true}` |
-| Delete role | WORKING | `DELETE /roles/{role_id}` | `roles.delete` | None |
-| List users | WORKING | `GET /users` | `users.read` | None |
-| Get user | WORKING | `GET /users/{user_id}` | `users.read` | None |
-| Create/invite user | WORKING | `POST /users` | `users.create` + `roles.assign` | `ManagedUserCreate` |
-| Update user/profile/role | WORKING | `PUT /users/{user_id}` | `users.update` + `roles.assign` | `ManagedUserUpdate` |
-| Activate user | WORKING | `POST /users/{user_id}/activate` | `users.activate` | None |
-| Deactivate user | WORKING | `POST /users/{user_id}/deactivate` | `users.deactivate` | None |
-| Resend invitation | WORKING | `POST /users/{user_id}/resend-invitation` | `users.resend_invitation` | None |
-| Send recovery link | WORKING | `POST /users/{user_id}/recovery-link` | `users.send_recovery_link` | None |
-| Manage volunteer terms | WORKING | `GET/POST /volunteer-terms`, `GET/PUT /volunteer-terms/{term_id}` | `volunteer_terms.read/create/update` | See Bruno folder |
-| Change volunteer term status | WORKING | `PATCH /volunteer-terms/{term_id}/status` | `volunteer_terms.deactivate` | `{"is_active":true}` |
-| Delete volunteer term | WORKING | `DELETE /volunteer-terms/{term_id}` | `volunteer_terms.delete` | None |
 | Manage resource categories | WORKING | `GET/POST /resource-categories`, `GET/PUT /resource-categories/{category_id}` | `resource_categories.read/create/update` | See Bruno folder |
 | Change resource category status | WORKING | `PATCH /resource-categories/{category_id}/status` | `resource_categories.deactivate` | `{"is_active":true}` |
 | Delete resource category | WORKING | `DELETE /resource-categories/{category_id}` | `resource_categories.delete` | None |
@@ -99,7 +78,6 @@ included:
   "phone": "+97517123456",
   "qualification": "College Degree/Diploma",
   "country": "Bhutan",
-  "volunteer_term": "1 Year",
   "organization": "GCIT",
   "dzongkhag": "Sarpang",
   "gewog": "Samtenling",
@@ -261,7 +239,6 @@ Applicable errors are `401`, `403`, and `422` for invalid query values.
   "phone": "+97517123456",
   "qualification": "College Degree/Diploma",
   "country": "Bhutan",
-  "volunteer_term": "1 Year",
   "organization": "GCIT",
   "dzongkhag": "Sarpang",
   "gewog": "Samtenling",
@@ -279,7 +256,7 @@ for duplicate email/CID, `422` for input or role validation, and `503` when
 email is unconfigured or delivery fails.
 
 The required administration-form fields are `full_name`, `email`, `phone`,
-`date_of_birth`, `gender`, `marital_status`, `country`, `volunteer_term`,
+`date_of_birth`, `gender`, `marital_status`, `country`,
 `dzongkhag`, `gewog`, `village`, and `role_id`. CID, qualification, and
 organization are optional. Username is generated internally and reason for
 joining is not collected during invitation. Activation-link state and last
@@ -475,7 +452,6 @@ BODY:
   "phone": "+97517123456",
   "qualification": "College Degree/Diploma",
   "country": "Bhutan",
-  "volunteer_term": "1 Year",
   "organization": "GCIT",
   "dzongkhag": "Sarpang",
   "gewog": "Samtenling",
@@ -567,28 +543,6 @@ returns `400`. Deactivate the user and call the recovery endpoint to verify
 To verify authentication, omit the Authorization header and expect `401`. To
 verify authorization, log in as an active user without the endpoint's required
 permission and expect `403`.
-
-### 10. Volunteer terms
-
-Run the requests in the `volunteer terms` Bruno folder in sequence. `Create
-Volunteer Term` stores `data.id` as `volunteer_term_id` automatically.
-
-```text
-POST {{base_url}}/volunteer-terms
-BODY: {"name":"One-Year Volunteer Term","description":"Approved one-year term.","duration_years":1}
-EXPECTED STATUS: 201
-
-GET {{base_url}}/volunteer-terms?page=1&page_size=20&search=One-Year&is_active=true&sort_by=name&sort_order=asc
-EXPECTED STATUS: 200
-
-PUT {{base_url}}/volunteer-terms/{{volunteer_term_id}}
-BODY: {"name":"Updated One-Year Volunteer Term","description":"Updated term.","duration_years":1}
-EXPECTED STATUS: 200
-
-PATCH {{base_url}}/volunteer-terms/{{volunteer_term_id}}/status
-BODY: {"is_active":false}
-EXPECTED STATUS: 200
-```
 
 ### 11. Resource categories
 

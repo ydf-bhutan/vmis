@@ -1,138 +1,153 @@
+﻿import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
+import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { streamChat } from "../api/chat-stream"
+import { streamChat, type ChatInput } from "../api/chat-stream"
+import { readTurns, type SavedTurn } from "../api/conversations"
 import { useAssistant } from "./use-assistant"
 
 vi.mock("../api/chat-stream", () => ({ streamChat: vi.fn() }))
+vi.mock("../api/conversations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/conversations")>()),
+  readTurns: vi.fn(),
+}))
 const stream = vi.mocked(streamChat)
+const read = vi.mocked(readTurns)
+const transcripts = new Map<string, SavedTurn[]>()
+
+function renderAssistant() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  return renderHook(() => useAssistant("test-owner"), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  })
+}
+
+function store(input: ChatInput, answer: string | null) {
+  transcripts.set(input.conversation_id, [
+    ...(transcripts.get(input.conversation_id) ?? []),
+    {
+      id: input.turn_id,
+      prompt: input.content,
+      answer,
+      status: answer === null ? "interrupted" : "complete",
+      proposal: null,
+    },
+  ])
+}
 
 beforeEach(() => {
+  transcripts.clear()
   stream.mockReset()
+  read.mockReset()
+  read.mockImplementation(async (id) => ({
+    items: transcripts.get(id) ?? [],
+    next_before: null,
+  }))
 })
 
 describe("Vimo conversation", () => {
-  it("keeps conversations separate when starting and revisiting chats", async () => {
-    stream.mockImplementation(async (_messages, _signal, onText) =>
+  it("reopens transcripts after remount and sends only the new prompt", async () => {
+    stream.mockImplementation(async (input, _signal, onText) => {
       onText("A response")
-    )
-    const { result } = renderHook(() => useAssistant())
+      store(input as ChatInput, "A response")
+    })
+    const original = renderAssistant()
     act(() => {
-      result.current.send("First conversation")
+      expect(original.result.current.send("First conversation")).toBe(true)
+    })
+    await waitFor(() => expect(original.result.current.busy).toBe(false))
+    const firstId = original.result.current.conversationId
+    expect(stream.mock.calls[0][0]).toMatchObject({
+      conversation_id: firstId,
+      create: true,
+    })
+    original.unmount()
+
+    const { result } = renderAssistant()
+    act(() => result.current.selectConversation(firstId))
+    await waitFor(() =>
+      expect(result.current.messages[0]?.content).toBe("First conversation")
+    )
+    act(() => {
+      expect(result.current.send("Follow-up")).toBe(true)
     })
     await waitFor(() => expect(result.current.busy).toBe(false))
-    const firstId = result.current.conversationId
-    expect(stream.mock.calls[0][5]).toBe(firstId)
+    expect(stream.mock.calls[1][0]).toEqual({
+      conversation_id: firstId,
+      turn_id: expect.any(String),
+      content: "Follow-up",
+      create: false,
+    })
     act(() => result.current.reset())
     expect(result.current.messages).toHaveLength(0)
-    act(() => {
-      result.current.send("Second conversation")
-    })
-    await waitFor(() => expect(result.current.busy).toBe(false))
-    expect(result.current.history.map((item) => item.title)).toEqual([
-      "Second conversation",
-      "First conversation",
-    ])
-    act(() => result.current.selectConversation(firstId))
-    expect(result.current.messages[0].content).toBe("First conversation")
-    act(() => {
-      result.current.send("Follow-up")
-    })
-    await waitFor(() => expect(stream).toHaveBeenCalledTimes(3))
-    expect(stream.mock.calls[2][5]).toBe(firstId)
-    expect(stream.mock.calls[2][0]).toEqual([
-      { role: "user", content: "First conversation" },
-      { role: "assistant", content: "A response" },
-      { role: "user", content: "Follow-up" },
-    ])
+    expect(result.current.conversationId).not.toBe(firstId)
   })
 
-  it("adds a confirmed action to the conversation and future history once", async () => {
-    const proposal = {
-      proposal_id: "1",
-      username: "tashi",
-      current_name: "Old",
-      proposed_name: "New",
-      expires_at: "2030-01-01T00:00:00Z",
-    }
-    stream
-      .mockImplementationOnce(
-        async (_messages, _signal, onText, _onThinking, onProposal) => {
-          onText("Please confirm.")
-          onProposal?.(proposal)
-        }
-      )
-      .mockResolvedValueOnce(undefined)
-    const { result } = renderHook(() => useAssistant())
-    act(() => {
-      result.current.send("Change the name")
-    })
-    await waitFor(() => expect(result.current.busy).toBe(false))
-    const messageId = result.current.messages[1].id
-    act(() => {
-      result.current.recordProposalDecision(messageId, "applied")
-      result.current.recordProposalDecision(messageId, "applied")
-    })
-    expect(result.current.messages.at(-1)?.content).toBe(
-      "The name for @tashi has been updated to New."
-    )
-    expect(result.current.messages).toHaveLength(3)
-    expect(result.current.messages[1].proposalStatus).toBe("applied")
-    act(() => {
-      result.current.send("What happened?")
-    })
-    await waitFor(() => expect(stream).toHaveBeenCalledTimes(2))
-    expect(stream.mock.calls[1][0]).toContainEqual({
-      role: "assistant",
-      content: "The name for @tashi has been updated to New.",
-    })
-  })
-
-  it("shows deltas as they arrive and retains completed turns for the next request", async () => {
+  it("shows deltas and thinking while the response is in flight", async () => {
     let finish!: () => void
-    stream
-      .mockImplementationOnce(async (_messages, _signal, onText) => {
+    stream.mockImplementationOnce(
+      async (input, _signal, onText, onThinking) => {
+        onThinking?.("Planning")
         onText("First")
         await new Promise<void>((resolve) => {
           finish = resolve
         })
         onText(" response")
-      })
-      .mockResolvedValueOnce(undefined)
-    const { result } = renderHook(() => useAssistant())
+        store(input as ChatInput, "First response")
+      }
+    )
+    const { result } = renderAssistant()
     act(() => {
-      expect(result.current.send("Hello")).toBe(true)
+      result.current.send("Hello")
     })
     await waitFor(() =>
       expect(result.current.messages.at(-1)?.content).toBe("First")
     )
     expect(result.current.busy).toBe(true)
     await act(async () => finish())
-    await waitFor(() => expect(result.current.busy).toBe(false))
-    expect(result.current.messages.at(-1)?.content).toBe("First response")
-    act(() => {
-      result.current.send("Next")
-    })
-    await waitFor(() => expect(stream).toHaveBeenCalledTimes(2))
-    expect(stream.mock.calls[1][0]).toEqual([
-      { role: "user", content: "Hello" },
-      { role: "assistant", content: "First response" },
-      { role: "user", content: "Next" },
-    ])
+    await waitFor(() =>
+      expect(result.current.messages.at(-1)).toMatchObject({
+        content: "First response",
+        status: "complete",
+        thinking: "Planning",
+      })
+    )
   })
 
-  it("stops an active stream and excludes the incomplete turn from future history", async () => {
-    stream
-      .mockImplementationOnce(
-        (_messages, signal, onText) =>
-          new Promise((_resolve, reject) => {
-            onText("partial")
-            signal.addEventListener("abort", () =>
-              reject(new DOMException("Aborted", "AbortError"))
-            )
-          })
+  it("reconciles a saved reply when the connection drops before done", async () => {
+    stream.mockImplementationOnce(async (input) => {
+      store(input as ChatInput, "Saved after disconnect")
+      throw new Error("The response was interrupted.")
+    })
+    const { result } = renderAssistant()
+    act(() => {
+      result.current.send("Hello")
+    })
+    await waitFor(() =>
+      expect(result.current.messages.at(-1)?.content).toBe(
+        "Saved after disconnect"
       )
-      .mockResolvedValueOnce(undefined)
-    const { result } = renderHook(() => useAssistant())
+    )
+    expect(result.current.notice).toBe("")
+    expect(result.current.canRetry).toBe(false)
+  })
+
+  it("keeps the saved prompt when a stream is stopped", async () => {
+    stream.mockImplementationOnce(
+      (input, signal, onText) =>
+        new Promise((_resolve, reject) => {
+          onText("partial")
+          signal.addEventListener("abort", () => {
+            store(input as ChatInput, null)
+            reject(new DOMException("Aborted", "AbortError"))
+          })
+        })
+    )
+    const { result } = renderAssistant()
     act(() => {
       result.current.send("First")
     })
@@ -140,31 +155,40 @@ describe("Vimo conversation", () => {
       expect(result.current.messages.at(-1)?.content).toBe("partial")
     )
     act(() => result.current.stop())
-    await waitFor(() => expect(result.current.notice).toBe("Response stopped."))
-    act(() => {
-      result.current.send("Second")
-    })
-    await waitFor(() => expect(stream).toHaveBeenCalledTimes(2))
-    expect(stream.mock.calls[1][0]).toEqual([
-      { role: "user", content: "Second" },
-    ])
+    await waitFor(() => expect(result.current.busy).toBe(false))
+    expect(result.current.notice).toBe("Response stopped.")
+    expect(result.current.messages[0]?.content).toBe("First")
+    expect(result.current.canRetry).toBe(false)
   })
 
-  it("discards a late response after the conversation is reset", async () => {
-    let complete!: () => void
-    stream.mockImplementationOnce(async (_messages, _signal, onText) => {
-      await new Promise<void>((resolve) => {
-        complete = resolve
+  it("offers a fresh turn ID only after confirming the previous turn was interrupted", async () => {
+    stream
+      .mockImplementationOnce(async (input) => {
+        store(input as ChatInput, null)
+        throw new Error("Provider unavailable")
       })
-      onText("late")
-    })
-    const { result } = renderHook(() => useAssistant())
+      .mockImplementationOnce(async (input, _signal, onText) => {
+        onText("Recovered")
+        store(input as ChatInput, "Recovered")
+      })
+    const { result } = renderAssistant()
     act(() => {
       result.current.send("Hello")
     })
-    act(() => result.current.reset())
-    await act(async () => complete())
-    expect(result.current.messages).toEqual([])
-    expect(result.current.busy).toBe(false)
+    await waitFor(() => expect(result.current.canRetry).toBe(true))
+    act(() => {
+      expect(result.current.retry()).toBe(true)
+    })
+    await waitFor(() =>
+      expect(result.current.messages.at(-1)?.content).toBe("Recovered")
+    )
+    const first = stream.mock.calls[0][0] as ChatInput
+    const retry = stream.mock.calls[1][0] as ChatInput
+    expect(retry).toMatchObject({
+      content: first.content,
+      conversation_id: first.conversation_id,
+      create: false,
+    })
+    expect(retry.turn_id).not.toBe(first.turn_id)
   })
 })

@@ -293,7 +293,6 @@ async function main() {
             [
               "/api/v1/organization-types",
               "/api/v1/public/qualifications",
-              "/api/v1/public/volunteer-terms",
               "/api/v1/me/notifications",
             ].includes(p)
           )

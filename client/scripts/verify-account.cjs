@@ -72,8 +72,6 @@ const detail = {
   profile,
   roles: [{ id: uid(7), code: "VOLUNTEER", name: "Volunteer" }],
   volunteer_profile: {
-    volunteer_term_id: uid(8),
-    volunteer_term: "One year",
     skills: ["Communication"],
     education_details: null,
     motivation: null,
@@ -210,12 +208,6 @@ async function main() {
         }
         return respond(value)
       }
-      if (p.endsWith("/me/volunteer-profile") && method === "PATCH") {
-        state.data.volunteer_profile.volunteer_term_id = body.volunteer_term_id
-        state.data.volunteer_profile.volunteer_term =
-          body.volunteer_term_id === uid(11) ? "Two years" : null
-        return respond(state.data.volunteer_profile)
-      }
       if (p.endsWith("/auth/change-password")) {
         if (state.passwordError)
           return respond("Current password is incorrect.", 400)
@@ -228,15 +220,6 @@ async function main() {
       if (p.endsWith("/organization-types")) return respond([])
       if (p.endsWith("/public/qualifications"))
         return respond([{ id: uid(6), name: "Undergraduate" }], 200, true)
-      if (p.endsWith("/public/volunteer-terms"))
-        return respond(
-          [
-            { id: uid(8), name: "One year" },
-            { id: uid(11), name: "Two years" },
-          ],
-          200,
-          true
-        )
       if (p.endsWith("/locations/countries"))
         return respond([country, india], 200, true)
       if (p.endsWith("/locations/areas") || p.endsWith("/locations/roots"))
@@ -455,21 +438,6 @@ async function main() {
     results.push(
       "Changing country clears the old location and hides Bhutan fields"
     )
-    await s.page
-      .getByRole("button", { name: "Edit volunteer preferences", exact: true })
-      .click()
-    const term = s.page.getByRole("region", {
-      name: "Volunteer preferences",
-      exact: true,
-    })
-    await term
-      .getByRole("combobox", { name: "Volunteer term", exact: true })
-      .click()
-    await s.page.getByRole("option", { name: "Two years", exact: true }).click()
-    await term.getByRole("button", { name: "Save changes" }).click()
-    await term.waitFor({ state: "hidden" })
-    await s.page.getByText("Two years", { exact: true }).waitFor()
-    results.push("Managed volunteer term selector saves a catalog ID")
     await s.page.getByRole("tab", { name: "Security", exact: true }).click()
     await s.page
       .getByLabel("Current password", { exact: true })

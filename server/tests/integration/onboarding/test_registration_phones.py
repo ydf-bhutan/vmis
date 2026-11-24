@@ -14,15 +14,12 @@ from tests.support.factories import make_user
 pytestmark = pytest.mark.asyncio
 
 
-@pytest.mark.parametrize(
-    "path", ["/api/v1/volunteers/register", "/api/v1/auth/register"]
-)
 @pytest.mark.parametrize("phone", ["+97511111111", "+9751712345", "+99917123456"])
 async def test_registration_rejects_invalid_country_numbers_before_creating_account(
-    api_client, db_session, path, phone
+    api_client, db_session, phone
 ):
     response = await api_client.post(
-        path,
+        "/api/v1/auth/register",
         json={
             "email": "phone@example.com",
             "username": "phone-person",

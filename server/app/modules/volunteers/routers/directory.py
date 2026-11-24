@@ -11,6 +11,7 @@ from app.modules.coordinators.services.scope import managed_organization_scope
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
+from app.modules.locations.models import Location
 from app.modules.onboarding.documentation import operation_description
 from app.modules.onboarding.services.common import (
     WorkflowActor,
@@ -20,7 +21,7 @@ from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
 from app.modules.organizations.models import Organization, OrganizationMembership
-from app.modules.users.models import User, UserProfile
+from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.services.avatars import avatar_download
 from app.modules.volunteers.models import VolunteerProfile
 from app.modules.volunteers.schemas import (
@@ -56,6 +57,9 @@ router = APIRouter(prefix="/api/v1", tags=["Scoped Volunteer directory"])
 async def directory(
     search: str | None = Query(None, max_length=150),
     organization_id: uuid.UUID | None = None,
+    account_status: UserStatus | None = None,
+    country_id: uuid.UUID | None = None,
+    location_id: uuid.UUID | None = None,
     actor: WorkflowActor = Depends(
         require_any_actor_permission("volunteers.read_all", "volunteers.read_scoped")
     ),
@@ -63,6 +67,22 @@ async def directory(
     pagination: PaginationParams = Depends(pagination_params),
 ):
     statement = authorized(actor).outerjoin(UserProfile, UserProfile.user_id == User.id)
+    if account_status:
+        statement = statement.where(User.status == account_status)
+    if country_id:
+        statement = statement.where(UserProfile.country_id == country_id)
+    if location_id:
+        descendants = (
+            select(Location.id).where(Location.id == location_id).cte(recursive=True)
+        )
+        descendants = descendants.union(
+            select(Location.id).join(
+                descendants, Location.parent_id == descendants.c.id
+            )
+        )
+        statement = statement.where(
+            UserProfile.location_id.in_(select(descendants.c.id))
+        )
     if organization_id:
         if "volunteers.read_all" not in actor.permissions and (
             await db.scalar(
@@ -87,6 +107,7 @@ async def directory(
         statement = statement.where(
             or_(
                 User.username.icontains(search, autoescape=True),
+                User.email.icontains(search, autoescape=True),
                 UserProfile.full_name.icontains(search, autoescape=True),
                 func.concat_ws(
                     " ",
@@ -152,7 +173,7 @@ async def detail(
     if user is None:
         raise HTTPException(
             403,
-            "Volunteer is outside the authorized scope or has no active Volunteer role",
+            "This user is outside your authorized scope or has not enrolled as a volunteer",
         )
     profile = await db.get(UserProfile, user_id)
     volunteering = await db.scalar(
@@ -199,7 +220,7 @@ async def volunteer_avatar(
     if await db.scalar(authorized(actor).where(User.id == user_id)) is None:
         raise HTTPException(
             403,
-            "Volunteer is outside the authorized scope or has no active Volunteer role",
+            "This user is outside your authorized scope or has not enrolled as a volunteer",
         )
     response.headers["Cache-Control"] = "no-store"
     return {"data": await avatar_download(files, actor, user_id=user_id)}

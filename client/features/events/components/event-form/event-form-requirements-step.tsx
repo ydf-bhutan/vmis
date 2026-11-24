@@ -1,6 +1,6 @@
 "use client"
 
-import { Search, X } from "lucide-react"
+import { X } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -359,12 +359,13 @@ export function EventFormRequirementsStep({
             multiple
             items={skillOptions}
             value={selectedSkills}
-            onValueChange={(selected) =>
-              update(
-                "skillIds",
-                selected.map((item) => item.id)
-              )
-            }
+            onValueChange={(selected) => {
+              const available = new Set(skillOptions.map((item) => item.id))
+              update("skillIds", [
+                ...values.skillIds.filter((id) => !available.has(id)),
+                ...selected.map((item) => item.id),
+              ])
+            }}
             itemToStringLabel={(item) => item.name}
             itemToStringValue={(item) => item.id}
             isItemEqualToValue={(item, value) => item.id === value.id}
@@ -375,19 +376,12 @@ export function EventFormRequirementsStep({
                 .includes(query.trim().toLocaleLowerCase())
             }
           >
-            <div className="relative">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-2.5 z-10 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <ComboboxInput
-                showTrigger={false}
-                id="required-skills-search"
-                placeholder="Search skills"
-                aria-label="Search required skills"
-                className="w-full bg-card [&_[data-slot=input-group-control]]:pl-9"
-              />
-            </div>
+            <ComboboxInput
+              id="required-skills-search"
+              placeholder="Select or search skills"
+              aria-label="Required skills"
+              className="w-full bg-card"
+            />
             <ComboboxContent className="max-w-[calc(100vw-2rem)]">
               <ComboboxEmpty>No skills match your search.</ComboboxEmpty>
               <ComboboxList>
@@ -398,43 +392,45 @@ export function EventFormRequirementsStep({
                 )}
               </ComboboxList>
             </ComboboxContent>
-            {selectedSkills.length > 0 && (
-              <div className="mt-3 space-y-2 rounded-lg border bg-muted/20 p-3">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    {selectedSkills.length} selected
-                  </p>
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    onClick={() => update("skillIds", [])}
-                    className="h-auto p-0 text-xs"
-                  >
-                    Clear all
-                  </Button>
-                </div>
-                <div className="flex max-h-28 [scrollbar-width:thin] flex-wrap gap-2 overflow-y-auto overscroll-contain">
-                  {selectedSkills.map((item) => (
+            {values.skillIds.length > 0 && (
+              <div
+                className="flex flex-wrap items-center gap-2 pt-1"
+                aria-label="Selected skills"
+              >
+                {values.skillIds.map((id) => {
+                  const item = skillOptions.find((row) => row.id === id)
+                  const name = item?.name ?? "Unavailable skill"
+                  return (
                     <Button
-                      key={item.id}
+                      key={id}
                       type="button"
                       variant="secondary"
                       size="sm"
-                      aria-label={`Remove ${item.name}`}
+                      aria-label={`Remove ${name}`}
                       onClick={() =>
                         update(
                           "skillIds",
-                          values.skillIds.filter((id) => id !== item.id)
+                          values.skillIds.filter((value) => value !== id)
                         )
                       }
-                      className="h-7 max-w-full gap-1 px-2"
+                      className="h-7 max-w-full gap-1 px-2 hover:bg-accent hover:text-accent-foreground"
                     >
-                      <span className="truncate">{item.name}</span>
+                      <span className="truncate">{name}</span>
                       <X aria-hidden="true" className="size-3.5 shrink-0" />
                     </Button>
-                  ))}
-                </div>
+                  )
+                })}
+                {values.skillIds.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => update("skillIds", [])}
+                    className="h-7 px-2 text-xs text-muted-foreground"
+                  >
+                    Clear all
+                  </Button>
+                )}
               </div>
             )}
           </Combobox>

@@ -148,9 +148,11 @@ function NavigationSection({
                 aria-current={
                   navigationItemActive(pathname, item) ? "page" : undefined
                 }
-                className={`text-[13px] ${activeStyle}`}
+                className={`h-auto min-h-7 py-1 text-[13px] [&>span:last-child]:overflow-visible [&>span:last-child]:text-clip [&>span:last-child]:whitespace-normal ${activeStyle}`}
               >
-                <span>{item.label}</span>
+                <span className="min-w-0 leading-snug break-words">
+                  {item.label}
+                </span>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           ))}

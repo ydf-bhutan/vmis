@@ -22,7 +22,7 @@ async def list_visible_categories(
     statement = (
         select(ResourceCategory)
         .join(Resource, Resource.resource_category_id == ResourceCategory.id)
-        .where(ResourceCategory.is_active.is_(True))
+        .where(ResourceCategory.is_active.is_(True), Resource.deleted_at.is_(None))
     )
     if public_only:
         statement = statement.where(*public_visibility())
@@ -87,6 +87,7 @@ def eager(statement, *, public_only: bool = False, summary_only: bool = False):
 
 def public_visibility():
     return (
+        Resource.deleted_at.is_(None),
         Resource.status == "ACTIVE",
         Resource.is_public.is_(True),
         Resource.access_all.is_(True),
@@ -104,7 +105,9 @@ async def get_public(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = Fa
 
 
 async def get(db: AsyncSession, identifier: uuid.UUID, *, lock: bool = False):
-    statement = eager(select(Resource).where(Resource.id == identifier))
+    statement = eager(
+        select(Resource).where(Resource.id == identifier, Resource.deleted_at.is_(None))
+    )
     if lock:
         statement = statement.with_for_update()
     return await db.scalar(statement.execution_options(populate_existing=True))
@@ -125,7 +128,7 @@ async def list_rows(
     public_only: bool = False,
 ) -> tuple[list[Resource], PaginationMeta]:
     statement = eager(
-        select(Resource).join(ResourceCategory),
+        select(Resource).join(ResourceCategory).where(Resource.deleted_at.is_(None)),
         public_only=public_only,
         summary_only=public_only,
     )

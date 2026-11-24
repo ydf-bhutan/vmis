@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { Search } from "lucide-react"
+import Link from "next/link"
+import { ArrowRight, Search } from "lucide-react"
 
 import { ListEmptyState } from "@/components/empty-state"
 import { Field } from "@/components/ui/field"
@@ -22,14 +23,21 @@ import {
 } from "@/features/public-coordinators/api/directory-api"
 import { CoordinatorCard } from "@/features/public-coordinators/components/coordinator-card"
 
-export function CoordinatorsDirectory() {
+export function CoordinatorsDirectory({
+  featured = false,
+}: {
+  featured?: boolean
+}) {
   const [search, setSearch] = useState("")
   const [dzongkhag, setDzongkhag] = useState("all")
   const [organization, setOrganization] = useState("all")
 
   const [page, setPage] = useState(1)
   const term = useDebouncedValue(search.trim())
-  const params = new URLSearchParams({ page: String(page), page_size: "12" })
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: featured ? "3" : "12",
+  })
   if (term) params.set("search", term)
   if (dzongkhag !== "all") params.set("dzongkhag", dzongkhag)
   if (organization !== "all") params.set("organization", organization)
@@ -42,6 +50,7 @@ export function CoordinatorsDirectory() {
   const options = useQuery({
     queryKey: ["public-coordinator-directory", "options"],
     queryFn: ({ signal }) => directoryOptions(signal),
+    enabled: !featured,
     staleTime: 0,
   })
   const dzongkhagItems = [
@@ -81,91 +90,95 @@ export function CoordinatorsDirectory() {
           >
             Meet the people behind the action
           </h2>
-          <p className="mt-4 text-base leading-8 text-[#50473d]">
-            Our coordinators connect volunteers with local activities, encourage
-            their participation, and help ensure their contributions are
-            recorded and recognised.
-          </p>
+          {!featured && (
+            <p className="mt-4 text-base leading-8 text-[#50473d]">
+              Our coordinators connect volunteers with local activities,
+              encourage their participation, and help ensure their contributions
+              are recorded and recognised.
+            </p>
+          )}
         </div>
 
-        <div className="mt-8 max-w-5xl">
-          <div
-            role="search"
-            aria-label="Filter coordinators"
-            className="grid gap-4 md:grid-cols-2 lg:grid-cols-[minmax(16rem,24rem)_11rem_13rem]"
-          >
-            <Field className="md:col-span-2 lg:col-span-1">
-              <div className="relative">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
-                />
-                <Input
-                  id="coordinator-search"
-                  type="search"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value)
+        {!featured && (
+          <div className="mt-8 max-w-5xl">
+            <div
+              role="search"
+              aria-label="Filter coordinators"
+              className="grid gap-4 md:grid-cols-2 lg:grid-cols-[minmax(16rem,24rem)_11rem_13rem]"
+            >
+              <Field className="md:col-span-2 lg:col-span-1">
+                <div className="relative">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
+                  />
+                  <Input
+                    id="coordinator-search"
+                    type="search"
+                    value={search}
+                    onChange={(event) => {
+                      setSearch(event.target.value)
+                      setPage(1)
+                    }}
+                    placeholder="Search by name or organization / institution"
+                    aria-label="Search by name or organization / institution"
+                    className="border bg-white pl-10"
+                  />
+                </div>
+              </Field>
+              <Field>
+                <Select
+                  items={dzongkhagItems}
+                  value={dzongkhag}
+                  onValueChange={(value) => {
+                    setDzongkhag(value ?? "all")
                     setPage(1)
                   }}
-                  placeholder="Search by name or organization / institution"
-                  aria-label="Search by name or organization / institution"
-                  className="border bg-white pl-10"
-                />
-              </div>
-            </Field>
-            <Field>
-              <Select
-                items={dzongkhagItems}
-                value={dzongkhag}
-                onValueChange={(value) => {
-                  setDzongkhag(value ?? "all")
-                  setPage(1)
-                }}
-              >
-                <SelectTrigger
-                  id="coordinator-dzongkhag"
-                  aria-label="Filter by dzongkhag"
-                  className="border bg-white px-3.5"
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  {dzongkhagItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <Select
-                items={organizationItems}
-                value={organization}
-                onValueChange={(value) => {
-                  setOrganization(value ?? "all")
-                  setPage(1)
-                }}
-              >
-                <SelectTrigger
-                  id="coordinator-organization"
-                  aria-label="Filter by organization / institution"
-                  className="border bg-white px-3.5"
+                  <SelectTrigger
+                    id="coordinator-dzongkhag"
+                    aria-label="Filter by dzongkhag"
+                    className="border bg-white px-3.5"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {dzongkhagItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field>
+                <Select
+                  items={organizationItems}
+                  value={organization}
+                  onValueChange={(value) => {
+                    setOrganization(value ?? "all")
+                    setPage(1)
+                  }}
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  {organizationItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+                  <SelectTrigger
+                    id="coordinator-organization"
+                    aria-label="Filter by organization / institution"
+                    className="border bg-white px-3.5"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {organizationItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
           </div>
-        </div>
+        )}
 
         <p className="sr-only" role="status" aria-live="polite">
           {visible.length}{" "}
@@ -209,27 +222,41 @@ export function CoordinatorsDirectory() {
             onReset={clearFilters}
           />
         )}
-        {query.isSuccess && (query.data.meta.total_pages > 1 || page > 1) && (
-          <div className="mt-6 flex items-center justify-center gap-4">
+        {featured && query.isSuccess && visible.length > 0 && (
+          <div className="mt-6">
             <Button
               variant="outline"
-              disabled={page <= 1 || query.isFetching}
-              onClick={() => setPage((p) => p - 1)}
+              nativeButton={false}
+              role="link"
+              render={<Link href="/coordinators#directory" />}
             >
-              Previous
-            </Button>
-            <p className="text-sm">
-              Page {page} of {Math.max(page, query.data.meta.total_pages)}
-            </p>
-            <Button
-              variant="outline"
-              disabled={!query.data.meta.has_next || query.isFetching}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
+              View coordinator directory <ArrowRight />
             </Button>
           </div>
         )}
+        {!featured &&
+          query.isSuccess &&
+          (query.data.meta.total_pages > 1 || page > 1) && (
+            <div className="mt-6 flex items-center justify-center gap-4">
+              <Button
+                variant="outline"
+                disabled={page <= 1 || query.isFetching}
+                onClick={() => setPage((p) => p - 1)}
+              >
+                Previous
+              </Button>
+              <p className="text-sm">
+                Page {page} of {Math.max(page, query.data.meta.total_pages)}
+              </p>
+              <Button
+                variant="outline"
+                disabled={!query.data.meta.has_next || query.isFetching}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          )}
       </div>
     </section>
   )

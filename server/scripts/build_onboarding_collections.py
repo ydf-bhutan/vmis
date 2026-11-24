@@ -257,7 +257,6 @@ def add(
         )
         if path in {
             "/api/v1/auth/register",
-            "/api/v1/volunteers/register",
             "/api/v1/auth/login",
             "/api/v1/auth/refresh",
             "/api/v1/auth/logout",
@@ -314,12 +313,6 @@ for label, email, password, captured in [
         capture={captured: "access_token"},
         intro="Configure this account's credentials locally. Refresh token stays in the HttpOnly vmis_refresh cookie jar. Each login replaces the cookie for this origin; bearer variables remain separate.",
     )
-add(
-    "/api/v1/volunteers/register",
-    "POST",
-    name="Register Volunteer once",
-    intro="Creates a VOLUNTEER account. An existing email/username returns 409: log in to that account instead of creating another.",
-)
 add(
     "/api/v1/auth/me",
     "GET",

@@ -1,5 +1,7 @@
 "use client"
 
+import { EventBannerBackground } from "@/features/events/components/event-banner-background"
+
 import { StatusBadge } from "@/components/ui/status-badge"
 
 import Image from "next/image"
@@ -137,19 +139,9 @@ export function EventDetailsOverviewTab({
     <TabsContent value="details" className="space-y-5">
       <section
         aria-label="Event banner"
-        className="relative isolate flex min-h-44 items-end overflow-hidden rounded-xl border bg-gradient-to-br from-orange-50 via-amber-100 to-orange-200 bg-cover bg-center p-5 sm:p-7"
-        style={
-          bannerImageUrl
-            ? {
-                backgroundImage: `linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.35)), url("${bannerImageUrl}")`,
-              }
-            : undefined
-        }
+        className="relative isolate min-h-44 overflow-hidden rounded-xl border"
       >
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 z-0 h-2/3 bg-gradient-to-r from-orange-600/70 via-orange-400/25 to-transparent [clip-path:polygon(0_20%,24%_42%,52%_100%,78%_35%,100%_0,100%_100%,0_100%)]"
-        />
+        <EventBannerBackground imageUrl={bannerImageUrl} />
       </section>
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -289,56 +281,74 @@ export function EventDetailsOverviewTab({
                   : "Not provided"}
               </p>
             </div>
-            <div className="sm:col-span-2">
-              <p className="mb-2 text-xs text-muted-foreground">
-                Required skills
-              </p>
-              <CatalogBadges items={event.required_skills} />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Impact alignment</CardTitle>
-            <CardDescription>
-              Frameworks connected to this event.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <p className="mb-2 text-xs text-muted-foreground">Focus areas</p>
-              <CatalogBadges items={event.focus_areas} />
-            </div>
-            <div>
-              <p className="mb-2 text-xs text-muted-foreground">
-                Sustainable Development Goals
-              </p>
-              <CatalogBadges items={event.sdgs} />
-            </div>
-            <div>
-              <p className="mb-2 text-xs text-muted-foreground">GNH pillars</p>
-              <CatalogBadges items={event.gnh_pillars} />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Description</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {event.description ? (
-              <div
-                className="break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-                dangerouslySetInnerHTML={{ __html: event.description }}
-              />
-            ) : (
-              <p>No description provided.</p>
+            {event.required_skills.length > 0 && (
+              <div className="sm:col-span-2">
+                <p className="mb-2 text-xs text-muted-foreground">
+                  Required skills
+                </p>
+                <CatalogBadges items={event.required_skills} />
+              </div>
             )}
           </CardContent>
         </Card>
+        {(event.focus_areas.length > 0 ||
+          event.sdgs.length > 0 ||
+          event.gnh_pillars.length > 0) && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Impact alignment</CardTitle>
+              <CardDescription>
+                Frameworks connected to this event.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {event.focus_areas.length > 0 && (
+                <div>
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    Focus areas
+                  </p>
+                  <CatalogBadges items={event.focus_areas} />
+                </div>
+              )}
+              {event.sdgs.length > 0 && (
+                <div>
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    Sustainable Development Goals
+                  </p>
+                  <CatalogBadges items={event.sdgs} />
+                </div>
+              )}
+              {event.gnh_pillars.length > 0 && (
+                <div>
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    GNH pillars
+                  </p>
+                  <CatalogBadges items={event.gnh_pillars} />
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {event.description && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Description</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {event.description ? (
+                <div
+                  className="break-words whitespace-pre-wrap [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                  dangerouslySetInnerHTML={{ __html: event.description }}
+                />
+              ) : (
+                <p>No description provided.</p>
+              )}
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -677,51 +687,53 @@ export function EventDetailsOverviewTab({
           </CardContent>
         </Card>
       )}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="size-4" />
-            Attachments
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {event.attachments.length ? (
-            <ul className="space-y-2">
-              {event.attachments.map((file) => (
-                <li
-                  key={file.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm"
-                >
-                  <span>
-                    {file.original_filename}{" "}
-                    <span className="text-muted-foreground">
-                      ({Math.ceil((file.size_bytes ?? 0) / 1024)} KB)
-                    </span>
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={downloadingAttachmentId === file.id}
-                    onClick={() => void downloadAttachment(file.id)}
-                    className="gap-2"
+      {event.attachments.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <FileText className="size-4" />
+              Attachments
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {event.attachments.length ? (
+              <ul className="space-y-2">
+                {event.attachments.map((file) => (
+                  <li
+                    key={file.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm"
                   >
-                    <Download className="size-4" />
-                    {downloadingAttachmentId === file.id
-                      ? "Preparing…"
-                      : "Download"}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState
-              title="No attachments yet"
-              description="Files added to this event will appear here."
-              className="py-8 sm:py-8"
-            />
-          )}
-        </CardContent>
-      </Card>
+                    <span>
+                      {file.original_filename}{" "}
+                      <span className="text-muted-foreground">
+                        ({Math.ceil((file.size_bytes ?? 0) / 1024)} KB)
+                      </span>
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={downloadingAttachmentId === file.id}
+                      onClick={() => void downloadAttachment(file.id)}
+                      className="gap-2"
+                    >
+                      <Download className="size-4" />
+                      {downloadingAttachmentId === file.id
+                        ? "Preparing…"
+                        : "Download"}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                title="No attachments yet"
+                description="Files added to this event will appear here."
+                className="py-8 sm:py-8"
+              />
+            )}
+          </CardContent>
+        </Card>
+      )}
     </TabsContent>
   )
 }

@@ -21,6 +21,7 @@ from app.modules.onboarding.services.common import (
     mutation,
     now,
     require_comment,
+    require_submission_owner,
     transition,
 )
 from app.modules.organizations import repositories as org_repo
@@ -169,7 +170,7 @@ async def history(
 async def submit(
     db: AsyncSession, actor: WorkflowActor, data: ConsentCreate, files: FileService
 ) -> Consent:
-    actor.require_role("VOLUNTEER")
+    actor.require_volunteer_enrollment()
     async with mutation(db):
         await lock_users(db, actor.user_id)
         return await apply_submit(db, actor, data, files)
@@ -179,7 +180,7 @@ async def apply_submit(
     db: AsyncSession, actor: WorkflowActor, data: ConsentCreate, files: FileService
 ) -> Consent:
     """Caller owns the transaction and locks the owner before applying consent."""
-    actor.require_role("VOLUNTEER")
+    actor.require_volunteer_enrollment()
     current = await repo.current_consent(db, actor.user_id)
     if current and current.status != "REJECTED":
         raise HTTPException(
@@ -222,7 +223,7 @@ async def apply_submit(
 async def edit(
     db: AsyncSession, actor: WorkflowActor, data: ConsentUpdate, files: FileService
 ) -> Consent:
-    actor.require_role("VOLUNTEER")
+    actor.require_volunteer_enrollment()
     async with mutation(db):
         await lock_users(db, actor.user_id)
         return await apply_edit(db, actor, data, files)
@@ -232,7 +233,7 @@ async def apply_edit(
     db: AsyncSession, actor: WorkflowActor, data: ConsentUpdate, files: FileService
 ) -> Consent:
     """Caller owns the transaction and locks the owner before applying consent."""
-    actor.require_role("VOLUNTEER")
+    actor.require_volunteer_enrollment()
     row = await owned_current(db, actor, lock=True)
     if row.status != "REVISION_REQUIRED":
         raise HTTPException(409, "Only revision-required consent may be edited")
@@ -250,7 +251,7 @@ async def apply_edit(
 
 
 async def resubmit(db: AsyncSession, actor: WorkflowActor) -> Consent:
-    actor.require_role("VOLUNTEER")
+    actor.require_volunteer_enrollment()
     async with mutation(db):
         await lock_users(db, actor.user_id)
         return await apply_resubmit(db, actor)
@@ -258,7 +259,7 @@ async def resubmit(db: AsyncSession, actor: WorkflowActor) -> Consent:
 
 async def apply_resubmit(db: AsyncSession, actor: WorkflowActor) -> Consent:
     """Caller owns the transaction and locks the owner before applying consent."""
-    actor.require_role("VOLUNTEER")
+    actor.require_volunteer_enrollment()
     row = await owned_current(db, actor, lock=True)
     previous = transition(row, "PENDING", allowed={"REVISION_REQUIRED"})
     row.submitted_at = now()
@@ -279,6 +280,7 @@ async def reviewer_detail(
         else "volunteers.consents.read_scoped"
     )
     await require_consent_scope(db, actor, settings, identifier, permission)
+    await require_submission_owner(db, row.volunteer_user_id, "Consent")
     return row
 
 
@@ -304,6 +306,7 @@ async def review(
         if row.volunteer_user_id == actor.user_id:
             raise HTTPException(403, "Another reviewer must review your consent")
         await require_consent_scope(db, actor, settings, identifier, permission)
+        await require_submission_owner(db, row.volunteer_user_id, "Consent")
         if expected_updated_at is not None and expected_updated_at != row.updated_at:
             raise HTTPException(
                 409,

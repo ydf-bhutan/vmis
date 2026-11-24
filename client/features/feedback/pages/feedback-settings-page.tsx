@@ -24,7 +24,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -35,6 +34,11 @@ import {
   Choice,
   QueryState,
 } from "@/features/locations/components/management-controls"
+import {
+  FeedbackChoicePreview,
+  FeedbackQuestionCard,
+  FeedbackQuestionEditorCard,
+} from "../components/feedback-question-card"
 import { publishFeedbackSettings, saveFeedbackSettings } from "../api"
 import { feedbackKeys, useFeedbackSettings } from "../hooks"
 import type { FeedbackQuestionDraft, FeedbackQuestionType } from "../types"
@@ -71,17 +75,10 @@ function QuestionPreview({ question }: { question: FeedbackQuestionDraft }) {
     )
   if (["MULTIPLE_CHOICE", "CHECKBOX"].includes(question.question_type))
     return (
-      <ul className="space-y-2 text-sm text-muted-foreground">
-        {(question.options ?? []).map((option) => (
-          <li key={option} className="flex min-w-0 items-start gap-3">
-            <span
-              aria-hidden="true"
-              className={`mt-0.5 size-4 shrink-0 border border-input ${question.question_type === "MULTIPLE_CHOICE" ? "rounded-full" : "rounded-sm"}`}
-            />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{option}</span>
-          </li>
-        ))}
-      </ul>
+      <FeedbackChoicePreview
+        options={question.options ?? []}
+        multiple={question.question_type === "CHECKBOX"}
+      />
     )
   return (
     <p className="text-sm text-muted-foreground">
@@ -128,306 +125,285 @@ function QuestionEditor({
     promptRef.current?.focus()
   }, [])
   return (
-    <Card>
-      <CardContent className="space-y-6 px-5 sm:px-6">
-        <section
-          aria-label={question ? "Edit question" : "New question"}
-          className="space-y-6"
-        >
-          <h3 className="text-base font-semibold">
-            {question ? "Edit question" : "New question"}
-          </h3>
-          <div className="space-y-5">
-            <div className="grid items-start gap-4 sm:grid-cols-2 sm:gap-6">
-              <div className="space-y-2">
-                <Label htmlFor="feedback-question-prompt">Question</Label>
-                <Textarea
-                  ref={promptRef}
-                  id="feedback-question-prompt"
-                  value={value.prompt}
-                  maxLength={500}
-                  rows={2}
-                  placeholder="Enter your question"
-                  onChange={(event) =>
-                    setValue((current) => ({
+    <FeedbackQuestionEditorCard
+      title={question ? "Edit question" : "New question"}
+      actions={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => {
+              const prompt = value.prompt.trim()
+              if (!prompt) return setError("Enter a question.")
+              if (!/[\p{L}\p{N}]/u.test(prompt))
+                return setError("Enter a meaningful question.")
+              if (
+                ["TEXT", "SHORT_ANSWER", "PARAGRAPH"].includes(
+                  value.question_type
+                ) &&
+                ((value.text_limit ?? 0) < 1 || (value.text_limit ?? 0) > 1000)
+              )
+                return setError("Character limit must be between 1 and 1,000.")
+              const options = (value.options ?? []).map((option) =>
+                option.trim()
+              )
+              if (
+                ["MULTIPLE_CHOICE", "CHECKBOX"].includes(value.question_type) &&
+                (options.length < 2 ||
+                  options.some((option) => !option) ||
+                  new Set(options).size !== options.length)
+              )
+                return setError("Enter at least two distinct options.")
+              onSave({
+                ...value,
+                prompt,
+                options,
+                question_key: value.question_key || crypto.randomUUID(),
+              })
+            }}
+          >
+            {question ? "Update question" : "Add question"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <div className="grid items-start gap-4 sm:grid-cols-2 sm:gap-6">
+          <div className="space-y-2">
+            <Label htmlFor="feedback-question-prompt">Question</Label>
+            <Textarea
+              ref={promptRef}
+              id="feedback-question-prompt"
+              value={value.prompt}
+              maxLength={500}
+              rows={2}
+              placeholder="Enter your question"
+              onChange={(event) =>
+                setValue((current) => ({
+                  ...current,
+                  prompt: event.target.value,
+                }))
+              }
+            />
+            <p className="text-right text-xs text-muted-foreground">
+              {value.prompt.length}/500 characters
+            </p>
+          </div>
+          <Choice
+            label="Answer format"
+            value={value.question_type}
+            onChange={(next) => {
+              const questionType = next as FeedbackQuestionType
+              setValue((current) =>
+                questionType === current.question_type
+                  ? current
+                  : {
                       ...current,
-                      prompt: event.target.value,
-                    }))
-                  }
+                      question_type: questionType,
+                      text_limit: [
+                        "TEXT",
+                        "SHORT_ANSWER",
+                        "PARAGRAPH",
+                      ].includes(questionType)
+                        ? Math.min(current.text_limit ?? 1000, 1000)
+                        : null,
+                      metric_key:
+                        questionType === "RATING" ? current.metric_key : null,
+                      options: ["MULTIPLE_CHOICE", "CHECKBOX"].includes(
+                        questionType
+                      )
+                        ? ["", ""]
+                        : [],
+                      scale_min: questionType === "LINEAR_SCALE" ? 1 : null,
+                      scale_max: questionType === "LINEAR_SCALE" ? 5 : null,
+                      scale_min_label: null,
+                      scale_max_label: null,
+                    }
+              )
+            }}
+            options={[
+              { value: "RATING", label: "Rating" },
+              { value: "LINEAR_SCALE", label: "Linear scale" },
+              { value: "MULTIPLE_CHOICE", label: "Multiple choice" },
+              { value: "CHECKBOX", label: "Checkboxes" },
+              { value: "SHORT_ANSWER", label: "Short answer" },
+              { value: "PARAGRAPH", label: "Paragraph" },
+              ...(value.question_type === "TEXT"
+                ? [{ value: "TEXT", label: "Paragraph (existing)" }]
+                : []),
+            ]}
+          />
+        </div>
+        {value.question_type === "RATING" && (
+          <div className="flex items-center gap-3 text-muted-foreground">
+            <span className="text-sm">Rating:</span>
+            <QuestionPreview question={value} />
+          </div>
+        )}
+        {["TEXT", "SHORT_ANSWER", "PARAGRAPH"].includes(
+          value.question_type
+        ) && (
+          <div className="max-w-xs space-y-2">
+            <Label htmlFor="feedback-text-limit">Character limit</Label>
+            <Input
+              id="feedback-text-limit"
+              type="number"
+              min={1}
+              max={1000}
+              value={value.text_limit ?? 1000}
+              onChange={(event) =>
+                setValue((current) => ({
+                  ...current,
+                  text_limit: Number(event.target.value),
+                }))
+              }
+            />
+          </div>
+        )}
+        {["MULTIPLE_CHOICE", "CHECKBOX"].includes(value.question_type) && (
+          <div className="space-y-2">
+            <Label>Options</Label>
+            {(value.options ?? []).map((option, index) => (
+              <div key={index} className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className={`size-4 shrink-0 border border-input ${value.question_type === "MULTIPLE_CHOICE" ? "rounded-full" : "rounded-sm"}`}
                 />
-                <p className="text-right text-xs text-muted-foreground">
-                  {value.prompt.length}/500 characters
-                </p>
-              </div>
-              <Choice
-                label="Answer format"
-                value={value.question_type}
-                onChange={(next) => {
-                  const questionType = next as FeedbackQuestionType
-                  setValue((current) =>
-                    questionType === current.question_type
-                      ? current
-                      : {
-                          ...current,
-                          question_type: questionType,
-                          text_limit: [
-                            "TEXT",
-                            "SHORT_ANSWER",
-                            "PARAGRAPH",
-                          ].includes(questionType)
-                            ? Math.min(current.text_limit ?? 1000, 1000)
-                            : null,
-                          metric_key:
-                            questionType === "RATING"
-                              ? current.metric_key
-                              : null,
-                          options: ["MULTIPLE_CHOICE", "CHECKBOX"].includes(
-                            questionType
-                          )
-                            ? ["", ""]
-                            : [],
-                          scale_min: questionType === "LINEAR_SCALE" ? 1 : null,
-                          scale_max: questionType === "LINEAR_SCALE" ? 5 : null,
-                          scale_min_label: null,
-                          scale_max_label: null,
-                        }
-                  )
-                }}
-                options={[
-                  { value: "RATING", label: "Rating" },
-                  { value: "LINEAR_SCALE", label: "Linear scale" },
-                  { value: "MULTIPLE_CHOICE", label: "Multiple choice" },
-                  { value: "CHECKBOX", label: "Checkboxes" },
-                  { value: "SHORT_ANSWER", label: "Short answer" },
-                  { value: "PARAGRAPH", label: "Paragraph" },
-                  ...(value.question_type === "TEXT"
-                    ? [{ value: "TEXT", label: "Paragraph (existing)" }]
-                    : []),
-                ]}
-              />
-            </div>
-            {value.question_type === "RATING" && (
-              <div className="flex items-center gap-3 text-muted-foreground">
-                <span className="text-sm">Rating:</span>
-                <QuestionPreview question={value} />
-              </div>
-            )}
-            {["TEXT", "SHORT_ANSWER", "PARAGRAPH"].includes(
-              value.question_type
-            ) && (
-              <div className="max-w-xs space-y-2">
-                <Label htmlFor="feedback-text-limit">Character limit</Label>
                 <Input
-                  id="feedback-text-limit"
-                  type="number"
-                  min={1}
-                  max={1000}
-                  value={value.text_limit ?? 1000}
+                  aria-label={`Option ${index + 1}`}
+                  placeholder={`Option ${index + 1}`}
+                  value={option}
+                  maxLength={200}
                   onChange={(event) =>
                     setValue((current) => ({
                       ...current,
-                      text_limit: Number(event.target.value),
+                      options: current.options.map((item, i) =>
+                        i === index ? event.target.value : item
+                      ),
                     }))
                   }
                 />
-              </div>
-            )}
-            {["MULTIPLE_CHOICE", "CHECKBOX"].includes(value.question_type) && (
-              <div className="space-y-2">
-                <Label>Options</Label>
-                {(value.options ?? []).map((option, index) => (
-                  <div key={index} className="flex items-center gap-3">
-                    <span
-                      aria-hidden="true"
-                      className={`size-4 shrink-0 border border-input ${value.question_type === "MULTIPLE_CHOICE" ? "rounded-full" : "rounded-sm"}`}
-                    />
-                    <Input
-                      aria-label={`Option ${index + 1}`}
-                      placeholder={`Option ${index + 1}`}
-                      value={option}
-                      maxLength={200}
-                      onChange={(event) =>
-                        setValue((current) => ({
-                          ...current,
-                          options: current.options.map((item, i) =>
-                            i === index ? event.target.value : item
-                          ),
-                        }))
-                      }
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Remove option ${index + 1}`}
-                      disabled={value.options.length <= 2}
-                      onClick={() =>
-                        setValue((current) => ({
-                          ...current,
-                          options: current.options.filter(
-                            (_, i) => i !== index
-                          ),
-                        }))
-                      }
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
-                ))}
                 <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={value.options.length >= 50}
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove option ${index + 1}`}
+                  disabled={value.options.length <= 2}
                   onClick={() =>
                     setValue((current) => ({
                       ...current,
-                      options: [...current.options, ""],
+                      options: current.options.filter((_, i) => i !== index),
                     }))
                   }
                 >
-                  <Plus /> Add option
+                  <Trash2 />
                 </Button>
               </div>
-            )}
-            {value.question_type === "LINEAR_SCALE" && (
-              <div className="grid gap-4 sm:grid-cols-2 sm:gap-x-6">
-                <Choice
-                  label="Scale starts at"
-                  value={String(value.scale_min ?? 1)}
-                  onChange={(next) =>
-                    setValue((current) => ({
-                      ...current,
-                      scale_min: Number(next),
-                    }))
-                  }
-                  options={[
-                    { value: "0", label: "0" },
-                    { value: "1", label: "1" },
-                  ]}
-                />
-                <Choice
-                  label="Scale ends at"
-                  value={String(value.scale_max ?? 5)}
-                  onChange={(next) =>
-                    setValue((current) => ({
-                      ...current,
-                      scale_max: Number(next),
-                    }))
-                  }
-                  options={Array.from({ length: 9 }, (_, i) => ({
-                    value: String(i + 2),
-                    label: String(i + 2),
-                  }))}
-                />
-                <div className="space-y-2">
-                  <Label htmlFor="scale-min-label">
-                    Start label (optional)
-                  </Label>
-                  <Input
-                    id="scale-min-label"
-                    maxLength={100}
-                    value={value.scale_min_label ?? ""}
-                    onChange={(event) =>
-                      setValue((current) => ({
-                        ...current,
-                        scale_min_label: event.target.value || null,
-                      }))
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="scale-max-label">End label (optional)</Label>
-                  <Input
-                    id="scale-max-label"
-                    maxLength={100}
-                    value={value.scale_max_label ?? ""}
-                    onChange={(event) =>
-                      setValue((current) => ({
-                        ...current,
-                        scale_max_label: event.target.value || null,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-x-8 gap-y-4 border-t pt-5">
-              <div className="flex items-center gap-3">
-                <Switch
-                  id="feedback-question-required"
-                  checked={value.is_required}
-                  onCheckedChange={(is_required) =>
-                    setValue((current) => ({ ...current, is_required }))
-                  }
-                />
-                <Label htmlFor="feedback-question-required">
-                  Answer required
-                </Label>
-              </div>
-              <div className="flex items-center gap-3">
-                <Switch
-                  id="feedback-question-active"
-                  checked={value.is_active}
-                  onCheckedChange={(is_active) =>
-                    setValue((current) => ({ ...current, is_active }))
-                  }
-                />
-                <Label htmlFor="feedback-question-active">
-                  Show this question
-                </Label>
-              </div>
-            </div>
-            {error && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
+            ))}
             <Button
-              onClick={() => {
-                const prompt = value.prompt.trim()
-                if (!prompt) return setError("Enter a question.")
-                if (!/[\p{L}\p{N}]/u.test(prompt))
-                  return setError("Enter a meaningful question.")
-                if (
-                  ["TEXT", "SHORT_ANSWER", "PARAGRAPH"].includes(
-                    value.question_type
-                  ) &&
-                  ((value.text_limit ?? 0) < 1 ||
-                    (value.text_limit ?? 0) > 1000)
-                )
-                  return setError(
-                    "Character limit must be between 1 and 1,000."
-                  )
-                const options = (value.options ?? []).map((option) =>
-                  option.trim()
-                )
-                if (
-                  ["MULTIPLE_CHOICE", "CHECKBOX"].includes(
-                    value.question_type
-                  ) &&
-                  (options.length < 2 ||
-                    options.some((option) => !option) ||
-                    new Set(options).size !== options.length)
-                )
-                  return setError("Enter at least two distinct options.")
-                onSave({
-                  ...value,
-                  prompt,
-                  options,
-                  question_key: value.question_key || crypto.randomUUID(),
-                })
-              }}
+              variant="outline"
+              size="sm"
+              disabled={value.options.length >= 50}
+              onClick={() =>
+                setValue((current) => ({
+                  ...current,
+                  options: [...current.options, ""],
+                }))
+              }
             >
-              {question ? "Update question" : "Add question"}
+              <Plus /> Add option
             </Button>
           </div>
-        </section>
-      </CardContent>
-    </Card>
+        )}
+        {value.question_type === "LINEAR_SCALE" && (
+          <div className="grid gap-4 sm:grid-cols-2 sm:gap-x-6">
+            <Choice
+              label="Scale starts at"
+              value={String(value.scale_min ?? 1)}
+              onChange={(next) =>
+                setValue((current) => ({
+                  ...current,
+                  scale_min: Number(next),
+                }))
+              }
+              options={[
+                { value: "0", label: "0" },
+                { value: "1", label: "1" },
+              ]}
+            />
+            <Choice
+              label="Scale ends at"
+              value={String(value.scale_max ?? 5)}
+              onChange={(next) =>
+                setValue((current) => ({
+                  ...current,
+                  scale_max: Number(next),
+                }))
+              }
+              options={Array.from({ length: 9 }, (_, i) => ({
+                value: String(i + 2),
+                label: String(i + 2),
+              }))}
+            />
+            <div className="space-y-2">
+              <Label htmlFor="scale-min-label">Start label (optional)</Label>
+              <Input
+                id="scale-min-label"
+                maxLength={100}
+                value={value.scale_min_label ?? ""}
+                onChange={(event) =>
+                  setValue((current) => ({
+                    ...current,
+                    scale_min_label: event.target.value || null,
+                  }))
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="scale-max-label">End label (optional)</Label>
+              <Input
+                id="scale-max-label"
+                maxLength={100}
+                value={value.scale_max_label ?? ""}
+                onChange={(event) =>
+                  setValue((current) => ({
+                    ...current,
+                    scale_max_label: event.target.value || null,
+                  }))
+                }
+              />
+            </div>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4 border-t pt-5">
+          <div className="flex items-center gap-3">
+            <Switch
+              id="feedback-question-required"
+              checked={value.is_required}
+              onCheckedChange={(is_required) =>
+                setValue((current) => ({ ...current, is_required }))
+              }
+            />
+            <Label htmlFor="feedback-question-required">Answer required</Label>
+          </div>
+          <div className="flex items-center gap-3">
+            <Switch
+              id="feedback-question-active"
+              checked={value.is_active}
+              onCheckedChange={(is_active) =>
+                setValue((current) => ({ ...current, is_active }))
+              }
+            />
+            <Label htmlFor="feedback-question-active">Show this question</Label>
+          </div>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    </FeedbackQuestionEditorCard>
   )
 }
 
@@ -651,21 +627,15 @@ export function FeedbackSettingsPage({
               editing === index ? (
                 editor(question, index)
               ) : (
-                <Card key={question.question_key}>
-                  <CardContent className="space-y-5 px-5 sm:px-6">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span>Question {index + 1}</span>
-                      <span>
-                        {formatLabels[question.question_type]}
-                        {question.is_required ? " · Required" : " · Optional"}
-                        {!question.is_active && " · Hidden"}
-                      </span>
-                    </div>
-                    <h3 className="text-base leading-6 font-medium [overflow-wrap:anywhere]">
-                      {question.prompt}
-                    </h3>
-                    <QuestionPreview question={question} />
-                    <div className="flex flex-wrap items-center justify-end gap-1 border-t pt-3">
+                <FeedbackQuestionCard
+                  key={question.question_key}
+                  number={index + 1}
+                  prompt={question.prompt}
+                  format={formatLabels[question.question_type]}
+                  required={question.is_required}
+                  hidden={!question.is_active}
+                  actions={
+                    <>
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -706,9 +676,11 @@ export function FeedbackSettingsPage({
                       >
                         <Trash2 />
                       </Button>
-                    </div>
-                  </CardContent>
-                </Card>
+                    </>
+                  }
+                >
+                  <QuestionPreview question={question} />
+                </FeedbackQuestionCard>
               )
             )}
             {editing === "new" && editor(null, "new")}

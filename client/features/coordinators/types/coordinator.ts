@@ -52,6 +52,7 @@ export type ApplicationFilters = PaginationParams & {
 }
 export type CoordinatorFilters = PaginationParams & {
   search?: string
+  account_status?: string
   assignment_type?: string
   organization_id?: string
   administrative_area_id?: string

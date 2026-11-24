@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy import func, select
 
 from app.modules.files.models import File
+from app.modules.locations.models import Location
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.users.models import UserProfile
@@ -29,7 +30,7 @@ def guardian(current=None):
 
 async def prepared(w):
     org = await flows.organization(w)
-    body = payload(org["id"])
+    body = payload(w, org["id"])
     body["step"] = "consent"
     body["data"]["consent"] = guardian()
     return org, body
@@ -208,3 +209,40 @@ async def test_nonrequired_consent_does_not_block_finish(workflow):
     )
     assert result["eligibility"]["consent_required"] is False
     assert await w["db"].scalar(select(func.count()).select_from(VolunteerConsent)) == 0
+
+
+async def test_join_volunteer_grants_access_only_after_valid_final_submission(workflow):
+    w = workflow
+    _org, body = await prepared(w)
+    area = await w["db"].get(Location, uuid.UUID(w["area"]))
+    body["data"]["personal"].update(
+        nationalityCountryId=str(area.country_id), cidStatus="NO_CID"
+    )
+    body["join_volunteer"] = True
+    owner = "applicant"
+    saved = await flows.call(w, "PUT", BASE, body, as_user=owner)
+    status = await flows.call(w, "GET", "/me/onboarding-status", as_user=owner)
+    assert not status["volunteer"]["volunteer_role"]
+    await flows.call(
+        w,
+        "POST",
+        BASE + "/finish",
+        {"version": saved["version"], "join_volunteer": True},
+        as_user=owner,
+        expected=422,
+    )
+    status = await flows.call(w, "GET", "/me/onboarding-status", as_user=owner)
+    assert not status["volunteer"]["volunteer_role"]
+    body["version"] = saved["version"]
+    body["consent_file_id"] = await flows.ready_document(w, owner)
+    saved = await flows.call(w, "PUT", BASE, body, as_user=owner)
+    result = await flows.call(
+        w,
+        "POST",
+        BASE + "/finish",
+        {"version": saved["version"], "join_volunteer": True},
+        as_user=owner,
+    )
+    assert result["eligibility"]["volunteer_role"]
+    assert result["eligibility"]["consent_status"] == "PENDING"
+    assert not result["eligibility"]["eligible_for_participation"]

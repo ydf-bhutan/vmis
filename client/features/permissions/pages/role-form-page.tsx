@@ -38,6 +38,7 @@ import {
   createRole,
   deleteRole,
   updateRole,
+  updateRolePermissions,
 } from "@/features/permissions/api/rbac-api"
 import { rolePermissionKeys } from "@/features/permissions/api/query-keys"
 import type { Role } from "@/features/permissions/types/role"
@@ -65,9 +66,7 @@ const roleSchema = z.object({
     .string()
     .trim()
     .max(1500, "Description must be 1500 characters or fewer."),
-  permissions: z
-    .array(z.string())
-    .min(1, "Select at least one permission for this role."),
+  permissions: z.array(z.string()),
 })
 
 export function RoleFormPage(props: RoleFormPageProps) {
@@ -190,6 +189,7 @@ function RoleEditor({
   )
   const [errors, setErrors] = useState<FormErrors>({})
   const isEdit = mode === "edit"
+  const systemRole = initialRole?.is_system_role === true
   const saveMutation = useMutation({
     mutationFn: (input: {
       roleId?: string
@@ -198,18 +198,20 @@ function RoleEditor({
       description: string | null
       permissionIds: string[]
     }) =>
-      input.roleId
-        ? updateRole(input.roleId, {
-            name: input.name,
-            description: input.description,
-            permission_ids: input.permissionIds,
-          })
-        : createRole({
-            code: input.code,
-            name: input.name,
-            description: input.description,
-            permission_ids: input.permissionIds,
-          }),
+      input.roleId && systemRole
+        ? updateRolePermissions(input.roleId, input.permissionIds)
+        : input.roleId
+          ? updateRole(input.roleId, {
+              name: input.name,
+              description: input.description,
+              permission_ids: input.permissionIds,
+            })
+          : createRole({
+              code: input.code,
+              name: input.name,
+              description: input.description,
+              permission_ids: input.permissionIds,
+            }),
     onSuccess: async () => {
       toast.success(isEdit ? "Role updated." : "Role created.")
       await queryClient.invalidateQueries({ queryKey: rolePermissionKeys.all })
@@ -232,9 +234,7 @@ function RoleEditor({
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {
         setDeleteDialogOpen(false)
-        toast.error(
-          "This role is assigned to one or more users. Reassign those users to another role before deleting it."
-        )
+        toast.error(error.message)
         return
       }
       toast.error(
@@ -250,6 +250,9 @@ function RoleEditor({
 
   function validate() {
     const nextErrors: FormErrors = {}
+    if (!isEdit && permissions.length === 0) {
+      nextErrors.permissions = "Select at least one permission for this role."
+    }
     const result = roleSchema.safeParse({ name, description, permissions })
     if (!result.success) {
       for (const issue of result.error.issues) {
@@ -299,101 +302,110 @@ function RoleEditor({
     })
   }
   return (
-    <main className="mx-auto w-full max-w-[900px] px-5 py-7 sm:px-8 sm:py-9">
+    <main className="mx-auto w-full max-w-[900px] p-5 sm:p-7 lg:p-8">
       <Button
         variant="outline"
-
         nativeButton={false}
         render={<Link href="/dashboard/roles-permissions" />}
-        className="gap-1.5 px-2.5"
       >
-        <ArrowLeft className="size-3.5" /> Back
+        <ArrowLeft className="size-4" /> Back
       </Button>
 
-      <div className="mt-4 mb-7">
+      <div className="mt-6 mb-8">
         <PageTitle icon={SlidersHorizontal}>
-          {isEdit ? "Edit Role" : "Add New Role"}
+          {systemRole
+            ? initialRole?.name
+            : isEdit
+              ? "Edit Role"
+              : "Add New Role"}
         </PageTitle>
         <p className="mt-1 text-sm text-muted-foreground">
-          {isEdit
-            ? "Update the role details and adjust the permissions assigned to this role."
-            : "Set the role name, description and the permission level for each module."}
+          {systemRole
+            ? initialRole?.description
+            : "Set the role details and choose its permissions."}
         </p>
       </div>
 
       <form noValidate onSubmit={handleSubmit} className="space-y-6">
-        <div className="space-y-2">
-          <Label htmlFor="role-name">
-            Role Name <span aria-hidden="true">*</span>
-          </Label>
-          <Input
-            id="role-name"
-            name="name"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value)
-              setErrors((current) => ({ ...current, name: undefined }))
-            }}
-            placeholder="e.g. School Coordinator"
-            aria-invalid={Boolean(errors.name)}
-            aria-describedby={errors.name ? "role-name-error" : undefined}
-            maxLength={150}
-            className="bg-card"
-          />
-          {errors.name ? (
-            <p
-              id="role-name-error"
-              role="alert"
-              className="text-xs text-destructive"
-            >
-              {errors.name}
-            </p>
-          ) : null}
-        </div>
+        {!systemRole && (
+          <div className="space-y-5 border-b border-border pb-6">
+            <div className="space-y-2">
+              <Label htmlFor="role-name">
+                Role Name <span aria-hidden="true">*</span>
+              </Label>
+              <Input
+                id="role-name"
+                name="name"
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value)
+                  setErrors((current) => ({ ...current, name: undefined }))
+                }}
+                placeholder="e.g. School Coordinator"
+                aria-invalid={Boolean(errors.name)}
+                aria-describedby={errors.name ? "role-name-error" : undefined}
+                maxLength={150}
+                className="bg-card"
+              />
+              {errors.name ? (
+                <p
+                  id="role-name-error"
+                  role="alert"
+                  className="text-xs text-destructive"
+                >
+                  {errors.name}
+                </p>
+              ) : null}
+            </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="role-description">
-            Brief Description{" "}
-            <span className="font-normal text-muted-foreground">
-              (optional)
-            </span>
-          </Label>
-          <Textarea
-            id="role-description"
-            name="description"
-            value={description}
-            onChange={(event) => {
-              setDescription(event.target.value)
-              setErrors((current) => ({ ...current, description: undefined }))
-            }}
-            placeholder="e.g., admin can create, delete, edit and update the event"
-            rows={6}
-            maxLength={1500}
-            aria-invalid={Boolean(errors.description)}
-            aria-describedby={
-              errors.description
-                ? "role-description-error"
-                : "role-description-help"
-            }
-            className="flex w-full border border-input bg-card px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20"
-          />
-          {errors.description ? (
-            <p
-              id="role-description-error"
-              role="alert"
-              className="text-xs text-destructive"
-            >
-              {errors.description}
-            </p>
-          ) : (
-            <p
-              id="role-description-help"
-              className="text-right text-xs text-muted-foreground"
-            >
-              {description.length}/1500
-            </p>
-          )}
-        </div>
+            <div className="space-y-2">
+              <Label htmlFor="role-description">
+                Brief Description{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </Label>
+              <Textarea
+                id="role-description"
+                name="description"
+                value={description}
+                onChange={(event) => {
+                  setDescription(event.target.value)
+                  setErrors((current) => ({
+                    ...current,
+                    description: undefined,
+                  }))
+                }}
+                placeholder="e.g., admin can create, delete, edit and update the event"
+                rows={4}
+                maxLength={1500}
+                aria-invalid={Boolean(errors.description)}
+                aria-describedby={
+                  errors.description
+                    ? "role-description-error"
+                    : "role-description-help"
+                }
+                className="resize-y bg-card"
+              />
+              {errors.description ? (
+                <p
+                  id="role-description-error"
+                  role="alert"
+                  className="text-xs text-destructive"
+                >
+                  {errors.description}
+                </p>
+              ) : (
+                <p
+                  id="role-description-help"
+                  className="text-right text-xs text-muted-foreground"
+                >
+                  {description.length}/1500
+                </p>
+              )}
+            </div>
+          </div>
+        )}
 
         <PermissionSelector
           groups={groups}
@@ -402,9 +414,9 @@ function RoleEditor({
           error={errors.permissions}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
+        <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            {isEdit && access.can("roles.delete") ? (
+            {isEdit && !systemRole && access.can("roles.delete") ? (
               <AlertDialog
                 open={deleteDialogOpen}
                 onOpenChange={setDeleteDialogOpen}
@@ -414,15 +426,8 @@ function RoleEditor({
                     <Button
                       type="button"
                       variant="destructive"
-                      disabled={
-                        initialRole?.is_system_role || deleteMutation.isPending
-                      }
+                      disabled={deleteMutation.isPending}
                     />
-                  }
-                  title={
-                    initialRole?.is_system_role
-                      ? "System roles cannot be deleted."
-                      : undefined
                   }
                 >
                   <Trash2 className="size-4" /> Delete Role
@@ -465,7 +470,7 @@ function RoleEditor({
               </AlertDialog>
             ) : null}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <Button
               variant="outline"
               nativeButton={false}

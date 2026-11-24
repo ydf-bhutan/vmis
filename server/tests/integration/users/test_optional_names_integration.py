@@ -12,7 +12,6 @@ from tests.support import onboarding as flows
 pytestmark = flows.pytestmark
 
 
-@pytest.mark.parametrize("path", ["/volunteers/register", "/auth/register"])
 @pytest.mark.parametrize(
     "optional",
     [
@@ -22,13 +21,13 @@ pytestmark = flows.pytestmark
     ],
 )
 async def test_registration_accepts_omitted_null_and_blank_optional_names(
-    workflow, path, optional
+    workflow, optional
 ):
     w = workflow
     row = await flows.call(
         w,
         "POST",
-        path,
+        "/auth/register",
         {
             "email": "single-name@names.example.com",
             "username": "single-name",

@@ -164,7 +164,14 @@ async def test_submission_consumes_only_current_owned_draft_and_does_not_grant_r
         "draft_version": 2,
         "application_type": "ORGANIZATION",
         "organization_id": org["id"],
+        "designation": "Coordinator",
         "reason": "Serve our community",
+        "supporting_file_id": await ready_document(
+            w, "applicant", "COORDINATOR_DOCUMENT"
+        ),
+        "psea_certificate_file_id": await ready_document(
+            w, "applicant", "COORDINATOR_DOCUMENT"
+        ),
     }
     await call(
         w,

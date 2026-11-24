@@ -9,7 +9,10 @@ from .models import VolunteerShortlist as Shortlist
 from .models import VolunteerShortlistMember as Member
 
 
-def require_access(actor):
+def require_access(actor, kind="volunteer"):
+    if kind == "coordinator":
+        actor.require("coordinators.assignments.read")
+        return
     if not actor.permissions.intersection(
         {"volunteers.read_all", "volunteers.read_scoped"}
     ):
@@ -21,28 +24,28 @@ def check_version(row, expected):
         raise HTTPException(409, "This shortlist changed. Refresh before saving.")
 
 
-async def retrieve(db, actor, identifier, *, lock=False):
-    require_access(actor)
-    row = await repo.get(db, actor, identifier, lock=lock)
+async def retrieve(db, actor, identifier, *, lock=False, kind="volunteer"):
+    require_access(actor, kind)
+    row = await repo.get(db, actor, identifier, lock=lock, kind=kind)
     if row is None:
         raise HTTPException(404, "Shortlist not found")
     return row
 
 
-async def create(db, actor, data):
-    require_access(actor)
+async def create(db, actor, data, *, kind="volunteer"):
+    require_access(actor, kind)
     async with mutation(db):
         row = Shortlist(
-            owner_user_id=actor.user_id, name=data.name, purpose=data.purpose
+            owner_user_id=actor.user_id, name=data.name, purpose=data.purpose, kind=kind
         )
         db.add(row)
         await db.flush()
     return await repo.read(db, actor, row)
 
 
-async def update(db, actor, identifier, data):
+async def update(db, actor, identifier, data, *, kind="volunteer"):
     async with mutation(db):
-        row = await retrieve(db, actor, identifier, lock=True)
+        row = await retrieve(db, actor, identifier, lock=True, kind=kind)
         check_version(row, data.version)
         if row.status != "ACTIVE":
             raise HTTPException(409, "Restore this shortlist before editing it")
@@ -52,9 +55,9 @@ async def update(db, actor, identifier, data):
     return await repo.read(db, actor, row)
 
 
-async def set_status(db, actor, identifier, expected, target):
+async def set_status(db, actor, identifier, expected, target, *, kind="volunteer"):
     async with mutation(db):
-        row = await retrieve(db, actor, identifier, lock=True)
+        row = await retrieve(db, actor, identifier, lock=True, kind=kind)
         check_version(row, expected)
         if row.status == target:
             raise HTTPException(409, "Shortlist already has that status")
@@ -64,14 +67,12 @@ async def set_status(db, actor, identifier, expected, target):
     return await repo.read(db, actor, row)
 
 
-async def change_members(db, actor, identifier, data, *, add):
+async def change_members(db, actor, identifier, data, *, add, kind="volunteer"):
     async with mutation(db):
-        row = await retrieve(db, actor, identifier, lock=True)
+        row = await retrieve(db, actor, identifier, lock=True, kind=kind)
         check_version(row, data.version)
         if row.status != "ACTIVE":
-            raise HTTPException(
-                409, "Restore this shortlist before changing volunteers"
-            )
+            raise HTTPException(409, "Restore this shortlist before changing members")
         ids = set(data.volunteer_ids)
         # Lock target users in deterministic order, then re-read current scope.
         await db.scalars(
@@ -79,14 +80,14 @@ async def change_members(db, actor, identifier, data, *, add):
         )
         allowed = set(
             await db.scalars(
-                repo.candidates(actor)
+                repo.candidates(actor, kind)
                 .with_only_columns(User.id)
                 .where(User.id.in_(ids))
             )
         )
         if allowed != ids:
             raise HTTPException(
-                403, "One or more volunteers are no longer available within your scope"
+                403, "One or more candidates are no longer available within your scope"
             )
         if add:
             existing = set(

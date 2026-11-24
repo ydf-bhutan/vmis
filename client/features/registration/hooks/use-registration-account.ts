@@ -20,8 +20,9 @@ import type {
   PersonalProfile,
 } from "@/features/registration/types/api"
 import type { RegistrationOption } from "../data/registration-paths"
+import type { GetTurnstileToken } from "@/features/auth/components/turnstile"
 
-export function useRegistrationAccount() {
+export function useRegistrationAccount(getTurnstileToken?: GetTurnstileToken) {
   const [account, setAccount] = useState<{
     id: string
     email: string
@@ -73,14 +74,19 @@ export function useRegistrationAccount() {
     }
     const email = data.email.trim().toLowerCase()
     if (!created.current) {
-      const registered = await registerAccount(kind, { ...data, email })
+      const token = await getTurnstileToken?.("signup")
+      const registered = await registerAccount({ ...data, email }, token)
       created.current = { id: registered.id, email }
     }
     if (created.current && created.current.email !== email)
       throw new Error(
         "Your account was created. Sign in using the same email address to continue."
       )
-    const loginResult = await login({ email, password: data.password }, intent)
+    const loginResult = await login(
+      { email, password: data.password },
+      intent,
+      getTurnstileToken
+    )
     await queryClient.cancelQueries()
     queryClient.removeQueries()
     if (loginResult?.verificationRequired) {

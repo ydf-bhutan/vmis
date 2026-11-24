@@ -33,8 +33,13 @@ from app.modules.files.routers.dependencies import (
 from app.modules.files.schemas import DownloadResponse
 from app.modules.files.services.files import FileService
 from app.modules.locations.models import Location, LocationType
+from app.modules.locations.repositories.location_repository import hierarchy_cte
 from app.modules.organizations.models import Organization, OrganizationMembership
-from app.modules.roles.models import Role, UserRole
+from app.modules.roles.models import Role
+from app.modules.roles.repositories.roles import (
+    audience_role_available,
+    audience_role_ids,
+)
 from app.modules.users.models import UserProfile
 from app.shared import (
     ApiResponse,
@@ -52,20 +57,8 @@ def private(response: Response) -> None:
 
 
 async def actor_scope(files: FileService, actor: FileActor):
-    db, stamp = files.db, datetime.now(UTC)
-    role_ids = set(
-        (
-            await db.scalars(
-                select(UserRole.role_id)
-                .join(Role, Role.id == UserRole.role_id)
-                .where(
-                    UserRole.user_id == actor.user_id,
-                    Role.is_active.is_(True),
-                    (UserRole.expires_at.is_(None) | (UserRole.expires_at > stamp)),
-                )
-            )
-        ).all()
-    )
+    db = files.db
+    role_ids = await audience_role_ids(db, actor.user_id)
     organization_ids = set(
         (
             await db.scalars(
@@ -118,15 +111,9 @@ async def actor_scope(files: FileService, actor: FileActor):
         location_seeds.update(
             value for value in organization_locations if value is not None
         )
-    for seed in location_seeds:
-        current = seed
-        for _ in range(12):
-            if current is None:
-                break
-            location_ids.add(current)
-            current = await db.scalar(
-                select(Location.parent_id).where(Location.id == current)
-            )
+    if location_seeds:
+        ancestry = hierarchy_cte(location_seeds, ancestors=True, max_depth=11)
+        location_ids.update(await db.scalars(select(ancestry.c.id).distinct()))
     return role_ids, location_ids, organization_ids
 
 
@@ -167,17 +154,7 @@ async def options(
         (
             await files.db.scalars(
                 select(Role)
-                .where(
-                    Role.is_active.is_(True),
-                    Role.code.in_(
-                        {
-                            "VOLUNTEER",
-                            "CLUSTER_COORDINATOR",
-                            "DZONGKHAG_COORDINATOR",
-                            "ADMIN",
-                        }
-                    ),
-                )
+                .where(audience_role_available())
                 .order_by(Role.name)
                 .limit(100)
             )

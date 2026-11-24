@@ -188,8 +188,7 @@ async function main() {
         if (p.endsWith("/organizations")) return send([], true)
         if (p.endsWith("/organization-types")) return send([])
         if (
-          p.endsWith("/public/qualifications") ||
-          p.endsWith("/public/volunteer-terms")
+          p.endsWith("/public/qualifications")
         )
           return send([], true)
         if (p.endsWith("/roles")) return send([], true)

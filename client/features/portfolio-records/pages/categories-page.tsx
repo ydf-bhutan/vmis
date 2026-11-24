@@ -117,7 +117,7 @@ function Categories() {
                 <TableCell>
                   <Link
                     href={`${base}/${row.id}/edit`}
-                    className="font-medium hover:underline"
+                    className="font-medium hover:text-primary-text"
                   >
                     {row.name}
                   </Link>

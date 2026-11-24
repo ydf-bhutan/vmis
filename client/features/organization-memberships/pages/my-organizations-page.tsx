@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { Building2, ArrowLeft, Plus } from "lucide-react"
+import { Building2, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { ListEmptyState } from "@/components/empty-state"
@@ -32,10 +32,7 @@ import {
 } from "../components/owner-organization-tables"
 import { QueryState } from "@/features/locations/components/management-controls"
 import { usePortfolio } from "@/features/portfolios/hooks"
-import {
-  profileHref,
-  type ProfileApplication,
-} from "@/features/portfolios/lib/profile-paths"
+import type { ProfileApplication } from "@/features/portfolios/lib/profile-paths"
 import { ownerOrganizationFormHref } from "../lib/owner-paths"
 import { managementError } from "@/features/management/lib/workflow"
 import { useRefreshOwnOrganizations } from "../hooks/use-refresh-own-organizations"
@@ -214,17 +211,6 @@ export function MyOrganizationsPage({
     `/dashboard/my-organizations/memberships/${id}${suffix}`
   return (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
-      <div className="mb-6">
-        <Button
-          variant="outline"
-          nativeButton={false}
-          role="link"
-          render={<Link href={profileHref("overview", application)} />}
-        >
-          <ArrowLeft />
-          My profile
-        </Button>
-      </div>
       <PageTitle icon={Building2}>My Organizations / Institutions</PageTitle>
       <p className="mt-1 text-sm text-muted-foreground">
         View your affiliations and coordinator assignments, join existing
@@ -327,6 +313,14 @@ export function MyOrganizationsPage({
                   : undefined
               }
             >
+              <SearchField
+                label="Search Organizations / Institutions"
+                value={memberSearch}
+                onChange={(value) => {
+                  setMemberSearch(value)
+                  setMemberPage(1)
+                }}
+              />
               <Choice
                 label="Membership view"
                 value={current ? "current" : "past"}
@@ -342,14 +336,6 @@ export function MyOrganizationsPage({
                   },
                   { value: "past", label: "Past memberships" },
                 ]}
-              />
-              <SearchField
-                label="Search Organizations / Institutions"
-                value={memberSearch}
-                onChange={(value) => {
-                  setMemberSearch(value)
-                  setMemberPage(1)
-                }}
               />
               <Choice
                 label="Status"
@@ -387,6 +373,7 @@ export function MyOrganizationsPage({
             >
               {membershipsEmpty ? (
                 <ListEmptyState
+                  className="[&_[data-slot=empty-header]]:max-w-xl"
                   icon={Building2}
                   title={
                     membershipsFilteredEmpty
@@ -442,48 +429,50 @@ export function MyOrganizationsPage({
             </QueryState>
           </TabsContent>
           <TabsContent value="requests" className="space-y-4 pt-4">
-            {(!requestsEmpty || requestsFilteredEmpty) && (
-              <FilterBar
-                activeCount={requestFiltersCount}
-                onClear={() => {
-                  setRequestSearch("")
-                  setRequestStatus("")
+            <FilterBar
+              activeCount={requestFiltersCount}
+              onClear={() => {
+                setRequestSearch("")
+                setRequestStatus("")
+                setRequestPage(1)
+              }}
+              onRefresh={() => void requests.refetch()}
+              refreshing={requests.isFetching}
+              action={
+                requestsEmpty && !requestsFilteredEmpty
+                  ? undefined
+                  : organizationRequestAction
+              }
+            >
+              <SearchField
+                label="Search Organization / Institution requests"
+                value={requestSearch}
+                onChange={(value) => {
+                  setRequestSearch(value)
                   setRequestPage(1)
                 }}
-                onRefresh={() => void requests.refetch()}
-                refreshing={requests.isFetching}
-                action={organizationRequestAction}
-              >
-                <SearchField
-                  label="Search Organization / Institution requests"
-                  value={requestSearch}
-                  onChange={(value) => {
-                    setRequestSearch(value)
-                    setRequestPage(1)
-                  }}
-                />
-                <Choice
-                  label="Status"
-                  value={requestStatus || "all"}
-                  onChange={(value) => {
-                    setRequestStatus(
-                      value === "all"
-                        ? ""
-                        : (value as OwnOrganizationRequestStatus)
-                    )
-                    setRequestPage(1)
-                  }}
-                  options={[
-                    { value: "all", label: "All statuses" },
-                    { value: "PENDING", label: "Awaiting review" },
-                    { value: "REVISION_REQUIRED", label: "Changes requested" },
-                    { value: "APPROVED", label: "Approved" },
-                    { value: "REJECTED", label: "Rejected" },
-                    { value: "CANCELLED", label: "Cancelled" },
-                  ]}
-                />
-              </FilterBar>
-            )}
+              />
+              <Choice
+                label="Status"
+                value={requestStatus || "all"}
+                onChange={(value) => {
+                  setRequestStatus(
+                    value === "all"
+                      ? ""
+                      : (value as OwnOrganizationRequestStatus)
+                  )
+                  setRequestPage(1)
+                }}
+                options={[
+                  { value: "all", label: "All statuses" },
+                  { value: "PENDING", label: "Awaiting review" },
+                  { value: "REVISION_REQUIRED", label: "Changes requested" },
+                  { value: "APPROVED", label: "Approved" },
+                  { value: "REJECTED", label: "Rejected" },
+                  { value: "CANCELLED", label: "Cancelled" },
+                ]}
+              />
+            </FilterBar>
             <QueryState
               loading={requests.isPending}
               error={requests.error}
@@ -491,6 +480,7 @@ export function MyOrganizationsPage({
             >
               {requestsEmpty ? (
                 <ListEmptyState
+                  className="[&_[data-slot=empty-header]]:max-w-md"
                   icon={Building2}
                   title={
                     requestsFilteredEmpty

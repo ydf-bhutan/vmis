@@ -14,8 +14,8 @@ class VersionInput(BaseModel):
 
 class ContentInput(VersionInput):
     portrait_file_id: uuid.UUID | None = None
-    introduction: str = Field(max_length=1200)
-    quote: str | None = Field(default=None, max_length=600)
+    introduction: str = Field(max_length=300)
+    quote: str | None = Field(default=None, max_length=160)
 
     @field_validator("introduction", "quote")
     @classmethod
@@ -65,13 +65,17 @@ class EventRead(BaseModel):
     created_at: datetime
 
 
-class ProfileRead(BaseModel):
+class ProfileSummaryRead(BaseModel):
     id: uuid.UUID
     name: str
+    avatar_file_id: uuid.UUID | None = None
     assignments: list[AssignmentRead]
     version: int
     visibility: Literal["PUBLISHED", "NOT_PUBLISHED"]
     review_status: ReviewStatus
+
+
+class ProfileRead(ProfileSummaryRead):
     draft: RevisionRead | None
     published: RevisionRead | None
     history: list[EventRead] = Field(default_factory=list)

@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -76,7 +77,7 @@ class FeedbackQuestion(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     form_version_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("feedback_form_versions.id", ondelete="CASCADE"), index=True
+        ForeignKey("feedback_form_versions.id", ondelete="CASCADE")
     )
     question_key: Mapped[uuid.UUID] = mapped_column(default=uuid.uuid4)
     question_type: Mapped[str] = mapped_column(String(20))
@@ -92,6 +93,9 @@ class FeedbackQuestion(Base):
     )
 
     __table_args__ = (
+        UniqueConstraint(
+            "id", "form_version_id", name="uq_feedback_questions_id_version"
+        ),
         UniqueConstraint(
             "form_version_id", "question_key", name="uq_feedback_questions_version_key"
         ),
@@ -126,7 +130,7 @@ class FeedbackSubmission(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+        ForeignKey("users.id", ondelete="RESTRICT")
     )
     form_version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("feedback_form_versions.id", ondelete="RESTRICT"), index=True
@@ -140,10 +144,16 @@ class FeedbackSubmission(Base):
     user: Mapped["User"] = relationship(lazy="selectin")
     form_version: Mapped[FeedbackFormVersion] = relationship(lazy="selectin")
     answers: Mapped[list["FeedbackAnswer"]] = relationship(
-        back_populates="submission", cascade="all, delete-orphan", lazy="selectin"
+        back_populates="submission",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        foreign_keys="FeedbackAnswer.submission_id",
     )
 
     __table_args__ = (
+        UniqueConstraint(
+            "id", "form_version_id", name="uq_feedback_submissions_id_version"
+        ),
         UniqueConstraint(
             "user_id", "request_id", name="uq_feedback_submissions_request"
         ),
@@ -152,6 +162,9 @@ class FeedbackSubmission(Base):
             name="ck_feedback_submissions_role",
         ),
         Index("ix_feedback_submissions_submitted", "submitted_at", "id"),
+        Index(
+            "ix_feedback_submissions_user_submitted", "user_id", "submitted_at", "id"
+        ),
         Index("ix_feedback_submissions_role_submitted", "role_code", "submitted_at"),
     )
 
@@ -160,12 +173,9 @@ class FeedbackAnswer(Base):
     __tablename__ = "feedback_answers"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    submission_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("feedback_submissions.id", ondelete="CASCADE"), index=True
-    )
-    question_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("feedback_questions.id", ondelete="RESTRICT"), index=True
-    )
+    submission_id: Mapped[uuid.UUID] = mapped_column()
+    question_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    form_version_id: Mapped[uuid.UUID] = mapped_column()
     rating_value: Mapped[int | None] = mapped_column(Integer)
     text_value: Mapped[str | None] = mapped_column(Text)
     selected_options: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
@@ -173,12 +183,26 @@ class FeedbackAnswer(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    question: Mapped[FeedbackQuestion] = relationship(lazy="selectin")
+    question: Mapped[FeedbackQuestion] = relationship(
+        lazy="selectin", foreign_keys=[question_id]
+    )
     submission: Mapped[FeedbackSubmission] = relationship(
-        back_populates="answers", lazy="selectin"
+        back_populates="answers", lazy="selectin", foreign_keys=[submission_id]
     )
 
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["submission_id", "form_version_id"],
+            ["feedback_submissions.id", "feedback_submissions.form_version_id"],
+            name="fk_feedback_answer_submission_version",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["question_id", "form_version_id"],
+            ["feedback_questions.id", "feedback_questions.form_version_id"],
+            name="fk_feedback_answer_question_version",
+            ondelete="RESTRICT",
+        ),
         UniqueConstraint(
             "submission_id", "question_id", name="uq_feedback_answers_question"
         ),

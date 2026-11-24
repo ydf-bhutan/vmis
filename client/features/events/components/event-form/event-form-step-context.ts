@@ -1,6 +1,9 @@
 import type { Dispatch, SetStateAction } from "react"
 import type { UseQueryResult } from "@tanstack/react-query"
-import type { EventAudienceTarget } from "@/features/events/api/events-api"
+import type {
+  EventAudienceTarget,
+  EventSubmissionPolicy,
+} from "@/features/events/api/events-api"
 import {
   getAudienceDzongkhags,
   getAudienceOrganizations,
@@ -17,17 +20,18 @@ type AudienceSearch = { organization: string; dzongkhag: string }
 export type EventFormStepContext = {
   values: FormValues
   feedbackQuestionsLocked: boolean
+  restrictedAudience: boolean
+  submissionPolicy?: EventSubmissionPolicy
+  canSelectAudienceUsers: boolean
   fieldErrors: FieldErrors
   update: <K extends keyof FormValues>(key: K, value: FormValues[K]) => void
   options: ReturnType<typeof useEventOptions>
-  addFiles: (files: FileList | null) => void
   attachments: AttachmentDraft[]
   bannerImage: AttachmentDraft | null
   selectBannerImage: (file: File) => void
   clearBannerImage: () => void
   bannerImageUrl?: string
   setAttachments: Dispatch<SetStateAction<AttachmentDraft[]>>
-  attachmentSize: number
   canUpload: boolean
   localDatePart: (value: string) => string
   localTimePart: (value: string, fallback: string) => string

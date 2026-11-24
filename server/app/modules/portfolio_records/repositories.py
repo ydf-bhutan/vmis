@@ -25,8 +25,6 @@ def coordinator_subject(user_id):
         *(
             role_exists(user_id, code)
             for code in (
-                "APPLICANT",
-                "COORDINATOR",
                 "CLUSTER_COORDINATOR",
                 "DZONGKHAG_COORDINATOR",
             )

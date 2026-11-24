@@ -1,5 +1,6 @@
 "use client"
 
+import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useMemo, useState } from "react"
@@ -283,7 +284,12 @@ export function RolesPermissionsPage() {
                       scope="row"
                       className="min-w-0 px-4 py-2.5 font-medium"
                     >
-                      <span className="block truncate">{role.name}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="truncate">{role.name}</span>
+                        {role.is_system_role && (
+                          <Badge variant="secondary">System</Badge>
+                        )}
+                      </div>
                     </TableHead>
                     <TableCell className="truncate px-4 py-2.5 text-muted-foreground">
                       {role.description || "—"}
@@ -296,21 +302,17 @@ export function RolesPermissionsPage() {
                     </TableCell>
                     <TableCell className="px-4 py-2.5">
                       <div className="flex items-center gap-2">
-                        {access.can("roles.update") &&
-                          role.code !== "ADMIN" && (
-                            <Switch
-                              className="shrink-0"
-                              checked={role.is_active}
-                              onCheckedChange={(checked) =>
-                                toggleStatus(role.id, checked)
-                              }
-                              disabled={
-                                statusMutation.isPending ||
-                                role.code === "ADMIN"
-                              }
-                              aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
-                            />
-                          )}
+                        {access.can("roles.update") && !role.is_system_role && (
+                          <Switch
+                            className="shrink-0"
+                            checked={role.is_active}
+                            onCheckedChange={(checked) =>
+                              toggleStatus(role.id, checked)
+                            }
+                            disabled={statusMutation.isPending}
+                            aria-label={`${role.is_active ? "Deactivate" : "Activate"} ${role.name}`}
+                          />
+                        )}
                         <StatusBadge>
                           {role.is_active ? "Active" : "Inactive"}
                         </StatusBadge>

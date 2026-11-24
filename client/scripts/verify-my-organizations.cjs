@@ -137,7 +137,6 @@ async function main() {
             "/api/v1/locations/countries",
             "/api/v1/organization-types",
             "/api/v1/public/qualifications",
-            "/api/v1/public/volunteer-terms",
           ].includes(p)
         )
           data = []

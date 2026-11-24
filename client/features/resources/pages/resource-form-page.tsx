@@ -5,13 +5,13 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
-  Archive,
   ArrowLeft,
   Download,
   FileText,
   LibraryBig,
   Play,
   RotateCcw,
+  Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
@@ -47,6 +47,7 @@ import {
   uploadResourceFile,
 } from "../api/resources-api"
 import { ResourceStatusBadge } from "../components/resource-status-badge"
+import { DeleteResourceDialog } from "../components/delete-resource-dialog"
 import { publicResourceKeys } from "../hooks/use-public-resources"
 import { extractYouTubeVideoId } from "../lib/youtube"
 import {
@@ -233,6 +234,7 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
     },
   })
 
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const lifecycle = useMutation({
     mutationFn: () =>
       resourceAction(
@@ -761,15 +763,11 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
           </section>
         </fieldset>
 
-        {editing && access.can("resources.archive") && (
+        {editing && archived && access.can("resources.archive") && (
           <section className="space-y-3 border-t pt-5">
-            <h2 className="text-base font-semibold">
-              {archived ? "Restore Resource" : "Archive Resource"}
-            </h2>
+            <h2 className="text-base font-semibold">Restore Resource</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {archived
-                ? "Restore this resource to the status it had before archiving."
-                : "Archived resources are removed from the active library but kept for records and future reference."}
+              Restore this resource to the status it had before archiving.
             </p>
             <Button
               type="button"
@@ -778,18 +776,24 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
               disabled={busy}
               onClick={() => setConfirmLifecycle(true)}
             >
-              {archived ? (
-                <RotateCcw className="size-4" />
-              ) : (
-                <Archive className="size-4" />
-              )}
-              {archived ? "Restore Resource" : "Archive Resource"}
+              <RotateCcw className="size-4" />
+              Restore Resource
             </Button>
           </section>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">
           <div>
+            {editing && access.can("resources.delete") && (
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Trash2 /> Delete resource
+              </Button>
+            )}
             {!editing && (
               <Button
                 type="button"
@@ -873,6 +877,11 @@ export function ResourceFormPage({ resourceId }: { resourceId?: string }) {
           </AlertDialogPopup>
         </AlertDialogPortal>
       </AlertDialog>
+      <DeleteResourceDialog
+        resource={confirmDelete && record ? record : null}
+        onClose={() => setConfirmDelete(false)}
+        onDeleted={() => router.push("/dashboard/resources")}
+      />
     </main>
   )
 }

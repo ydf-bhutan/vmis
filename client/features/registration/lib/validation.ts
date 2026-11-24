@@ -143,8 +143,6 @@ export function validateStep(
       ? validateGeography(draft)
       : validateOrganization(draft, request)
   const errors: RegistrationErrors = {}
-  if (!validId(draft.volunteerTerm))
-    errors.volunteerTerm = "Select an available volunteer term."
   if (required && !file && !retainedConsent)
     errors.consent = "Add a PDF consent form up to 10 MB."
   if (file || retainedConsent) {

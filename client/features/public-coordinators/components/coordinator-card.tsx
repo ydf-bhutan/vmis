@@ -2,6 +2,8 @@
 import Image from "next/image"
 import { useEffect, useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { userInitials } from "@/features/users/lib/user-identity"
 import { portraitUrl } from "../api/directory-api"
 import type { PublicCoordinator } from "../types"
 
@@ -56,25 +58,33 @@ function CoordinatorCardContent({
               unoptimized
               sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
               className="object-cover object-center"
+              referrerPolicy="no-referrer"
               onError={() => setFailed(true)}
             />
           ) : (
-            <p className="grid h-full place-items-center text-sm text-[#625950]">
-              {failed ? "Portrait unavailable" : "Portrait preview"}
-            </p>
+            <div className="grid h-full place-items-center">
+              <Avatar className="size-20">
+                <AvatarFallback className="bg-card text-2xl text-muted-foreground">
+                  {userInitials(person.name)}
+                </AvatarFallback>
+              </Avatar>
+            </div>
           )}
         </div>
-        <CardContent className="flex flex-1 flex-col px-5 pt-5 pb-6">
-          <h3 id={`coordinator-${person.id}`} className="text-lg font-semibold">
+        <CardContent className="flex h-[280px] flex-none flex-col overflow-hidden p-5">
+          <h3
+            id={`coordinator-${person.id}`}
+            className="line-clamp-2 text-lg font-semibold break-words"
+          >
             {person.name}
           </h3>
-          <div className="mt-2 space-y-3">
-            {person.assignments.map((assignment, index) => (
+          <div className="mt-2">
+            {person.assignments.slice(0, 1).map((assignment, index) => (
               <div key={`${assignment.kind}-${index}`}>
-                <span className="inline-block rounded-full border border-[#e8e0d6] px-2.5 py-0.5 text-xs">
+                <span className="line-clamp-1 w-fit rounded-full border border-[#e8e0d6] px-2.5 py-0.5 text-xs">
                   {assignment.role}
                 </span>
-                <p className="mt-2 text-sm text-[#625950]">
+                <p className="mt-1 line-clamp-2 text-sm text-[#625950]">
                   {[assignment.organization, assignment.dzongkhag]
                     .filter(Boolean)
                     .join(" · ")}
@@ -82,18 +92,12 @@ function CoordinatorCardContent({
               </div>
             ))}
           </div>
-          <p className="mt-4 text-sm leading-6 whitespace-pre-line">
+          <p className="mt-3 line-clamp-3 text-sm leading-6 break-words whitespace-pre-line">
             {person.introduction}
           </p>
           {person.quote && (
-            <blockquote className="mt-6 border-t border-[#e8e0d6] pt-5 text-sm leading-6">
-              <span
-                aria-hidden="true"
-                className="block font-serif text-4xl leading-none text-primary-text"
-              >
-                “
-              </span>
-              <p className="mt-1 whitespace-pre-line">{person.quote}</p>
+            <blockquote className="mt-3 line-clamp-2 border-t border-[#e8e0d6] pt-2 text-sm leading-6 break-words whitespace-pre-line text-[#625950]">
+              “{person.quote}”
             </blockquote>
           )}
         </CardContent>

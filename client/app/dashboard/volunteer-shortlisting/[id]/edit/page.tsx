@@ -1,9 +1,10 @@
-import { ShortlistFormPage } from "@/features/volunteer-shortlisting/pages/shortlist-form-page"
+import { redirect } from "next/navigation"
+import { shortlistDetailBase } from "@/features/volunteer-shortlisting/lib/routes"
 export default async function Page({
   params,
 }: {
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  return <ShortlistFormPage id={id} />
+  redirect(`${shortlistDetailBase}/${encodeURIComponent(id)}/edit`)
 }

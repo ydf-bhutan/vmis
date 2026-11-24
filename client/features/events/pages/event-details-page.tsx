@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { CoordinatorContributions } from "@/features/service-hours/components/coordinator-contributions"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
@@ -73,7 +74,8 @@ import { EventParticipantsPage } from "@/features/events/pages/event-participant
 import { EventDetailsOverviewTab } from "@/features/events/components/event-details/event-details-overview-tab"
 import { EventReportTab } from "@/features/events/components/event-details/event-report-tab"
 import { EventFeedbackTab } from "@/features/events/components/event-details/event-feedback-tab"
-type EventDetailsTab = "details" | "participants" | "report" | "feedback"
+type EventDetailsTab =
+  "details" | "participants" | "report" | "feedback" | "contributions"
 const EVENT_CANCELLATION_REASON_WORD_LIMIT = 400
 const EVENT_CANCELLATION_REASON_CHARACTER_LIMIT = 25_000
 
@@ -257,6 +259,17 @@ function EventDetailsContent({
       access.can("events.manage_all"))
   )
   const status = (event?.status ?? "DRAFT") as EventStatus
+  const canManageContributions = Boolean(
+    event &&
+    (event.published_at || event.cancelled_at) &&
+    (access.can("hours.verify") || access.can("events.update")) &&
+    (currentUser.data?.id === event.created_by_user_id ||
+      access.can("events.manage_all"))
+  )
+  const canAssignContributors =
+    Boolean(event?.published_at && !event.cancelled_at) &&
+    access.can("events.update") &&
+    ["OPEN", "FULL", "COMPLETED", "ARCHIVED"].includes(status)
   const canIssueCertificates = Boolean(
     event &&
     (status === "COMPLETED" || status === "ARCHIVED") &&
@@ -455,11 +468,16 @@ function EventDetailsContent({
       setEvidenceFiles([])
       toast.success("Report draft deleted.")
       await queryClient.invalidateQueries({
-        queryKey: eventKeys.report(eventId, currentUser.data?.id ?? "signed-out"),
+        queryKey: eventKeys.report(
+          eventId,
+          currentUser.data?.id ?? "signed-out"
+        ),
       })
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Could not delete the draft."),
+      toast.error(
+        error instanceof Error ? error.message : "Could not delete the draft."
+      ),
   })
   async function downloadAttachment(fileId: string) {
     const tab = window.open("about:blank", "_blank")
@@ -883,7 +901,11 @@ function EventDetailsContent({
       )}
 
       <Tabs
-        value={activeTab}
+        value={
+          activeTab === "contributions" && !canManageContributions
+            ? "details"
+            : activeTab
+        }
         onValueChange={(value) => {
           const nextTab = value as EventDetailsTab
           setActiveTab(nextTab)
@@ -901,6 +923,9 @@ function EventDetailsContent({
           {access.can("registrations.read") && (
             <TabsTrigger value="participants">Participants</TabsTrigger>
           )}
+          {canManageContributions && (
+            <TabsTrigger value="contributions">Contributions</TabsTrigger>
+          )}
           <TabsTrigger value="report">Report</TabsTrigger>
           <TabsTrigger value="feedback">Feedback</TabsTrigger>
         </TabsList>
@@ -908,6 +933,15 @@ function EventDetailsContent({
         {access.can("registrations.read") && (
           <TabsContent value="participants">
             <EventParticipantsPage eventId={eventId} embedded />
+          </TabsContent>
+        )}
+        {canManageContributions && (
+          <TabsContent value="contributions">
+            <CoordinatorContributions
+              eventId={eventId}
+              canAssign={canAssignContributors}
+              canReview={access.can("hours.verify")}
+            />
           </TabsContent>
         )}
         <EventReportTab context={tabsContext} />

@@ -128,16 +128,18 @@ describe("Coordinator application entry", () => {
       "/dashboard/my-coordinator-applications/dzongkhag"
     )
   })
-  it("blocks entry and tells the applicant which profile details are missing", async () => {
+  it("keeps the selected role when personal details are missing", async () => {
     state.profile.phone = ""
     renderWithProviders(<MyCoordinatorApplicationsPage />)
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Apply as a coordinator" }))
     expect(
-      screen.getByRole("button", { name: "Apply as a coordinator" })
-    ).toBeDisabled()
-    expect(screen.getByText(/Add your phone number/)).toBeVisible()
+      screen.getByRole("link", { name: /Cluster Coordinator/ })
+    ).toHaveAttribute("href", "/dashboard/profile/edit?application=cluster")
     expect(
-      screen.getByRole("link", { name: "Go to my profile" })
-    ).toHaveAttribute("href", "/dashboard/profile")
+      screen.getByRole("link", { name: /Dzongkhag Coordinator/ })
+    ).toHaveAttribute("href", "/dashboard/profile/edit?application=dzongkhag")
   })
   it("blocks direct editor access before creating a draft", async () => {
     state.profile.phone = ""
@@ -227,7 +229,9 @@ describe("Coordinator application entry", () => {
       })
     )
     expect(screen.getByText("No matching results")).toBeVisible()
-    await user.click(screen.getAllByRole("button", { name: "Clear filters" })[0])
+    await user.click(
+      screen.getAllByRole("button", { name: "Clear filters" })[0]
+    )
     expect(screen.getByRole("table")).toHaveTextContent("Dzongkhag Coordinator")
   })
   it("previews both submitted documents in the applicant view", async () => {

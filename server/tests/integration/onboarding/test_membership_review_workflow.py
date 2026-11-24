@@ -7,10 +7,61 @@ from app.modules.coordinators.models import OrganizationCoordinatorAssignment as
 from app.modules.emails.services.dispatch import reviewers
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
+from app.modules.users.models import UserProfile
 from app.modules.volunteers.services import consents
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
+
+
+async def test_organization_lookup_returns_only_public_or_assigned_options(workflow):
+    assigned = await flows.organization(workflow, "Lookup Alpha")
+    other = await flows.organization(workflow, "Lookup Bravo")
+    await flows.approve_coordinator(workflow, assigned["id"])
+
+    staff_path = "/admin/organizations/options?search=Lookup"
+    await flows.call(
+        workflow, "GET", staff_path, as_user="other_applicant", expected=403
+    )
+    scoped = await flows.call(workflow, "GET", staff_path, as_user="applicant")
+    assert scoped == [
+        {"id": assigned["id"], "name": assigned["name"], "logo_file_id": None}
+    ]
+    admin = await flows.call(workflow, "GET", staff_path)
+    assert {row["id"] for row in admin} == {assigned["id"], other["id"]}
+
+    response = await workflow["client"].get(
+        "/api/v1/organizations/options",
+        params={"search": "Lookup", "page": 2, "page_size": 1},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == [
+        {"id": other["id"], "name": other["name"], "logo_file_id": None}
+    ]
+    assert response.json()["meta"]["total_items"] == 2
+
+
+async def test_user_lookup_respects_live_area_scope_and_limits_fields(workflow):
+    await flows.approve_coordinator(workflow, area=True)
+    profile = await workflow["db"].get(
+        UserProfile, workflow["users"]["other_volunteer"]
+    )
+    profile.location_id = uuid.UUID(workflow["area"])
+    profile.country_id = uuid.UUID(workflow["country"])
+    await workflow["db"].commit()
+
+    path = "/lookups/users?status=ACTIVE&search=other_"
+    await flows.call(workflow, "GET", path, as_user="other_applicant", expected=403)
+    scoped = await flows.call(workflow, "GET", path, as_user="applicant")
+    assert len(scoped) == 1
+    assert scoped[0]["id"] == str(profile.user_id)
+    assert set(scoped[0]) == {"id", "name"}
+
+    admin = await flows.call(workflow, "GET", path + "&include_avatar=true")
+    assert {row["id"] for row in admin} == {
+        str(workflow["users"][key]) for key in ("other_volunteer", "other_applicant")
+    }
+    assert all(set(row) == {"id", "name", "avatar_file_id"} for row in admin)
 
 
 async def pending(w, org_id, user="volunteer"):

@@ -293,7 +293,7 @@ export function OrganizationTypesPage() {
                       <TableCell className="px-3 py-2">
                         <Link
                           href={`/dashboard/organization-types/${organizationType.id}/edit`}
-                          className="hover:underline"
+                          className="hover:text-primary-text"
                         >
                           {organizationType.name}
                         </Link>

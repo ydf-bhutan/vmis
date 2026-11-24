@@ -29,6 +29,20 @@ Values in `.env.example` and Settings are defaults/examples, not proof of deploy
 - Keep browser NEXT_PUBLIC values free of secrets; build-time origin changes require a new client build.
 - Choose connection pool/worker concurrency, namespace and transport timeouts according to actual capacity; defaults are not load-test evidence.
 
+### Enable Turnstile
+
+Create a Managed widget with the hostname of `FRONTEND_URL`. Set
+`TURNSTILE_SECRET_KEY` in the API environment and build the client with the
+matching `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Deploy both together. Environments
+with both values unset can run without Turnstile. A deployment with a Content
+Security Policy must allow `https://challenges.cloudflare.com` for scripts and
+frames.
+
+The API checks signup, password sign-in, password-based verification sessions,
+and initial or repeated requests for an email verification code. It requires a
+fresh token in the `X-Turnstile-Token` header for each protected request. Keep
+existing lockouts and verification code limits in place.
+
 Current worker entry points from `server/`:
 
 ```sh

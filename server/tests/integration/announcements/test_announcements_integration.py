@@ -6,11 +6,13 @@ from sqlalchemy import select
 
 from app.modules.announcements.models import Announcement
 from app.modules.announcements.services.announcements import publish_due
+from app.modules.locations.models import Location
 from app.modules.onboarding.models import AuditLog
 from app.modules.onboarding.services.common import now
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
-from app.seeders.announcement_permissions import ANNOUNCEMENT_PERMISSIONS
+from app.modules.roles.repositories.roles import assign_account_role
+from app.modules.users.models import UserProfile
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
@@ -21,7 +23,7 @@ async def announcements(workflow):
     role = await workflow["db"].scalar(
         select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
     )
-    for code in ANNOUNCEMENT_PERMISSIONS:
+    for code in ("announcements.view", "announcements.manage"):
         permission = await workflow["db"].scalar(
             select(Permission).where(Permission.code == code)
         )
@@ -167,6 +169,30 @@ async def test_role_targeting_and_management_authorization(announcements):
         as_user="volunteer",
         expected=403,
     )
+
+
+async def test_location_target_matches_profile_ancestor(announcements):
+    w = announcements
+    dzongkhag_id = uuid.UUID(w["area"])
+    child = await w["db"].scalar(
+        select(Location).where(Location.parent_id == dzongkhag_id).limit(1)
+    )
+    assert child is not None
+    profile = await w["db"].get(UserProfile, w["users"]["volunteer"])
+    profile.location_id = child.id
+    profile.country_id = child.country_id
+    await w["db"].commit()
+
+    row = await flows.call(
+        w,
+        "POST",
+        "/announcements",
+        payload(action="PUBLISH_NOW", target_all=False, location_ids=[w["area"]]),
+        expected=201,
+    )
+    path = "/announcements/" + row["id"]
+    assert (await flows.call(w, "GET", path, as_user="volunteer"))["id"] == row["id"]
+    await flows.call(w, "GET", path, as_user="applicant", expected=404)
 
 
 async def test_publish_validation_and_invalid_transitions(announcements):
@@ -363,12 +389,15 @@ async def test_announcement_writes_require_correct_permissions(announcements):
         await flows.call(
             w, "PATCH", path, update_payload(), as_user=user, expected=expected
         )
-    volunteer_role = await w["db"].scalar(select(Role).where(Role.code == "VOLUNTEER"))
-    permission = await w["db"].scalar(
-        select(Permission).where(Permission.code == "announcements.update")
-    )
-    w["db"].add(RolePermission(role_id=volunteer_role.id, permission_id=permission.id))
-    await w["db"].commit()
-    await flows.call(
-        w, "PATCH", path, update_payload(), as_user="volunteer", expected=403
-    )
+    db = w["db"]
+    reviewer = Role(code="TEST_ANNOUNCEMENT_REVIEWER", name="Announcement reviewer")
+    db.add(reviewer)
+    await db.flush()
+    await assign_account_role(db, w["users"]["volunteer"], reviewer)
+    for code, expected in (("announcements.view", 403), ("announcements.manage", 200)):
+        permission = await db.scalar(select(Permission).where(Permission.code == code))
+        db.add(RolePermission(role_id=reviewer.id, permission_id=permission.id))
+        await db.commit()
+        await flows.call(
+            w, "PATCH", path, update_payload(), as_user="volunteer", expected=expected
+        )

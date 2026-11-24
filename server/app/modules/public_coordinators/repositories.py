@@ -86,6 +86,49 @@ def published():
     )
 
 
+def display_name():
+    parts = [
+        func.nullif(func.trim(column), "")
+        for column in (
+            UserProfile.first_name,
+            UserProfile.middle_name,
+            UserProfile.last_name,
+        )
+    ]
+    return func.coalesce(
+        func.nullif(func.concat_ws(" ", *parts), ""),
+        func.nullif(func.trim(UserProfile.full_name), ""),
+    )
+
+
+def publicly_listed():
+    return published() & exists(
+        select(UserProfile.user_id)
+        .where(UserProfile.user_id == User.id, display_name().is_not(None))
+        .correlate(User)
+    )
+
+
+async def profile_states(db, user_ids):
+    if not user_ids:
+        return {}
+    rows = await db.execute(
+        select(
+            User.id,
+            func.coalesce(Profile.version, 0),
+            func.coalesce(publicly_listed(), False),
+            func.coalesce(Revision.status, "DRAFT"),
+        )
+        .outerjoin(Profile, Profile.user_id == User.id)
+        .outerjoin(Revision, Revision.id == Profile.draft_revision_id)
+        .where(User.id.in_(user_ids))
+    )
+    return {
+        user_id: (version, visible, status)
+        for user_id, version, visible, status in rows
+    }
+
+
 def user_query():
     return select(User).where(eligible()).options(selectinload(User.profile))
 
@@ -127,7 +170,7 @@ async def assignments_for_users(db, user_ids) -> dict:
         result[assignment.user_id].append(
             AssignmentRead(
                 kind="ORGANIZATION",
-                role="Organization / Institution Coordinator",
+                role="Cluster Coordinator",
                 organization=org.name,
                 dzongkhag=dzongkhags.get(org.location_id),
             )
@@ -191,11 +234,11 @@ async def list_users(
         .outerjoin(Revision, Revision.id == Profile.draft_revision_id)
     )
     if public:
-        stmt = stmt.where(published())
+        stmt = stmt.where(publicly_listed())
     if visibility == "PUBLISHED":
-        stmt = stmt.where(published())
+        stmt = stmt.where(publicly_listed())
     elif visibility == "NOT_PUBLISHED":
-        stmt = stmt.where(~func.coalesce(published(), False))
+        stmt = stmt.where(~func.coalesce(publicly_listed(), False))
     if review_status:
         stmt = stmt.where(func.coalesce(Revision.status, "DRAFT") == review_status)
     if kind == "ORGANIZATION":
@@ -245,17 +288,7 @@ async def list_users(
         names = exists(
             select(UserProfile.user_id).where(
                 UserProfile.user_id == User.id,
-                or_(
-                    UserProfile.full_name.icontains(term, autoescape=True),
-                    UserProfile.first_name.icontains(term, autoescape=True),
-                    UserProfile.last_name.icontains(term, autoescape=True),
-                    func.concat_ws(
-                        " ",
-                        UserProfile.first_name,
-                        UserProfile.middle_name,
-                        UserProfile.last_name,
-                    ).icontains(term, autoescape=True),
-                ),
+                display_name().icontains(term, autoescape=True),
             )
         )
         orgs = exists(
@@ -263,9 +296,18 @@ async def list_users(
             .where(Organization.name.icontains(term, autoescape=True))
             .correlate(User)
         )
-        stmt = stmt.where(
-            or_(names, orgs, User.username.icontains(term, autoescape=True))
+        matches = names | orgs
+        if not public:
+            matches |= User.username.icontains(term, autoescape=True)
+        stmt = stmt.where(matches)
+    if public:
+        public_name = (
+            select(display_name())
+            .where(UserProfile.user_id == User.id)
+            .correlate(User)
+            .scalar_subquery()
         )
-    return await paginate_statement(
-        db, stmt.order_by(User.username, User.id), pagination
-    )
+        stmt = stmt.order_by(func.lower(public_name), Profile.public_id)
+    else:
+        stmt = stmt.order_by(User.username, User.id)
+    return await paginate_statement(db, stmt, pagination)

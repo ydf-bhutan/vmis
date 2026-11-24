@@ -16,6 +16,7 @@ from app.modules.permissions.repositories.permissions import get_user_permission
 from app.modules.permissions.services.authorization import get_current_user
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User
+from app.modules.users.repositories.users import undeleted_user_exists
 
 
 def now() -> datetime:
@@ -26,6 +27,11 @@ def now() -> datetime:
 class WorkflowActor(FileActor):
     roles: frozenset[str]
     email_verified: bool
+    volunteer_enrolled: bool = False
+
+    def require_volunteer_enrollment(self) -> None:
+        if not self.volunteer_enrolled:
+            raise HTTPException(403, "Complete volunteer registration first")
 
     def require_role(self, code: str) -> None:
         if code not in self.roles:
@@ -53,6 +59,7 @@ async def get_actor(
         frozenset(await get_user_permission_codes(db, user.id)),
         frozenset(await active_roles(db, user.id)),
         user.email_verified_at is not None,
+        user.volunteer_enrolled_at is not None,
     )
 
 
@@ -79,8 +86,20 @@ async def lock_users(db: AsyncSession, *user_ids: uuid.UUID | None) -> None:
     ids = sorted({i for i in user_ids if i is not None})
     if ids:
         await db.scalars(
-            select(User).where(User.id.in_(ids)).order_by(User.id).with_for_update()
+            select(User)
+            .where(User.id.in_(ids))
+            .order_by(User.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
+
+
+async def require_submission_owner(
+    db: AsyncSession, user_id: uuid.UUID | None, label: str
+) -> None:
+    """Check visibility after locking the owner when deciding a submission."""
+    if user_id is None or not await db.scalar(select(undeleted_user_exists(user_id))):
+        raise HTTPException(404, f"{label} not found")
 
 
 @asynccontextmanager

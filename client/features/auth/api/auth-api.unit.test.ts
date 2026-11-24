@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { apiRequest } from "@/lib/api/http"
+import { apiRequest, ApiError } from "@/lib/api/http"
 import {
   clearAccessToken,
   getAccessToken,
@@ -43,6 +43,40 @@ describe("auth API functions", () => {
       login({ email: "person@example.com", password: "wrong" })
     ).rejects.toBe(error)
     expect(getAccessToken()).toBeNull()
+  })
+
+  it("uses a fresh Turnstile token for a password-based verification session", async () => {
+    request
+      .mockRejectedValueOnce(
+        new ApiError("Verify email", 403, "EMAIL_VERIFICATION_REQUIRED")
+      )
+      .mockResolvedValueOnce({ data: { email: "person@example.com" } })
+    const getToken = vi
+      .fn()
+      .mockResolvedValueOnce("login-proof")
+      .mockResolvedValueOnce("verification-proof")
+    await expect(
+      login(
+        { email: "person@example.com", password: "password" },
+        "volunteer",
+        getToken
+      )
+    ).resolves.toMatchObject({ verificationRequired: true })
+    expect(getToken.mock.calls).toEqual([["login"], ["verification_session"]])
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/api/v1/auth/login",
+      expect.objectContaining({
+        headers: { "X-Turnstile-Token": "login-proof" },
+      })
+    )
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/api/v1/auth/email-verification/session",
+      expect.objectContaining({
+        headers: { "X-Turnstile-Token": "verification-proof" },
+      })
+    )
   })
 
   it("coalesces simultaneous refresh requests and permits the next rotation", async () => {

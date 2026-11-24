@@ -52,7 +52,6 @@ export function ReviewApplicantDetails({
         ["Bio", profile?.bio],
         ["Qualification", programme?.qualification],
         ["Education details", programme?.education_details],
-        ["Volunteer term", programme?.volunteer_term],
         ["Skills", programme?.skills.join(", ")],
       ]}
     />
