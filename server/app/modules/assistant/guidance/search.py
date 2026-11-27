@@ -8,9 +8,6 @@ from app.core.config import Settings
 from app.modules.assistant.guidance import qdrant
 from app.modules.assistant.guidance.catalog import GUIDES, ROUTES, Guide
 
-PERMISSIONS = frozenset(
-    permission for guide in GUIDES for permission in guide.permissions
-)
 STOPWORDS = {
     "a",
     "an",
@@ -35,7 +32,9 @@ STOPWORDS = {
 
 
 def allowed(guide: Guide, permissions: set[str]) -> bool:
-    return set(guide.permissions).issubset(permissions)
+    return permissions.issuperset(guide.permissions) and (
+        not guide.any_permissions or not permissions.isdisjoint(guide.any_permissions)
+    )
 
 
 async def search_guides(
@@ -96,10 +95,9 @@ async def search_guides(
     tokens = set(re.findall(r"[\w]+", query.casefold())) - STOPWORDS
     lexical = []
     for guide in eligible:
-        terms = set(
-            re.findall(r"[\w]+", (guide.title + " " + guide.content).casefold())
-        )
-        score = len(tokens & terms)
+        title_terms = set(re.findall(r"[\w]+", guide.title.casefold()))
+        content_terms = set(re.findall(r"[\w]+", guide.content.casefold()))
+        score = len(tokens & content_terms) + 2 * len(tokens & title_terms)
         if score:
             lexical.append((guide.id, score))
     lexical.sort(key=lambda item: (-item[1], item[0]))

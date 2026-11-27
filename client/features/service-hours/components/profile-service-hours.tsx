@@ -984,7 +984,7 @@ export function ProfileServiceHours({
           <ul className="divide-y rounded-xl border px-4">
             {data.entries.map((entry) => (
               <li
-                key={entry.event_id}
+                key={`${entry.event_id}-${entry.status}`}
                 className="flex flex-wrap items-center justify-between gap-3 py-4"
               >
                 <div className="min-w-0">

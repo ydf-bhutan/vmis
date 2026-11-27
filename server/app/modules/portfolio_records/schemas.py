@@ -157,6 +157,7 @@ class ApprovedRecord(Input):
     kind: RecordKind
     title: str
     category_name: str | None = None
+    description: str | None = None
     issuer: str | None = None
     achieved_on: date | None = None
     is_verified: bool = True

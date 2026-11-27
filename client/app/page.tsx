@@ -7,6 +7,7 @@ import { GetInvolvedSection } from "@/features/landing/components/get-involved-s
 import { HeroSection } from "@/features/landing/components/hero-section"
 import { ProgrammesSection } from "@/features/landing/components/programmes-section"
 import { ScrollingTestimonialsSection } from "@/features/landing/components/scrolling-testimonials-section"
+import { UpcomingEventsSection } from "@/features/landing/components/upcoming-events-section"
 import { YdfSection } from "@/features/landing/components/ydf-section"
 
 export default function Page() {
@@ -14,6 +15,7 @@ export default function Page() {
     <>
       <main>
         <HeroSection />
+        <UpcomingEventsSection />
         <BhutanMap />
         <AboutYviaSection />
         <ProgrammesSection />

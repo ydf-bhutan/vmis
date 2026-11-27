@@ -202,4 +202,35 @@ describe("skills and achievement verification settings", () => {
     expect(screen.getByText(/Not reviewed/)).toBeVisible()
     expect(screen.queryByLabelText("Verified")).not.toBeInTheDocument()
   })
+
+  it("shows the saved achievement details in the profile", () => {
+    renderWithProviders(
+      <ProfileRecords
+        records={[
+          {
+            id: "achievement",
+            kind: "ACHIEVEMENT",
+            title: "Youth leadership award",
+            issuer: "Test Academy",
+            category_name: "Leadership",
+            achieved_on: "2025-01-12",
+            description: "Completed assessed training",
+            is_verified: true,
+          },
+        ]}
+      />
+    )
+    expect(
+      screen.getByRole("heading", { name: "Youth leadership award" })
+    ).toBeVisible()
+    for (const detail of [
+      "Verified",
+      "Leadership",
+      "Test Academy",
+      "12 Jan 2025",
+      "Completed assessed training",
+    ]) {
+      expect(screen.getByText(detail)).toBeVisible()
+    }
+  })
 })

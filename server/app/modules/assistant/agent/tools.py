@@ -17,7 +17,7 @@ from app.modules.assistant.guidance import embeddings, search
 from app.modules.assistant.schemas import ProposedName
 from app.modules.assistant.services import observability, user_tools
 from app.modules.assistant.services.evidence import Evidence
-from app.modules.permissions.services.authorization import has_permission
+from app.modules.permissions.repositories import get_user_permission_codes
 
 
 def create_user_tools(
@@ -109,11 +109,7 @@ def create_user_tools(
                 actor = await user_tools.actor_with_permissions(
                     db, credentials, settings
                 )
-                permissions = {
-                    permission
-                    for permission in search.PERMISSIONS
-                    if await has_permission(db, actor.id, permission)
-                }
+                permissions = await get_user_permission_codes(db, actor.id)
             with observability.retrieval(
                 query,
                 semantic_requested=client is not None,
@@ -142,11 +138,7 @@ def create_user_tools(
                     actor = await user_tools.actor_with_permissions(
                         db, credentials, settings
                     )
-                    current_permissions = {
-                        permission
-                        for permission in search.PERMISSIONS
-                        if await has_permission(db, actor.id, permission)
-                    }
+                    current_permissions = await get_user_permission_codes(db, actor.id)
                 allowed_ids = {
                     guide.id
                     for guide in search.GUIDES

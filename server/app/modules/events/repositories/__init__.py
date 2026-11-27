@@ -11,6 +11,7 @@ from app.db.models import register_models
 
 register_models()
 
+from app.modules.coordinators.services.scope import area_scope, organization_scope
 from app.modules.event_types.models.event_type import EventType
 from app.modules.events.models import (
     Event,
@@ -32,9 +33,44 @@ from app.modules.events.models import (
     EventSessionAttendance,
 )
 from app.modules.events.schemas import EventSummary
+from app.modules.service_hours.models import CoordinatorServiceContribution
 from app.modules.users.models import GenderCode, User, UserProfile
 from app.shared import PaginationParams, paginate_statement
 from app.shared.responses import paginate_mappings
+
+
+def co_managed_event(actor_id: uuid.UUID):
+    return (
+        select(CoordinatorServiceContribution.id)
+        .where(
+            CoordinatorServiceContribution.event_id == Event.id,
+            CoordinatorServiceContribution.user_id == actor_id,
+            CoordinatorServiceContribution.manages_event.is_(True),
+            or_(
+                organization_scope(actor_id).exists(),
+                area_scope(actor_id).exists(),
+            ),
+        )
+        .correlate(Event)
+        .exists()
+    )
+
+
+def managed_event(actor_id: uuid.UUID):
+    return or_(Event.created_by_user_id == actor_id, co_managed_event(actor_id))
+
+
+async def co_managed_event_ids(
+    db: AsyncSession, actor_id: uuid.UUID, event_ids: list[uuid.UUID]
+) -> set[uuid.UUID]:
+    if not event_ids:
+        return set()
+    return set(
+        await db.scalars(
+            select(Event.id).where(Event.id.in_(event_ids), co_managed_event(actor_id))
+        )
+    )
+
 
 EVENT_LOAD = (
     selectinload(Event.event_type),
@@ -55,7 +91,7 @@ EVENT_LOAD = (
 async def get_event(db: AsyncSession, event_id: uuid.UUID, *, lock: bool = False):
     query = select(Event).where(Event.id == event_id).options(*EVENT_LOAD)
     if lock:
-        query = query.with_for_update()
+        query = query.with_for_update().execution_options(populate_existing=True)
     return await db.scalar(query)
 
 
@@ -85,7 +121,7 @@ async def list_event_reports(
         .options(selectinload(EventReport.event).selectinload(Event.event_type))
     )
     if not is_admin:
-        query = query.where(Event.created_by_user_id == actor_id)
+        query = query.where(managed_event(actor_id))
     else:
         query = query.outerjoin(
             User, User.id == EventReport.submitted_by_user_id
@@ -346,6 +382,10 @@ async def list_my_feedback_events(
             EventRegistration.attendance_review_required.is_(False),
             Event.cancelled_at.is_(None),
             or_(
+                EventRegistration.attendance_review_resolved.is_(True),
+                (~Event.sessions.any()) & EventRegistration.check_out_at.is_not(None),
+            ),
+            or_(
                 Event.status.in_(("COMPLETED", "ARCHIVED")),
                 (Event.status == "OPEN") & (Event.end_at <= datetime.now(UTC)),
             ),
@@ -380,7 +420,7 @@ async def list_my_participation(
         .options(
             selectinload(EventRegistration.event).selectinload(Event.event_type),
             selectinload(EventRegistration.event).selectinload(Event.banner_image_file),
-            selectinload(EventRegistration.event).selectinload(Event.registrations),
+            selectinload(EventRegistration.event).selectinload(Event.sessions),
         )
     )
     event_finished = or_(
@@ -424,7 +464,6 @@ async def my_participation_summary(
         .join(Event, Event.id == EventRegistration.event_id)
         .where(
             *registration_scope,
-            Event.start_at > now,
             Event.end_at > now,
             Event.status.not_in(("COMPLETED", "ARCHIVED")),
         )
@@ -465,6 +504,7 @@ async def my_participation_summary(
                 and_(
                     EventRegistration.check_in_at.is_not(None),
                     EventRegistration.check_out_at.is_(None),
+                    EventRegistration.attendance_review_resolved.is_(False),
                 ),
             ),
         )
@@ -514,7 +554,7 @@ async def list_events(
     )
     conditions = []
     if not is_admin:
-        own_events = Event.created_by_user_id == actor_id
+        own_events = managed_event(actor_id)
         conditions.append(
             or_(
                 own_events,
@@ -623,11 +663,9 @@ async def list_calendar_events(
     )
     if not is_admin:
         query = query.where(
-            or_(
-                Event.created_by_user_id == actor_id, Event.status == "PENDING_APPROVAL"
-            )
+            or_(managed_event(actor_id), Event.status == "PENDING_APPROVAL")
             if can_review
-            else Event.created_by_user_id == actor_id
+            else managed_event(actor_id)
         )
     return list(await db.scalars(query))
 
@@ -667,7 +705,7 @@ async def summary(
     cancelled = func.count(Event.id).filter(Event.status == "CANCELLED")
     statement = select(total, opened, full, awaiting, completed, cancelled)
     if not is_admin:
-        statement = statement.where(Event.created_by_user_id == actor_id)
+        statement = statement.where(managed_event(actor_id))
     values = (await db.execute(statement)).one()
     attendance_query = (
         select(func.count(EventRegistration.id))
@@ -680,7 +718,7 @@ async def summary(
         )
     )
     if not is_admin:
-        attendance_query = attendance_query.where(Event.created_by_user_id == actor_id)
+        attendance_query = attendance_query.where(managed_event(actor_id))
     attendance_to_review = await db.scalar(attendance_query)
     return EventSummary(
         total=values[0],
@@ -830,6 +868,38 @@ async def event_report_participant_counts(
     }
 
 
+async def public_upcoming_events(
+    db: AsyncSession, pagination: PaginationParams, *, now: datetime
+):
+    query = (
+        select(
+            Event.id,
+            Event.title,
+            EventType.name.label("event_type_name"),
+            Event.start_at,
+            Event.end_at,
+            Event.timezone_name,
+            Event.participation_format,
+            Event.registration_closes_at,
+        )
+        .join(EventType)
+        .where(
+            Event.visibility_scope == "ALL_VOLUNTEERS",
+            Event.status == "OPEN",
+            Event.published_at.is_not(None),
+            Event.published_at <= now,
+            Event.cancelled_at.is_(None),
+            Event.archived_at.is_(None),
+            Event.completed_at.is_(None),
+            Event.start_at > now,
+            Event.end_at > now,
+            Event.registration_closes_at >= now,
+        )
+        .order_by(Event.start_at, Event.id)
+    )
+    return await paginate_mappings(db, query, pagination)
+
+
 async def volunteer_opportunities(
     db: AsyncSession,
     pagination: PaginationParams,
@@ -864,7 +934,7 @@ async def volunteer_opportunities(
             Event.status == "OPEN",
             Event.published_at.is_not(None),
             Event.cancelled_at.is_(None),
-            Event.start_at > now,
+            Event.end_at > now,
             or_(
                 Event.registration_closes_at >= now,
                 Event.registrations.any(

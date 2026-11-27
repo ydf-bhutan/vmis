@@ -86,7 +86,7 @@ export type AchievementCategory = {
 export type ApprovedRecord = Pick<
   EvidenceRecord,
   "id" | "kind" | "title" | "category_name" | "issuer" | "achieved_on"
-> & { is_verified?: boolean }
+> & { is_verified?: boolean; description?: EvidenceRecord["description"] }
 export type CategoryInput = Omit<AchievementCategory, "id" | "used">
 export type Submission = Pick<
   EvidenceRecord,

@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, type ReactNode } from "react"
+import { Fragment, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,7 @@ import {
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
+  BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import {
@@ -26,9 +27,11 @@ import { routeMatches } from "../lib/navigation"
 export function CatalogNavigation({
   children,
   nestedContext,
+  parentCrumbs = [],
 }: {
   children?: ReactNode
   nestedContext?: string
+  parentCrumbs?: { href: string; label: string }[]
 }) {
   const pathname = usePathname().replace(/\/+$/, "") || "/"
   const router = useRouter()
@@ -63,13 +66,7 @@ export function CatalogNavigation({
   const groupLabel = catalogCurrent
     ? "Categories & Frameworks"
     : matchingGroup!.group.label
-  const pageContext = pathname.endsWith("/new")
-    ? "Add"
-    : pathname.endsWith("/edit")
-      ? "Edit"
-      : pathname !== current.href
-        ? nestedContext
-        : undefined
+  const pageContext = pathname !== current.href ? nestedContext : undefined
 
   return (
     <Breadcrumb
@@ -90,99 +87,123 @@ export function CatalogNavigation({
           )}
         </BreadcrumbItem>
         <BreadcrumbSeparator className="hidden shrink-0 lg:block" />
-        <BreadcrumbItem className="min-w-0 flex-1 gap-2 sm:flex-initial">
-          <Combobox
-            key={pathname}
-            items={items}
-            value={current}
-            inputValue={search}
-            onInputValueChange={setSearch}
-            onOpenChange={(open) => {
-              if (open) setSearch("")
-            }}
-            autoHighlight
-            itemToStringLabel={(item) => item.label}
-            itemToStringValue={(item) => item.href}
-            filter={(item, query) =>
-              [item.label, item.group, ...(item.aliases ?? [])]
-                .join(" ")
-                .toLocaleLowerCase()
-                .includes(query.trim().toLocaleLowerCase())
-            }
-            onValueChange={(item) => {
-              if (item && item.href !== current.href) router.push(item.href)
-            }}
-          >
-            <ComboboxTrigger
-              ref={triggerRef}
-              aria-label={`Switch ${catalogCurrent ? "catalog" : groupLabel}, current: ${current.label}`}
-              aria-current={pageContext ? undefined : "page"}
-              render={
-                <Button
-                  variant="outline"
-                  className="w-full min-w-0 justify-between gap-2 bg-card px-2 sm:w-52 sm:px-3"
-                />
-              }
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <current.icon
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-primary-text"
-                />
-                <span className="truncate">{current.label}</span>
-              </span>
-            </ComboboxTrigger>
-            <ComboboxContent
-              initialFocus={searchRef}
-              finalFocus={triggerRef}
-              className="flex max-h-[min(26rem,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col"
-            >
-              <ComboboxInput
-                ref={searchRef}
-                showTrigger={false}
-                aria-label={
-                  catalogCurrent ? "Search catalogs" : `Search ${groupLabel}`
-                }
-                placeholder={
-                  catalogCurrent ? "Search catalogs…" : `Search ${groupLabel}…`
-                }
-                autoComplete="off"
-              />
-              <ComboboxEmpty>No matching pages.</ComboboxEmpty>
-              <ComboboxList
-                className="max-h-none min-h-0 flex-1"
-                data-lenis-prevent
-              >
-                {(item) => (
-                  <ComboboxItem
-                    key={item.href}
-                    value={item}
-                    className="gap-3 px-2 py-2"
+        {pageContext ? (
+          <>
+            {[
+              { href: current.href, label: current.label },
+              ...parentCrumbs,
+            ].map(({ href, label }) => (
+              <Fragment key={href}>
+                <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbLink
+                    render={<Link href={href} />}
+                    className="truncate rounded-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    title={label}
                   >
-                    <item.icon
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-muted-foreground"
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-sm">{item.label}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {item.group}
-                      </span>
-                    </span>
-                  </ComboboxItem>
-                )}
-              </ComboboxList>
-            </ComboboxContent>
-          </Combobox>
-          {pageContext && (
-            <span
-              aria-current="page"
-              className="sr-only shrink-0 text-xs text-muted-foreground sm:not-sr-only"
+                    {label}
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator className="shrink-0" />
+              </Fragment>
+            ))}
+            <BreadcrumbItem className="min-w-0">
+              <BreadcrumbPage
+                className="truncate font-medium"
+                title={pageContext}
+              >
+                {pageContext}
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </>
+        ) : (
+          <BreadcrumbItem className="min-w-0 flex-1 sm:flex-initial">
+            <Combobox
+              key={pathname}
+              items={items}
+              value={current}
+              inputValue={search}
+              onInputValueChange={setSearch}
+              onOpenChange={(open) => {
+                if (open) setSearch("")
+              }}
+              autoHighlight
+              itemToStringLabel={(item) => item.label}
+              itemToStringValue={(item) => item.href}
+              filter={(item, query) =>
+                [item.label, item.group, ...(item.aliases ?? [])]
+                  .join(" ")
+                  .toLocaleLowerCase()
+                  .includes(query.trim().toLocaleLowerCase())
+              }
+              onValueChange={(item) => {
+                if (item && item.href !== current.href) router.push(item.href)
+              }}
             >
-              {pageContext}
-            </span>
-          )}
-        </BreadcrumbItem>
+              <ComboboxTrigger
+                ref={triggerRef}
+                aria-label={`Switch ${catalogCurrent ? "catalog" : groupLabel}, current: ${current.label}`}
+                aria-current="page"
+                render={
+                  <Button
+                    variant="outline"
+                    className="w-full min-w-0 justify-between gap-2 bg-card px-2 sm:w-52 sm:px-3"
+                  />
+                }
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <current.icon
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-primary-text"
+                  />
+                  <span className="truncate">{current.label}</span>
+                </span>
+              </ComboboxTrigger>
+              <ComboboxContent
+                initialFocus={searchRef}
+                finalFocus={triggerRef}
+                className="flex max-h-[min(26rem,var(--available-height))] w-80 max-w-[calc(100vw-2rem)] flex-col"
+              >
+                <ComboboxInput
+                  ref={searchRef}
+                  showTrigger={false}
+                  aria-label={
+                    catalogCurrent ? "Search catalogs" : `Search ${groupLabel}`
+                  }
+                  placeholder={
+                    catalogCurrent
+                      ? "Search catalogs…"
+                      : `Search ${groupLabel}…`
+                  }
+                  autoComplete="off"
+                />
+                <ComboboxEmpty>No matching pages.</ComboboxEmpty>
+                <ComboboxList
+                  className="max-h-none min-h-0 flex-1"
+                  data-lenis-prevent
+                >
+                  {(item) => (
+                    <ComboboxItem
+                      key={item.href}
+                      value={item}
+                      className="gap-3 px-2 py-2"
+                    >
+                      <item.icon
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-muted-foreground"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm">{item.label}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {item.group}
+                        </span>
+                      </span>
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          </BreadcrumbItem>
+        )}
       </BreadcrumbList>
     </Breadcrumb>
   )

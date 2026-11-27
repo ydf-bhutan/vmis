@@ -309,12 +309,10 @@ class EventDraftInput(BaseModel):
                 )
         if (
             self.registration_closes_at
-            and self.start_at
-            and self.registration_closes_at > self.start_at
+            and self.end_at
+            and self.registration_closes_at > self.end_at
         ):
-            raise ValueError(
-                "Registration deadline must be on or before the event start"
-            )
+            raise ValueError("Registration deadline cannot be after the event ends")
         if (
             self.min_age is not None
             and self.max_age is not None
@@ -346,6 +344,10 @@ class EventDraftInput(BaseModel):
         if len(question_ids) != len(set(question_ids)):
             raise ValueError("Feedback question IDs must be unique")
         return self
+
+
+class EventDraftCreateInput(EventDraftInput):
+    draft_id: uuid.UUID | None = None
 
 
 class EventReviewInput(BaseModel):
@@ -420,7 +422,20 @@ class EventFileRead(BaseModel):
     size_bytes: int | None
 
 
+class PublicEventSummary(BaseModel):
+    id: uuid.UUID
+    title: str
+    event_type_name: str
+    start_at: datetime
+    end_at: datetime
+    timezone_name: str
+    participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"]
+    registration_closes_at: datetime
+
+
 class EventRead(BaseModel):
+    can_co_manage: bool = False
+    has_protected_history: bool | None = None
     id: uuid.UUID
     title: str
     description: str | None
@@ -769,6 +784,7 @@ class EventVolunteerDetailRead(EventRead):
     current_user_audience_matches: bool
     current_user_attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"] | None
     current_user_attendance_review_required: bool
+    current_user_has_certificate: bool = False
     current_user_withdrawn_at: datetime | None
     current_user_withdrawal_reason: str | None
     current_user_feedback: EventFeedbackRead | None

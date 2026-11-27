@@ -14,7 +14,6 @@ import {
 import { DescriptionEditor } from "@/components/description-editor"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Textarea } from "@/components/ui/textarea"
 import { countWords, richTextToPlainText } from "@/lib/description"
 import { EVENT_VENUE_WORD_LIMIT } from "@/features/events/lib/event-rich-text-limits"
 import { localDateTimeToIso } from "@/features/events/lib/event-time"
@@ -650,12 +649,18 @@ export function EventFormScheduleStep({
         <Label htmlFor="event-format">Participation format</Label>
         <Select
           value={values.participationFormat}
-          onValueChange={(value) =>
+          onValueChange={(value) => {
+            if (value === "HYBRID" && values.participationFormat !== "HYBRID") {
+              update(
+                "meetingLink",
+                `${values.venueName}<p>${values.meetingLink}</p>`
+              )
+            }
             update(
               "participationFormat",
               (value ?? "IN_PERSON") as FormValues["participationFormat"]
             )
-          }
+          }}
           items={[
             { value: "IN_PERSON", label: "In person" },
             { value: "VIRTUAL", label: "Virtual" },
@@ -672,7 +677,7 @@ export function EventFormScheduleStep({
           </SelectContent>
         </Select>
       </div>
-      {values.participationFormat !== "VIRTUAL" && (
+      {values.participationFormat === "IN_PERSON" && (
         <>
           <div className="space-y-2 sm:col-span-2">
             <Label id="venue-label" htmlFor="venue">
@@ -707,43 +712,34 @@ export function EventFormScheduleStep({
       {values.participationFormat !== "IN_PERSON" && (
         <>
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="event-meeting-link">
-              Meeting invitation or link{" "}
+            <Label id="event-meeting-link-label" htmlFor="event-meeting-link">
+              {values.participationFormat === "HYBRID"
+                ? "Venue and meeting link"
+                : "Meeting invitation or link"}{" "}
               <span className="text-destructive" aria-hidden="true">
                 *
               </span>
             </Label>
-            <Textarea
+            <DescriptionEditor
               id="event-meeting-link"
-              className="min-h-28 bg-card"
-              value={values.meetingLink}
-              onChange={(event) => {
-                const value = event.target.value
-                const details = getMeetingLinkDetails(value)
-                update("meetingLink", details?.url ?? value)
-              }}
-              onPaste={(event) => {
-                const pasted = event.clipboardData.getData("text/plain")
-                const details = getMeetingLinkDetails(pasted)
-                if (details && details.url !== pasted.trim()) {
-                  event.preventDefault()
-                  update("meetingLink", details.url)
-                }
-              }}
-              placeholder="Paste the meeting link or the full invitation message"
-              aria-invalid={Boolean(fieldErrors.meetingLink)}
-              aria-describedby={
-                fieldErrors.meetingLink
-                  ? "event-meeting-link-error"
-                  : "event-meeting-link-help"
+              labelId="event-meeting-link-label"
+              errorId="event-meeting-link-error"
+              initialHtml={values.meetingLink}
+              onChange={(html) => update("meetingLink", html)}
+              invalid={Boolean(fieldErrors.meetingLink || fieldErrors.location)}
+              placeholder={
+                values.participationFormat === "HYBRID"
+                  ? "Enter the venue and meeting link"
+                  : "Paste the meeting link or the full invitation message"
               }
             />
             <p
               id="event-meeting-link-help"
               className="text-xs text-muted-foreground"
             >
-              Paste the message copied from Google Meet, Zoom, or another
-              platform. VMIS will find the link and identify the platform.
+              {values.participationFormat === "HYBRID"
+                ? "The venue is visible to volunteers. The meeting link is available to registered volunteers."
+                : "VMIS saves the meeting link and identifies the platform."}
             </p>
             {meetingPreview && (
               <div className="overflow-hidden rounded-lg border bg-card">
@@ -778,6 +774,12 @@ export function EventFormScheduleStep({
                 {fieldErrors.meetingLink}
               </FieldError>
             )}
+            {values.participationFormat === "HYBRID" &&
+              fieldErrors.location && (
+                <FieldError id="event-location-error">
+                  {fieldErrors.location}
+                </FieldError>
+              )}
           </div>
         </>
       )}

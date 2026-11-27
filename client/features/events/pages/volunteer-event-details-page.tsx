@@ -79,7 +79,10 @@ import {
   submitEventFeedback,
   type EventAttendanceScanResult,
 } from "@/features/events/api/events-api"
-import { useVolunteerEventDetail } from "@/features/events/hooks/use-events"
+import {
+  invalidateEventParticipation,
+  useVolunteerEventDetail,
+} from "@/features/events/hooks/use-events"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { validateDownloadUrl } from "@/features/management/lib/workflow"
 import type { EventCatalogItem } from "@/features/events/api/events-api"
@@ -293,10 +296,7 @@ function VolunteerEventDetailsContent({
           : "You’re checked out. Your attendance has been recorded."
       )
       window.history.replaceState(null, "", window.location.pathname)
-      await queryClient.invalidateQueries({
-        queryKey: ["events", "attendance-status", eventId],
-      })
-      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+      await invalidateEventParticipation(queryClient, eventId)
     },
     onError: (error: Error) => setAttendanceActionError(error.message),
   })
@@ -356,7 +356,7 @@ function VolunteerEventDetailsContent({
   const canGetCertificate =
     event.certificate_release_enabled &&
     registered &&
-    participated &&
+    (participated || event.current_user_has_certificate) &&
     completed &&
     event.cancelled_at === null
   const canViewFeedback =
@@ -390,7 +390,7 @@ function VolunteerEventDetailsContent({
       event.registration_closes_at &&
       new Date(event.registration_closes_at) >= new Date()
     ) &&
-    Boolean(event.start_at && new Date(event.start_at) > new Date())
+    Boolean(event.end_at && new Date(event.end_at) > new Date())
   const canWithdraw =
     access.can("registrations.cancel") &&
     registered &&

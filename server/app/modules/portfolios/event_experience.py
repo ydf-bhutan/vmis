@@ -13,6 +13,7 @@ from app.modules.events.models import Event, EventRegistration
 from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.service_hours.contributions import (
     contribution_windows,
+    creator_credit_windows,
     duration,
     merge_windows,
 )
@@ -90,6 +91,11 @@ async def list_experience(
             statement.offset(pagination.offset).limit(pagination.page_size)
         )
     ).all()
+    creator_windows = (
+        await creator_credit_windows(db, user_id, [row[1].id for row in rows])
+        if kind == "coordinated"
+        else {}
+    )
     items = []
     for row in rows:
         record, event = row[0], row[1]
@@ -112,6 +118,9 @@ async def list_experience(
                 )
             )
         else:
+            credited_windows = creator_windows.get(event.id, [])
+            if record and record.status == "VERIFIED":
+                credited_windows = credited_windows + contribution_windows(record)
             items.append(
                 EventExperience(
                     event_id=event.id,
@@ -119,10 +128,12 @@ async def list_experience(
                     start_at=event.start_at,
                     timezone_name=event.timezone_name,
                     event_status=event.status,
-                    contribution_status=record.status if record else None,
+                    contribution_status=record.status
+                    if record
+                    else ("VERIFIED" if credited_windows else None),
                     event_creator=event.created_by_user_id == user_id,
-                    verified_hours=duration(merge_windows(contribution_windows(record)))
-                    if record and record.status == "VERIFIED"
+                    verified_hours=duration(merge_windows(credited_windows))
+                    if credited_windows
                     else None,
                 )
             )

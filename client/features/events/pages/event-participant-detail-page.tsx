@@ -45,16 +45,15 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  eventKeys,
-  updateParticipantAttendance,
-} from "@/features/events/api/events-api"
+import { updateParticipantAttendance } from "@/features/events/api/events-api"
 import {
   useEvent,
   useEventParticipant,
+  invalidateEventParticipation,
 } from "@/features/events/hooks/use-events"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { userInitials } from "@/features/users/lib/user-identity"
 import {
   getParticipantServiceHours,
@@ -189,6 +188,7 @@ function ParticipantDetailContent({
   const participantQuery = useEventParticipant(eventId, registrationId)
   const queryClient = useQueryClient()
   const access = usePermissions()
+  const currentUser = useCurrentUser()
   const participant = participantQuery.data
   const event = eventQuery.data
   const serviceHoursQuery = useQuery({
@@ -199,24 +199,23 @@ function ParticipantDetailContent({
       eventId && registrationId && access.can("registrations.read")
     ),
   })
-  const canRecord = access.can("checkins.record")
+  const canManageEvent = Boolean(
+    event &&
+    (event.can_co_manage ||
+      currentUser.data?.id === event.created_by_user_id ||
+      access.can("events.manage_all"))
+  )
+  const canRecord = canManageEvent && access.can("checkins.record")
   const eventAllowsAttendance =
-    event?.status === "OPEN" || event?.status === "FULL"
-  const canResolveReview =
-    event?.status === "COMPLETED" &&
-    Boolean(participant?.attendance_review_required)
-  const canVerifyHours = access.can("hours.verify")
+    (event?.status === "OPEN" || event?.status === "FULL") &&
+    currentTime !== null &&
+    Boolean(event.start_at && Date.parse(event.start_at) <= currentTime)
+  const canCorrectAttendance = event?.status === "COMPLETED"
+  const canVerifyHours = canManageEvent && access.can("hours.verify")
   const serviceHourRecord = serviceHoursQuery.data
   const eventHasEnded =
     event?.status === "COMPLETED" || event?.status === "ARCHIVED"
-  const refreshHours = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: serviceHourKeys.participant(eventId, registrationId),
-      }),
-      queryClient.invalidateQueries({ queryKey: ["service-hours", "my"] }),
-    ])
-  }
+  const refreshHours = () => invalidateEventParticipation(queryClient, eventId)
   const serviceHoursReviewMutation = useMutation({
     mutationFn: ({
       decision,
@@ -259,13 +258,7 @@ function ParticipantDetailContent({
       ),
     onSuccess: async (_updated, action) => {
       setPendingReviewAction(null)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: eventKeys.all }),
-        queryClient.invalidateQueries({
-          queryKey: serviceHourKeys.participant(eventId, registrationId),
-        }),
-        queryClient.invalidateQueries({ queryKey: ["service-hours", "my"] }),
-      ])
+      await refreshHours()
       const actionLabel = typeof action === "string" ? action : action.action
       toast.success(
         actionLabel === "CHECK_IN"
@@ -594,7 +587,7 @@ function ParticipantDetailContent({
                   {event.sessions.length === 0 &&
                     canRecord &&
                     participant.status === "REGISTERED" &&
-                    (eventAllowsAttendance || canResolveReview) && (
+                    (eventAllowsAttendance || canCorrectAttendance) && (
                       <Select
                         items={[
                           ...(participant.attendance_review_required
@@ -664,7 +657,7 @@ function ParticipantDetailContent({
                               ? "Confirm present"
                               : "Present"}
                           </SelectItem>
-                          <SelectItem value="ABSENT">
+                          <SelectItem value="ABSENT" disabled={!eventHasEnded}>
                             {participant.attendance_review_required
                               ? "Confirm absent"
                               : "Absent"}
@@ -941,7 +934,12 @@ function ParticipantDetailContent({
                                                 <SelectValue />
                                               </SelectTrigger>
                                               <SelectContent>
-                                                <SelectItem value="NOT_MARKED">
+                                                <SelectItem
+                                                  value="NOT_MARKED"
+                                                  disabled={
+                                                    !eventAllowsAttendance
+                                                  }
+                                                >
                                                   Not marked
                                                 </SelectItem>
                                                 <SelectItem value="PRESENT">
@@ -981,6 +979,8 @@ function ParticipantDetailContent({
                         variant="outline"
                         disabled={
                           attendanceMutation.isPending ||
+                          participant.attendance_review_required ||
+                          serviceHourRecord?.status === "VERIFIED" ||
                           Boolean(participant.check_in_at)
                         }
                         onClick={() => attendanceMutation.mutate("CHECK_IN")}
@@ -994,6 +994,8 @@ function ParticipantDetailContent({
                         variant="outline"
                         disabled={
                           attendanceMutation.isPending ||
+                          participant.attendance_review_required ||
+                          serviceHourRecord?.status === "VERIFIED" ||
                           !participant.check_in_at ||
                           Boolean(participant.check_out_at)
                         }
@@ -1019,7 +1021,7 @@ function ParticipantDetailContent({
                   </p>
                 )}
                 {!eventAllowsAttendance &&
-                  !canResolveReview &&
+                  !canCorrectAttendance &&
                   participant.status === "REGISTERED" && (
                     <p className="border-t pt-4 text-sm text-muted-foreground">
                       Attendance changes are closed for this event.

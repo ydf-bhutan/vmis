@@ -50,12 +50,7 @@ export function EventFormRequirementsStep({
     <div className="space-y-5">
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="event-capacity">
-            Number of volunteers needed{" "}
-            <span className="text-destructive" aria-hidden="true">
-              *
-            </span>
-          </Label>
+          <Label htmlFor="event-capacity">Number of volunteers needed</Label>
           <Input
             id="event-capacity"
             aria-invalid={Boolean(fieldErrors.capacity)}
@@ -65,9 +60,12 @@ export function EventFormRequirementsStep({
             type="number"
             min={1}
             max={50000}
-            value={values.capacity}
-            onChange={(event) => update("capacity", event.target.value)}
-            placeholder="Enter volunteer capacity"
+            disabled={values.capacity === ""}
+            value={values.capacity === "0" ? "" : values.capacity}
+            onChange={(event) => update("capacity", event.target.value || "0")}
+            placeholder={
+              values.capacity === "" ? "Unlimited" : "Enter volunteer capacity"
+            }
             className="bg-card"
           />
           {fieldErrors.capacity && (
@@ -75,6 +73,21 @@ export function EventFormRequirementsStep({
               {fieldErrors.capacity}
             </FieldError>
           )}
+          <div className="flex items-center gap-2 pt-1">
+            <Switch
+              id="event-capacity-limit"
+              checked={values.capacity === ""}
+              onCheckedChange={(checked) =>
+                update("capacity", checked ? "" : "0")
+              }
+            />
+            <Label
+              htmlFor="event-capacity-limit"
+              className="text-sm font-normal text-muted-foreground"
+            >
+              Unlimited volunteers
+            </Label>
+          </div>
         </div>
         <div className="space-y-2">
           <Label htmlFor="registration-deadline">
@@ -111,8 +124,8 @@ export function EventFormRequirementsStep({
             }
             disabled={(date) =>
               Boolean(
-                values.startAt &&
-                localDatePart(values.startAt) < localDateString(date)
+                values.endAt &&
+                localDateString(date) > localDatePart(values.endAt)
               )
             }
             aria-invalid={Boolean(fieldErrors.registrationClosesAt)}
@@ -129,7 +142,7 @@ export function EventFormRequirementsStep({
           )}
         </div>
       </div>
-      <div className="space-y-4 rounded-lg border px-4 py-3">
+      <div className="space-y-4 rounded-lg border bg-card px-4 py-3">
         <div className="flex items-center justify-between">
           <div className="space-y-0.5">
             <Label htmlFor="age-eligibility">Age eligibility</Label>
@@ -233,7 +246,7 @@ export function EventFormRequirementsStep({
           </SelectContent>
         </Select>
       </div>
-      <div className="space-y-4 rounded-lg border px-4 py-3">
+      <div className="space-y-4 rounded-lg border bg-card px-4 py-3">
         <div className="flex items-center justify-between">
           <div className="space-y-0.5">
             <Label htmlFor="allowance">Volunteer allowance</Label>

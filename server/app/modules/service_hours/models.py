@@ -3,6 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -142,6 +143,7 @@ class CoordinatorServiceContribution(IdentityTimestamps, Base):
         ForeignKey("users.id", ondelete="RESTRICT")
     )
     status: Mapped[str] = mapped_column(String(20), server_default="ASSIGNED")
+    manages_event: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     intervals: Mapped[list[dict[str, str]]] = mapped_column(
         JSONB, server_default=text("'[]'::jsonb")
     )

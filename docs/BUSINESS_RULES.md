@@ -185,7 +185,7 @@ Sources: [memberships](../server/app/modules/organizations/services/memberships.
 - [Location hierarchy](../server/app/modules/locations/services/location_service.py): configured types/rules with increasing levels; Bhutan DZONGKHAG→GEWOG→CHIWOG; guarded depth and bounded reads. Do not infer hierarchy from names.
 - [Catalog helpers](../server/app/shared/catalog_service.py): normalized uniqueness and FK deletion conflicts; use deactivate where referenced. Contracts differ between catalog families.
 - Qualification and organization-type deletion require dedicated `qualifications.delete` / `organizations.types.delete` permissions. Deletes lock the selected record and commit audit/outbox atomically; existing profile, proposal and organization references prevent deletion (409). Existing manage/update grants alone do not authorize deletion. See [delete API contracts](../server/docs/catalog-deletion.md).
-- [Recognition configuration](../server/app/modules/badge_rules/services/badge_rules.py): recipient/measurement compatibility, positive finite thresholds for hours/years, MANUAL/no threshold for achievements, timezone-aware effective/expiry order, private validated artwork. AUTOMATIC is metadata; no actual award engine exists.
+- [Recognition configuration](../server/app/modules/badge_rules/services/badge_rules.py): recipient/measurement compatibility, positive finite thresholds for hours/years, MANUAL/no threshold for achievements, timezone-aware effective/expiry order, private validated artwork. The service-hour ledger issues automatic volunteer-hour awards once the verified total meets an active rule.
 - Framework tags do not prove outcomes. SDG goal_number is internal identity metadata, not an enforced 1–17 collection or event relationship.
 
 ## Testimonial withdrawal and deletion
@@ -198,6 +198,6 @@ retain the record and its history. Deletion records an audit entry and is
 idempotent. These actions and moderation lock the same testimonial row. See the
 [testimonial workflow](../server/docs/testimonials.md).
 
-## Future rules are not current invariants
+## Event participation and recognition
 
-Event capacity/deadlines, schedule conflicts, QR attendance, hour approval, issued certificates and portfolio verification are planned requirements. There are no operational registered tables/routes for them. Obtain authoritative business decisions before implementing them; seeded permission names and Vimo examples are not a specification.
+The Events API describes the implemented rules for [registration, attendance, service credit and recognition](../server/docs/events-api.md#volunteer-registration-and-attendance).

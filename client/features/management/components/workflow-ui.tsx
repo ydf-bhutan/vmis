@@ -600,6 +600,7 @@ export function ReviewConfirmation({
   richText = false,
   withComment = true,
   destructive = false,
+  confirmDisabled = false,
   pending,
   onConfirm,
   onCancel,
@@ -615,6 +616,7 @@ export function ReviewConfirmation({
   richText?: boolean
   withComment?: boolean
   destructive?: boolean
+  confirmDisabled?: boolean
   pending: boolean
   onConfirm: (comment: string) => Promise<unknown>
   onCancel: () => void
@@ -629,7 +631,7 @@ export function ReviewConfirmation({
     errorId = useId(),
     lock = useRef(false)
   async function submit() {
-    if (pending || lock.current) return
+    if (confirmDisabled || pending || lock.current) return
     const rich = richText ? validateReviewReason(comment, reasonRequired) : null
     if (rich?.error) {
       setError(rich.error)
@@ -714,7 +716,7 @@ export function ReviewConfirmation({
             <Button
               className="w-full whitespace-normal sm:w-auto"
               variant={destructive ? "destructive" : "default"}
-              disabled={pending}
+              disabled={confirmDisabled || pending}
               onClick={() => void submit()}
             >
               {pending && <Loader2 className="size-4 animate-spin" />}

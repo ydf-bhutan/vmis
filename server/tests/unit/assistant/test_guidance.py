@@ -1,7 +1,9 @@
 import json
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -11,7 +13,59 @@ from pydantic import SecretStr
 from app.core.config import get_settings
 from app.modules.assistant.agent import tools
 from app.modules.assistant.guidance import embeddings, index, qdrant, search
-from app.modules.assistant.guidance.catalog import GUIDES
+from app.modules.assistant.guidance.catalog import GUIDES, ROUTES
+
+
+def test_guide_links_point_to_existing_pages():
+    app_dir = Path(__file__).resolve().parents[4] / "client" / "app"
+    assert len({guide.id for guide in GUIDES}) == len(GUIDES)
+    for guide in GUIDES:
+        route = urlsplit(ROUTES[guide.route_key])
+        assert not route.scheme and not route.netloc and route.path.startswith("/")
+        assert (app_dir / route.path.lstrip("/") / "page.tsx").is_file(), guide.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("query", "permissions", "expected"),
+    [
+        (
+            "submit feedback for an event I attended",
+            {"activities.read", "registrations.create"},
+            "participation.feedback",
+        ),
+        (
+            "mark or correct volunteer attendance",
+            {"events.read", "registrations.read", "checkins.record"},
+            "events.attendance",
+        ),
+        (
+            "verify volunteer consent documents",
+            {"volunteers.consents.read_scoped"},
+            "onboarding.consent_review",
+        ),
+        (
+            "prepare consolidated Dzongkhag report",
+            {"reports.read"},
+            "reports.consolidated",
+        ),
+    ],
+)
+async def test_keyword_search_finds_platform_workflows(query, permissions, expected):
+    found = await search.search_guides(None, get_settings(), query, permissions, None)
+    assert found[0]["id"] == expected
+
+
+@pytest.mark.asyncio
+async def test_keyword_search_omits_workflows_without_required_permissions():
+    found = await search.search_guides(
+        None,
+        get_settings(),
+        "mark or correct volunteer attendance",
+        {"events.read"},
+        None,
+    )
+    assert "events.attendance" not in {guide["id"] for guide in found}
 
 
 @pytest.mark.asyncio
@@ -127,7 +181,9 @@ async def test_guide_tool_rechecks_auth_and_falls_back_to_keyword_search(monkeyp
     )
     monkeypatch.setattr(tools, "get_session_factory", lambda: lambda: Session())
     monkeypatch.setattr(tools.user_tools, "actor_with_permissions", authenticate)
-    monkeypatch.setattr(tools, "has_permission", AsyncMock(return_value=False))
+    monkeypatch.setattr(
+        tools, "get_user_permission_codes", AsyncMock(return_value=set())
+    )
     monkeypatch.setattr(
         tools.embeddings,
         "embed",
@@ -160,6 +216,27 @@ async def test_failed_embedding_does_not_write_qdrant(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_index_publishes_all_guides_in_catalog_order(monkeypatch):
+    documents = [f"{guide.title}\n{guide.content}" for guide in GUIDES]
+    vectors = [[float(position + 1)] for position in range(len(documents))]
+    seen = []
+
+    async def embed_batch(_client, _settings, texts, *, query):
+        assert not query
+        assert len(texts) <= index.EMBED_BATCH_SIZE
+        start = len(seen)
+        seen.extend(texts)
+        return vectors[start : len(seen)]
+
+    monkeypatch.setattr(index, "embed", embed_batch)
+    upsert = AsyncMock()
+    monkeypatch.setattr(index.qdrant, "upsert", upsert)
+    assert await index.publish() == len(GUIDES)
+    assert seen == documents
+    assert upsert.await_args.args[2] == vectors
+
+
+@pytest.mark.asyncio
 async def test_revoked_permissions_are_rechecked_after_search(monkeypatch):
     class Session:
         async def __aenter__(self):
@@ -177,11 +254,13 @@ async def test_revoked_permissions_are_rechecked_after_search(monkeypatch):
         return actor
 
     async def permission(*_args):
-        return phase == 1
+        return (
+            {"profile.read", "profile.update", "files.upload"} if phase == 1 else set()
+        )
 
     monkeypatch.setattr(tools, "get_session_factory", lambda: lambda: Session())
     monkeypatch.setattr(tools.user_tools, "actor_with_permissions", authenticate)
-    monkeypatch.setattr(tools, "has_permission", permission)
+    monkeypatch.setattr(tools, "get_user_permission_codes", permission)
     monkeypatch.setattr(
         tools.search,
         "search_guides",

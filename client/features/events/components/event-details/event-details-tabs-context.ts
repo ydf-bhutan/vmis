@@ -9,16 +9,10 @@ import type {
 import type { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import type {
   useEventAttendanceQrs,
-  useEventCalendar,
   useEventFeedback,
   useEventFeedbackSummary,
   useEventReport,
 } from "@/features/events/hooks/use-events"
-
-export type CalendarView = "day" | "week" | "month" | "year"
-type CalendarEvent = NonNullable<
-  ReturnType<typeof useEventCalendar>["data"]
->[number]
 
 export type EventDetailsTabsContext = {
   event: EventRecord
@@ -85,32 +79,4 @@ export type EventDetailsTabsContext = {
   setFeedbackPage: Dispatch<SetStateAction<number>>
   feedbackFilters: EventFeedbackFilters
   setFeedbackFilters: Dispatch<SetStateAction<EventFeedbackFilters>>
-}
-
-export type EventCalendarContext = {
-  formatDate: (value: string | null, timeZone?: string) => string
-  eventStatusLabel: (status: EventStatus) => string
-  calendarView: CalendarView
-  setCalendarView: (view: CalendarView) => void
-  calendarDate: string
-  setCalendarDate: (date: string) => void
-  calendarMonth: Date
-  setCalendarMonth: (month: Date) => void
-  calendarSearch: string
-  setCalendarSearch: (search: string) => void
-  calendarStatus: string
-  setCalendarStatus: (status: string) => void
-  calendarQuery: ReturnType<typeof useEventCalendar>
-  dateKey: (date: Date) => string
-  monthGridDays: (month: Date) => Date[]
-  calendarDays: Date[]
-  selectedDate: Date
-  calendarWeekDays: Date[]
-  selectedCalendarEvents: CalendarEvent[]
-  eventsOnCalendarDate: (date: Date) => CalendarEvent[]
-  navigateCalendar: (amount: number) => void
-  selectCalendarDate: (date: Date) => void
-  canCreateEvent: boolean
-  createEvent: () => void
-  createEventOnDate: (date: Date) => void
 }

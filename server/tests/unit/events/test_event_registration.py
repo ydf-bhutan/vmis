@@ -21,7 +21,9 @@ def registration_context(monkeypatch):
         id=event_id,
         status="OPEN",
         published_at=now,
+        cancelled_at=None,
         start_at=now + timedelta(hours=2),
+        end_at=now + timedelta(hours=3),
         registration_closes_at=now + timedelta(hours=1),
         min_age=None,
         max_age=None,
@@ -52,7 +54,7 @@ def registration_context(monkeypatch):
     [
         ({"status": "DRAFT"}, 404),
         ({"published_at": None}, 404),
-        ({"start_at": datetime(2020, 1, 1, tzinfo=UTC)}, 409),
+        ({"end_at": datetime(2020, 1, 1, tzinfo=UTC)}, 409),
         ({"registration_closes_at": datetime(2020, 1, 1, tzinfo=UTC)}, 409),
     ],
 )
@@ -243,7 +245,11 @@ async def test_registered_volunteer_can_scan_check_in(monkeypatch):
         ),
     )
     registration = SimpleNamespace(
-        check_in_at=None, check_out_at=None, attendance_status="NOT_MARKED"
+        check_in_at=None,
+        check_out_at=None,
+        attendance_status="NOT_MARKED",
+        attendance_review_required=False,
+        attendance_review_resolved=False,
     )
     db = AsyncMock()
     db.scalar.return_value = registration
@@ -262,7 +268,7 @@ async def test_registered_volunteer_can_scan_check_in(monkeypatch):
 
     assert result.event_id == event_id
     assert result.action == "CHECK_IN"
-    assert result.attendance_status == "PRESENT"
+    assert result.attendance_status == "NOT_MARKED"
     assert result.check_in_at is not None
     assert registration.attendance_updated_by_user_id == user_id
     db.commit.assert_awaited_once()

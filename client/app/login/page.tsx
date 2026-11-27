@@ -9,7 +9,7 @@ import roundedHills from "@/assets/abstract-rounded-hills.webp"
 
 export default function LoginPage() {
   return (
-    <GuestGate>
+    <GuestGate followLoginReturn>
       <div className="relative isolate flex min-h-svh flex-col overflow-clip bg-background text-foreground">
         <Image
           src={roundedHills}

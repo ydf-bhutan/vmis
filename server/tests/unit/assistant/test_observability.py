@@ -155,7 +155,9 @@ async def test_guide_retrieval_is_nested_under_actual_agent_tool(monkeypatch):
         "actor_with_permissions",
         AsyncMock(return_value=SimpleNamespace(id=uuid.uuid4())),
     )
-    monkeypatch.setattr(tools, "has_permission", AsyncMock(return_value=False))
+    monkeypatch.setattr(
+        tools, "get_user_permission_codes", AsyncMock(return_value=set())
+    )
     monkeypatch.setattr(
         tools.embeddings, "embed", AsyncMock(return_value=[[1.0] * 768])
     )

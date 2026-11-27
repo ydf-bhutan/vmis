@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,22 +61,6 @@ async def _action(
     )
 
 
-async def submit_from_check_out(
-    db: AsyncSession,
-    registration: EventRegistration,
-    actor_id: uuid.UUID,
-) -> ServiceHourRecord:
-    event = await db.get(Event, registration.event_id)
-    if event is None:
-        raise HTTPException(404, "Event not found")
-    return await verify_attendance_hours(
-        db,
-        event,
-        registration,
-        actor_id,
-    )
-
-
 async def verify_attendance_hours(
     db: AsyncSession,
     event: Event,
@@ -130,15 +114,7 @@ async def verify_attendance_hours(
         record.review_note = note
     await _action(db, record, action="VERIFIED", actor_id=actor_id, note=note)
     await db.flush()
-    total = await db.scalar(
-        select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(
-            ServiceHourRecord.volunteer_user_id == registration.volunteer_user_id,
-            ServiceHourRecord.status == "VERIFIED",
-        )
-    )
-    await _award_automatic_hour_badges(
-        db, registration.volunteer_user_id, Decimal(total or 0), now
-    )
+    await _award_automatic_hour_badges(db, registration.volunteer_user_id, now)
     return record
 
 
@@ -180,12 +156,7 @@ async def sync_session_attendance_hours(
         record.review_note = note
         await _action(db, record, action="REJECTED", actor_id=actor_id, note=note)
         await db.flush()
-        await _award_automatic_hour_badges(
-            db,
-            registration.volunteer_user_id,
-            Decimal(0),
-            now,
-        )
+        await _lock_volunteer_credit(db, registration.volunteer_user_id)
         return record
     if event.service_hours is None or total_hours > event.service_hours:
         raise HTTPException(409, "Session credit exceeds the event's configured hours")
@@ -222,15 +193,7 @@ async def sync_session_attendance_hours(
         record.review_note = note
     await _action(db, record, action="VERIFIED", actor_id=actor_id, note=note)
     await db.flush()
-    total = await db.scalar(
-        select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(
-            ServiceHourRecord.volunteer_user_id == registration.volunteer_user_id,
-            ServiceHourRecord.status == "VERIFIED",
-        )
-    )
-    await _award_automatic_hour_badges(
-        db, registration.volunteer_user_id, Decimal(total or 0), now
-    )
+    await _award_automatic_hour_badges(db, registration.volunteer_user_id, now)
     return record
 
 
@@ -247,27 +210,23 @@ async def reconcile_attendance_change(
         .where(ServiceHourRecord.registration_id == registration.id)
         .with_for_update()
     )
-    if record is None:
+    if record is None or record.status == "REJECTED":
         return
     if record.status == "VERIFIED":
-        raise HTTPException(
-            409,
-            "Verified service hours cannot be changed after attendance is confirmed",
-        )
-    if record.status == "PENDING":
-        record.status = "REJECTED"
-        record.reviewed_by_user_id = actor_id
-        record.reviewed_at = datetime.now(UTC)
-        record.review_note = (
-            "Attendance was changed to " + action.lower().replace("_", " ") + "."
-        )
-        await _action(
-            db,
-            record,
-            action="REJECTED",
-            actor_id=actor_id,
-            note=record.review_note,
-        )
+        await _lock_volunteer_credit(db, registration.volunteer_user_id)
+    record.status = "REJECTED"
+    record.reviewed_by_user_id = actor_id
+    record.reviewed_at = datetime.now(UTC)
+    record.review_note = (
+        "Attendance was changed to " + action.lower().replace("_", " ") + "."
+    )
+    await _action(
+        db,
+        record,
+        action="REJECTED",
+        actor_id=actor_id,
+        note=record.review_note,
+    )
 
 
 async def read_registration_hours(
@@ -303,15 +262,49 @@ async def acknowledge_badge_celebration(
     )
 
 
+async def _lock_volunteer_credit(
+    db: AsyncSession, volunteer_user_id: uuid.UUID
+) -> None:
+    # NO KEY UPDATE serializes credits while allowing the foreign-key checks
+    # from attendance, the credit ledger, and awards to take KEY SHARE locks.
+    await db.scalar(
+        select(User.id)
+        .where(User.id == volunteer_user_id)
+        .with_for_update(key_share=True)
+    )
+
+
+def _unearned_automatic_hour_rules(
+    volunteer_user_id: uuid.UUID, verified_hours: Decimal, now: datetime
+):
+    return (
+        select(RecognitionRule)
+        .join(RecognitionLevel)
+        .where(
+            RecognitionRule.is_active.is_(True),
+            RecognitionLevel.is_active.is_(True),
+            RecognitionRule.measurement_type == "VERIFIED_VOLUNTEER_HOURS",
+            RecognitionRule.eligible_user_type.in_(("VOLUNTEER", "BOTH")),
+            RecognitionRule.award_method == "AUTOMATIC",
+            RecognitionRule.effective_at <= now,
+            (RecognitionRule.expires_at.is_(None)) | (RecognitionRule.expires_at > now),
+            RecognitionRule.threshold_value <= verified_hours,
+            ~select(VolunteerAward.id)
+            .where(
+                VolunteerAward.volunteer_user_id == volunteer_user_id,
+                VolunteerAward.recognition_rule_id == RecognitionRule.id,
+            )
+            .exists(),
+        )
+    )
+
+
 async def _award_automatic_hour_badges(
     db: AsyncSession,
     volunteer_user_id: uuid.UUID,
-    verified_hours: Decimal,
     now: datetime,
 ) -> bool:
-    await db.scalar(
-        select(User.id).where(User.id == volunteer_user_id).with_for_update()
-    )
+    await _lock_volunteer_credit(db, volunteer_user_id)
     # Recompute after serializing this volunteer's concurrent credits.
     verified_hours = Decimal(
         await db.scalar(
@@ -323,27 +316,10 @@ async def _award_automatic_hour_badges(
         or 0
     )
     rules = (
-        (
-            await db.execute(
-                select(RecognitionRule)
-                .join(RecognitionLevel)
-                .where(
-                    RecognitionRule.is_active.is_(True),
-                    RecognitionLevel.is_active.is_(True),
-                    RecognitionRule.measurement_type == "VERIFIED_VOLUNTEER_HOURS",
-                    RecognitionRule.eligible_user_type.in_(("VOLUNTEER", "BOTH")),
-                    RecognitionRule.award_method == "AUTOMATIC",
-                    RecognitionRule.effective_at <= now,
-                    (RecognitionRule.expires_at.is_(None))
-                    | (RecognitionRule.expires_at > now),
-                    RecognitionRule.threshold_value <= verified_hours,
-                )
-                .with_for_update(of=RecognitionRule)
-            )
+        await db.scalars(
+            _unearned_automatic_hour_rules(volunteer_user_id, verified_hours, now)
         )
-        .scalars()
-        .all()
-    )
+    ).all()
     if not rules:
         return False
     result = await db.execute(
@@ -375,6 +351,14 @@ async def review_service_hours(
     data: ServiceHourReviewInput,
     actor_id: uuid.UUID,
 ) -> ServiceHourRecordRead:
+    if event.published_at is None or event.cancelled_at is not None:
+        raise HTTPException(
+            409, "Service hours can only be reviewed for completed events"
+        )
+    if event.sessions:
+        raise HTTPException(
+            409, "Correct daily attendance to update this event's hours"
+        )
     registration = await db.scalar(
         select(EventRegistration)
         .where(
@@ -413,15 +397,7 @@ async def review_service_hours(
     )
     if data.decision == "VERIFIED":
         await db.flush()
-        total = await db.scalar(
-            select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(
-                ServiceHourRecord.volunteer_user_id == registration.volunteer_user_id,
-                ServiceHourRecord.status == "VERIFIED",
-            )
-        )
-        await _award_automatic_hour_badges(
-            db, registration.volunteer_user_id, Decimal(total or 0), now
-        )
+        await _award_automatic_hour_badges(db, registration.volunteer_user_id, now)
     await db.commit()
     return record_read(record)  # type: ignore[return-value]
 
@@ -457,47 +433,94 @@ async def my_service_hours(
     files: FileService,
     file_actor: FileActor,
 ) -> MyServiceHoursRead:
-    verified = await db.scalar(
-        select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(
-            ServiceHourRecord.volunteer_user_id == volunteer_user_id,
-            ServiceHourRecord.status == "VERIFIED",
+    verified, pending = (
+        await db.execute(
+            select(
+                func.sum(ServiceHourRecord.hours).filter(
+                    ServiceHourRecord.status == "VERIFIED"
+                ),
+                func.sum(ServiceHourRecord.hours).filter(
+                    ServiceHourRecord.status == "PENDING"
+                ),
+            ).where(ServiceHourRecord.volunteer_user_id == volunteer_user_id)
         )
-    )
+    ).one()
     verified_value = Decimal(verified or 0)
     now = datetime.now(UTC)
-    # Reconcile automatic rules against existing totals in case a rule was
-    # added or activated after a volunteer's hours were already verified.
-    if await _award_automatic_hour_badges(db, volunteer_user_id, verified_value, now):
-        await db.commit()
-    else:
-        await db.rollback()
-    pending = await db.scalar(
-        select(func.coalesce(func.sum(ServiceHourRecord.hours), 0)).where(
-            ServiceHourRecord.volunteer_user_id == volunteer_user_id,
-            ServiceHourRecord.status == "PENDING",
+    # Reconcile rules added after the credit was earned. Ordinary reads with
+    # no new eligible rule do not lock the volunteer or write any records.
+    if await db.scalar(
+        _unearned_automatic_hour_rules(volunteer_user_id, verified_value, now)
+        .exists()
+        .select()
+    ):
+        if await _award_automatic_hour_badges(db, volunteer_user_id, now):
+            await db.commit()
+        else:
+            await db.rollback()
+
+    attendance = EventSessionAttendance
+    registered = (
+        EventRegistration.volunteer_user_id == volunteer_user_id,
+        EventRegistration.status == "REGISTERED",
+        Event.published_at.is_not(None),
+        Event.cancelled_at.is_(None),
+    )
+    single_day_pending = (
+        select(Event.id.label("event_id"), Event.service_hours.label("hours"))
+        .join(EventRegistration, EventRegistration.event_id == Event.id)
+        .where(
+            *registered,
+            ~Event.sessions.any(),
+            Event.end_at <= now,
+            Event.service_hours.is_not(None),
+            EventRegistration.attendance_review_resolved.is_(False),
+            EventRegistration.attendance_status != "ABSENT",
+            EventRegistration.check_in_at.is_not(None),
+            EventRegistration.check_out_at.is_(None),
         )
     )
-    pending_attendance_rows = (
-        await db.execute(
-            select(EventRegistration, Event)
-            .join(Event, Event.id == EventRegistration.event_id)
-            .outerjoin(
-                ServiceHourRecord,
-                ServiceHourRecord.registration_id == EventRegistration.id,
-            )
-            .where(
-                EventRegistration.volunteer_user_id == volunteer_user_id,
-                EventRegistration.status == "REGISTERED",
-                EventRegistration.attendance_status.in_(("PRESENT", "NOT_MARKED")),
-                EventRegistration.check_in_at.is_not(None),
-                EventRegistration.check_out_at.is_(None),
-                Event.status.in_(("OPEN", "FULL", "COMPLETED", "ARCHIVED")),
-                Event.end_at <= now,
-                Event.service_hours.is_not(None),
-                ServiceHourRecord.id.is_(None),
-            )
+    daily_pending = (
+        select(
+            Event.id.label("event_id"),
+            func.sum(EventSession.service_hours).label("hours"),
         )
-    ).all()
+        .join(EventRegistration, EventRegistration.event_id == Event.id)
+        .join(attendance, attendance.registration_id == EventRegistration.id)
+        .join(EventSession, EventSession.id == attendance.event_session_id)
+        .where(
+            *registered,
+            EventSession.end_at <= now,
+            attendance.attendance_status == "NOT_MARKED",
+            attendance.check_in_at.is_not(None),
+            attendance.check_out_at.is_(None),
+        )
+        .group_by(Event.id)
+    )
+    pending_attendance = union_all(single_day_pending, daily_pending).subquery()
+    pending_attendance_query = (
+        select(
+            Event,
+            pending_attendance.c.hours,
+            func.sum(pending_attendance.c.hours).over(),
+        )
+        .join(pending_attendance, pending_attendance.c.event_id == Event.id)
+        .where(
+            ~select(ServiceHourRecord.id)
+            .where(
+                ServiceHourRecord.event_id == Event.id,
+                ServiceHourRecord.volunteer_user_id == volunteer_user_id,
+                ServiceHourRecord.status == "PENDING",
+            )
+            .exists()
+        )
+        .order_by(Event.end_at.desc(), Event.id)
+        .limit(50)
+    )
+    pending_attendance_rows = (await db.execute(pending_attendance_query)).all()
+    pending_attendance_hours = (
+        pending_attendance_rows[0][2] if pending_attendance_rows else Decimal(0)
+    )
     earned_rows = (
         await db.execute(
             select(VolunteerAward, RecognitionRule, RecognitionLevel)
@@ -552,7 +575,7 @@ async def my_service_hours(
         remaining = max(threshold - verified_value, Decimal(0))
         progress = min(
             100,
-            int((verified_value / threshold * Decimal(100)).quantize(Decimal(1))),
+            int(verified_value / threshold * Decimal(100)),
         )
         journey.append(
             ServiceHourJourneyStepRead(
@@ -601,13 +624,12 @@ async def my_service_hours(
             event_title=event.title,
             event_start_at=event.start_at,
             event_end_at=event.end_at,
-            hours=event.service_hours,
+            hours=hours,
             source="EVENT_CREDIT",
             status="PENDING",
             submitted_at=event.end_at or event.updated_at,
         )
-        for _registration, event in pending_attendance_rows
-        if event.service_hours is not None
+        for event, hours, _total in pending_attendance_rows
     )
     entries.sort(key=lambda entry: entry.submitted_at, reverse=True)
     coordinator_hours, combined_hours = await coordinator_totals(
@@ -617,15 +639,7 @@ async def my_service_hours(
         verified_hours=verified_value,
         coordinator_hours=coordinator_hours,
         combined_hours=combined_hours,
-        pending_hours=Decimal(pending or 0)
-        + sum(
-            (
-                event.service_hours
-                for _registration, event in pending_attendance_rows
-                if event.service_hours is not None
-            ),
-            Decimal(0),
-        ),
+        pending_hours=Decimal(pending or 0) + pending_attendance_hours,
         badges=badges,
         milestones=milestones,
         journey=journey,

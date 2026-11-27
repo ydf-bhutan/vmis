@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
-import { attendanceReturnPath } from "@/features/events/lib/attendance-qr"
+import { postLoginPath } from "@/features/auth/lib/login-return"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { refreshAccessToken } from "@/features/auth/api/auth-api"
@@ -21,14 +21,6 @@ const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
   password: z.string().min(1, "Enter your password."),
 })
-
-function postLoginPath() {
-  return (
-    attendanceReturnPath(
-      new URLSearchParams(window.location.search).get("next")
-    ) ?? "/dashboard"
-  )
-}
 
 export function LoginForm() {
   const router = useRouter()

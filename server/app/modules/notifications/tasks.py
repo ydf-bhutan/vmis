@@ -42,10 +42,12 @@ async def tick():
     async with sessions() as db:
         from app.modules.announcements.services.announcements import publish_due
         from app.modules.events.services.events import (
+            finalize_due_event_attendance,
             send_upcoming_attendance_scan_reminders,
         )
 
         await publish_due(db)
+        await finalize_due_event_attendance(db)
         await send_upcoming_attendance_scan_reminders(db)
         await dispatch_batch(db, settings)
     await publish_email_jobs(sessions, settings, celery_app)

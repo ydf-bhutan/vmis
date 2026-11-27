@@ -34,6 +34,7 @@ import { PermissionGate } from "@/features/permissions/components/permission-gat
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   useEvent,
+  invalidateEventParticipation,
   useEventAttendanceQrs,
   useEventFeedback,
   useEventFeedbackSummary,
@@ -137,6 +138,7 @@ function EventDetailsContent({
   const canViewChangeRequests = Boolean(
     event &&
     (currentUser.data?.id === event.created_by_user_id ||
+      event.can_co_manage ||
       access.can(["events.manage_all", "events.approve"]))
   )
   const changeRequestQuery = useQuery({
@@ -235,40 +237,47 @@ function EventDetailsContent({
   const canSubmitReport = Boolean(
     event &&
     access.can("events.update") &&
-    currentUser.data?.id === event.created_by_user_id &&
+    (currentUser.data?.id === event.created_by_user_id ||
+      event.can_co_manage) &&
     (!reportQuery.data ||
       reportQuery.data.status === "DRAFT" ||
       reportQuery.data.status === "RETURNED")
   )
+  const canManageEvent =
+    currentUser.data?.id === event?.created_by_user_id ||
+    event?.can_co_manage ||
+    access.can("events.manage_all")
   const canEdit =
     event &&
-    (event.status === "DRAFT" || event.status === "REJECTED") &&
     access.can("events.update") &&
-    (event.status !== "REJECTED" ||
-      currentUser.data?.id === event.created_by_user_id)
+    canManageEvent &&
+    (event.status === "DRAFT" ||
+      (event.status === "REJECTED" &&
+        currentUser.data?.id === event.created_by_user_id))
   const canEditPublished = Boolean(
     event &&
-    event.status === "OPEN" &&
+    access.can("events.update") &&
+    canManageEvent &&
+    (event.status === "OPEN" || event.status === "FULL") &&
+    !event.change_request_pending &&
     event.start_at &&
-    (clientNow === undefined ||
-      new Date(event.start_at).getTime() > clientNow) &&
-    event.registration_closes_at &&
-    (clientNow === undefined ||
-      new Date(event.registration_closes_at).getTime() > clientNow) &&
-    (currentUser.data?.id === event.created_by_user_id ||
-      access.can("events.manage_all"))
+    clientNow !== undefined &&
+    new Date(event.start_at).getTime() > clientNow
   )
   const status = (event?.status ?? "DRAFT") as EventStatus
   const canManageContributions = Boolean(
     event &&
     (event.published_at || event.cancelled_at) &&
-    (access.can("hours.verify") || access.can("events.update")) &&
+    access.can("events.coordinators") &&
     (currentUser.data?.id === event.created_by_user_id ||
       access.can("events.manage_all"))
   )
   const canAssignContributors =
     Boolean(event?.published_at && !event.cancelled_at) &&
     access.can("events.update") &&
+    access.can("events.coordinators") &&
+    (currentUser.data?.id === event?.created_by_user_id ||
+      access.can("events.manage_all")) &&
     ["OPEN", "FULL", "COMPLETED", "ARCHIVED"].includes(status)
   const canIssueCertificates = Boolean(
     event &&
@@ -276,12 +285,12 @@ function EventDetailsContent({
     event.cancelled_at === null &&
     event.certificate_release_enabled &&
     access.can("events.update") &&
-    (currentUser.data?.id === event.created_by_user_id ||
-      access.can("events.manage_all"))
+    canManageEvent
   )
   const issueCertificatesMutation = useMutation({
     mutationFn: () => issueEventCertificates(eventId),
-    onSuccess: (issued) => {
+    onSuccess: async (issued) => {
+      await invalidateEventParticipation(queryClient, eventId)
       toast.success(
         issued.length
           ? `Issued ${issued.length} certificate${issued.length === 1 ? "" : "s"}.`
@@ -779,7 +788,7 @@ function EventDetailsContent({
   }
 
   return (
-    <main className="mx-auto w-full max-w-none space-y-5 p-5 sm:p-7 lg:p-8">
+    <main className="mx-auto w-full max-w-[1500px] min-w-0 space-y-5 p-5 sm:p-7 lg:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Button
@@ -924,7 +933,7 @@ function EventDetailsContent({
             <TabsTrigger value="participants">Participants</TabsTrigger>
           )}
           {canManageContributions && (
-            <TabsTrigger value="contributions">Contributions</TabsTrigger>
+            <TabsTrigger value="contributions">Coordinators</TabsTrigger>
           )}
           <TabsTrigger value="report">Report</TabsTrigger>
           <TabsTrigger value="feedback">Feedback</TabsTrigger>
@@ -940,6 +949,16 @@ function EventDetailsContent({
             <CoordinatorContributions
               eventId={eventId}
               canAssign={canAssignContributors}
+              canManageCoordinators={access.can([
+                "events.manage_all",
+                "events.update",
+              ])}
+              creatorHours={
+                event.published_at && !event.cancelled_at
+                  ? event.service_hours
+                  : null
+              }
+              creatorCredited={status === "COMPLETED" || status === "ARCHIVED"}
               canReview={access.can("hours.verify")}
             />
           </TabsContent>

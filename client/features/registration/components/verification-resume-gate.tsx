@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { postLoginPath } from "@/features/auth/lib/login-return"
 import {
   cancelVerification,
   refreshAccessToken,
@@ -100,7 +101,7 @@ export function VerificationResumeGate({
           queryClient.removeQueries()
           router.replace(
             loginPage
-              ? "/dashboard"
+              ? postLoginPath()
               : registrationDestination(session.registration_intent)
           )
         }}

@@ -3,6 +3,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -28,7 +29,10 @@ START = datetime(2026, 11, 1, 9, tzinfo=UTC)
     "change",
     [
         {"end_at": START - timedelta(hours=1)},
-        {"registration_closes_at": START + timedelta(minutes=1)},
+        {
+            "end_at": START + timedelta(hours=1),
+            "registration_closes_at": START + timedelta(days=1),
+        },
         {"min_age": 20, "max_age": 19},
         {"allowance_amount": "10"},
         {"organization_ids": [EVENT_TYPE_ID]},
@@ -206,9 +210,13 @@ def test_volunteer_cannot_view_unpublished_or_cancelled_event(status):
     assert error.value.status_code == 404
 
 
-def test_reviewer_can_view_pending_event_but_not_unrelated_draft():
+@pytest.mark.asyncio
+async def test_reviewer_can_view_pending_event_but_not_unrelated_draft():
     actor_id, owner_id = uuid.uuid4(), uuid.uuid4()
-    require_event_visible(
+    db = AsyncMock()
+    db.scalars.return_value = []
+    await require_event_visible(
+        db,
         SimpleNamespace(
             created_by_user_id=owner_id, status="PENDING_APPROVAL", approval_requests=[]
         ),
@@ -217,9 +225,13 @@ def test_reviewer_can_view_pending_event_but_not_unrelated_draft():
         can_review=True,
     )
     with pytest.raises(HTTPException) as error:
-        require_event_visible(
+        await require_event_visible(
+            db,
             SimpleNamespace(
-                created_by_user_id=owner_id, status="DRAFT", approval_requests=[]
+                id=uuid.uuid4(),
+                created_by_user_id=owner_id,
+                status="DRAFT",
+                approval_requests=[],
             ),
             actor_id,
             is_admin=False,

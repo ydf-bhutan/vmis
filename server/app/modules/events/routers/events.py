@@ -46,6 +46,7 @@ from app.modules.events.schemas import (
     EventCertificateTemplateRead,
     EventChangeRequestRead,
     EventChangeReviewInput,
+    EventDraftCreateInput,
     EventDraftInput,
     EventFeedbackInput,
     EventFeedbackQuestionsInput,
@@ -857,8 +858,8 @@ async def event_participants(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
-    service.require_event_visible(
-        event, actor.id, is_admin=is_admin, can_review=can_review
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
     )
     participants, meta = await service.list_event_participants(
         session,
@@ -898,8 +899,8 @@ async def export_event_participants(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
-    service.require_event_visible(
-        event, actor.id, is_admin=is_admin, can_review=can_review
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
     )
     content = await service.export_event_participants(
         session,
@@ -958,8 +959,8 @@ async def event_session_attendance_summary(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
-    service.require_event_visible(
-        event, actor.id, is_admin=is_admin, can_review=can_review
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
     )
     summary = await service.event_session_attendance_summary(session, event, session_id)
     return ApiResponse(
@@ -990,8 +991,8 @@ async def get_event_participant(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
-    service.require_event_visible(
-        event, actor.id, is_admin=is_admin, can_review=can_review
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
     )
     participant = await service.read_event_participant(session, event, registration_id)
     await _attach_participant_avatar_url(session, participant, file_actor, files)
@@ -1014,7 +1015,7 @@ async def update_participant_attendance(
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[EventRegistrationRead]:
     response.headers["Cache-Control"] = "no-store"
-    event = await repo.get_event(session, event_id)
+    event = await repo.get_event(session, event_id, lock=True)
     if event is None:
         raise HTTPException(404, "Event not found")
     await service.require_event_management_access(session, event, actor.id)
@@ -1038,11 +1039,11 @@ async def bulk_update_participant_attendance(
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[EventBulkAttendanceRead]:
     response.headers["Cache-Control"] = "no-store"
-    event = await repo.get_event(session, event_id)
+    event = await repo.get_event(session, event_id, lock=True)
     if event is None:
         raise HTTPException(404, "Event not found")
     await service.require_event_management_access(session, event, actor.id)
-    participants = await service.bulk_update_participant_attendance(
+    updated_ids = await service.bulk_update_participant_attendance(
         session,
         event,
         data.registration_ids,
@@ -1054,8 +1055,8 @@ async def bulk_update_participant_attendance(
         message="Participant attendance updated successfully",
         data=EventBulkAttendanceRead(
             action=data.action,
-            updated_count=len(participants),
-            updated_ids=[participant.id for participant in participants],
+            updated_count=len(updated_ids),
+            updated_ids=updated_ids,
         ),
     )
 
@@ -1064,7 +1065,7 @@ async def bulk_update_participant_attendance(
 async def import_participant_attendance(
     event_id: uuid.UUID,
     file: UploadFile = FastAPIFile(...),
-    session_id: uuid.UUID = Form(...),
+    session_id: uuid.UUID | None = Form(None),
     actor: User = Depends(require_permission("checkins.record")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[dict[str, int | uuid.UUID | None]]:
@@ -1072,7 +1073,7 @@ async def import_participant_attendance(
     rows = service.parse_event_attendance_import(
         content, file.filename or "attendance.csv"
     )
-    event = await repo.get_event(session, event_id)
+    event = await repo.get_event(session, event_id, lock=True)
     if event is None:
         raise HTTPException(404, "Event not found")
     await service.require_event_management_access(session, event, actor.id)
@@ -1102,8 +1103,8 @@ async def list_session_attendance_attachments(
     if "events.read" not in await get_user_permission_codes(session, actor.id):
         raise HTTPException(403, "Missing required permission: events.read")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
-    service.require_event_visible(
-        event, actor.id, is_admin=is_admin, can_review=can_review
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
     )
     rows = await session.execute(
         select(EventSessionFile, File)
@@ -1147,7 +1148,7 @@ async def attach_session_attendance_file(
     files: FileService = Depends(get_file_service),
 ) -> ApiResponse[EventSessionAttachmentRead]:
     response.headers["Cache-Control"] = "no-store"
-    event = await repo.get_event(session, event_id)
+    event = await repo.get_event(session, event_id, lock=True)
     if event is None or session_id not in {item.id for item in event.sessions}:
         raise HTTPException(404, "Event day not found")
     await service.require_event_management_access(session, event, actor.id)
@@ -1266,8 +1267,8 @@ async def get_session_attendance_file_download_url(
     if "events.read" not in await get_user_permission_codes(session, actor.id):
         raise HTTPException(403, "Missing required permission: events.read")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
-    service.require_event_visible(
-        event, actor.id, is_admin=is_admin, can_review=can_review
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
     )
 
     async def is_session_attendance_file(file_row: File) -> bool:
@@ -1388,7 +1389,10 @@ async def list_events(
         is_admin=is_admin,
         can_review=can_review,
     )
-    counts = await repo.participant_counts(session, [event.id for event in events])
+    event_ids = [event.id for event in events]
+    counts = await repo.participant_counts(session, event_ids)
+    protected_ids = await service.protected_event_ids(session, event_ids)
+    co_managed_ids = await repo.co_managed_event_ids(session, actor.id, event_ids)
     return PaginatedApiResponse(
         message="Events retrieved successfully",
         data=[
@@ -1396,6 +1400,8 @@ async def list_events(
                 event,
                 registered_count=counts.get(event.id, (0, 0))[0],
                 participated_count=counts.get(event.id, (0, 0))[1],
+                has_protected_history=event.id in protected_ids,
+                can_co_manage=event.id in co_managed_ids,
             )
             for event in events
         ],
@@ -1407,7 +1413,7 @@ async def list_events(
     "", response_model=ApiResponse[EventRead], status_code=status.HTTP_201_CREATED
 )
 async def create_event_draft(
-    data: EventDraftInput,
+    data: EventDraftCreateInput,
     response: Response,
     actor: User = Depends(require_permission("events.create")),
     session: AsyncSession = Depends(get_db),
@@ -1415,7 +1421,9 @@ async def create_event_draft(
     response.headers["Cache-Control"] = "no-store"
     return ApiResponse(
         message="Event draft created successfully",
-        data=await service.create_draft(session, data, actor.id),
+        data=await service.create_draft(
+            session, data, actor.id, draft_id=data.draft_id
+        ),
     )
 
 
@@ -1488,8 +1496,8 @@ async def get_event(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
-    service.require_event_visible(
-        event, actor.id, is_admin=is_admin, can_review=can_review
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
     )
     (
         registered_count,
@@ -1502,6 +1510,7 @@ async def get_event(
     _, present_gender_counts = await repo.event_report_participant_counts(
         session, event.id
     )
+    co_managed_ids = await repo.co_managed_event_ids(session, actor.id, [event.id])
     return ApiResponse(
         message="Event retrieved successfully",
         data=service.event_read(
@@ -1516,6 +1525,7 @@ async def get_event(
             feedback_questions_locked=await service.feedback_questions_locked(
                 session, event.id
             ),
+            can_co_manage=event.id in co_managed_ids,
         ),
     )
 
@@ -1620,8 +1630,8 @@ async def get_event_report_attachment_download_url(
     ):
         raise HTTPException(404, "Event report attachment not found")
     is_admin, can_review = await service.event_visibility_context(session, user.id)
-    service.require_event_visible(
-        event, user.id, is_admin=is_admin, can_review=can_review
+    await service.require_event_visible(
+        session, event, user.id, is_admin=is_admin, can_review=can_review
     )
 
     async def is_event_report_attachment(file: File) -> bool:
@@ -1679,6 +1689,7 @@ async def get_event_attachment_download_url(
     can_manage = "events.read" in permissions and (
         is_admin
         or event.created_by_user_id == user.id
+        or bool(await repo.co_managed_event_ids(session, user.id, [event.id]))
         or (can_review and event.status == "PENDING_APPROVAL")
     )
     if not can_manage:
@@ -1709,12 +1720,12 @@ async def get_event_attendance_qrs(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
-    service.require_event_visible(
-        event, actor.id, is_admin=is_admin, can_review=can_review
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
     )
     return ApiResponse(
         message="Event attendance QR codes retrieved successfully",
-        data=await service.get_attendance_qrs(session, event_id),
+        data=await asyncio.to_thread(service.get_attendance_qrs, event),
     )
 
 
@@ -1964,6 +1975,20 @@ async def publish_event(
     return ApiResponse(message=message, data=event)
 
 
+@router.post("/{event_id}/unpublish", response_model=ApiResponse[EventRead])
+async def unpublish_event(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.publish")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event unpublished successfully",
+        data=await service.unpublish_event(session, event_id, actor.id),
+    )
+
+
 @router.post("/{event_id}/review", response_model=ApiResponse[EventRead])
 async def review_event(
     event_id: uuid.UUID,
@@ -2009,12 +2034,12 @@ async def archive_event(
 
 
 @router.delete("/{event_id}", response_model=ApiResponse[None])
-async def delete_event_draft(
+async def delete_event(
     event_id: uuid.UUID,
     response: Response,
     actor: User = Depends(require_permission("events.delete")),
     session: AsyncSession = Depends(get_db),
 ) -> ApiResponse[None]:
     response.headers["Cache-Control"] = "no-store"
-    await service.delete_draft(session, event_id, actor.id)
-    return ApiResponse(message="Event draft deleted successfully", data=None)
+    await service.delete_event(session, event_id, actor.id)
+    return ApiResponse(message="Event deleted successfully", data=None)

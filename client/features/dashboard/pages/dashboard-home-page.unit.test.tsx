@@ -32,7 +32,7 @@ vi.mock("@/features/events/hooks/use-events", () => ({
             period === "UPCOMING" ? "Community cleanup" : "Youth forum",
           event_start_at: null,
           timezone_name: "Asia/Thimphu",
-          venue_name: "Thimphu",
+          venue_name: "<div><b>Location</b></div><ul><li>Thimphu</li></ul>",
         },
       ],
     },
@@ -47,6 +47,8 @@ vi.mock("@/features/events/hooks/use-events", () => ({
               title: "Tree planting",
               status: "OPEN",
               audience_matches: true,
+              venue_name:
+                "<div><b>Meeting point</b></div><ul><li>Clock Tower</li></ul>",
             },
             {
               id: "event-4",
@@ -299,6 +301,9 @@ describe("dashboard home", () => {
       "/dashboard/volunteer-events/event-3"
     )
     expect(screen.queryByText("Restricted workshop")).not.toBeInTheDocument()
+    expect(screen.getByText("Meeting point").tagName).toBe("B")
+    expect(screen.getByText("Clock Tower").tagName).toBe("LI")
+    expect(screen.getByText("Thimphu").tagName).toBe("LI")
     expect(screen.getByRole("link", { name: "Youth forum" })).toBeVisible()
     expect(screen.queryByText("Guardian consent")).not.toBeInTheDocument()
     expect(

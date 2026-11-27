@@ -1,7 +1,7 @@
 "use client"
 import { ReviewAvatar } from "@/features/management/components/review-avatar"
 import { StaffPortfolio } from "@/features/portfolios/components/portfolio-content"
-import { ArrowLeft, ClipboardList, History, UsersRound } from "lucide-react"
+import { ArrowLeft, ClipboardList, UsersRound } from "lucide-react"
 import { ProfileSection } from "@/components/profile-section"
 import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
@@ -9,7 +9,14 @@ import { useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
 import { Card, CardContent } from "@/components/ui/card"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
@@ -21,7 +28,7 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import type { LocationSummary } from "@/features/locations/types"
-import type { Assignment } from "../types/coordinator"
+import type { Assignment, Coordinator } from "../types/coordinator"
 import {
   useCoordinators,
   useCoordinator,
@@ -164,7 +171,9 @@ function CoordinatorList({
     } | null>(null),
     [area, setArea] = useState<LocationSummary | null>(null),
     [areaCountryChoice, setAreaCountryChoice] = useState<string | null>(null),
-    [page, setPage] = useState(1)
+    [page, setPage] = useState(1),
+    [endingFor, setEndingFor] = useState<Coordinator | null>(null)
+  const canEndAssignments = access.can("coordinators.assignments.manage")
   const countries = useCountryOptions(true, type === "ADMINISTRATIVE_AREA")
   const areaCountry =
     areaCountryChoice ??
@@ -376,6 +385,15 @@ function CoordinatorList({
                   name={row.full_name || row.username}
                   actions={[
                     { label: "View Profile", run: () => onView(row.id) },
+                    ...(active && canEndAssignments
+                      ? [
+                          {
+                            label: "End assignment",
+                            run: () => setEndingFor(row),
+                            destructive: true,
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               </TableCell>
@@ -383,9 +401,126 @@ function CoordinatorList({
           ))}
         </RecordsTable>
       </QueryState>
+      {canEndAssignments && endingFor && (
+        <CoordinatorEndAssignment
+          coordinator={endingFor}
+          onClose={() => setEndingFor(null)}
+        />
+      )}
     </>
   )
 }
+
+function AssignmentTarget({ assignment }: { assignment: Assignment }) {
+  return assignment.administrative_area_id ? (
+    <LocationName id={assignment.administrative_area_id} />
+  ) : (
+    <OrganizationName id={assignment.organization_id} />
+  )
+}
+
+function CoordinatorEndAssignment({
+  coordinator,
+  onClose,
+}: {
+  coordinator: Coordinator
+  onClose: () => void
+}) {
+  const query = useCoordinator(coordinator.id)
+  const [selectedId, setSelectedId] = useState("")
+  const assignments = query.data
+    ? [
+        ...query.data.organization_assignments,
+        ...query.data.administrative_area_assignments,
+      ].filter((assignment) => assignment.is_active)
+    : []
+  const selected = assignments.find(
+    (assignment) => assignment.id === selectedId
+  )
+
+  return (
+    <EndAssignmentConfirmation
+      assignment={query.isFetching || query.error ? undefined : selected}
+      coordinatorName={coordinator.full_name || coordinator.username}
+      onClose={onClose}
+      renderAssignments={(pending) => (
+        <QueryState
+          loading={query.isPending}
+          error={query.error}
+          retry={() => void query.refetch()}
+        >
+          {assignments.length ? (
+            <RadioGroup
+              aria-label="Active assignments"
+              disabled={pending}
+              value={selected?.id ?? ""}
+              onValueChange={setSelectedId}
+              className="max-h-56 overflow-y-auto p-1"
+            >
+              {assignments.map((assignment) => (
+                <div
+                  key={assignment.id}
+                  className="flex items-center gap-3 p-2"
+                >
+                  <RadioGroupItem
+                    value={assignment.id}
+                    aria-labelledby={`assignment-${assignment.id}`}
+                  />
+                  <div id={`assignment-${assignment.id}`} className="text-sm">
+                    <AssignmentTarget assignment={assignment} />
+                    <p className="text-xs text-muted-foreground">
+                      Started {formatDate(assignment.started_at)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </RadioGroup>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No active assignments.
+            </p>
+          )}
+        </QueryState>
+      )}
+    />
+  )
+}
+
+function EndAssignmentConfirmation({
+  assignment,
+  coordinatorName,
+  onClose,
+  renderAssignments,
+}: {
+  assignment?: Assignment
+  coordinatorName?: string
+  onClose: () => void
+  renderAssignments?: (pending: boolean) => React.ReactNode
+}) {
+  const mutation = useEndAssignment()
+  return (
+    <ReviewConfirmation
+      withComment={false}
+      title="End Coordinator Assignment"
+      description={`${coordinatorName ? `Choose the active assignment to end for ${coordinatorName}. ` : ""}The coordinator loses access granted by the assignment, and its history is preserved.`}
+      confirmLabel="End Assignment"
+      destructive
+      confirmDisabled={!assignment}
+      pending={mutation.isPending}
+      onConfirm={async () => {
+        if (!assignment) throw new Error("Select an active assignment.")
+        await mutation.mutateAsync({
+          id: assignment.id,
+          area: Boolean(assignment.administrative_area_id),
+        })
+      }}
+      onCancel={onClose}
+    >
+      {renderAssignments?.(mutation.isPending)}
+    </ReviewConfirmation>
+  )
+}
+
 function AssignmentRecord({
   assignment,
   showTarget = true,
@@ -396,7 +531,6 @@ function AssignmentRecord({
   showPerson?: boolean
 }) {
   const access = usePermissions(),
-    mutation = useEndAssignment(),
     replacement = useReplaceAssignment(),
     [replacementUser, setReplacementUser] = useState<{
       id: string
@@ -424,17 +558,7 @@ function AssignmentRecord({
             ? [
                 [
                   "Assignment",
-                  area ? (
-                    <LocationName
-                      key="area"
-                      id={assignment.administrative_area_id}
-                    />
-                  ) : (
-                    <OrganizationName
-                      key="organization"
-                      id={assignment.organization_id}
-                    />
-                  ),
+                  <AssignmentTarget key="target" assignment={assignment} />,
                 ] as [string, React.ReactNode],
               ]
             : []),
@@ -465,11 +589,7 @@ function AssignmentRecord({
       <div className="flex flex-wrap gap-2">
         {assignment.is_active &&
           access.can("coordinators.assignments.manage") && (
-            <Button
-              variant="outline"
-              disabled={mutation.isPending}
-              onClick={() => setConfirm(true)}
-            >
+            <Button variant="outline" onClick={() => setConfirm(true)}>
               End Assignment
             </Button>
           )}
@@ -524,16 +644,10 @@ function AssignmentRecord({
           />
         </ReviewConfirmation>
       )}
-      {confirm && (
-        <ReviewConfirmation
-          withComment={false}
-          title="End Coordinator Assignment"
-          description="This removes the active assignment and preserves historical records. The coordinator loses access supplied by this assignment."
-          confirmLabel="End Assignment"
-          destructive
-          pending={mutation.isPending}
-          onConfirm={() => mutation.mutateAsync({ id: assignment.id, area })}
-          onCancel={() => setConfirm(false)}
+      {confirm && access.can("coordinators.assignments.manage") && (
+        <EndAssignmentConfirmation
+          assignment={assignment.is_active ? assignment : undefined}
+          onClose={() => setConfirm(false)}
         />
       )}
     </div>
@@ -580,13 +694,9 @@ function CoordinatorDetails({
               fileId: row.user.avatar_file_id,
               roles: row.roles,
             }}
-            sidebar={<AssignmentHistory assignments={pastAssignments} />}
           >
             <section className="min-w-0" aria-label="Coordinator assignments">
-              <ProfileSection
-                title="Coordinator assignments"
-                icon={ClipboardList}
-              >
+              <ProfileSection title="Current assignments" icon={ClipboardList}>
                 {activeAssignments.length ? (
                   <div className="divide-y divide-border">
                     {activeAssignments.map((assignment) => (
@@ -603,6 +713,18 @@ function CoordinatorDetails({
                     No active assignments.
                   </p>
                 )}
+                {pastAssignments.length > 0 && (
+                  <Accordion className="mt-4 border-t">
+                    <AccordionItem value="history">
+                      <AccordionTrigger className="gap-2">
+                        Past assignments ({pastAssignments.length})
+                      </AccordionTrigger>
+                      <AccordionContent className="[&_a]:no-underline">
+                        <AssignmentHistory assignments={pastAssignments} />
+                      </AccordionContent>
+                    </AccordionItem>
+                  </Accordion>
+                )}
               </ProfileSection>
             </section>
           </StaffPortfolio>
@@ -614,76 +736,66 @@ function CoordinatorDetails({
 function AssignmentHistory({ assignments }: { assignments: Assignment[] }) {
   const access = usePermissions()
   return (
-    <ProfileSection title="Assignment history" icon={History}>
-      {assignments.length ? (
-        <ol className="divide-y divide-border">
-          {assignments.map((assignment) => (
-            <li
-              key={assignment.id}
-              className="min-w-0 space-y-3 py-4 first:pt-0 last:pb-0"
-            >
-              <div className="space-y-1">
-                <p className="text-sm font-medium [overflow-wrap:anywhere]">
-                  {assignment.administrative_area_id ? (
-                    <LocationName id={assignment.administrative_area_id} />
-                  ) : (
-                    <OrganizationName id={assignment.organization_id} />
-                  )}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {workflowLabel(
-                    assignment.administrative_area_id
-                      ? "ADMINISTRATIVE_AREA"
-                      : "ORGANIZATION"
-                  )}
-                </p>
-              </div>
-              <dl className="space-y-2 text-sm">
-                <div>
-                  <dt className="text-muted-foreground">Started</dt>
-                  <dd>{formatDate(assignment.started_at)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Ended</dt>
-                  <dd>{formatDate(assignment.ended_at)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Source</dt>
-                  <dd>{workflowLabel(assignment.source)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Assigned by</dt>
-                  <dd className="mt-1">
-                    {assignment.assigned_by_user_id ? (
-                      <RelatedPerson id={assignment.assigned_by_user_id} />
-                    ) : (
-                      "—"
-                    )}
-                  </dd>
-                </div>
-              </dl>
-              {assignment.source_application_id &&
-                access.can("coordinators.applications.read_all") && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    nativeButton={false}
-                    render={
-                      <Link
-                        href={`/dashboard/coordinator-applications/${encodeURIComponent(assignment.source_application_id)}`}
-                      />
-                    }
-                  >
-                    View Source Application
-                  </Button>
+    <ol className="divide-y divide-border">
+      {assignments.map((assignment) => (
+        <li
+          key={assignment.id}
+          className="@container min-w-0 space-y-3 py-3 first:pt-0 last:pb-0"
+        >
+          <div className="space-y-1">
+            <div className="text-sm font-medium [overflow-wrap:anywhere]">
+              <AssignmentTarget assignment={assignment} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {workflowLabel(
+                assignment.administrative_area_id
+                  ? "ADMINISTRATIVE_AREA"
+                  : "ORGANIZATION"
+              )}
+            </p>
+          </div>
+          <dl className="grid gap-x-4 gap-y-2 text-sm @min-[20rem]:grid-cols-2 @min-[38rem]:grid-cols-[1fr_1fr_1fr_minmax(0,1.5fr)]">
+            <div>
+              <dt className="text-muted-foreground">Started</dt>
+              <dd>{formatDate(assignment.started_at)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Ended</dt>
+              <dd>{formatDate(assignment.ended_at)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Source</dt>
+              <dd>{workflowLabel(assignment.source)}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-muted-foreground">Assigned by</dt>
+              <dd className="mt-1">
+                {assignment.assigned_by_user_id ? (
+                  <RelatedPerson id={assignment.assigned_by_user_id} />
+                ) : (
+                  "—"
                 )}
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="text-sm text-muted-foreground">No past assignments.</p>
-      )}
-    </ProfileSection>
+              </dd>
+            </div>
+          </dl>
+          {assignment.source_application_id &&
+            access.can("coordinators.applications.read_all") && (
+              <Button
+                variant="outline"
+                size="sm"
+                nativeButton={false}
+                render={
+                  <Link
+                    href={`/dashboard/coordinator-applications/${encodeURIComponent(assignment.source_application_id)}`}
+                  />
+                }
+              >
+                View Source Application
+              </Button>
+            )}
+        </li>
+      ))}
+    </ol>
   )
 }
 export function OrganizationAssignments({

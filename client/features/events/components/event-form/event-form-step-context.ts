@@ -20,9 +20,10 @@ type AudienceSearch = { organization: string; dzongkhag: string }
 export type EventFormStepContext = {
   values: FormValues
   feedbackQuestionsLocked: boolean
+  onQuestionEditingChange: (editing: boolean) => void
+  delegatedAudience: boolean
   restrictedAudience: boolean
   submissionPolicy?: EventSubmissionPolicy
-  canSelectAudienceUsers: boolean
   fieldErrors: FieldErrors
   update: <K extends keyof FormValues>(key: K, value: FormValues[K]) => void
   options: ReturnType<typeof useEventOptions>

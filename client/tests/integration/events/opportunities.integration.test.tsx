@@ -56,6 +56,16 @@ describe("volunteer event discovery and registration", () => {
     let registered = false
     let authorization: string | null = null
     server.use(
+      http.get(`${origin}/api/v1/me/onboarding-status`, () =>
+        HttpResponse.json({
+          data: {
+            volunteer: {
+              eligible_for_participation: true,
+              blocking_reasons: [],
+            },
+          },
+        })
+      ),
       http.get(`${origin}/api/v1/events/opportunities`, () =>
         page([{ ...opportunity, current_user_registered: registered }])
       ),

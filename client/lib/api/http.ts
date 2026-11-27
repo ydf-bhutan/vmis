@@ -159,7 +159,7 @@ export async function apiRequest<T>(
       ...init,
       headers,
       cache: "no-store",
-      credentials: "include",
+      credentials: init.credentials ?? "include",
     })
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {

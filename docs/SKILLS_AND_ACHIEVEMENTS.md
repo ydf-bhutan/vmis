@@ -163,4 +163,5 @@ loading the latest settings requires explicit discard confirmation.
 returns owner-facing effective rules. The new permissions are included in the RBAC
 catalog, seeder and migration (ADMIN defaults). Custom roles require explicit grants.
 `PortfolioRead.profile_records` contains all visible entries with their verification
-indicator; the existing `approved_records` field remains strictly approved-only.
+indicator and optional achievement descriptions. The `approved_records` field
+contains approved entries only.

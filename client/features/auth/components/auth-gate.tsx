@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api/http"
-import { attendanceReturnPath } from "@/features/events/lib/attendance-qr"
+import { loginReturnPath } from "@/features/auth/lib/login-return"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -17,7 +17,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isUnauthorized) {
-      const next = attendanceReturnPath(
+      const next = loginReturnPath(
         window.location.pathname + window.location.search
       )
       router.replace(

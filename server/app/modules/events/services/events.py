@@ -12,7 +12,7 @@ from decimal import Decimal
 from html import unescape
 from io import BytesIO, StringIO
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
@@ -23,7 +23,8 @@ from openpyxl.utils.exceptions import (
     InvalidFileException,  # type: ignore[import-untyped]
 )
 from PIL import Image, ImageDraw
-from sqlalchemy import delete, distinct, exists, func, or_, select
+from sqlalchemy import case, delete, distinct, exists, func, or_, select, true, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -78,6 +79,7 @@ from app.modules.events.schemas import (
     EventAttendanceStatusRead,
     EventAttendanceUpdateInput,
     EventCancelInput,
+    EventCatalogItem,
     EventCertificateRead,
     EventCertificateTemplateInput,
     EventCertificateTemplateRead,
@@ -105,6 +107,7 @@ from app.modules.events.schemas import (
     EventServiceHoursInput,
     EventSessionAttendanceRead,
     EventSessionAttendanceSummaryRead,
+    EventSessionInput,
     EventSessionQrCodes,
     EventSubmissionPolicy,
     EventVolunteerDetailRead,
@@ -132,15 +135,18 @@ from app.modules.permissions.catalog import permission_groups_for
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.sdgs.models.sdg import Sdg
-from app.modules.service_hours.models import ServiceHourRecord
+from app.modules.service_hours.models import (
+    CoordinatorServiceContribution,
+    ServiceHourRecord,
+)
 from app.modules.service_hours.services import (
     reconcile_attendance_change,
-    submit_from_check_out,
     sync_session_attendance_hours,
     verify_attendance_hours,
 )
 from app.modules.skills.models.skill import Skill
 from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.repositories.users import undeleted_user_exists
 from app.modules.volunteers.services import eligibility
 from app.shared import PaginationMeta, PaginationParams
 
@@ -264,8 +270,10 @@ def _participant_read(registration: EventRegistration) -> EventRegistrationRead:
                 updated_by_user_id=row.updated_by_user_id,
                 review_note=row.review_note,
             )
-            for row in registration.session_attendance
-            if row.session is not None
+            for row in sorted(
+                registration.session_attendance,
+                key=lambda item: item.session.session_order,
+            )
         ],
     )
 
@@ -379,7 +387,8 @@ async def save_volunteer_event(
         or event.published_at is None
         or event.status != "OPEN"
         or event.start_at is None
-        or event.start_at <= datetime.now(UTC)
+        or event.end_at is None
+        or event.end_at <= datetime.now(UTC)
         or event.cancelled_at is not None
     ):
         raise HTTPException(404, "Event is not available to save")
@@ -422,8 +431,13 @@ async def volunteer_event_detail(
     registration = await user_event_registration(db, event_id, user_id)
     if not audience_matches and registration is None:
         raise HTTPException(404, "Event not found")
-    if _event_status(event, 0) in {"COMPLETED", "ARCHIVED"}:
-        await _flag_missing_checkouts_for_review(db, event.id)
+    needs_review = bool(
+        registration
+        and registration.status == "REGISTERED"
+        and _volunteer_attendance_review_required(
+            event, registration, datetime.now(UTC)
+        )
+    )
     counts = await participant_counts(db, [event_id])
     registered_count, participated_count = counts.get(event_id, (0, 0))
     event_data = event_read(
@@ -436,11 +450,24 @@ async def volunteer_event_detail(
         registration
         and registration.status == "REGISTERED"
         and registration.attendance_status == "PRESENT"
-        and not registration.attendance_review_required
+        and not needs_review
         and event_data.status in {"COMPLETED", "ARCHIVED"}
     ):
         saved_feedback = await repo.get_event_feedback(db, event_id, user_id)
         feedback = event_feedback_read(saved_feedback) if saved_feedback else None
+    has_certificate = bool(
+        registration
+        and event.certificate_release_enabled
+        and event_data.status in {"COMPLETED", "ARCHIVED"}
+        and await db.scalar(
+            select(
+                exists().where(
+                    EventCertificate.registration_id == registration.id,
+                    EventCertificate.status == "ISSUED",
+                )
+            )
+        )
+    )
     return EventVolunteerDetailRead(
         **event_data.model_dump(exclude={"meeting_link", "audience_users"}),
         meeting_link=_registered_meeting_link(event, registration),
@@ -449,9 +476,8 @@ async def volunteer_event_detail(
         current_user_attendance_status=(
             registration.attendance_status if registration else None
         ),
-        current_user_attendance_review_required=(
-            registration.attendance_review_required if registration else False
-        ),
+        current_user_attendance_review_required=needs_review,
+        current_user_has_certificate=has_certificate,
         current_user_withdrawn_at=(
             registration.cancelled_at
             if registration and registration.status == "CANCELLED"
@@ -502,13 +528,18 @@ async def register_for_event(
     settings: Settings | None = None,
 ) -> EventRegistrationResult:
     event = await get_event(db, event_id, lock=True)
-    if event is None or event.status != "OPEN" or event.published_at is None:
+    if event is None or event.published_at is None or event.cancelled_at is not None:
         raise HTTPException(404, "Event is not available for registration")
+    registration = await user_event_registration(db, event_id, user_id)
+    if registration and registration.status == "REGISTERED":
+        return _registration_result(registration)
     if not await _volunteer_audience_matches(db, event, user_id):
         raise HTTPException(404, "Event is not available for registration")
     now = datetime.now(UTC)
-    if not event.start_at or event.start_at <= now:
-        raise HTTPException(409, "Registration is closed because the event has started")
+    if not event.end_at or event.end_at <= now:
+        raise HTTPException(409, "Registration is closed because the event has ended")
+    if event.status != "OPEN":
+        raise HTTPException(404, "Event is not available for registration")
     if not event.registration_closes_at or event.registration_closes_at < now:
         raise HTTPException(409, "Registration deadline has passed")
     eligibility_result = await eligibility.calculate(
@@ -534,9 +565,6 @@ async def register_for_event(
         or profile.gender.value != event.allowed_gender
     ):
         raise HTTPException(422, "You do not meet this event's gender requirements")
-    registration = await user_event_registration(db, event_id, user_id)
-    if registration and registration.status == "REGISTERED":
-        return _registration_result(registration)
     registered_count = await db.scalar(
         select(func.count(EventRegistration.id)).where(
             EventRegistration.event_id == event_id,
@@ -573,13 +601,15 @@ async def cancel_my_registration(
     event = await get_event(db, event_id, lock=True)
     if event is None:
         raise HTTPException(404, "Event not found")
+    registration = await user_event_registration(db, event_id, user_id)
+    if registration is None:
+        raise HTTPException(404, "Registration not found")
+    if registration.status == "CANCELLED":
+        return
     if event.start_at and event.start_at <= datetime.now(UTC):
         raise HTTPException(
             409, "Registration cannot be cancelled after the event starts"
         )
-    registration = await user_event_registration(db, event_id, user_id)
-    if registration is None or registration.status != "REGISTERED":
-        raise HTTPException(404, "Active registration not found")
     registration.status = "CANCELLED"
     registration.cancelled_at = datetime.now(UTC)
     registration.cancellation_reason = reason
@@ -596,13 +626,11 @@ async def list_event_participants(
     registration_status: str | None,
     session_id: uuid.UUID | None,
 ):
-    effective_status = event_read(event).status
     if session_id is not None and session_id not in {
         session.id for session in event.sessions
     }:
         raise HTTPException(404, "Event session not found")
-    if effective_status in {"COMPLETED", "ARCHIVED"}:
-        await _flag_missing_checkouts_for_review(db, event.id)
+    await _refresh_completed_attendance(db, event)
     registrations, meta = await event_participants(
         db,
         event.id,
@@ -630,8 +658,7 @@ async def export_event_participants(
         session.id for session in event.sessions
     }:
         raise HTTPException(404, "Event session not found")
-    if event_read(event).status in {"COMPLETED", "ARCHIVED"}:
-        await _flag_missing_checkouts_for_review(db, event.id)
+    await _refresh_completed_attendance(db, event)
 
     participants: list[EventRegistrationRead] = []
     page = 1
@@ -946,8 +973,9 @@ async def import_event_attendance(
                 EventRegistration.event_id == event.id,
                 EventRegistration.id.in_(registration_ids),
                 EventRegistration.status == "REGISTERED",
+                undeleted_user_exists(EventRegistration.volunteer_user_id),
             )
-            .order_by(EventRegistration.id)
+            .order_by(EventRegistration.volunteer_user_id)
             .with_for_update()
         )
     )
@@ -956,7 +984,9 @@ async def import_event_attendance(
             409,
             "A row refers to someone who is no longer registered for this event. Refresh the roster and try again.",
         )
-    by_id = {registration.id: registration for registration in registrations}
+    decisions = {
+        registration_id: (action, note) for registration_id, action, note in rows
+    }
     status = event_read(event).status
     if status not in {"OPEN", "FULL", "COMPLETED"}:
         raise HTTPException(409, "Attendance is closed for this event")
@@ -983,25 +1013,14 @@ async def import_event_attendance(
         attendance_by_registration = {
             item.registration_id: item for item in attendance_rows
         }
-        if status == "COMPLETED" and any(
-            attendance_by_registration.get(registration_id) is None
-            or not attendance_by_registration[
-                registration_id
-            ].attendance_review_required
-            for registration_id in registration_ids
-        ):
-            raise HTTPException(
-                409,
-                "After completion, imports can only resolve attendance records that need review",
-            )
-        for registration_id, action, note in rows:
-            registration = by_id[registration_id]
-            attendance = attendance_by_registration.get(registration_id)
+        for registration in registrations:
+            action, note = decisions[registration.id]
+            attendance = attendance_by_registration.get(registration.id)
             if attendance is None:
                 attendance = EventSessionAttendance(
                     event_id=session.event_id,
                     event_session_id=session.id,
-                    registration_id=registration_id,
+                    registration_id=registration.id,
                 )
                 db.add(attendance)
             attendance.attendance_status = action
@@ -1011,28 +1030,9 @@ async def import_event_attendance(
             await sync_session_attendance_hours(db, event, registration, actor_id)
             await _sync_session_attendance_summary(db, event, registration, actor_id)
     else:
-        if status == "COMPLETED" and any(
-            not by_id[registration_id].attendance_review_required
-            for registration_id in registration_ids
-        ):
-            raise HTTPException(
-                409,
-                "After completion, imports can only resolve attendance records that need review",
-            )
-        for registration_id, action, _ in rows:
-            registration = by_id[registration_id]
-            was_review_required = registration.attendance_review_required
-            if action == "ABSENT":
-                await reconcile_attendance_change(db, registration, action, actor_id)
-            registration.attendance_status = action
-            registration.attendance_review_required = False
-            registration.attendance_review_resolved = was_review_required
-            registration.attendance_updated_by_user_id = actor_id
-            if action == "PRESENT" and status == "COMPLETED":
-                await verify_attendance_hours(db, event, registration, actor_id)
-            if action == "ABSENT" and not was_review_required:
-                registration.check_in_at = None
-                registration.check_out_at = None
+        for registration in registrations:
+            action, _ = decisions[registration.id]
+            await _mark_single_day_attendance(db, event, registration, action, actor_id)
 
     await db.commit()
     return {
@@ -1048,8 +1048,9 @@ async def event_session_attendance_summary(
 ) -> EventSessionAttendanceSummaryRead:
     if session_id not in {session.id for session in event.sessions}:
         raise HTTPException(404, "Event session not found")
+    await _refresh_completed_attendance(db, event)
     summary = await repo.event_session_attendance_summary(db, event.id, session_id)
-    return EventSessionAttendanceSummaryRead(**summary)
+    return EventSessionAttendanceSummaryRead.model_validate(summary)
 
 
 async def remove_event_session_attendance_file(
@@ -1072,158 +1073,156 @@ async def remove_event_session_attendance_file(
 async def read_event_participant(
     db: AsyncSession, event: Event, registration_id: uuid.UUID
 ) -> EventRegistrationRead:
-    if event_read(event).status in {"COMPLETED", "ARCHIVED"}:
-        await _flag_missing_checkouts_for_review(db, event.id)
+    await _refresh_completed_attendance(db, event)
     registration = await repo.event_participant(db, event.id, registration_id)
     if registration is None:
         raise HTTPException(404, "Event participant not found")
     return _participant_read(registration)
 
 
-async def _flag_missing_checkouts_for_review(
-    db: AsyncSession, event_id: uuid.UUID
-) -> None:
-    event = await get_event(db, event_id)
-    if event is not None and event.sessions:
-        resolved_rows = await db.execute(
-            select(
-                EventSessionAttendance.registration_id,
-                func.count(EventSessionAttendance.id),
-            )
-            .where(
-                EventSessionAttendance.event_session_id.in_(
-                    [session.id for session in event.sessions]
-                ),
-                EventSessionAttendance.attendance_status.in_(("PRESENT", "ABSENT")),
-                EventSessionAttendance.attendance_review_required.is_(False),
-            )
-            .group_by(EventSessionAttendance.registration_id)
-        )
-        resolved_counts = dict(resolved_rows.tuples().all())
-        present_ids = set(
-            await db.scalars(
-                select(EventSessionAttendance.registration_id)
-                .where(
-                    EventSessionAttendance.event_session_id.in_(
-                        [session.id for session in event.sessions]
-                    ),
-                    EventSessionAttendance.attendance_status == "PRESENT",
-                )
-                .distinct()
-            )
-        )
-        registrations = list(
-            await db.scalars(
-                select(EventRegistration)
-                .where(
-                    EventRegistration.event_id == event.id,
-                    EventRegistration.status == "REGISTERED",
-                )
-                .with_for_update()
-            )
-        )
-        registration_ids = [registration.id for registration in registrations]
-        existing_rows = (
-            list(
-                await db.scalars(
-                    select(EventSessionAttendance)
-                    .where(
-                        EventSessionAttendance.event_session_id.in_(
-                            [session.id for session in event.sessions]
-                        ),
-                        EventSessionAttendance.registration_id.in_(registration_ids),
-                    )
-                    .with_for_update()
-                )
-            )
-            if registration_ids
-            else []
-        )
-        rows_by_key = {
-            (row.registration_id, row.event_session_id): row for row in existing_rows
-        }
-        changed = False
-        for registration in registrations:
-            for session in event.sessions:
-                row = rows_by_key.get((registration.id, session.id))
-                if row is None:
-                    row = EventSessionAttendance(
-                        event_id=session.event_id,
-                        registration_id=registration.id,
-                        event_session_id=session.id,
-                        attendance_review_required=True,
-                    )
-                    db.add(row)
-                    rows_by_key[(registration.id, session.id)] = row
-                    changed = True
-                elif (
-                    row.attendance_status == "NOT_MARKED"
-                    and not row.attendance_review_required
-                ):
-                    row.attendance_review_required = True
-                    changed = True
-            resolved_count = int(resolved_counts.get(registration.id, 0))
-            needs_review = resolved_count < len(event.sessions)
-            status = (
-                "PRESENT"
-                if registration.id in present_ids
-                else "ABSENT"
-                if not needs_review
-                else "NOT_MARKED"
-            )
-            resolved = not needs_review
-            if (
-                registration.attendance_status != status
-                or registration.attendance_review_required != needs_review
-                or registration.attendance_review_resolved != resolved
-            ):
-                registration.attendance_status = status
-                registration.attendance_review_required = needs_review
-                registration.attendance_review_resolved = resolved
-                changed = True
-        if changed:
-            await db.commit()
+async def _flag_missing_checkouts_for_review(db: AsyncSession, event: Event) -> None:
+    """Materialize unresolved attendance in the caller's transaction."""
+    if event.cancelled_at is not None or event.attendance_finalized_at is not None:
         return
-    registrations = await db.scalars(
-        select(EventRegistration)
-        .where(
-            EventRegistration.event_id == event_id,
-            EventRegistration.status == "REGISTERED",
-            or_(
-                (
-                    (EventRegistration.attendance_status == "PRESENT")
-                    & EventRegistration.check_in_at.is_not(None)
-                    & EventRegistration.check_out_at.is_(None)
-                    & EventRegistration.attendance_review_required.is_(False)
-                    & EventRegistration.attendance_review_resolved.is_(False)
-                ),
-                (
-                    EventRegistration.attendance_review_required.is_(True)
-                    & EventRegistration.check_out_at.is_not(None)
-                ),
-                (
-                    (EventRegistration.attendance_status == "PRESENT")
-                    & EventRegistration.check_in_at.is_(None)
-                    & EventRegistration.check_out_at.is_(None)
-                    & EventRegistration.attendance_review_required.is_(False)
-                    & EventRegistration.attendance_review_resolved.is_(False)
-                ),
+    event.attendance_finalized_at = datetime.now(UTC)
+    if event.status == "OPEN":
+        event.status = "COMPLETED"
+    if event.completed_at is None:
+        event.completed_at = event.end_at
+    registration = EventRegistration
+    attendance = EventSessionAttendance
+    registered = (
+        registration.event_id == event.id,
+        registration.status == "REGISTERED",
+        undeleted_user_exists(registration.volunteer_user_id),
+    )
+    if not event.sessions:
+        await db.execute(
+            update(registration)
+            .where(
+                *registered,
+                registration.attendance_review_resolved.is_(False),
+                registration.attendance_review_required.is_(False),
+                registration.attendance_status != "ABSENT",
+                registration.check_out_at.is_(None),
+            )
+            .values(attendance_status="NOT_MARKED", attendance_review_required=True)
+        )
+        return
+
+    # Fill gaps and mark incomplete check-ins in one statement. The unique key
+    # keeps this safe to repeat and the conflict predicate preserves decisions.
+    insert_attendance = insert(attendance).from_select(
+        [
+            "id",
+            "event_id",
+            "event_session_id",
+            "registration_id",
+            "attendance_review_required",
+        ],
+        select(
+            func.gen_random_uuid(),
+            registration.event_id,
+            EventSession.id,
+            registration.id,
+            true(),
+        )
+        .join(EventSession, EventSession.event_id == registration.event_id)
+        .where(*registered),
+        include_defaults=False,
+    )
+    await db.execute(
+        insert_attendance.on_conflict_do_update(
+            constraint="uq_session_attendance_registration",
+            set_={"attendance_review_required": True},
+            where=(
+                (attendance.attendance_status == "NOT_MARKED")
+                & attendance.attendance_review_required.is_(False)
             ),
         )
-        .with_for_update()
     )
-    changed = False
-    for registration in registrations:
-        if registration.check_out_at is not None:
-            # A recorded check-out resolves the only condition this review flag represents.
-            registration.attendance_status = "PRESENT"
-            registration.attendance_review_required = False
-        else:
-            registration.attendance_status = "NOT_MARKED"
-            registration.attendance_review_required = True
-        changed = True
-    if changed:
-        await db.commit()
+    unresolved = exists().where(
+        attendance.registration_id == registration.id,
+        attendance.attendance_review_required.is_(True),
+    )
+    present = exists().where(
+        attendance.registration_id == registration.id,
+        attendance.attendance_status == "PRESENT",
+    )
+    status = case((present, "PRESENT"), (unresolved, "NOT_MARKED"), else_="ABSENT")
+    await db.execute(
+        update(registration)
+        .where(
+            *registered,
+            or_(
+                registration.attendance_status.is_distinct_from(status),
+                registration.attendance_review_required.is_distinct_from(unresolved),
+                registration.attendance_review_resolved.is_distinct_from(~unresolved),
+            ),
+        )
+        .values(
+            attendance_status=status,
+            attendance_review_required=unresolved,
+            attendance_review_resolved=~unresolved,
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def _refresh_completed_attendance(db: AsyncSession, event: Event) -> None:
+    if (
+        event.attendance_finalized_at is not None
+        or event.cancelled_at is not None
+        or _event_status(event, 0) != "COMPLETED"
+    ):
+        return
+    # Use the same event-first lock order as staff corrections, QR and issuance.
+    locked = await get_event(db, event.id, lock=True)
+    if locked is not None and _event_status(locked, 0) == "COMPLETED":
+        await _flag_missing_checkouts_for_review(db, locked)
+    await db.commit()
+
+
+async def finalize_due_event_attendance(db: AsyncSession, *, limit: int = 20) -> int:
+    """Finalize a bounded batch. PostgreSQL assigns work between concurrent ticks."""
+    due = list(
+        await db.scalars(
+            select(Event)
+            .where(
+                Event.attendance_finalized_at.is_(None),
+                Event.published_at.is_not(None),
+                Event.cancelled_at.is_(None),
+                Event.status.in_(("OPEN", "COMPLETED")),
+                Event.end_at <= datetime.now(UTC),
+            )
+            .options(selectinload(Event.sessions))
+            .order_by(Event.end_at, Event.id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+    )
+    for event in due:
+        await _flag_missing_checkouts_for_review(db, event)
+    await db.commit()
+    return len(due)
+
+
+def _volunteer_attendance_review_required(
+    event: Event, registration: EventRegistration, now: datetime
+) -> bool:
+    if registration.attendance_review_required:
+        return True
+    if (
+        event.end_at is None
+        or event.end_at > now
+        or registration.attendance_review_resolved
+    ):
+        return False
+    if event.sessions:
+        return True
+    return (
+        registration.attendance_status != "ABSENT" and registration.check_out_at is None
+    )
 
 
 async def update_participant_attendance(
@@ -1243,15 +1242,18 @@ async def update_participant_attendance(
             EventRegistration.id == registration_id,
             EventRegistration.event_id == event.id,
             EventRegistration.status == "REGISTERED",
+            undeleted_user_exists(EventRegistration.volunteer_user_id),
         )
         .with_for_update()
     )
     if registration is None:
         raise HTTPException(404, "Registered participant not found")
     effective_status = event_read(event).status
+    if effective_status not in {"OPEN", "FULL", "COMPLETED"}:
+        raise HTTPException(409, "Attendance is closed for this event")
+    if effective_status == "COMPLETED" and data.action not in {"PRESENT", "ABSENT"}:
+        raise HTTPException(409, "Choose present or absent after the event ends")
     if event.sessions:
-        if effective_status not in {"OPEN", "FULL", "COMPLETED"}:
-            raise HTTPException(409, "Attendance is closed for this event")
         if data.session_id is None:
             raise HTTPException(422, "Choose the event day to update attendance")
         if data.action not in {"PRESENT", "ABSENT", "NOT_MARKED"}:
@@ -1281,15 +1283,6 @@ async def update_participant_attendance(
             )
             .with_for_update()
         )
-        if effective_status == "COMPLETED" and (
-            attendance is None
-            or not attendance.attendance_review_required
-            or data.action not in {"PRESENT", "ABSENT"}
-        ):
-            raise HTTPException(
-                409,
-                "Only attendance records needing review can be changed after completion",
-            )
         if attendance is None:
             attendance = EventSessionAttendance(
                 event_id=session.event_id,
@@ -1304,66 +1297,53 @@ async def update_participant_attendance(
         attendance.review_note = data.note
         await sync_session_attendance_hours(db, event, registration, actor_id)
         await _sync_session_attendance_summary(db, event, registration, actor_id)
-        await db.commit()
-        refreshed = await db.scalar(
-            select(EventRegistration)
-            .where(EventRegistration.id == registration.id)
-            .options(
-                selectinload(EventRegistration.volunteer).selectinload(User.profile),
-                selectinload(EventRegistration.session_attendance).selectinload(
-                    EventSessionAttendance.session
-                ),
-            )
+        return await _save_attendance_result(db, event, registration)
+    if data.session_id is not None:
+        raise HTTPException(422, "This event has no daily attendance sessions")
+    if data.action in {"CHECK_IN", "CHECK_OUT"}:
+        await _record_attendance_scan(
+            db, event, registration, None, data.action, actor_id
         )
-        assert refreshed is not None
-        return _participant_read(refreshed)
-    review_resolution = effective_status == "COMPLETED" and (
-        registration.attendance_review_required or data.action in {"PRESENT", "ABSENT"}
-    )
-    if effective_status not in {"OPEN", "FULL"} and not review_resolution:
-        raise HTTPException(
-            409,
-            "Attendance can only be updated while the event is open or full, or when resolving a review-required record",
-        )
-    if review_resolution and data.action not in {"PRESENT", "ABSENT"}:
-        raise HTTPException(409, "Resolve this attendance review as present or absent")
-    now = datetime.now(UTC)
-    if data.action in {"ABSENT", "NOT_MARKED"}:
-        await reconcile_attendance_change(db, registration, data.action, actor_id)
-    if review_resolution:
-        registration.attendance_status = data.action
-        registration.attendance_review_required = False
-        registration.attendance_review_resolved = True
-        if data.action == "PRESENT":
-            await verify_attendance_hours(db, event, registration, actor_id)
-    elif data.action == "CHECK_IN":
-        registration.attendance_status = "PRESENT"
-        registration.check_in_at = registration.check_in_at or now
-        registration.attendance_review_resolved = False
-    elif data.action == "CHECK_OUT":
-        if registration.check_in_at is None:
-            raise HTTPException(409, "Check in the participant before check out")
-        registration.attendance_status = "PRESENT"
-        registration.check_out_at = now
-        registration.attendance_review_required = False
-        registration.attendance_review_resolved = False
-        await submit_from_check_out(db, registration, actor_id)
     else:
-        registration.attendance_status = data.action
-        if data.action != "PRESENT" and not registration.attendance_review_required:
-            registration.check_in_at = None
-            registration.check_out_at = None
-    if data.action in {"PRESENT", "ABSENT"}:
-        registration.attendance_review_required = False
-    registration.attendance_updated_by_user_id = actor_id
+        await _mark_single_day_attendance(
+            db, event, registration, data.action, actor_id
+        )
+    return await _save_attendance_result(db, event, registration)
+
+
+async def _save_attendance_result(
+    db: AsyncSession, event: Event, registration: EventRegistration
+) -> EventRegistrationRead:
+    refreshed = await repo.event_participant(db, event.id, registration.id)
+    if refreshed is None:
+        raise HTTPException(404, "Event participant not found")
+    result = _participant_read(refreshed)
     await db.commit()
-    refreshed = await db.scalar(
-        select(EventRegistration)
-        .where(EventRegistration.id == registration.id)
-        .options(selectinload(EventRegistration.volunteer).selectinload(User.profile))
+    return result
+
+
+async def _mark_single_day_attendance(
+    db: AsyncSession,
+    event: Event,
+    registration: EventRegistration,
+    action: str,
+    actor_id: uuid.UUID,
+) -> None:
+    now = datetime.now(UTC)
+    if event.start_at is None or now < event.start_at:
+        raise HTTPException(409, "This event has not started yet")
+    if action == "ABSENT" and (event.end_at is None or now < event.end_at):
+        raise HTTPException(409, "Mark a volunteer absent after the event ends")
+    if action == "PRESENT":
+        await verify_attendance_hours(db, event, registration, actor_id)
+    else:
+        await reconcile_attendance_change(db, registration, action, actor_id)
+    registration.attendance_status = action
+    registration.attendance_review_required = action == "NOT_MARKED"
+    registration.attendance_review_resolved = (
+        not registration.attendance_review_required
     )
-    assert refreshed is not None
-    return _participant_read(refreshed)
+    registration.attendance_updated_by_user_id = actor_id
 
 
 async def send_upcoming_attendance_scan_reminders(
@@ -1439,7 +1419,7 @@ async def bulk_update_participant_attendance(
     action: Literal["PRESENT", "ABSENT"],
     actor_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
-) -> list[EventRegistrationRead]:
+) -> list[uuid.UUID]:
     session = None
     if event.sessions:
         if session_id is None:
@@ -1470,8 +1450,9 @@ async def bulk_update_participant_attendance(
                     EventRegistration.event_id == event.id,
                     EventRegistration.id.in_(registration_ids),
                     EventRegistration.status == "REGISTERED",
+                    undeleted_user_exists(EventRegistration.volunteer_user_id),
                 )
-                .order_by(EventRegistration.id)
+                .order_by(EventRegistration.volunteer_user_id)
                 .with_for_update()
             )
         ).all()
@@ -1506,17 +1487,6 @@ async def bulk_update_participant_attendance(
         attendance_by_registration = {
             row.registration_id: row for row in attendance_rows
         }
-        if effective_status == "COMPLETED" and any(
-            attendance_by_registration.get(registration.id) is None
-            or not attendance_by_registration[
-                registration.id
-            ].attendance_review_required
-            for registration in registrations
-        ):
-            raise HTTPException(
-                409,
-                "Only attendance records needing review can be changed after completion",
-            )
         for registration in registrations:
             attendance = attendance_by_registration.get(registration.id)
             if attendance is None:
@@ -1533,35 +1503,12 @@ async def bulk_update_participant_attendance(
             await sync_session_attendance_hours(db, event, registration, actor_id)
             await _sync_session_attendance_summary(db, event, registration, actor_id)
         await db.commit()
-        refreshed = await db.scalars(
-            select(EventRegistration)
-            .where(EventRegistration.id.in_(registration_ids))
-            .options(
-                selectinload(EventRegistration.volunteer).selectinload(User.profile)
-            )
-        )
-        return [_participant_read(row) for row in refreshed]
+        return registration_ids
 
     for registration in registrations:
-        was_review_required = registration.attendance_review_required
-        if action == "ABSENT":
-            await reconcile_attendance_change(db, registration, action, actor_id)
-        registration.attendance_status = action
-        registration.attendance_review_required = False
-        registration.attendance_review_resolved = was_review_required
-        registration.attendance_updated_by_user_id = actor_id
-        if action == "PRESENT" and effective_status == "COMPLETED":
-            await verify_attendance_hours(db, event, registration, actor_id)
-        if action == "ABSENT" and not was_review_required:
-            registration.check_in_at = None
-            registration.check_out_at = None
+        await _mark_single_day_attendance(db, event, registration, action, actor_id)
     await db.commit()
-    refreshed = await db.scalars(
-        select(EventRegistration)
-        .where(EventRegistration.id.in_(registration_ids))
-        .options(selectinload(EventRegistration.volunteer).selectinload(User.profile))
-    )
-    return [_participant_read(row) for row in refreshed]
+    return registration_ids
 
 
 def _pdf_literal(value: str) -> str:
@@ -1686,9 +1633,9 @@ def _attendance_qr_pdf(
         duration_minutes = max(
             0, round((session_end - session_start).total_seconds() / 60)
         )
-        duration_hours = duration_minutes / 60
-        unit = "hour" if duration_hours == 1 else "hours"
-        hours_label = f"{duration_hours:g} {unit}"
+        scheduled_hours = duration_minutes / 60
+        unit = "hour" if scheduled_hours == 1 else "hours"
+        hours_label = f"{scheduled_hours:g} {unit}"
     else:
         hours_label = "Not set"
 
@@ -1807,38 +1754,30 @@ def _attendance_qr_code(
     )
 
 
-async def get_attendance_qrs(
-    db: AsyncSession, event_id: uuid.UUID
-) -> EventAttendanceQrs:
-    event = await get_event(db, event_id)
-    if event is None:
-        raise HTTPException(404, "Event not found")
+def get_attendance_qrs(event: Event) -> EventAttendanceQrs:
     if event.status not in {"OPEN", "FULL", "COMPLETED"} or event.published_at is None:
         raise HTTPException(
             409,
             "Attendance QR codes are available for published events",
         )
+    sessions = [
+        EventSessionQrCodes(
+            session_id=session.id,
+            session_date=session.session_date,
+            check_in=_attendance_qr_code(event, "CHECK_IN", session),
+            check_out=_attendance_qr_code(event, "CHECK_OUT", session),
+        )
+        for session in event.sessions
+    ]
     return EventAttendanceQrs(
         event_id=event.id,
-        check_in=_attendance_qr_code(
-            event,
-            "CHECK_IN",
-            event.sessions[0] if event.sessions else None,
-        ),
-        check_out=_attendance_qr_code(
-            event,
-            "CHECK_OUT",
-            event.sessions[0] if event.sessions else None,
-        ),
-        sessions=[
-            EventSessionQrCodes(
-                session_id=session.id,
-                session_date=session.session_date,
-                check_in=_attendance_qr_code(event, "CHECK_IN", session),
-                check_out=_attendance_qr_code(event, "CHECK_OUT", session),
-            )
-            for session in event.sessions
-        ],
+        check_in=sessions[0].check_in
+        if sessions
+        else _attendance_qr_code(event, "CHECK_IN", None),
+        check_out=sessions[0].check_out
+        if sessions
+        else _attendance_qr_code(event, "CHECK_OUT", None),
+        sessions=sessions,
     )
 
 
@@ -1915,7 +1854,12 @@ async def get_my_event_attendance_status(
             event_id=event.id,
             event_title=event.title,
             attendance_status=(
-                attendance.attendance_status if attendance else "NOT_MARKED"
+                cast(
+                    Literal["NOT_MARKED", "PRESENT", "ABSENT"],
+                    attendance.attendance_status,
+                )
+                if attendance
+                else "NOT_MARKED"
             ),
             check_in_at=attendance.check_in_at if attendance else None,
             check_out_at=attendance.check_out_at if attendance else None,
@@ -1928,7 +1872,9 @@ async def get_my_event_attendance_status(
     return EventAttendanceStatusRead(
         event_id=event.id,
         event_title=event.title,
-        attendance_status=registration.attendance_status,
+        attendance_status=cast(
+            Literal["NOT_MARKED", "PRESENT", "ABSENT"], registration.attendance_status
+        ),
         check_in_at=registration.check_in_at,
         check_out_at=registration.check_out_at,
     )
@@ -1958,12 +1904,14 @@ async def scan_event_attendance(
             raw_payload = base64.urlsafe_b64decode(
                 encoded + "=" * ((4 - len(encoded) % 4) % 4)
             ).decode("utf-8")
-            payload = json.loads(raw_payload)
-            if route_match.group(1).lower() != str(payload.get("event_id", "")).lower():
-                raise ValueError
         else:
-            payload = json.loads(raw_payload)
+            route_match = None
+        payload = json.loads(raw_payload)
+        if not isinstance(payload, dict):
+            raise TypeError
         event_id = uuid.UUID(payload["event_id"])
+        if route_match is not None and route_match.group(1).lower() != str(event_id):
+            raise ValueError
         action = payload["action"]
         session_id = (
             uuid.UUID(payload["session_id"]) if payload.get("session_id") else None
@@ -1975,15 +1923,12 @@ async def scan_event_attendance(
             raise ValueError
         if action not in {"CHECK_IN", "CHECK_OUT"}:
             raise ValueError
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+    except (AttributeError, KeyError, TypeError, ValueError):
         raise HTTPException(422, "Invalid event attendance QR code") from None
 
     event = await get_event(db, event_id, lock=True)
     if event is None or event.published_at is None or event.cancelled_at is not None:
         raise HTTPException(404, "Published event not found")
-    if event.status not in {"OPEN", "FULL"}:
-        raise HTTPException(409, "Attendance scanning is closed for this event")
-    now = datetime.now(UTC)
     session = None
     if event.sessions:
         if session_id is None:
@@ -1995,15 +1940,9 @@ async def scan_event_attendance(
         )
         if session is None:
             raise HTTPException(422, "This QR code is not for an event session")
-        scan_start, scan_end = session.start_at, session.end_at
     else:
         if session_id is not None:
             raise HTTPException(422, "This QR code is not for this event")
-        scan_start, scan_end = event.start_at, event.end_at
-    if scan_start is None or scan_end is None or now < scan_start or now > scan_end:
-        raise HTTPException(
-            409, "Attendance scanning is available during session hours"
-        )
     registration = await db.scalar(
         select(EventRegistration)
         .where(
@@ -2015,6 +1954,34 @@ async def scan_event_attendance(
     )
     if registration is None:
         raise HTTPException(403, "Register for this event before scanning attendance")
+    attendance, changed = await _record_attendance_scan(
+        db, event, registration, session, action, user_id
+    )
+    if changed:
+        await db.commit()
+    return EventAttendanceScanRead(
+        event_id=event.id,
+        event_title=event.title,
+        action=action,
+        attendance_status=cast(
+            Literal["NOT_MARKED", "PRESENT", "ABSENT"], attendance.attendance_status
+        ),
+        check_in_at=attendance.check_in_at,
+        check_out_at=attendance.check_out_at,
+        session_id=session.id if session else None,
+        session_date=session.session_date if session else None,
+    )
+
+
+async def _record_attendance_scan(
+    db: AsyncSession,
+    event: Event,
+    registration: EventRegistration,
+    session: EventSession | None,
+    action: str,
+    actor_id: uuid.UUID,
+) -> tuple[EventRegistration | EventSessionAttendance, bool]:
+    attendance: EventRegistration | EventSessionAttendance | None = registration
     if session is not None:
         attendance = await db.scalar(
             select(EventSessionAttendance)
@@ -2024,55 +1991,58 @@ async def scan_event_attendance(
             )
             .with_for_update()
         )
-        if attendance is None:
-            attendance = EventSessionAttendance(
-                event_id=session.event_id,
-                event_session_id=session.id,
-                registration_id=registration.id,
-            )
-            db.add(attendance)
-            await db.flush()
-        if action == "CHECK_IN":
-            attendance.check_in_at = attendance.check_in_at or now
-        else:
-            if attendance.check_in_at is None:
-                raise HTTPException(409, "Scan this session's check-in QR first")
-            attendance.check_out_at = attendance.check_out_at or now
-            attendance.attendance_status = "PRESENT"
-            attendance.attendance_review_required = False
-            attendance.updated_by_user_id = user_id
-            await sync_session_attendance_hours(db, event, registration, user_id)
-        attendance.updated_by_user_id = user_id
-        await _sync_session_attendance_summary(db, event, registration, user_id)
-        check_in_at, check_out_at = attendance.check_in_at, attendance.check_out_at
-        status = attendance.attendance_status
+    check_in = action == "CHECK_IN"
+    if attendance is not None:
+        recorded_at = attendance.check_in_at if check_in else attendance.check_out_at
+        if recorded_at is not None:
+            return attendance, False
+
+    now = datetime.now(UTC)
+    schedule = session if session is not None else event
+    if (
+        event.status not in {"OPEN", "FULL"}
+        or schedule.start_at is None
+        or schedule.end_at is None
+        or not schedule.start_at <= now <= schedule.end_at
+    ):
+        raise HTTPException(
+            409, "Attendance scanning is available during session hours"
+        )
+    if attendance is not None and (
+        attendance.attendance_review_required
+        or (
+            attendance.attendance_status != "NOT_MARKED"
+            if session is not None
+            else registration.attendance_review_resolved
+        )
+    ):
+        raise HTTPException(409, "A coordinator has already reviewed this attendance")
+    if not check_in and (attendance is None or attendance.check_in_at is None):
+        raise HTTPException(409, "Record check-in for this day before check-out")
+    if attendance is None:
+        assert session is not None
+        attendance = EventSessionAttendance(
+            event_id=session.event_id,
+            event_session_id=session.id,
+            registration_id=registration.id,
+        )
+        db.add(attendance)
+    if check_in:
+        attendance.check_in_at = now
     else:
-        if action == "CHECK_IN":
-            registration.check_in_at = registration.check_in_at or now
-            registration.attendance_status = "PRESENT"
-            registration.attendance_review_resolved = False
-        else:
-            if registration.check_in_at is None:
-                raise HTTPException(409, "Scan the event check-in QR before check-out")
-            registration.check_out_at = registration.check_out_at or now
-            registration.attendance_status = "PRESENT"
-            registration.attendance_review_required = False
-            registration.attendance_review_resolved = False
-            await submit_from_check_out(db, registration, user_id)
-        registration.attendance_updated_by_user_id = user_id
-        check_in_at, check_out_at = registration.check_in_at, registration.check_out_at
-        status = registration.attendance_status
-    await db.commit()
-    return EventAttendanceScanRead(
-        event_id=event.id,
-        event_title=event.title,
-        action=action,
-        attendance_status=status,
-        check_in_at=check_in_at,
-        check_out_at=check_out_at,
-        session_id=session.id if session else None,
-        session_date=session.session_date if session else None,
-    )
+        attendance.check_out_at = now
+        attendance.attendance_status = "PRESENT"
+    if session is not None:
+        assert isinstance(attendance, EventSessionAttendance)
+        attendance.updated_by_user_id = actor_id
+        if not check_in:
+            await sync_session_attendance_hours(db, event, registration, actor_id)
+        await _sync_session_attendance_summary(db, event, registration, actor_id)
+    else:
+        registration.attendance_updated_by_user_id = actor_id
+        if not check_in:
+            await verify_attendance_hours(db, event, registration, actor_id)
+    return attendance, True
 
 
 async def my_event_certificate(
@@ -2409,24 +2379,6 @@ def _legacy_feedback_rating(
 async def list_my_event_feedback(
     db: AsyncSession, user_id: uuid.UUID, pagination: PaginationParams
 ):
-    now = datetime.now(UTC)
-    review_event_ids = await db.scalars(
-        select(EventRegistration.event_id)
-        .join(Event, Event.id == EventRegistration.event_id)
-        .where(
-            EventRegistration.volunteer_user_id == user_id,
-            EventRegistration.status == "REGISTERED",
-            EventRegistration.attendance_status == "PRESENT",
-            EventRegistration.check_in_at.is_not(None),
-            EventRegistration.check_out_at.is_(None),
-            or_(
-                Event.status.in_(("COMPLETED", "ARCHIVED")),
-                Event.end_at <= now,
-            ),
-        )
-    )
-    for event_id in review_event_ids:
-        await _flag_missing_checkouts_for_review(db, event_id)
     registrations, meta = await repo.list_my_feedback_events(db, user_id, pagination)
     feedback_by_event = await repo.feedback_for_events(
         db, [registration.event_id for registration in registrations], user_id
@@ -2461,12 +2413,13 @@ async def list_my_participation(
     event_ids = [registration.event_id for registration in registrations]
     feedback_by_event = await repo.feedback_for_events(db, event_ids, user_id)
     counts = await participant_counts(db, event_ids)
+    now = datetime.now(UTC)
     items = []
     for registration in registrations:
         event = registration.event
         registered_count, _ = counts.get(event.id, (0, 0))
         status = event.status
-        if status == "OPEN" and event.end_at and event.end_at <= datetime.now(UTC):
+        if status == "OPEN" and event.end_at and event.end_at <= now:
             status = "COMPLETED"
         elif (
             status == "OPEN"
@@ -2474,8 +2427,7 @@ async def list_my_participation(
             and registered_count >= event.capacity
         ):
             status = "FULL"
-        if status in {"COMPLETED", "ARCHIVED"}:
-            await _flag_missing_checkouts_for_review(db, event.id)
+        needs_review = _volunteer_attendance_review_required(event, registration, now)
         items.append(
             EventMyParticipationRead(
                 event_id=event.id,
@@ -2491,7 +2443,7 @@ async def list_my_participation(
                 event_status=status,
                 banner_image=_event_banner_read(event),
                 attendance_status=registration.attendance_status,
-                attendance_review_required=registration.attendance_review_required,
+                attendance_review_required=needs_review,
                 check_in_at=registration.check_in_at,
                 check_out_at=registration.check_out_at,
                 feedback=(
@@ -2523,7 +2475,9 @@ async def _visible_feedback_event(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await event_visibility_context(db, actor_id)
-    require_event_visible(event, actor_id, is_admin=is_admin, can_review=can_review)
+    await require_event_visible(
+        db, event, actor_id, is_admin=is_admin, can_review=can_review
+    )
     return event
 
 
@@ -2862,8 +2816,9 @@ async def update_event_service_hours(
                 EventRegistration.event_id == event.id,
                 EventRegistration.status == "REGISTERED",
                 EventRegistration.attendance_status == "PRESENT",
+                EventRegistration.attendance_review_resolved.is_(True),
             )
-            .order_by(EventRegistration.id)
+            .order_by(EventRegistration.volunteer_user_id)
             .with_for_update()
         )
     ).all()
@@ -2891,7 +2846,6 @@ async def submit_event_feedback(
     )
     if not completed or event.cancelled_at is not None:
         raise HTTPException(409, "Feedback is available after the event is completed")
-    await _flag_missing_checkouts_for_review(db, event.id)
     registration = await db.scalar(
         select(EventRegistration)
         .where(
@@ -2902,7 +2856,9 @@ async def submit_event_feedback(
         )
         .with_for_update()
     )
-    if registration is None:
+    if registration is None or _volunteer_attendance_review_required(
+        event, registration, datetime.now(UTC)
+    ):
         raise HTTPException(403, "Only volunteers marked present can submit feedback")
     feedback = await repo.get_event_feedback(db, event_id, user_id, lock=True)
     if feedback is not None:
@@ -3005,7 +2961,9 @@ async def read_event_report(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await event_visibility_context(db, actor_id)
-    require_event_visible(event, actor_id, is_admin=is_admin, can_review=can_review)
+    await require_event_visible(
+        db, event, actor_id, is_admin=is_admin, can_review=can_review
+    )
     report = await repo.get_event_report(db, event_id)
     return event_report_read(report) if report else None
 
@@ -3065,7 +3023,9 @@ async def export_event_report(
     if event is None:
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await event_visibility_context(db, actor_id)
-    require_event_visible(event, actor_id, is_admin=is_admin, can_review=can_review)
+    await require_event_visible(
+        db, event, actor_id, is_admin=is_admin, can_review=can_review
+    )
     report = await repo.get_event_report(db, event_id)
     if report is None:
         raise HTTPException(404, "Event report not found")
@@ -3119,7 +3079,12 @@ async def save_event_report(
     event = await get_event(db, event_id, lock=True)
     if event is None:
         raise HTTPException(404, "Event not found")
-    if event.created_by_user_id != actor_id:
+    co_manages = (
+        bool(await repo.co_managed_event_ids(db, actor_id, [event.id]))
+        if event.created_by_user_id != actor_id
+        else False
+    )
+    if event.created_by_user_id != actor_id and not co_manages:
         raise HTTPException(404, "Event not found")
     now = datetime.now(UTC)
     completed = (
@@ -3140,7 +3105,8 @@ async def save_event_report(
     from app.modules.onboarding.services.common import active_roles
 
     roles = await active_roles(db, actor_id)
-    await _require_event_report_contributor_scope(db, event_id, actor_id, roles)
+    if not co_manages:
+        await _require_event_report_contributor_scope(db, event_id, actor_id, roles)
 
     report = await repo.get_event_report(db, event_id)
     if report is not None and report.status in {"SUBMITTED", "APPROVED"}:
@@ -3280,11 +3246,14 @@ async def delete_event_report_draft(
     db: AsyncSession, event_id: uuid.UUID, actor: WorkflowActor
 ) -> None:
     event = await get_event(db, event_id, lock=True)
-    if event is None or event.created_by_user_id != actor.user_id:
+    if event is None:
         raise HTTPException(404, "Event report not found")
-    await _require_event_report_contributor_scope(
-        db, event_id, actor.user_id, set(actor.roles)
-    )
+    if event.created_by_user_id == actor.user_id:
+        await _require_event_report_contributor_scope(
+            db, event_id, actor.user_id, set(actor.roles)
+        )
+    elif not await repo.co_managed_event_ids(db, actor.user_id, [event.id]):
+        raise HTTPException(404, "Event report not found")
     report = await repo.get_event_report(db, event_id)
     if report is None:
         raise HTTPException(404, "Event report not found")
@@ -3362,8 +3331,8 @@ async def get_submission_policy(
         raise HTTPException(403, "An active coordinator assignment is required")
     return EventSubmissionPolicy(
         submission_mode="DIRECT_PUBLISH",
-        organizations=[dict(row) for row in organizations],
-        dzongkhags=[dict(row) for row in areas],
+        organizations=[EventCatalogItem.model_validate(row) for row in organizations],
+        dzongkhags=[EventCatalogItem.model_validate(row) for row in areas],
         restricted=True,
     )
 
@@ -3438,6 +3407,8 @@ def event_read(
     gender_counts: dict[str, int] | None = None,
     present_gender_counts: dict[str, int] | None = None,
     feedback_questions_locked: bool = False,
+    has_protected_history: bool | None = None,
+    can_co_manage: bool = False,
 ) -> EventRead:
     gender_counts = gender_counts or {}
     present_gender_counts = present_gender_counts or {}
@@ -3456,6 +3427,8 @@ def event_read(
     return EventRead.model_validate(
         {
             "id": event.id,
+            "has_protected_history": has_protected_history,
+            "can_co_manage": can_co_manage,
             "title": event.title,
             "description": _rich_text(event.description),
             "event_type_id": event.event_type_id,
@@ -3593,7 +3566,8 @@ async def event_visibility_context(
     return is_admin, "events.approve" in permissions
 
 
-def require_event_visible(
+async def require_event_visible(
+    db: AsyncSession,
     event: Event,
     actor_id: uuid.UUID,
     *,
@@ -3607,7 +3581,12 @@ def require_event_visible(
     reviewer_visible = can_review and (
         event.status == "PENDING_APPROVAL" or pending_change_request
     )
-    if not is_admin and event.created_by_user_id != actor_id and not reviewer_visible:
+    if not (
+        is_admin
+        or event.created_by_user_id == actor_id
+        or reviewer_visible
+        or await repo.co_managed_event_ids(db, actor_id, [event.id])
+    ):
         raise HTTPException(404, "Event not found")
 
 
@@ -3625,6 +3604,10 @@ async def _require_owner_or_admin(
 async def require_event_management_access(
     db: AsyncSession, event: Event, actor_id: uuid.UUID
 ) -> None:
+    if event.created_by_user_id != actor_id and await repo.co_managed_event_ids(
+        db, actor_id, [event.id]
+    ):
+        return
     await _require_owner_or_admin(db, event, actor_id)
 
 
@@ -3747,16 +3730,21 @@ async def _apply_input(
         for session in event.sessions
     ]
     if existing_schedule != proposed_sessions and existing_sessions:
-        has_attendance = await db.scalar(
-            select(func.count(EventSessionAttendance.id)).where(
-                EventSessionAttendance.event_session_id.in_(
-                    [session.id for session in event.sessions]
+        session_ids = [session.id for session in event.sessions]
+        has_attendance_evidence = await db.scalar(
+            select(
+                or_(
+                    exists().where(
+                        EventSessionAttendance.event_session_id.in_(session_ids)
+                    ),
+                    exists().where(EventSessionFile.event_session_id.in_(session_ids)),
                 )
             )
         )
-        if has_attendance:
+        if has_attendance_evidence:
             raise HTTPException(
-                409, "Daily sessions cannot be changed after attendance is recorded"
+                409,
+                "Daily sessions cannot be changed after attendance or evidence is recorded",
             )
     updated_sessions = []
     for index, (session_date, start_at, end_at, service_hours) in enumerate(
@@ -3886,10 +3874,28 @@ async def _apply_input(
 
 
 async def create_draft(
-    db: AsyncSession, data: EventDraftInput, actor_id: uuid.UUID
+    db: AsyncSession,
+    data: EventDraftInput,
+    actor_id: uuid.UUID,
+    *,
+    draft_id: uuid.UUID | None = None,
 ) -> EventRead:
+    if draft_id is not None:
+        # A lost create response can be retried with the same ID. Serialize the
+        # initial lookup as there is no event row to lock before creation.
+        await db.execute(
+            select(
+                func.pg_advisory_xact_lock(func.hashtextextended(str(draft_id), 122))
+            )
+        )
+        existing = await get_event(db, draft_id)
+        if existing is not None:
+            if existing.created_by_user_id != actor_id:
+                raise HTTPException(409, "This draft ID is already in use")
+            return event_read(existing)
     data = _apply_audience_policy(data, await get_submission_policy(db, actor_id))
     event = Event(
+        id=draft_id or uuid.uuid4(),
         title=data.title,
         event_type_id=data.event_type_id,
         created_by_user_id=actor_id,
@@ -4032,6 +4038,59 @@ async def _notify_recipients(
         pass
 
 
+async def _validate_published_edit(
+    db: AsyncSession, event: Event, data: EventDraftInput, now: datetime
+) -> None:
+    if data.start_at is None or data.start_at <= now:
+        raise HTTPException(409, "Set a future start time for the published event")
+    registered_count = await db.scalar(
+        select(func.count(EventRegistration.id)).where(
+            EventRegistration.event_id == event.id,
+            EventRegistration.status == "REGISTERED",
+        )
+    )
+    if not registered_count:
+        return
+    if data.capacity is not None and data.capacity < registered_count:
+        raise HTTPException(
+            409, f"Capacity must cover all {registered_count} registered volunteers"
+        )
+    locked_fields = (
+        "start_at",
+        "end_at",
+        "sessions",
+        "timezone_name",
+        "participation_format",
+        "venue_name",
+        "meeting_platform",
+        "meeting_platform_name",
+        "meeting_link",
+        "min_age",
+        "max_age",
+        "allowed_gender",
+        "allowance_provided",
+        "allowance_amount",
+        "allowance_payment_basis",
+        "visibility_scope",
+        "audience_user_ids",
+        "organization_ids",
+        "dzongkhag_ids",
+        "service_hours",
+    )
+    current = _event_change_current_values(event)
+    locked_changes = [
+        EVENT_CHANGE_FIELD_LABELS[field]
+        for field in locked_fields
+        if not _same_event_field(field, current[field], getattr(data, field))
+    ]
+    if locked_changes:
+        raise HTTPException(
+            409,
+            "These fields are locked because volunteers are registered: "
+            + ", ".join(locked_changes),
+        )
+
+
 async def update_draft(
     db: AsyncSession, event_id: uuid.UUID, data: EventDraftInput, actor_id: uuid.UUID
 ) -> EventRead:
@@ -4040,20 +4099,31 @@ async def update_draft(
         raise HTTPException(404, "Event not found")
     if event.status == "REJECTED" and event.created_by_user_id != actor_id:
         raise HTTPException(404, "Event not found")
-    await _require_owner_or_admin(db, event, actor_id)
-    data = _apply_audience_policy(data, await get_submission_policy(db, actor_id))
-    if event.status in {"OPEN", "FULL"}:
+    await require_event_management_access(db, event, actor_id)
+    can_co_manage = actor_id != event.created_by_user_id and bool(
+        await repo.co_managed_event_ids(db, actor_id, [event.id])
+    )
+    if can_co_manage:
+        # Delegated managers can edit details within the existing audience.
+        current = _event_change_current_values(event)
+        data = data.model_copy(
+            update={
+                field: current[field]
+                for field in (
+                    "visibility_scope",
+                    "audience_user_ids",
+                    "organization_ids",
+                    "dzongkhag_ids",
+                )
+            }
+        )
+    else:
+        data = _apply_audience_policy(data, await get_submission_policy(db, actor_id))
+    if event.status == "OPEN":
         now = datetime.now(UTC)
-        if (
-            event.status != "OPEN"
-            or event.start_at is None
-            or event.start_at <= now
-            or event.registration_closes_at is None
-            or event.registration_closes_at <= now
-        ):
+        if event.start_at is None or event.start_at <= now:
             raise HTTPException(
-                409,
-                "Published event details can only be edited while registration is open and before the event starts",
+                409, "Published events can only be edited before they start"
             )
         pending_change = next(
             (
@@ -4067,12 +4137,17 @@ async def update_draft(
             raise HTTPException(
                 409, "Resolve the pending event change request before editing again"
             )
+        await _validate_published_edit(db, event, data, now)
         protected_changes = (
             _changed_approval_fields(event, data)
             if event.approval_status == "APPROVED"
             else []
         )
-        if "feedback_questions" in protected_changes:
+        if not _same_event_field(
+            "feedback_questions",
+            event.feedback_questions or [],
+            data.feedback_questions,
+        ):
             feedback_count = await db.scalar(
                 select(func.count(EventFeedback.id)).where(
                     EventFeedback.event_id == event.id
@@ -4086,7 +4161,7 @@ async def update_draft(
         service_hours_changed = data.service_hours != event.service_hours
         service_hours_requires_approval = service_hours_changed and any(
             field in protected_changes
-            for field in ("start_at", "end_at", "timezone_name")
+            for field in ("start_at", "end_at", "timezone_name", "sessions")
         )
         if service_hours_requires_approval:
             protected_changes.append("service_hours")
@@ -4111,6 +4186,14 @@ async def update_draft(
                             field: current_values[field]
                             for field in APPROVAL_REQUIRED_EVENT_FIELDS
                         },
+                        "sessions": [
+                            EventSessionInput.model_validate(session)
+                            for session in current_values["sessions"]
+                        ],
+                        "feedback_questions": [
+                            EventFeedbackQuestion.model_validate(question)
+                            for question in current_values["feedback_questions"]
+                        ],
                         **(
                             {"service_hours": event.service_hours}
                             if service_hours_requires_approval
@@ -4131,6 +4214,7 @@ async def update_draft(
                     }
                 )
                 await _apply_input(db, event, safe_data, actor_id)
+                _validate_publish_ready(event)
                 request = EventApprovalRequest(
                     event_id=event.id,
                     submitted_by_user_id=actor_id,
@@ -4160,6 +4244,7 @@ async def update_draft(
                 )
             else:
                 await _apply_input(db, event, data, actor_id)
+                _validate_publish_ready(event)
             if (
                 service_hours_changed
                 and not service_hours_requires_approval
@@ -4187,7 +4272,7 @@ async def update_draft(
             raise
         saved = await get_event(db, event_id)
         assert saved is not None
-        return event_read(saved)
+        return event_read(saved, can_co_manage=can_co_manage)
     if event.status not in {"DRAFT", "REJECTED"}:
         raise HTTPException(409, "Only draft or rejected events can be edited")
     feedback_questions_locked = bool(
@@ -4360,12 +4445,13 @@ async def get_event_change_request(
     from app.modules.permissions.repositories import get_user_permission_codes
 
     permissions = await get_user_permission_codes(db, actor_id)
-    if (
-        event.created_by_user_id != actor_id
-        and "events.manage_all" not in permissions
-        and "events.approve" not in permissions
-    ):
-        raise HTTPException(404, "Event not found")
+    await require_event_visible(
+        db,
+        event,
+        actor_id,
+        is_admin="events.manage_all" in permissions,
+        can_review="events.approve" in permissions,
+    )
     request = next(
         (
             item
@@ -4426,21 +4512,23 @@ async def review_event_change_request(
                 409,
                 "This event does not require approval for published changes",
             )
-        if (
-            event.status != "OPEN"
-            or event.start_at is None
-            or event.start_at <= now
-            or event.registration_closes_at is None
-            or event.registration_closes_at <= now
-        ):
+        if event.status != "OPEN" or event.start_at is None or event.start_at <= now:
             raise HTTPException(
                 409,
-                "This event change request can no longer be approved because registration is closed or the event has started",
+                "This event change request can no longer be approved because the event has started",
             )
         proposal = _apply_audience_policy(
             EventDraftInput.model_validate(request.proposed_data),
-            await get_submission_policy(db, request.submitted_by_user_id),
+            await get_submission_policy(
+                db,
+                event.created_by_user_id
+                if await repo.co_managed_event_ids(
+                    db, request.submitted_by_user_id, [event.id]
+                )
+                else request.submitted_by_user_id,
+            ),
         )
+        await _validate_published_edit(db, event, proposal, now)
         try:
             await _apply_input(
                 db,
@@ -4449,6 +4537,10 @@ async def review_event_change_request(
                 actor_id,
                 file_owner_id=request.submitted_by_user_id,
             )
+            _validate_publish_ready(event)
+        except HTTPException:
+            await db.rollback()
+            raise
         except IntegrityError:
             await db.rollback()
             raise HTTPException(
@@ -4499,12 +4591,12 @@ async def review_event_change_request(
 
 
 def _validate_publish_ready(event: Event) -> None:
-    if not event.start_at or not event.end_at or not event.capacity:
-        raise HTTPException(
-            422, "Add the event schedule and volunteer capacity before submitting"
-        )
+    if not event.start_at or not event.end_at:
+        raise HTTPException(422, "Add the event schedule before submitting")
     if not event.registration_closes_at:
         raise HTTPException(422, "Set a registration deadline before submitting")
+    if event.registration_closes_at > event.end_at:
+        raise HTTPException(422, "Registration deadline cannot be after the event ends")
     if event.service_hours is None:
         raise HTTPException(422, "Set the credited service hours before submitting")
     if event.allowance_provided and (
@@ -4534,6 +4626,13 @@ def _validate_publish_ready(event: Event) -> None:
             )
 
 
+def _validate_publication_window(event: Event, now: datetime) -> None:
+    if event.start_at is None or event.start_at <= now:
+        raise HTTPException(409, "Set a future start time before publishing")
+    if event.registration_closes_at is None or event.registration_closes_at <= now:
+        raise HTTPException(409, "Set a future registration deadline before publishing")
+
+
 async def publish_event(
     db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
 ) -> EventRead:
@@ -4549,6 +4648,7 @@ async def publish_event(
     _set_publication_scope(event, policy)
     _validate_publish_ready(event)
     now = datetime.now(UTC)
+    _validate_publication_window(event, now)
     if policy.submission_mode == "APPROVAL_REQUIRED":
         request = EventApprovalRequest(
             event_id=event.id,
@@ -4589,6 +4689,7 @@ async def review_event(
             event, await get_submission_policy(db, event.created_by_user_id)
         )
         _validate_publish_ready(event)
+        _validate_publication_window(event, datetime.now(UTC))
     now = datetime.now(UTC)
     request.status = action
     request.reviewed_by_user_id = actor_id
@@ -4622,7 +4723,7 @@ async def cancel_event(
     if event is None:
         raise HTTPException(404, "Event not found")
     await _require_owner_or_admin(db, event, actor_id)
-    if event.status not in {"OPEN", "PENDING_APPROVAL"}:
+    if _event_status(event, 0) not in {"OPEN", "PENDING_APPROVAL"}:
         raise HTTPException(409, "Only a published or pending event can be cancelled")
     event.status = "CANCELLED"
     event.cancelled_at = datetime.now(UTC)
@@ -4644,18 +4745,22 @@ async def archive_event(
     if effective_status not in {"COMPLETED", "CANCELLED"}:
         raise HTTPException(409, "Only completed or cancelled events can be archived")
     if effective_status == "COMPLETED":
-        await _flag_missing_checkouts_for_review(db, event.id)
-    unresolved_reviews = await db.scalar(
-        select(func.count(EventRegistration.id)).where(
-            EventRegistration.event_id == event.id,
-            EventRegistration.attendance_review_required.is_(True),
+        await _flag_missing_checkouts_for_review(db, event)
+        unresolved_reviews = await db.scalar(
+            select(
+                exists().where(
+                    EventRegistration.event_id == event.id,
+                    EventRegistration.status == "REGISTERED",
+                    undeleted_user_exists(EventRegistration.volunteer_user_id),
+                    EventRegistration.attendance_review_required.is_(True),
+                )
+            )
         )
-    )
-    if unresolved_reviews:
-        raise HTTPException(
-            409,
-            "Resolve attendance records requiring coordinator review before archiving",
-        )
+        if unresolved_reviews:
+            raise HTTPException(
+                409,
+                "Resolve attendance records requiring coordinator review before archiving",
+            )
     event.status = "ARCHIVED"
     event.archived_at = datetime.now(UTC)
     await db.commit()
@@ -4664,20 +4769,96 @@ async def archive_event(
     return event_read(saved)
 
 
-async def delete_draft(
+async def protected_event_ids(
+    db: AsyncSession, event_ids: list[uuid.UUID]
+) -> set[uuid.UUID]:
+    if not event_ids:
+        return set()
+    records = (
+        EventRegistration,
+        EventFeedback,
+        EventReport,
+        ServiceHourRecord,
+        CoordinatorServiceContribution,
+        EventCertificate,
+    )
+    return set(
+        await db.scalars(
+            select(Event.id).where(
+                Event.id.in_(event_ids),
+                or_(
+                    *(
+                        exists().where(record.event_id == Event.id)
+                        for record in records
+                    ),
+                    select(EventSessionFile.file_id)
+                    .select_from(EventSessionFile)
+                    .join(
+                        EventSession,
+                        EventSession.id == EventSessionFile.event_session_id,
+                    )
+                    .where(EventSession.event_id == Event.id)
+                    .exists(),
+                ),
+            )
+        )
+    )
+
+
+async def unpublish_event(
     db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
-) -> None:
+) -> EventRead:
     event = await get_event(db, event_id, lock=True)
     if event is None:
         raise HTTPException(404, "Event not found")
     await _require_owner_or_admin(db, event, actor_id)
-    if event.status != "DRAFT":
-        raise HTTPException(409, "Only event drafts can be deleted")
-    banner_file = getattr(event, "banner_image_file", None)
-    if banner_file is not None:
-        banner_file.status = FileStatus.DELETED
-        banner_file.deleted_at = datetime.now(UTC)
-        event.banner_image_file = None
-        event.banner_file_id = None
-    await db.delete(event)
+    if (
+        event.status != "OPEN"
+        or event.published_at is None
+        or event.start_at is None
+        or event.start_at <= datetime.now(UTC)
+    ):
+        raise HTTPException(409, "Only upcoming published events can be unpublished")
+    if await protected_event_ids(db, [event.id]):
+        raise HTTPException(
+            409,
+            "This event has registration history or event records. Use cancellation if the event will no longer take place.",
+        )
+    if any(request.status == "PENDING" for request in event.approval_requests):
+        raise HTTPException(409, "Resolve the pending review before unpublishing")
+    event.status = "DRAFT"
+    event.approval_status = "NOT_SUBMITTED"
+    event.published_at = None
     await db.commit()
+    saved = await get_event(db, event_id)
+    assert saved is not None
+    return event_read(saved)
+
+
+async def delete_event(
+    db: AsyncSession, event_id: uuid.UUID, actor_id: uuid.UUID
+) -> None:
+    event = await get_event(db, event_id, lock=True)
+    if event is None or (
+        event.status == "REJECTED" and event.created_by_user_id != actor_id
+    ):
+        raise HTTPException(404, "Event not found")
+    await _require_owner_or_admin(db, event, actor_id)
+    if event.status in {"ARCHIVED", "PENDING_APPROVAL"} or (
+        event.status != "CANCELLED"
+        and any(request.status == "PENDING" for request in event.approval_requests)
+    ):
+        raise HTTPException(409, "This event cannot be deleted in its current state")
+    if await protected_event_ids(db, [event.id]):
+        raise HTTPException(
+            409,
+            "This event has registration history or event records and cannot be deleted",
+        )
+    try:
+        await db.delete(event)
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            409, "This event has related records and cannot be deleted"
+        ) from None

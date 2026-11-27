@@ -32,7 +32,7 @@ from app.modules.assistant.schemas import (
     SavedTurnStatus,
     TurnPage,
 )
-from app.modules.permissions.services.authorization import has_permission
+from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.users.models import User
 from app.modules.users.services.management_scope import allowed_user_ids, require_target
 
@@ -213,22 +213,10 @@ class ReplayAccess:
 async def replay_access(
     db: AsyncSession, actor: User, turns: list[Turn]
 ) -> ReplayAccess:
-    permissions = {
-        permission
+    referenced_guides = {
+        guide_id
         for turn in turns
-        for guide in search.GUIDES
-        if guide.id in (turn.evidence or {}).get("guides", {})
-        for permission in guide.permissions
-    }
-    granted = {
-        permission
-        for permission in permissions
-        if await has_permission(db, actor.id, permission)
-    }
-    guides = {
-        guide.id: guide.version
-        for guide in search.GUIDES
-        if search.allowed(guide, granted)
+        for guide_id in (turn.evidence or {}).get("guides", {})
     }
     referenced = {
         uuid.UUID(user_id)
@@ -238,7 +226,17 @@ async def replay_access(
     uses_users = referenced or any(
         (turn.evidence or {}).get("user_lookup") for turn in turns
     )
-    if not uses_users or not await has_permission(db, actor.id, "users.read"):
+    granted = (
+        await get_user_permission_codes(db, actor.id)
+        if referenced_guides or uses_users
+        else set()
+    )
+    guides = {
+        guide.id: guide.version
+        for guide in search.GUIDES
+        if guide.id in referenced_guides and search.allowed(guide, granted)
+    }
+    if not uses_users or "users.read" not in granted:
         return ReplayAccess(False, set(), guides)
     try:
         scope = await allowed_user_ids(db, actor)

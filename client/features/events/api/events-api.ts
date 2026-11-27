@@ -55,6 +55,7 @@ export type EventRecord = {
   event_type_id: string
   event_type_name: string
   created_by_user_id: string
+  can_co_manage?: boolean
   start_at: string | null
   end_at: string | null
   service_hours: number | string | null
@@ -69,6 +70,7 @@ export type EventRecord = {
   capacity: number | null
   registered_count: number
   withdrawn_count: number
+  has_protected_history?: boolean | null
   participated_count: number
   absent_count: number
   attendance_review_count: number
@@ -296,6 +298,7 @@ export type VolunteerEventDetail = EventRecord & {
   current_user_audience_matches: boolean
   current_user_attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT" | null
   current_user_attendance_review_required: boolean
+  current_user_has_certificate: boolean
   current_user_withdrawn_at: string | null
   current_user_withdrawal_reason: string | null
   current_user_feedback: EventFeedbackRecord | null
@@ -1052,11 +1055,11 @@ export async function exportEventParticipants(
 }
 export async function importEventParticipantAttendance(
   eventId: string,
-  sessionId: string,
+  sessionId: string | undefined,
   file: File
 ) {
   const form = new FormData()
-  form.set("session_id", sessionId)
+  if (sessionId) form.set("session_id", sessionId)
   form.set("file", file)
   return (
     await authenticatedApiRequest<
@@ -1282,11 +1285,18 @@ export async function getEventReportAttachmentDownloadUrl(
     )
   ).data
 }
-export async function saveEventDraft(input: EventInput, id?: string) {
+export async function saveEventDraft(
+  input: EventInput,
+  id?: string,
+  draftId?: string
+) {
   return (
     await authenticatedApiRequest<ApiResponse<EventRecord>>(
       id ? `/api/v1/events/${encodeURIComponent(id)}` : "/api/v1/events",
-      { method: id ? "PUT" : "POST", body: JSON.stringify(input) }
+      {
+        method: id ? "PUT" : "POST",
+        body: JSON.stringify(id ? input : { ...input, draft_id: draftId }),
+      }
     )
   ).data
 }
@@ -1317,15 +1327,15 @@ export async function cancelEvent(id: string, reason: string) {
     )
   ).data
 }
-export async function archiveEvent(id: string) {
+export async function unpublishEvent(id: string) {
   return (
     await authenticatedApiRequest<ApiResponse<EventRecord>>(
-      `/api/v1/events/${encodeURIComponent(id)}/archive`,
+      `/api/v1/events/${encodeURIComponent(id)}/unpublish`,
       { method: "POST" }
     )
   ).data
 }
-export async function deleteEventDraft(id: string) {
+export async function deleteEvent(id: string) {
   return authenticatedApiRequest<ApiResponse<null>>(
     `/api/v1/events/${encodeURIComponent(id)}`,
     { method: "DELETE" }

@@ -181,19 +181,6 @@ export function PortfolioContent({
               />
             </dl>
           </ProfileSection>
-          <ProfileSection title="Education and experience" icon={GraduationCap}>
-            <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-              <ProfileField
-                label="Highest qualification"
-                value={programme?.qualification}
-              />
-              <ProfileField
-                label="Education and experience"
-                value={programme?.education_details}
-                full
-              />
-            </dl>
-          </ProfileSection>
           <ProfileSection title="Skills & achievements" icon={HeartHandshake}>
             <ProfileRecords
               records={data.profile_records ?? data.approved_records}
@@ -202,6 +189,18 @@ export function PortfolioContent({
           {children}
         </div>
         <div className="min-w-0 space-y-6">
+          <ProfileSection title="Education and experience" icon={GraduationCap}>
+            <dl className="space-y-4">
+              <ProfileField
+                label="Highest qualification"
+                value={programme?.qualification}
+              />
+              <ProfileField
+                label="Details"
+                value={programme?.education_details}
+              />
+            </dl>
+          </ProfileSection>
           <ProfileSection title="Organization / Institution" icon={Building2}>
             {data.membership ? (
               <div className="space-y-3">

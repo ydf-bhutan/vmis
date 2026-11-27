@@ -12,8 +12,9 @@ from app.modules.badge_rules.models import RecognitionLevel, RecognitionRule
 from app.modules.files.constants import FileStatus
 from app.modules.files.models import File, FileUploadSession
 from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission, UserRole
-from app.seeders.badge_permissions import BADGE_PERMISSIONS
+from app.modules.roles.models import Role, RolePermission
+from app.modules.roles.repositories.roles import assign_account_role
+from app.seeders.seed_bhutan_locations import seed as seed_geography
 from tests.support import onboarding as flows
 from tests.support.badges import payload
 
@@ -23,19 +24,26 @@ pytestmark = flows.pytestmark
 
 
 @pytest_asyncio.fixture
-async def badges(workflow):
-    w = workflow
-    role = await w["db"].scalar(
-        select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
+async def badges(files_api, monkeypatch):
+    await seed_geography(files_api[1])
+    async for workflow in flows.workflow.__wrapped__(files_api, monkeypatch):
+        yield workflow
+
+
+async def grant_catalog_reader(w, user_id):
+    db = w["db"]
+    role = Role(code="TEST_BADGE_READER", name="Badge reader")
+    db.add(role)
+    await db.flush()
+    permissions = await db.scalars(
+        select(Permission).where(Permission.code.in_(["catalogs.view", "files.own"]))
     )
-    for code in BADGE_PERMISSIONS:
-        permission = await w["db"].scalar(
-            select(Permission).where(Permission.code == code)
-        )
-        assert permission is not None
-        w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
-    await w["db"].commit()
-    return w
+    db.add_all(
+        RolePermission(role_id=role.id, permission_id=permission.id)
+        for permission in permissions
+    )
+    await assign_account_role(db, user_id, role)
+    await db.commit()
 
 
 async def create(w, **values):
@@ -191,22 +199,23 @@ async def test_all_routes_enforce_auth_and_permissions(badges):
         await flows.call(w, method, target, body, as_user="volunteer", expected=403)
 
 
-async def test_update_cannot_bypass_status_permission(badges):
+async def test_catalog_reader_cannot_change_badge_rule_status(badges):
     w = badges
     row = await create(w)
-    role = await w["db"].scalar(
-        select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
-    )
-    permission = await w["db"].scalar(
-        select(Permission).where(Permission.code == "badge_rules.deactivate")
-    )
-    grant = await w["db"].get(RolePermission, (role.id, permission.id))
-    await w["db"].delete(grant)
-    await w["db"].commit()
+    await grant_catalog_reader(w, w["users"]["volunteer"])
     path = "/badge-rules/" + row["id"]
-    await flows.call(w, "PUT", path, payload(name="Editing allowed"))
-    await flows.call(w, "PUT", path, payload(is_active=False), expected=403)
-    assert (await flows.call(w, "GET", path))["is_active"]
+    await flows.call(
+        w, "PUT", path, payload(is_active=False), as_user="volunteer", expected=403
+    )
+    await flows.call(
+        w,
+        "PATCH",
+        path + "/status",
+        {"is_active": False},
+        as_user="volunteer",
+        expected=403,
+    )
+    assert (await flows.call(w, "GET", path, as_user="volunteer"))["is_active"]
 
 
 @pytest.mark.parametrize(
@@ -321,15 +330,7 @@ async def test_badge_reader_gets_only_the_attached_image_not_generic_foreign_fil
     w = badges
     file_id = await upload(w)
     row = await create(w, badge_file_id=str(file_id))
-    role = Role(code="TEST_BADGE_READER", name="Badge reader")
-    w["db"].add(role)
-    await w["db"].flush()
-    permission = await w["db"].scalar(
-        select(Permission).where(Permission.code == "badge_rules.read")
-    )
-    w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
-    w["db"].add(UserRole(user_id=w["users"]["volunteer"], role_id=role.id))
-    await w["db"].commit()
+    await grant_catalog_reader(w, w["users"]["volunteer"])
     result = await flows.call(
         w, "GET", "/badge-rules/" + row["id"] + "/artwork-url", as_user="volunteer"
     )

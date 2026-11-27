@@ -1,8 +1,11 @@
 "use client"
 
+import { ArrowRight } from "lucide-react"
+import Link from "next/link"
 import { memo } from "react"
 import Markdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -13,9 +16,56 @@ import {
 } from "@/components/ui/table"
 import { cn } from "cn"
 
+const platformRoute =
+  /^\/(?:dashboard(?:\/[\w-]+)*|login|register|coordinators|resources)(?:\?[^\s\\#]*)?(?:#[^\s\\]*)?$/
+
+type MarkdownNode = {
+  type: string
+  value?: string
+  url?: string
+  children?: MarkdownNode[]
+}
+
+// Older answers can quote a dashboard path as inline code.
+function remarkDashboardPaths() {
+  function convert(node: MarkdownNode) {
+    if (node.type === "link" || node.type === "linkReference") return
+    node.children = node.children?.map((child) => {
+      if (
+        child.type === "inlineCode" &&
+        child.value?.startsWith("/dashboard") &&
+        platformRoute.test(child.value)
+      ) {
+        return {
+          type: "link",
+          url: child.value,
+          children: [{ type: "text", value: "Open page" }],
+        }
+      }
+      convert(child)
+      return child
+    })
+  }
+  return convert
+}
+
 const components: Components = {
   a: ({ href, title, children }) => {
     if (!href) return <span>{children}</span>
+    if (platformRoute.test(href)) {
+      return (
+        <Button
+          variant="outline"
+          size="sm"
+          nativeButton={false}
+          render={<Link href={href} prefetch={false} title={title} />}
+          className="h-auto min-h-7 max-w-full whitespace-normal"
+        >
+          {children}
+          <ArrowRight aria-hidden="true" data-icon="inline-end" />
+        </Button>
+      )
+    }
     const external = /^(?:https?:)?\/\//i.test(href)
     return (
       <a
@@ -83,7 +133,11 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
         className
       )}
     >
-      <Markdown remarkPlugins={[remarkGfm]} components={components} skipHtml>
+      <Markdown
+        remarkPlugins={[remarkGfm, remarkDashboardPaths]}
+        components={components}
+        skipHtml
+      >
         {content}
       </Markdown>
     </div>

@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { eventKeys } from "@/features/events/api/events-api"
 import { ChevronDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -10,6 +11,15 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
+import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -17,6 +27,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   assignContributor,
+  getEventCoordinatorOptions,
+  type EventCoordinatorOption,
   decideContribution,
   listContributions,
   submitContribution,
@@ -250,15 +262,30 @@ export function CoordinatorContributions({
   eventId,
   canAssign = false,
   canReview = false,
+  canManageCoordinators = false,
+  creatorHours,
+  creatorCredited = false,
 }: {
   eventId?: string
   canAssign?: boolean
   canReview?: boolean
+  canManageCoordinators?: boolean
+  creatorHours?: number | string | null
+  creatorCredited?: boolean
 }) {
   const emailId = useId()
   const user = useCurrentUser()
   const userId = user.data?.id
-  const [email, setEmail] = useState("")
+  const [selectedCoordinator, setSelectedCoordinator] =
+    useState<EventCoordinatorOption | null>(null)
+  const [search, setSearch] = useState("")
+  const debouncedSearch = useDebouncedValue(search.trim())
+  const options = useQuery({
+    queryKey: ["event-coordinator-options", userId, eventId, debouncedSearch],
+    queryFn: ({ signal }) =>
+      getEventCoordinatorOptions(eventId!, debouncedSearch, signal),
+    enabled: Boolean(userId && eventId && canAssign && canManageCoordinators),
+  })
   const [offset, setOffset] = useState(0)
   const cache = useQueryClient()
   const query = useQuery({
@@ -268,50 +295,120 @@ export function CoordinatorContributions({
   })
   const refresh = () => cache.invalidateQueries({ queryKey: ["service-hours"] })
   const assignment = useMutation({
-    mutationFn: () => assignContributor(eventId!, email.trim()),
+    mutationFn: ({
+      targetEmail,
+      managesEvent,
+    }: {
+      targetEmail: string
+      managesEvent?: boolean
+    }) => assignContributor(eventId!, targetEmail, managesEvent),
     onSuccess: async () => {
-      setEmail("")
+      setSelectedCoordinator(null)
+      setSearch("")
       setOffset(0)
-      await refresh()
+      await Promise.all([
+        refresh(),
+        cache.invalidateQueries({ queryKey: eventKeys.all }),
+      ])
     },
   })
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Coordinator contributions</CardTitle>
+        <CardTitle>
+          {eventId ? "Event coordinators" : "Coordinator contributions"}
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {eventId && creatorHours != null && (
+          <div className="rounded-lg border p-4">
+            <p className="font-medium">Lead coordinator ? Event creator</p>
+            <p className="text-sm text-muted-foreground">
+              {Number(creatorHours).toLocaleString()} h{" "}
+              {creatorCredited
+                ? "credited automatically"
+                : "credited automatically when the event ends"}
+            </p>
+          </div>
+        )}
         {eventId && canAssign && (
           <form
             className="space-y-2"
             onSubmit={(event) => {
               event.preventDefault()
-              if (event.currentTarget.reportValidity()) assignment.mutate()
+              if (selectedCoordinator) {
+                assignment.mutate({
+                  targetEmail: selectedCoordinator.email,
+                  managesEvent: true,
+                })
+              }
             }}
           >
-            <Label htmlFor={emailId}>Coordinator email</Label>
+            <Label htmlFor={emailId}>Coordinator</Label>
             <div className="flex flex-wrap items-end gap-2">
-              <Input
-                className="max-w-sm"
-                id={emailId}
-                type="email"
-                value={email}
-                required
-                maxLength={255}
-                onChange={(event) => setEmail(event.target.value)}
-              />
+              <div className="w-full max-w-sm">
+                <Combobox
+                  items={options.data ?? []}
+                  value={selectedCoordinator}
+                  inputValue={search}
+                  onInputValueChange={setSearch}
+                  onValueChange={setSelectedCoordinator}
+                  itemToStringLabel={(item) => item.name}
+                  itemToStringValue={(item) => item.id}
+                  isItemEqualToValue={(item, selected) =>
+                    item.id === selected.id
+                  }
+                  filter={null}
+                >
+                  <ComboboxInput
+                    id={emailId}
+                    placeholder="Search coordinators"
+                    aria-label="Search coordinators"
+                    className="w-full bg-card"
+                  />
+                  <ComboboxContent>
+                    <ComboboxEmpty>
+                      {options.isError
+                        ? "Could not load coordinators."
+                        : options.isFetching
+                          ? "Loading coordinators?"
+                          : "No matching coordinators."}
+                    </ComboboxEmpty>
+                    <ComboboxList>
+                      {(item) => (
+                        <ComboboxItem key={item.id} value={item}>
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate font-medium">
+                              {item.name}
+                            </span>
+                            <span className="truncate text-xs text-muted-foreground">
+                              {item.email}
+                            </span>
+                          </span>
+                        </ComboboxItem>
+                      )}
+                    </ComboboxList>
+                  </ComboboxContent>
+                </Combobox>
+              </div>
               <Button
                 type="submit"
                 variant="outline"
-                disabled={assignment.isPending || !email.trim()}
+                disabled={assignment.isPending || !selectedCoordinator}
               >
-                Add contributor
+                Add coordinator
               </Button>
             </div>
-            <MutationError error={assignment.error} />
+            {canManageCoordinators && (
+              <p className="text-sm text-muted-foreground">
+                Added coordinators can edit event details and manage attendance
+                with their existing permissions.
+              </p>
+            )}
           </form>
         )}
+        <MutationError error={assignment.error} />
         {query.isPending && (
           <p role="status" className="text-sm text-muted-foreground">
             Loading contributions…
@@ -331,7 +428,9 @@ export function CoordinatorContributions({
         )}
         {query.data?.items.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            No coordinator contributions yet.
+            {eventId
+              ? "No additional coordinators or contributors yet."
+              : "No coordinator contributions yet."}
           </p>
         )}
         {query.data?.items.map((item) => (
@@ -344,6 +443,9 @@ export function CoordinatorContributions({
                 {eventId ? item.email : item.event_title}
               </h3>
               <div className="flex items-center gap-2">
+                {item.manages_event && eventId && (
+                  <StatusBadge>Coordinating event</StatusBadge>
+                )}
                 <StatusBadge>{statusLabel[item.status]}</StatusBadge>
                 {item.intervals.length > 0 && (
                   <span className="text-sm tabular-nums">
@@ -352,6 +454,28 @@ export function CoordinatorContributions({
                 )}
               </div>
             </header>
+            {item.automatic_hours != null && !eventId && (
+              <p className="text-sm text-muted-foreground">
+                {Number(item.automatic_hours).toLocaleString()} h credited
+                automatically as lead coordinator
+              </p>
+            )}
+            {eventId && canManageCoordinators && item.manages_event && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={assignment.isPending}
+                onClick={() =>
+                  assignment.mutate({
+                    targetEmail: item.email,
+                    managesEvent: false,
+                  })
+                }
+              >
+                Remove coordinator access
+              </Button>
+            )}
             {item.description && (
               <p className="text-sm break-words whitespace-pre-wrap">
                 {item.description}

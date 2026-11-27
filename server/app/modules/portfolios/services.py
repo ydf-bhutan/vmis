@@ -275,6 +275,7 @@ async def portfolio_view(
             kind=r.kind,
             title=r.title,
             category_name=category,
+            description=r.description if r.kind == "ACHIEVEMENT" else None,
             issuer=r.issuer,
             achieved_on=r.achieved_on,
             is_verified=r.status == "APPROVED",

@@ -81,6 +81,7 @@ import {
 import {
   useEvent,
   useEventParticipants,
+  invalidateEventParticipation,
   useEventSessionAttendanceAttachments,
   useEventSessionAttendanceSummary,
 } from "@/features/events/hooks/use-events"
@@ -96,6 +97,7 @@ import {
 import { uploadAttendanceAttachment } from "@/features/events/api/event-upload"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { userInitials } from "@/features/users/lib/user-identity"
 import type { EventScheduleSession } from "@/features/events/api/events-api"
 
@@ -249,6 +251,16 @@ function EventParticipantsContent({
   )
   const queryClient = useQueryClient()
   const access = usePermissions()
+  const currentUser = useCurrentUser()
+  const event = eventQuery.data
+  const canRecord =
+    access.can("checkins.record") &&
+    Boolean(
+      event &&
+      (event.can_co_manage ||
+        currentUser.data?.id === event.created_by_user_id ||
+        access.can("events.manage_all"))
+    )
   const bulkAttendanceMutation = useMutation({
     mutationFn: ({
       registrationIds,
@@ -268,7 +280,7 @@ function EventParticipantsContent({
     onSuccess: async (result) => {
       setSelectedIds([])
       setBulkActionDialog(null)
-      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+      await invalidateEventParticipation(queryClient, eventId)
       toast.success(
         `${result.updated_count} participants marked ${result.action.toLowerCase()}.`
       )
@@ -278,11 +290,10 @@ function EventParticipantsContent({
   })
   const importAttendanceMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedSessionId || !importFile)
-        throw new Error("Choose an event day and an attendance file")
+      if (!importFile) throw new Error("Choose an attendance file")
       return importEventParticipantAttendance(
         eventId,
-        selectedSessionId,
+        selectedSessionId ?? undefined,
         importFile
       )
     },
@@ -290,7 +301,7 @@ function EventParticipantsContent({
       setImportDialogOpen(false)
       setImportFile(null)
       setSelectedIds([])
-      await queryClient.invalidateQueries({ queryKey: eventKeys.all })
+      await invalidateEventParticipation(queryClient, eventId)
       toast.success(
         `Updated ${result.updated_count} attendance records: ${result.present_count} present and ${result.absent_count} absent.`
       )
@@ -385,33 +396,19 @@ function EventParticipantsContent({
     new Date(selectedSession.end_at).getTime() <= currentTime
   const sessionMode = sessions.length > 0
   const allDaysSelected = sessions.length > 1 && attendanceView === "ALL"
+  const eventStarted =
+    currentTime !== null &&
+    Boolean(
+      eventQuery.data?.start_at &&
+      Date.parse(eventQuery.data.start_at) <= currentTime
+    )
   const canBulkMark =
-    access.can("checkins.record") &&
-    (sessionMode
-      ? Boolean(
-          selectedSession &&
-          sessionStarted &&
-          (attendanceActionsOpen || eventStatus === "COMPLETED")
-        )
-      : attendanceActionsOpen || eventStatus === "COMPLETED")
-  const selectableRows = rows.filter(
-    (row) =>
-      row.status === "REGISTERED" &&
-      (sessionMode
-        ? Boolean(
-            selectedSession &&
-            sessionStarted &&
-            (attendanceActionsOpen ||
-              (eventStatus === "COMPLETED" &&
-                row.session_attendance.some(
-                  (item) =>
-                    item.session_id === selectedSession.id &&
-                    item.attendance_review_required
-                )))
-          )
-        : attendanceActionsOpen ||
-          (eventStatus === "COMPLETED" && row.attendance_review_required))
-  )
+    canRecord &&
+    (attendanceActionsOpen || eventStatus === "COMPLETED") &&
+    (sessionMode ? sessionStarted : eventStarted)
+  const selectableRows = canBulkMark
+    ? rows.filter((row) => row.status === "REGISTERED")
+    : []
   const selectedOnPage = selectableRows.filter((row) =>
     selectedIds.includes(row.id)
   ).length
@@ -798,7 +795,7 @@ function EventParticipantsContent({
             )}
           </div>
           <div className="flex flex-col gap-4 border-t pt-4 lg:flex-row lg:items-center lg:justify-between">
-            {access.can("checkins.record") && (
+            {canRecord && (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
@@ -826,7 +823,9 @@ function EventParticipantsContent({
                     Mark selected present
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    disabled={sessionMode && !sessionEnded}
+                    disabled={
+                      sessionMode ? !sessionEnded : eventStatus !== "COMPLETED"
+                    }
                     onClick={() => setBulkActionDialog("ABSENT")}
                   >
                     <XCircle />
@@ -862,14 +861,14 @@ function EventParticipantsContent({
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              {access.can("checkins.record") && (
+              {canRecord && (
                 <>
                   <Button
                     type="button"
                     variant="outline"
                     className="w-full sm:w-auto"
                     disabled={
-                      !selectedSession || importAttendanceMutation.isPending
+                      !canBulkMark || importAttendanceMutation.isPending
                     }
                     onClick={() => setImportDialogOpen(true)}
                   >
@@ -891,7 +890,7 @@ function EventParticipantsContent({
             </div>
           </div>
         </div>
-        {access.can("checkins.record") && selectedOnPage === 0 && (
+        {canRecord && selectedOnPage === 0 && (
           <p className="mt-2 text-xs text-muted-foreground">
             {allDaysSelected
               ? "Choose Single day to import attendance, manage attendance files, or select volunteers for bulk attendance."
@@ -1281,7 +1280,7 @@ function EventParticipantsContent({
             <DialogDescription>
               {selectedSession
                 ? `Update attendance for ${eventDayLabel(selectedSession)}. Use a CSV or Excel workbook exported for this same event day.`
-                : "Choose one event day before importing attendance."}
+                : "Use a CSV or Excel workbook exported for this event."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -1405,7 +1404,7 @@ function EventParticipantsContent({
                         <Download className="size-4" />
                         Download
                       </Button>
-                      {access.can("checkins.record") && (
+                      {canRecord && (
                         <Button
                           type="button"
                           size="icon"
@@ -1434,7 +1433,7 @@ function EventParticipantsContent({
               )}
             </div>
           )}
-          {access.can("checkins.record") && access.can("files.upload") && (
+          {canRecord && access.can("files.upload") && (
             <div className="space-y-3 border-t pt-4">
               <div>
                 <h3 className="font-medium">Add attendance files</h3>

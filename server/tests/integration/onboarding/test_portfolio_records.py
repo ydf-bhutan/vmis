@@ -189,6 +189,9 @@ async def test_no_verification_publishes_without_claiming_review_and_preserves_l
     assert profile["approved_records"] == []
     assert profile["profile_records"][0]["is_verified"] is False
     assert profile["profile_records"][0]["title"] == row["title"]
+    assert profile["profile_records"][0]["description"] == (
+        row["description"] if kind == "ACHIEVEMENT" else None
+    )
     assert (
         await w["db"].scalar(
             select(WorkflowEvent.id).where(

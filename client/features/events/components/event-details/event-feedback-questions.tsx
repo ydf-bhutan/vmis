@@ -34,7 +34,7 @@ import {
   feedbackWordCount,
 } from "@/features/events/lib/event-feedback"
 
-const formats = {
+export const eventFeedbackFormats = {
   RATING: "Rating",
   YES_NO: "Yes or no",
   SINGLE_CHOICE: "Multiple choice",
@@ -43,10 +43,12 @@ const formats = {
   LONG_TEXT: "Paragraph",
 } satisfies Record<EventFeedbackQuestion["response_type"], string>
 
-const formatChoices = Object.entries(formats).map(([value, label]) => ({
-  value,
-  label,
-}))
+const formatChoices = Object.entries(eventFeedbackFormats).map(
+  ([value, label]) => ({
+    value,
+    label,
+  })
+)
 const questionLimit = 9
 const optionLimit = 8
 
@@ -54,7 +56,11 @@ function hasOptions(format: string) {
   return format === "SINGLE_CHOICE" || format === "MULTIPLE_CHOICE"
 }
 
-function QuestionPreview({ question }: { question: EventFeedbackQuestion }) {
+export function QuestionPreview({
+  question,
+}: {
+  question: EventFeedbackQuestion
+}) {
   if (
     question.response_type === "YES_NO" ||
     hasOptions(question.response_type)
@@ -78,7 +84,7 @@ function QuestionPreview({ question }: { question: EventFeedbackQuestion }) {
   return <p className="text-sm text-muted-foreground">{description}</p>
 }
 
-function EventQuestionEditor({
+export function EventQuestionEditor({
   question,
   isNew,
   onCancel,
@@ -143,8 +149,8 @@ function EventQuestionEditor({
       }
     >
       <div className="space-y-5">
-        <div className="grid items-start gap-4 sm:grid-cols-2 sm:gap-6">
-          <div className="space-y-2">
+        <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2 sm:gap-6">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor={`${fieldId}-prompt`}>Question</Label>
             <Textarea
               ref={promptRef}
@@ -197,15 +203,19 @@ function EventQuestionEditor({
           </div>
         )}
         {hasOptions(value.response_type) && (
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <p className="text-sm font-medium">Options</p>
             {value.options.map((option, index) => (
-              <div key={index} className="flex items-center gap-3">
+              <div
+                key={index}
+                className="flex min-w-0 items-center gap-2 sm:gap-3"
+              >
                 <span
                   aria-hidden="true"
                   className={`size-4 shrink-0 border border-input ${value.response_type === "MULTIPLE_CHOICE" ? "rounded-sm" : "rounded-full"}`}
                 />
                 <Input
+                  className="min-w-0 flex-1 shrink"
                   aria-label={`Option ${index + 1}`}
                   placeholder={`Option ${index + 1}`}
                   value={option}
@@ -223,6 +233,7 @@ function EventQuestionEditor({
                   type="button"
                   variant="ghost"
                   size="icon"
+                  className="shrink-0"
                   aria-label={`Remove option ${index + 1}`}
                   disabled={value.options.length <= 2}
                   onClick={() =>
@@ -375,7 +386,7 @@ export function EventFeedbackQuestions({
               key={question.id}
               number={index + 1}
               prompt={question.prompt}
-              format={formats[question.response_type]}
+              format={eventFeedbackFormats[question.response_type]}
               required={question.required}
               actions={
                 canEdit && (

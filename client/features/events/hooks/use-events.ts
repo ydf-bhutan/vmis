@@ -1,6 +1,10 @@
 "use client"
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import {
+  useInfiniteQuery,
+  useQuery,
+  type QueryClient,
+} from "@tanstack/react-query"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   eventKeys,
@@ -30,6 +34,22 @@ import {
   type EventParticipationPeriod,
   type VolunteerEventView,
 } from "@/features/events/api/events-api"
+
+export async function invalidateEventParticipation(
+  queryClient: QueryClient,
+  eventId: string
+) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: eventKeys.all }),
+    queryClient.invalidateQueries({ queryKey: ["service-hours", "my"] }),
+    queryClient.invalidateQueries({
+      queryKey: ["service-hours", "participant", eventId],
+    }),
+    queryClient.invalidateQueries({ queryKey: ["portfolio-event-experience"] }),
+    queryClient.invalidateQueries({ queryKey: ["portfolio"] }),
+    queryClient.invalidateQueries({ queryKey: ["reports"] }),
+  ])
+}
 
 export function useEvents(filters: EventFilters) {
   return useQuery({

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
+import { postLoginPath } from "@/features/auth/lib/login-return"
 import { getCurrentUser } from "@/features/users/api/users-api"
 import { userQueryKeys } from "@/features/users/api/query-keys"
 import { ApiError } from "@/lib/api/http"
@@ -20,6 +21,7 @@ type Admission =
 export function GuestGate({
   children,
   authenticatedDestination = "/dashboard",
+  followLoginReturn = false,
   pendingFallback,
 }: {
   children: ReactNode
@@ -29,6 +31,7 @@ export function GuestGate({
     | `/dashboard/profile?application=${keyof typeof coordinatorApplicationPaths}`
     | (typeof coordinatorApplicationPaths)[keyof typeof coordinatorApplicationPaths]
   pendingFallback?: ReactNode
+  followLoginReturn?: boolean
 }) {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -48,7 +51,9 @@ export function GuestGate({
         if (cancelled) return
         if (!user?.id) throw new Error("The session response was invalid.")
         setAdmission({ status: "redirecting" })
-        router.replace(authenticatedDestination)
+        router.replace(
+          followLoginReturn ? postLoginPath() : authenticatedDestination
+        )
       } catch (error) {
         if (cancelled) return
         if (error instanceof ApiError && error.status === 401) {
@@ -66,7 +71,13 @@ export function GuestGate({
     return () => {
       cancelled = true
     }
-  }, [attempt, authenticatedDestination, queryClient, router])
+  }, [
+    attempt,
+    authenticatedDestination,
+    followLoginReturn,
+    queryClient,
+    router,
+  ])
 
   if (admission.status === "guest") return children
 

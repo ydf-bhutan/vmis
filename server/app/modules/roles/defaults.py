@@ -40,6 +40,7 @@ DEFAULT_GRANTS = {
     "CLUSTER_COORDINATOR": COORDINATOR_PERMISSIONS,
     "DZONGKHAG_COORDINATOR": COORDINATOR_PERMISSIONS
     | {
+        "events.coordinators",
         "organizations.proposals_scoped",
         "accounts.view",
         "accounts.manage",

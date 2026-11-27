@@ -1,0 +1,492 @@
+"use client"
+
+import "temporal-polyfill/global"
+import "@schedule-x/theme-default/dist/index.css"
+import "./event-calendar.css"
+
+import { useEffect, useMemo, useRef, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import {
+  createViewDay,
+  createViewMonthAgenda,
+  createViewMonthGrid,
+  createViewWeek,
+  createViewWeekAgenda,
+  createViewYearGrid,
+} from "@schedule-x/calendar"
+import { createCalendarControlsPlugin } from "@schedule-x/calendar-controls"
+import { createEventsServicePlugin } from "@schedule-x/events-service"
+import { ScheduleXCalendar, useCalendarApp } from "@schedule-x/react"
+import { CalendarPlus, ChevronLeft, ChevronRight, Search } from "lucide-react"
+
+import { ListToolbar } from "@/components/list-toolbar"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { StatusBadge } from "@/components/ui/status-badge"
+import type {
+  EventCalendarRange,
+  EventStatus,
+} from "@/features/events/api/events-api"
+import { useEventCalendar } from "@/features/events/hooks/use-events"
+import {
+  DEFAULT_EVENT_TIME_ZONE,
+  formatEventDate,
+} from "@/features/events/lib/event-time"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { richTextToPlainText } from "@/lib/description"
+
+const statusLabels: Record<EventStatus, string> = {
+  DRAFT: "Draft",
+  PENDING_APPROVAL: "Awaiting approval",
+  OPEN: "Open",
+  FULL: "Full",
+  REJECTED: "Rejected",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+  ARCHIVED: "Archived",
+}
+
+const statuses = [
+  { value: "ALL", label: "All statuses" },
+  ...Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
+]
+
+const timezone = DEFAULT_EVENT_TIME_ZONE
+const emptyRange = { range_start: "", range_end: "" }
+
+const calendarViews = [
+  { value: "month", label: "Month" },
+  { value: "week", label: "Week" },
+  { value: "day", label: "Day" },
+  { value: "year", label: "Year" },
+] as const
+
+type CalendarView = (typeof calendarViews)[number]["value"]
+
+const calendarComponents = { headerContent: () => null }
+
+function periodLabel(date: Temporal.PlainDate, view: CalendarView) {
+  if (view === "year") return String(date.year)
+  if (view === "day") return date.toLocaleString("en-GB", { dateStyle: "long" })
+  if (view === "month")
+    return date.toLocaleString("en-GB", { month: "long", year: "numeric" })
+
+  const monday = date.subtract({ days: date.dayOfWeek - 1 })
+  const sunday = monday.add({ days: 6 })
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: timezone,
+  })
+  return formatter.formatRange(
+    monday.toZonedDateTime(timezone).epochMilliseconds,
+    sunday.toZonedDateTime(timezone).epochMilliseconds
+  )
+}
+
+export function EventCalendar() {
+  const router = useRouter()
+  const access = usePermissions()
+  const [selectedDate, setSelectedDate] = useState(() =>
+    Temporal.Now.plainDateISO(timezone)
+  )
+  const [range, setRange] = useState<EventCalendarRange>()
+  const [search, setSearch] = useState("")
+  const [status, setStatus] = useState("ALL")
+  const [eventsService] = useState(createEventsServicePlugin)
+  const [controls] = useState(createCalendarControlsPlugin)
+  const [view, setView] = useState<CalendarView>("month")
+  const [compact, setCompact] = useState(false)
+  const [ready, setReady] = useState(false)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const query = useEventCalendar(range ?? emptyRange, Boolean(range))
+  function updateRange({
+    start,
+    end,
+  }: {
+    start: Temporal.ZonedDateTime
+    end: Temporal.ZonedDateTime
+  }) {
+    // Schedule-X ends its range on the last visible day. The API uses an
+    // exclusive boundary, so include that day through the next midnight.
+    const nextRange = {
+      range_start: start.startOfDay().toInstant().toString(),
+      range_end: end
+        .toPlainDate()
+        .add({ days: 1 })
+        .toZonedDateTime(timezone)
+        .toInstant()
+        .toString(),
+    }
+    setRange((current) =>
+      current?.range_start === nextRange.range_start &&
+      current.range_end === nextRange.range_end
+        ? current
+        : nextRange
+    )
+  }
+
+  const calendar = useCalendarApp({
+    timezone,
+    locale: "en-GB",
+    firstDayOfWeek: 1,
+    // The shadcn toolbar selects the matching grid or agenda view.
+    isResponsive: false,
+    skipAnimations: true,
+    selectedDate,
+    views: [
+      createViewMonthGrid(),
+      createViewMonthAgenda(),
+      createViewWeek(),
+      createViewWeekAgenda(),
+      createViewDay(),
+      createViewYearGrid(),
+    ],
+    defaultView: "month-grid",
+    monthGridOptions: { nEventsPerDay: 3 },
+    calendars: {
+      scheduled: {
+        colorName: "event",
+        lightColors: {
+          main: "var(--primary-button)",
+          container: "var(--accent)",
+          onContainer: "var(--accent-foreground)",
+        },
+      },
+      inactive: {
+        colorName: "inactive-event",
+        lightColors: {
+          main: "var(--muted-foreground)",
+          container: "var(--muted)",
+          onContainer: "var(--foreground)",
+        },
+      },
+    },
+    callbacks: {
+      onRangeUpdate: updateRange,
+      onRender: (app) => {
+        const visibleRange = app.calendarState.range.value
+        if (visibleRange) updateRange(visibleRange)
+        setReady(true)
+      },
+      onSelectedDateUpdate: setSelectedDate,
+      onClickDate: setSelectedDate,
+      onClickAgendaDate: setSelectedDate,
+      onDoubleClickYearGridDate: (date) => {
+        setSelectedDate(date)
+        setView("day")
+      },
+      onClickDateTime: (dateTime) => setSelectedDate(dateTime.toPlainDate()),
+      onClickPlusEvents: setSelectedDate,
+      onEventClick: (event) =>
+        router.push(`/dashboard/events/${encodeURIComponent(event.id)}`),
+    },
+    plugins: [eventsService, controls],
+  })
+
+  useEffect(() => {
+    const grid = gridRef.current
+    if (!grid) return
+
+    const observer = new ResizeObserver(([entry]) =>
+      setCompact(entry.contentRect.width < 640)
+    )
+    observer.observe(grid)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!ready) return
+    const scheduleView = {
+      month: compact ? "month-agenda" : "month-grid",
+      week: compact ? "week-agenda" : "week",
+      day: "day",
+      year: "year-grid",
+    }[view]
+    if (controls.getView() !== scheduleView) controls.setView(scheduleView)
+    if (!controls.getDate().equals(selectedDate)) controls.setDate(selectedDate)
+  }, [compact, controls, ready, selectedDate, view])
+
+  function navigate(direction: -1 | 1) {
+    const shift = {
+      day: { days: direction },
+      week: { weeks: direction },
+      month: { months: direction },
+      year: { years: direction },
+    }[view]
+    setSelectedDate((date) => date.add(shift))
+  }
+
+  const events = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase()
+    return (query.data ?? []).flatMap((record) => {
+      if (!record.start_at || (status !== "ALL" && record.status !== status))
+        return []
+      const venue = richTextToPlainText(record.venue_name ?? "")
+      if (
+        term &&
+        ![record.title, record.event_type_name, venue]
+          .join(" ")
+          .toLocaleLowerCase()
+          .includes(term)
+      )
+        return []
+      const start = Temporal.Instant.from(record.start_at).toZonedDateTimeISO(
+        timezone
+      )
+      const end = record.end_at
+        ? Temporal.Instant.from(record.end_at).toZonedDateTimeISO(timezone)
+        : start.add({ minutes: 1 })
+      return [{ record, venue, start, end }]
+    })
+  }, [query.data, search, status])
+
+  useEffect(() => {
+    if (!calendar) return
+    eventsService.set(
+      events.map(({ record, start, end }) => ({
+        id: record.id,
+        title: record.title,
+        start,
+        end,
+        calendarId: ["CANCELLED", "REJECTED", "ARCHIVED"].includes(
+          record.status
+        )
+          ? "inactive"
+          : "scheduled",
+      }))
+    )
+  }, [calendar, events, eventsService])
+
+  const dayStart = selectedDate.toZonedDateTime(timezone)
+  const dayEnd = selectedDate.add({ days: 1 }).toZonedDateTime(timezone)
+  const agenda = events.filter(
+    ({ start, end }) =>
+      Temporal.ZonedDateTime.compare(start, dayEnd) < 0 &&
+      Temporal.ZonedDateTime.compare(end, dayStart) > 0
+  )
+  const canCreate = access.can("events.create")
+  const canCreateOnDate =
+    canCreate &&
+    Temporal.PlainDate.compare(
+      selectedDate,
+      Temporal.Now.plainDateISO(timezone)
+    ) > 0
+
+  return (
+    <section aria-label="Event calendar" className="@container space-y-4">
+      <ListToolbar
+        actions={
+          canCreate && (
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/events/new" />}
+            >
+              <CalendarPlus /> Add event
+            </Button>
+          )
+        }
+      >
+        <div className="relative w-full min-w-0 sm:max-w-xs">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            aria-label="Search calendar events"
+            placeholder="Search events"
+            className="bg-card pl-9"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+        <Select
+          items={statuses}
+          value={status}
+          onValueChange={(value) => setStatus(value ?? "ALL")}
+        >
+          <SelectTrigger aria-label="Event status" className="w-40 bg-card">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {statuses.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </ListToolbar>
+
+      <div className="grid min-w-0 items-start gap-4 @min-[64rem]:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="min-w-0 space-y-3">
+          {query.isError && (
+            <Alert variant="destructive">
+              <AlertTitle>Could not load calendar events</AlertTitle>
+              <AlertDescription>{query.error.message}</AlertDescription>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2 w-fit"
+                onClick={() => void query.refetch()}
+              >
+                Retry
+              </Button>
+            </Alert>
+          )}
+          <Card className="gap-0 py-0">
+            <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b bg-card py-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      setSelectedDate(Temporal.Now.plainDateISO(timezone))
+                    }
+                  >
+                    Today
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Previous period"
+                    onClick={() => navigate(-1)}
+                  >
+                    <ChevronLeft />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Next period"
+                    onClick={() => navigate(1)}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </div>
+                <CardTitle aria-live="polite">
+                  {periodLabel(selectedDate, view)}
+                </CardTitle>
+              </div>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Select
+                  items={calendarViews}
+                  value={view}
+                  onValueChange={(value) => value && setView(value)}
+                >
+                  <SelectTrigger
+                    aria-label="Calendar view"
+                    className="w-24 bg-card"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {calendarViews.map(({ value, label }) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <div className="w-36">
+                  <label htmlFor="event-calendar-date" className="sr-only">
+                    Calendar date
+                  </label>
+                  <Calendar
+                    id="event-calendar-date"
+                    triggerLabel="Choose calendar date"
+                    value={selectedDate.toString()}
+                    onValueChange={(value) => {
+                      if (value) setSelectedDate(Temporal.PlainDate.from(value))
+                    }}
+                    futureYears={10}
+                  />
+                </div>
+              </div>
+            </CardHeader>
+            <div
+              ref={gridRef}
+              className="vmis-event-calendar min-w-0"
+              aria-busy={query.isFetching}
+            >
+              <ScheduleXCalendar
+                calendarApp={calendar}
+                customComponents={calendarComponents}
+              />
+            </div>
+          </Card>
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {selectedDate.toLocaleString("en-GB", { dateStyle: "full" })}
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">{timezone}</p>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {query.isPending ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Loading events…
+              </p>
+            ) : agenda.length ? (
+              <ul className="divide-y divide-border">
+                {agenda.map(({ record, venue }) => (
+                  <li
+                    key={record.id}
+                    className="space-y-1.5 py-3 first:pt-0 last:pb-0"
+                  >
+                    <Link
+                      href={`/dashboard/events/${record.id}`}
+                      className="block font-medium break-words hover:underline"
+                    >
+                      {record.title}
+                    </Link>
+                    <p className="text-xs text-muted-foreground">
+                      {formatEventDate(record.start_at, timezone)}
+                    </p>
+                    {venue && (
+                      <p className="text-xs break-words text-muted-foreground">
+                        {venue}
+                      </p>
+                    )}
+                    <StatusBadge>{statusLabels[record.status]}</StatusBadge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              !query.isError && (
+                <p className="text-sm text-muted-foreground">
+                  No events scheduled for this date.
+                </p>
+              )
+            )}
+            {canCreateOnDate && (
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={
+                  <Link
+                    href={`/dashboard/events/new?start_date=${selectedDate.toString()}`}
+                  />
+                }
+              >
+                <CalendarPlus /> Add event on this date
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </section>
+  )
+}

@@ -20,7 +20,11 @@ To inspect a test, open your Langfuse project's Traces view and select `vimo-cha
 
 ## Platform guidance
 
-Vimo can search the reviewed, version-controlled [profile and account guide catalog](../../../server/app/modules/assistant/guidance/catalog.py), including password, username, personal details, photo, and experience. It combines Qdrant semantic search with a small in-process keyword search, returning up to three matching guides. It checks live permissions before and after retrieval, restricts Qdrant to permitted point IDs, and returns text and allowlisted routes only from the deployed catalog. Content and question text are sent to the configured Ollama embedding service; returned guides and conversation messages are sent to the selected chat provider. Do not put passwords or other secrets into chat. Generated answers can still be wrong and should be checked against their guide and linked page.
+Vimo searches a reviewed, version-controlled [VMIS platform guide catalog](../../../server/app/modules/assistant/guidance/catalog.py). The catalog covers accounts, onboarding and participation setup, profiles and portfolios, events and attendance, service hours and recognition, people and Organizations / Institutions, reporting, communication, resources, feedback, Categories & Frameworks and administration.
+
+Vimo combines Qdrant semantic search with keyword search and returns up to three matching guides. It checks live permissions before and after retrieval, restricts Qdrant to eligible point IDs, and returns text and allowlisted routes from the deployed catalog. The linked pages apply their own role, record-scope and state checks. Content and question text go to the configured Ollama embedding service. Returned guides and conversation messages go to the selected chat provider. Keep passwords and verification codes out of chat. Check generated steps against the cited guide and linked page.
+
+When a workflow changes, update the matching guide's steps and version. Use a stable guide ID and an allowlisted route, and match its permission requirements to the workflow.
 
 No PostgreSQL migration or pgvector extension is needed for guidance. To run a private local Qdrant instance with Docker, from `server/`:
 

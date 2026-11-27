@@ -461,3 +461,10 @@ DDL from development. Do not stamp or rerun those revisions blindly. Existing
 development databases can follow the normal backed-up upgrade to head.
 
 Revision `20261119_0108` adds nationality country and CID availability to private user profiles. Nationality is required when completing a profile; Bhutanese users must supply an 11-digit CID or explicitly select that they have none. Other nationalities do not supply CID. Nationality is never inferred from residence. Existing CID values are retained; existing profiles must confirm nationality. Apply with the matching client and server after a verified backup.
+
+
+### Event attendance finalization
+
+Revision `20261125_0122` adds `events.attendance_finalized_at`. It records the transaction that completed roster review preparation. The scheduled end drives completion even before that transaction runs. A partial index on due events supports the reconciliation job and an event index on certificates supports roster-scoped issuance and reporting. Run `uv run alembic upgrade head` from `server/` against the confirmed development database. Existing development data can be retained. Apply the usual RBAC and catalog seeds when creating an empty development database.
+
+The registration identifies one volunteer's participation in an event. Composite foreign keys tie daily attendance to a registration and a session in the same event. Daily rows drive the registration's summary and its single service-hour ledger record. Event-wide attendance is authoritative for events without daily rows. Certificates are unique per registration and retain signed snapshots. Badge awards are unique per volunteer and recognition rule. Coordinator contributions have their own event/user identity and versioned history. Progress merges known coordinator and participant credit ranges when calculating combined hours.

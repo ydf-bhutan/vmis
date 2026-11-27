@@ -170,23 +170,21 @@ function localDateString(date: Date) {
   const day = String(date.getDate()).padStart(2, "0")
   return `${year}-${month}-${day}`
 }
-function firstAllowedEventDate(timeZone: string) {
+function firstAllowedEventDate(timeZone: string, daysAhead = 1) {
   const today = dateTimeInputInZone(new Date().toISOString(), timeZone).slice(
     0,
     10
   )
   const date = new Date(`${today}T00:00:00`)
-  date.setDate(date.getDate() + 1)
+  date.setDate(date.getDate() + daysAhead)
   return date
 }
 function publishedEventIsEditable(record: EventRecord, now?: number) {
   return (
-    record.status === "OPEN" &&
+    (record.status === "OPEN" || record.status === "FULL") &&
+    !record.change_request_pending &&
     record.start_at !== null &&
-    (now === undefined || new Date(record.start_at).getTime() > now) &&
-    record.registration_closes_at !== null &&
-    (now === undefined ||
-      new Date(record.registration_closes_at).getTime() > now)
+    (now === undefined || new Date(record.start_at).getTime() > now)
   )
 }
 function formFromRecord(record: EventRecord): FormValues {
@@ -235,7 +233,10 @@ function formFromRecord(record: EventRecord): FormValues {
     ),
     participationFormat: record.participation_format,
     venueName: record.venue_name ?? "",
-    meetingLink: record.meeting_link ?? "",
+    meetingLink:
+      record.participation_format === "HYBRID"
+        ? `${record.venue_name ?? ""}<p>${record.meeting_link ?? ""}</p>`
+        : (record.meeting_link ?? ""),
     capacity: record.capacity?.toString() ?? "",
     ageEnabled: record.min_age !== null || record.max_age !== null,
     minAge: record.min_age?.toString() ?? "",
@@ -257,6 +258,26 @@ function formFromRecord(record: EventRecord): FormValues {
     feedbackQuestions: record.feedback_questions ?? [],
   }
 }
+function hybridVenueFromDetails(details: string) {
+  const hybridDocument = new DOMParser().parseFromString(
+    cleanDescription(details).html,
+    "text/html"
+  )
+  for (const link of hybridDocument.querySelectorAll("a[href]")) link.remove()
+  const walker = document.createTreeWalker(
+    hybridDocument.body,
+    NodeFilter.SHOW_TEXT
+  )
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    node.textContent = (node.textContent ?? "").replace(
+      /https?:\/\/[^\s<>"']+/gi,
+      ""
+    )
+  }
+  return cleanDescription(hybridDocument.body.innerHTML)
+}
+
 function toInput(
   values: FormValues,
   attachmentIds: string[],
@@ -264,6 +285,7 @@ function toInput(
 ): EventInput {
   const description = cleanDescription(values.description)
   const venue = cleanDescription(values.venueName)
+  const safeHybridVenue = hybridVenueFromDetails(values.meetingLink)
   const meeting = getMeetingLinkDetails(values.meetingLink)
   return {
     title: values.title.trim(),
@@ -288,7 +310,14 @@ function toInput(
       ? localDateTimeToIso(values.registrationClosesAt, values.timezoneName)
       : null,
     participation_format: values.participationFormat,
-    venue_name: venue.text ? venue.html : null,
+    venue_name:
+      values.participationFormat === "HYBRID"
+        ? safeHybridVenue.text
+          ? safeHybridVenue.html
+          : null
+        : venue.text
+          ? venue.html
+          : null,
     meeting_platform:
       values.participationFormat === "IN_PERSON"
         ? null
@@ -301,7 +330,10 @@ function toInput(
       values.participationFormat === "IN_PERSON"
         ? null
         : (meeting?.url ?? null),
-    capacity: values.capacity ? Number(values.capacity) : null,
+    capacity:
+      values.capacity && values.capacity !== "0"
+        ? Number(values.capacity)
+        : null,
     min_age: values.ageEnabled && values.minAge ? Number(values.minAge) : null,
     max_age: values.ageEnabled && values.maxAge ? Number(values.maxAge) : null,
     allowed_gender: values.gender,
@@ -395,7 +427,7 @@ function EventFormContent({
         </div>
       </main>
     )
-  if (initialId && eventQuery.isError)
+  if (initialId && eventQuery.isError && !eventQuery.data)
     return (
       <main className="mx-auto max-w-[1050px] p-5">
         <p role="alert">{eventQuery.error.message}</p>
@@ -490,13 +522,52 @@ function EventFormEditor({
   const liveEdit = Boolean(
     initialRecord && publishedEventIsEditable(initialRecord)
   )
+  const firstScheduleDate = (timeZone: string) =>
+    firstAllowedEventDate(timeZone, liveEdit ? 0 : 1)
   const countriesQuery = useCountryOptions(true)
+  const [questionEditing, setQuestionEditing] = useState(false)
   const [eventId, setEventId] = useState(initialId)
-  const [values, setValues] = useState(() => {
+  const savedEventId = useRef(initialId)
+  const creationAttempt = useRef<{ id: string; fingerprint: string } | null>(
+    null
+  )
+  const [values, setValues] = useState<FormValues>(() => {
     if (initialRecord) return formFromRecord(initialRecord)
-    if (initialStartDate)
-      return { ...blank, startAt: `${initialStartDate}T09:00` }
-    return blank
+    const date =
+      initialStartDate ||
+      localDateString(firstAllowedEventDate(blank.timezoneName))
+    return {
+      ...blank,
+      feedbackQuestions: [
+        {
+          id: crypto.randomUUID(),
+          prompt: "How would you rate your overall experience?",
+          response_type: "RATING",
+          required: true,
+          options: [],
+          rating_max: 5,
+        },
+        {
+          id: crypto.randomUUID(),
+          prompt: "What did you find most useful?",
+          response_type: "LONG_TEXT",
+          required: false,
+          options: [],
+          rating_max: 5,
+        },
+        {
+          id: crypto.randomUUID(),
+          prompt: "What could we improve for future events?",
+          response_type: "LONG_TEXT",
+          required: false,
+          options: [],
+          rating_max: 5,
+        },
+      ],
+      startAt: `${date}T09:00`,
+      endAt: `${date}T10:00`,
+      serviceHours: "1",
+    }
   })
   const [attachments, setAttachments] = useState<AttachmentDraft[]>(
     () =>
@@ -570,8 +641,12 @@ function EventFormEditor({
   const lastSavedDraftFingerprint = useRef(draftFingerprint)
   const lastAutoSaveAttempt = useRef<string | null>(null)
   const resumeStepLoaded = useRef(!initialId)
-  const autoSaveDraftRef = useRef<
-    (silent: boolean) => Promise<EventRecord | null>
+  const saveInFlight = useRef<Promise<EventRecord | null> | null>(null)
+  const startSaveRef = useRef<
+    (options: {
+      silent: boolean
+      background: boolean
+    }) => Promise<EventRecord | null>
   >(async () => null)
   useEffect(() => {
     if (!initialId) return
@@ -615,13 +690,20 @@ function EventFormEditor({
   }, [eventId, step])
   const bhutanId =
     countriesQuery.data?.find((country) => country.iso2 === "BT")?.id ?? ""
+  const delegatedAudience = Boolean(
+    initialRecord?.can_co_manage && !access.can("events.manage_all")
+  )
   const restrictedAudience =
-    submissionPolicy.data?.restricted === true ||
-    !access.can("events.manage_all")
+    !delegatedAudience &&
+    (submissionPolicy.data?.restricted === true ||
+      !access.can("events.manage_all"))
   const assignedOrganizations = submissionPolicy.data?.organizations ?? []
   const assignedDzongkhags = submissionPolicy.data?.dzongkhags ?? []
   const audienceEnabled =
-    step === 3 && !restrictedAudience && !values.visibleToAll
+    step === 3 &&
+    !delegatedAudience &&
+    !restrictedAudience &&
+    !values.visibleToAll
   const organizationsQuery = useQuery({
     queryKey: [
       "events",
@@ -651,14 +733,33 @@ function EventFormEditor({
   const canUpload = access.can(["files.upload", "files.view_own"])
 
   const draftMutation = useMutation({
-    mutationFn: ({ input, id }: { input: EventInput; id?: string }) =>
-      saveEventDraft(input, id),
+    mutationFn: async ({
+      input,
+      fingerprint,
+    }: {
+      input: EventInput
+      fingerprint: string
+    }) => {
+      if (savedEventId.current)
+        return saveEventDraft(input, savedEventId.current)
+      const firstAttempt = creationAttempt.current ?? {
+        id: crypto.randomUUID(),
+        fingerprint,
+      }
+      creationAttempt.current = firstAttempt
+      const record = await saveEventDraft(input, undefined, firstAttempt.id)
+      savedEventId.current = record.id
+      // A prior create may have succeeded with older inputs before its response
+      // was lost. Apply the latest inputs to the recovered draft.
+      return firstAttempt.fingerprint === fingerprint
+        ? record
+        : saveEventDraft(input, record.id)
+    },
     onSuccess: async (record) => {
       setEventId(record.id)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: eventKeys.all }),
-        queryClient.setQueryData(eventKeys.detail(record.id), record),
-      ])
+      await queryClient.cancelQueries({ queryKey: eventKeys.detail(record.id) })
+      queryClient.setQueryData(eventKeys.detail(record.id), record)
+      void queryClient.invalidateQueries({ queryKey: eventKeys.all })
       if (liveEdit) {
         toast.success(
           record.change_request_pending
@@ -667,8 +768,16 @@ function EventFormEditor({
         )
         if (record.change_request_pending)
           router.push(`/dashboard/events/${record.id}`)
-      } else if (!initialId && !eventId) {
-        router.replace(`/dashboard/events/${record.id}/edit`)
+      } else if (
+        !initialId &&
+        !eventId &&
+        window.location.pathname === "/dashboard/events/new"
+      ) {
+        window.history.replaceState(
+          null,
+          "",
+          `/dashboard/events/${record.id}/edit`
+        )
       }
     },
   })
@@ -754,16 +863,20 @@ function EventFormEditor({
     }
     if (target === 1) {
       const firstAllowedDate = localDateString(
-        firstAllowedEventDate(values.timezoneName)
+        firstScheduleDate(values.timezoneName)
       )
       if (!values.startAt || !localTimePart(values.startAt, ""))
         errors.startAt = "Select an event start date and time."
       else if (localDatePart(values.startAt) < firstAllowedDate)
-        errors.startAt = "Choose a start date at least one day from today."
+        errors.startAt = liveEdit
+          ? "Choose today or a future date."
+          : "Choose a start date at least one day from today."
       if (!values.endAt || !localTimePart(values.endAt, ""))
         errors.endAt = "Select an event end date and time."
       else if (localDatePart(values.endAt) < firstAllowedDate)
-        errors.endAt = "End date cannot be in the past or today."
+        errors.endAt = liveEdit
+          ? "Choose today or a future date."
+          : "End date cannot be in the past or today."
       let startInstant: number | undefined
       let endInstant: number | undefined
       if (values.startAt) {
@@ -847,15 +960,18 @@ function EventFormEditor({
           errors.serviceHours =
             "Check each day’s start time, end time, and credited volunteer hours."
       }
-      const venueText = cleanDescription(values.venueName).text
+      const hybridInput =
+        values.participationFormat === "HYBRID"
+          ? hybridVenueFromDetails(values.meetingLink).html
+          : values.venueName
+      const venueText = cleanDescription(hybridInput).text
       if (values.participationFormat !== "VIRTUAL" && !venueText)
         errors.location = "Enter a venue or meeting point."
       else if (
-        countWords(richTextToPlainText(values.venueName)) >
-        EVENT_VENUE_WORD_LIMIT
+        countWords(richTextToPlainText(hybridInput)) > EVENT_VENUE_WORD_LIMIT
       )
         errors.location = `Venue name must be ${EVENT_VENUE_WORD_LIMIT} words or fewer.`
-      else if (values.venueName.length > EVENT_RICH_TEXT_MARKUP_LIMIT)
+      else if (hybridInput.length > EVENT_RICH_TEXT_MARKUP_LIMIT)
         errors.location = "Venue formatting is too long."
       if (values.participationFormat !== "IN_PERSON") {
         if (!getMeetingLinkDetails(values.meetingLink))
@@ -866,28 +982,29 @@ function EventFormEditor({
     }
     if (target === 2) {
       const capacity = Number(values.capacity)
-      if (!Number.isInteger(capacity) || capacity < 1 || capacity > 50000)
+      if (
+        values.capacity &&
+        (!Number.isInteger(capacity) || capacity < 1 || capacity > 50000)
+      )
         errors.capacity = "Enter a volunteer capacity from 1 to 50,000."
       if (
         !values.registrationClosesAt ||
         !localTimePart(values.registrationClosesAt, "")
       )
         errors.registrationClosesAt = "Select a registration deadline."
-      else if (values.startAt) {
+      else if (values.startAt && values.endAt) {
         try {
           if (
-            new Date(
+            Date.parse(
               localDateTimeToIso(
                 values.registrationClosesAt,
                 values.timezoneName
               )
-            ).getTime() >
-            new Date(
-              localDateTimeToIso(values.startAt, values.timezoneName)
-            ).getTime()
+            ) >
+            Date.parse(localDateTimeToIso(values.endAt, values.timezoneName))
           )
             errors.registrationClosesAt =
-              "Registration deadline must be on or before the event start."
+              "Registration deadline cannot be after the event ends."
         } catch (cause) {
           errors.registrationClosesAt =
             cause instanceof Error ? cause.message : "Choose a valid deadline."
@@ -926,6 +1043,7 @@ function EventFormEditor({
       )
         errors.audience = "Select at least one of your assigned audiences."
       if (
+        !delegatedAudience &&
         !restrictedAudience &&
         !values.visibleToAll &&
         !values.organizationIds.length &&
@@ -933,7 +1051,7 @@ function EventFormEditor({
         !values.audienceUsers.length
       )
         errors.audience =
-          "Select at least one Organization / Institution, Dzongkhag, or user."
+          "Select at least one Organization / Institution or Dzongkhag."
       for (const [index, question] of values.feedbackQuestions.entries()) {
         if (!question.prompt.trim()) {
           errors.feedbackQuestions = `Enter the text for question ${index + 1}.`
@@ -990,18 +1108,43 @@ function EventFormEditor({
   }
 
   async function saveDraft({ silent = false }: { silent?: boolean } = {}) {
-    if (saving) return null
+    setSaving(true)
+    try {
+      if (saveInFlight.current) await saveInFlight.current
+      return await startSaveRef.current({ silent, background: false })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function startSave(options: { silent: boolean; background: boolean }) {
+    if (saveInFlight.current) return saveInFlight.current
+    const pending = persistDraft(options).finally(() => {
+      saveInFlight.current = null
+    })
+    saveInFlight.current = pending
+    return pending
+  }
+
+  async function persistDraft({
+    silent,
+    background,
+  }: {
+    silent: boolean
+    background: boolean
+  }) {
     const firstStepErrors = validateStep(0)
     if (Object.keys(firstStepErrors).length > 0) {
-      setStep(0)
-      setFieldErrors(firstStepErrors)
-      setError("")
+      if (!background) {
+        setStep(0)
+        setFieldErrors(firstStepErrors)
+        setError("")
+      }
       return null
     }
     const submittedFingerprint = draftFingerprint
-    if (silent) lastAutoSaveAttempt.current = submittedFingerprint
-    setFieldErrors({})
-    setSaving(true)
+    lastAutoSaveAttempt.current = submittedFingerprint
+    if (!background) setFieldErrors({})
     setError("")
     try {
       const fileIds: string[] = []
@@ -1022,13 +1165,15 @@ function EventFormEditor({
         )
       }
       let bannerFileId = bannerImage?.id ?? null
-      if (bannerImage?.file) {
-        bannerFileId = await uploadEventBannerImage(bannerImage.file)
-        setBannerImage({
-          id: bannerFileId,
-          name: bannerImage.name,
-          size: bannerImage.size,
-        })
+      const bannerFile = bannerImage?.file
+      if (bannerFile) {
+        const uploadedBannerId = await uploadEventBannerImage(bannerFile)
+        bannerFileId = uploadedBannerId
+        setBannerImage((current) =>
+          current?.file === bannerFile
+            ? { ...current, id: uploadedBannerId, file: undefined }
+            : current
+        )
       }
       const record = await draftMutation.mutateAsync({
         input: toInput(
@@ -1036,7 +1181,7 @@ function EventFormEditor({
           fileIds,
           bannerFileId
         ),
-        id: eventId,
+        fingerprint: submittedFingerprint,
       })
       lastSavedDraftFingerprint.current = submittedFingerprint
       return record
@@ -1048,26 +1193,35 @@ function EventFormEditor({
       setError(message)
       if (!silent) toast.error(message)
       return null
-    } finally {
-      setSaving(false)
     }
   }
   useEffect(() => {
-    autoSaveDraftRef.current = (silent) => saveDraft({ silent })
+    startSaveRef.current = startSave
   })
   useEffect(() => {
     if (
       liveEdit ||
+      saving ||
       !values.title.trim() ||
       !values.eventTypeId ||
       draftFingerprint === lastSavedDraftFingerprint.current ||
       draftFingerprint === lastAutoSaveAttempt.current
     )
       return
-    const timeout = window.setTimeout(() => {
-      void autoSaveDraftRef.current(true)
+    let cancelled = false
+    const timeout = window.setTimeout(async () => {
+      if (saveInFlight.current) await saveInFlight.current
+      if (
+        !cancelled &&
+        draftFingerprint !== lastSavedDraftFingerprint.current
+      ) {
+        void startSaveRef.current({ silent: true, background: true })
+      }
     }, 900)
-    return () => window.clearTimeout(timeout)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timeout)
+    }
   }, [draftFingerprint, liveEdit, saving, values.eventTypeId, values.title])
 
   async function leaveEditor() {
@@ -1118,10 +1272,11 @@ function EventFormEditor({
   }
   const stepContext = {
     values,
+    delegatedAudience,
     restrictedAudience,
     submissionPolicy: submissionPolicy.data,
-    canSelectAudienceUsers: access.can("users.read"),
     feedbackQuestionsLocked: initialRecord?.feedback_questions_locked ?? false,
+    onQuestionEditingChange: setQuestionEditing,
     fieldErrors,
     update,
     options,
@@ -1138,7 +1293,7 @@ function EventFormEditor({
     localDatePart,
     localTimePart,
     localDateString,
-    firstAllowedEventDate,
+    firstAllowedEventDate: firstScheduleDate,
     search,
     setSearch,
     audienceSearch,
@@ -1159,9 +1314,7 @@ function EventFormEditor({
       <Button
         variant="outline"
         type="button"
-        disabled={
-          saving || draftMutation.isPending || publishMutation.isPending
-        }
+        disabled={questionEditing || saving || publishMutation.isPending}
         onClick={() => void leaveEditor()}
         className="mb-5 gap-2 bg-card"
       >
@@ -1208,7 +1361,7 @@ function EventFormEditor({
                 type="button"
                 variant="ghost"
                 disabled={
-                  saving || draftMutation.isPending || publishMutation.isPending
+                  questionEditing || saving || publishMutation.isPending
                 }
                 onClick={() => void navigateToStep(index)}
                 className="h-auto min-w-0 flex-1 flex-col gap-2 px-1 py-1 text-center @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left"
@@ -1258,6 +1411,13 @@ function EventFormEditor({
 
         {step === 3 && <EventFormAudienceStep context={stepContext} />}
 
+        {liveEdit && Boolean(initialRecord?.registered_count) && (
+          <p className="mt-4 text-sm text-muted-foreground">
+            Volunteers are registered. Keep the schedule, venue, meeting
+            details, audience, eligibility, allowance, and credited hours as
+            saved. Capacity must cover all registered volunteers.
+          </p>
+        )}
         {(error ||
           draftMutation.isError ||
           publishMutation.isError ||
@@ -1274,11 +1434,9 @@ function EventFormEditor({
             <Button
               type="button"
               variant="outline"
-              disabled={
-                saving || draftMutation.isPending || publishMutation.isPending
-              }
+              disabled={questionEditing || saving || publishMutation.isPending}
               onClick={() => void savePublishedChanges()}
-              loading={draftMutation.isPending}
+              loading={saving}
               className="gap-2"
             >
               <Save className="size-4" />
@@ -1288,9 +1446,7 @@ function EventFormEditor({
             <Button
               type="button"
               variant="outline"
-              disabled={
-                saving || draftMutation.isPending || publishMutation.isPending
-              }
+              disabled={questionEditing || saving || publishMutation.isPending}
               onClick={() => void saveDraft()}
               className="gap-2"
             >
@@ -1306,8 +1462,8 @@ function EventFormEditor({
               variant="outline"
               disabled={
                 step === 0 ||
+                questionEditing ||
                 saving ||
-                draftMutation.isPending ||
                 publishMutation.isPending
               }
               onClick={() => {
@@ -1331,9 +1487,9 @@ function EventFormEditor({
               <Button
                 type="button"
                 disabled={
+                  questionEditing ||
                   (!liveEdit && !access.can("events.publish")) ||
                   saving ||
-                  draftMutation.isPending ||
                   publishMutation.isPending ||
                   (!liveEdit && submissionPolicy.isPending) ||
                   (!liveEdit && submissionPolicy.isError)

@@ -338,8 +338,13 @@ export function UpcomingParticipation() {
                 </Link>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {formatEventDate(event.event_start_at, event.timezone_name)}
-                  {event.venue_name && ` · ${event.venue_name}`}
                 </p>
+                {event.venue_name && (
+                  <div
+                    className="mt-1 min-w-0 text-xs break-words text-muted-foreground [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                    dangerouslySetInnerHTML={{ __html: event.venue_name }}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -461,8 +466,13 @@ export function VolunteerOpportunities() {
                 </Link>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {formatEventDate(event.start_at, event.timezone_name)}
-                  {event.venue_name && ` \u00b7 ${event.venue_name}`}
                 </p>
+                {event.venue_name && (
+                  <div
+                    className="mt-1 min-w-0 text-xs break-words text-muted-foreground [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                    dangerouslySetInnerHTML={{ __html: event.venue_name }}
+                  />
+                )}
               </li>
             ))}
           </ul>

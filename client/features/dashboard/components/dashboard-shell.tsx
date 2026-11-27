@@ -164,6 +164,11 @@ const dashboardPages: DashboardPage[] = [
     details: "Event Details",
     reports: "Event Report",
   },
+  {
+    route: "/dashboard/volunteer-events",
+    title: "Discover Events",
+    details: "Event Details",
+  },
   { route: "/dashboard/volunteer-progress", title: "Volunteer Progress" },
   { route: "/dashboard/notifications", title: "Notifications" },
   {
@@ -350,11 +355,36 @@ function DashboardHeader() {
         } as Record<string, string>
       )[pathname.split("/").at(-1) ?? ""]
     : undefined
+  const eventSubpage =
+    /^\/dashboard\/events\/([^/]+)\/(edit|participants)(\/[^/]+)?$/.exec(
+      pathname
+    )
+  const eventParentCrumbs = eventSubpage
+    ? [
+        {
+          href: `/dashboard/events/${eventSubpage[1]}`,
+          label: "Event Details",
+        },
+        ...(eventSubpage[3]
+          ? [
+              {
+                href: `/dashboard/events/${eventSubpage[1]}/participants`,
+                label: "Participants",
+              },
+            ]
+          : []),
+      ]
+    : []
   const nestedTitle =
     (pathname.startsWith("/dashboard/my-organizations/memberships/")
       ? "Membership details"
       : undefined) ??
     profileEditorTitle ??
+    (eventSubpage?.[2] === "participants"
+      ? eventSubpage[3]
+        ? "Participant Details"
+        : "Participants"
+      : undefined) ??
     (applicationKind === "cluster" || applicationKind === "dzongkhag"
       ? `${applicationKind === "cluster" ? "Cluster" : "Dzongkhag"} Coordinator Application`
       : page?.route === "/dashboard/events" &&
@@ -380,9 +410,12 @@ function DashboardHeader() {
           className="-ml-1 shrink-0"
         />
 
-        <Separator orientation="vertical" className="h-4 shrink-0 my-auto" />
+        <Separator orientation="vertical" className="my-auto h-4 shrink-0" />
 
-        <CatalogNavigation nestedContext={isNested ? nestedTitle : undefined}>
+        <CatalogNavigation
+          nestedContext={isNested ? nestedTitle : undefined}
+          parentCrumbs={eventParentCrumbs}
+        >
           <Breadcrumb className="min-w-0 flex-1">
             <BreadcrumbList className="flex-nowrap gap-2 sm:gap-3">
               {isAnnouncementView ? (

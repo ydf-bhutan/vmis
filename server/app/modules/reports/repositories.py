@@ -104,9 +104,13 @@ def _page_rows(data: list[dict], total: int, pagination: PaginationParams):
     ]
 
 
-EVENT_SCOPE = """
-  (:date_from IS NULL OR e.start_at::date >= :date_from)
-  AND (:date_to IS NULL OR e.start_at::date <= :date_to)
+EVENT_STATUS = "(CASE WHEN e.status = 'OPEN' AND e.end_at <= now() THEN 'COMPLETED' ELSE e.status END)"
+EVENT_START_DATE = "(e.start_at AT TIME ZONE 'Asia/Thimphu')::date"
+CERTIFICATE_ISSUED_DATE = "(c.issued_at AT TIME ZONE 'Asia/Thimphu')::date"
+
+EVENT_SCOPE = f"""
+  (:date_from IS NULL OR {EVENT_START_DATE} >= :date_from)
+  AND (:date_to IS NULL OR {EVENT_START_DATE} <= :date_to)
   AND (:organization_id IS NULL OR EXISTS (
     SELECT 1 FROM event_organizations eo
     WHERE eo.event_id = e.id AND eo.organization_id = :organization_id
@@ -116,7 +120,7 @@ EVENT_SCOPE = """
     WHERE ed.event_id = e.id AND ed.dzongkhag_id = :dzongkhag_id
   ))
   AND (:event_type_id IS NULL OR e.event_type_id = :event_type_id)
-  AND (:event_status IS NULL OR e.status = :event_status)
+  AND (:event_status IS NULL OR {EVENT_STATUS} = :event_status)
   AND (
     :scope_role = 'ADMIN'
     OR (
@@ -165,13 +169,13 @@ async def overview(
     summary = await _one(
         db,
         f"""
-        WITH scoped_events AS (SELECT e.* FROM events e WHERE {EVENT_SCOPE}),
+        WITH scoped_events AS (SELECT e.*, {EVENT_STATUS} AS effective_status FROM events e WHERE {EVENT_SCOPE}),
         registrations AS (
           SELECT er.* FROM event_registrations er
           JOIN scoped_events e ON e.id=er.event_id WHERE er.status='REGISTERED'
         )
         SELECT
-          (SELECT count(*) FROM scoped_events WHERE status='COMPLETED') completed_events,
+          (SELECT count(*) FROM scoped_events WHERE effective_status='COMPLETED') completed_events,
           (SELECT count(*) FROM scoped_events WHERE approval_status='PENDING') pending_events,
           (SELECT count(*) FROM scoped_events) total_events,
           (SELECT count(*) FROM event_reports rep JOIN scoped_events e ON e.id=rep.event_id
@@ -186,7 +190,7 @@ async def overview(
             WHERE attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved)) unique_participants,
           (SELECT count(*) FROM registrations WHERE attendance_review_required AND NOT attendance_review_resolved) pending_attendance,
           (SELECT count(*) FROM scoped_events e
-            WHERE e.status='COMPLETED' AND NOT EXISTS (
+            WHERE e.effective_status='COMPLETED' AND NOT EXISTS (
               SELECT 1 FROM event_reports rep
               WHERE rep.event_id=e.id AND rep.status IN ('SUBMITTED','APPROVED')
             )) reports_due,
@@ -312,7 +316,7 @@ async def overview(
     )
     recent = await _all(
         db,
-        f"""SELECT e.id,e.title,e.completed_at,count(DISTINCT er.id) registrations,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved)) attendance FROM events e LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' WHERE e.status='COMPLETED' AND {EVENT_SCOPE} GROUP BY e.id ORDER BY e.completed_at DESC NULLS LAST,e.id DESC LIMIT 8""",
+        f"""SELECT e.id,e.title,coalesce(e.completed_at,e.end_at) completed_at,count(DISTINCT er.id) registrations,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved)) attendance FROM events e LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' WHERE {EVENT_STATUS}='COMPLETED' AND {EVENT_SCOPE} GROUP BY e.id ORDER BY completed_at DESC NULLS LAST,e.id DESC LIMIT 8""",
         params,
     )
     org_options = await _all(
@@ -512,7 +516,7 @@ async def rows(
         data = await _all(
             db,
             f"""SELECT o.id,o.name AS primary, count(DISTINCT e.id)::float events,
-          count(DISTINCT e.id) FILTER (WHERE e.status='COMPLETED')::float completed_events,
+          count(DISTINCT e.id) FILTER (WHERE {EVENT_STATUS}='COMPLETED')::float completed_events,
           count(DISTINCT er.id)::float registered_volunteers,
           count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float verified_attendance,
           CASE WHEN count(DISTINCT er.id)=0 THEN 0 ELSE round(count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))*100.0/count(DISTINCT er.id),1) END attendance_rate
@@ -596,7 +600,7 @@ async def rows(
           'ISSUED' status,to_char(c.issued_at AT TIME ZONE 'Asia/Thimphu','YYYY-MM-DD') issued_on
           FROM event_certificates c JOIN events e ON e.id=c.event_id
           JOIN users u ON u.id=c.volunteer_user_id LEFT JOIN user_profiles up ON up.user_id=u.id
-          WHERE c.status='ISSUED' AND {EVENT_SCOPE} AND (e.title ILIKE :pattern ESCAPE '\\' OR coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\')
+          WHERE c.status='ISSUED' AND {EVENT_SCOPE.replace(EVENT_START_DATE, CERTIFICATE_ISSUED_DATE)} AND (e.title ILIKE :pattern ESCAPE '\\' OR coalesce(up.full_name,u.username) ILIKE :pattern ESCAPE '\\')
           ORDER BY c.issued_at DESC""",
             {**_params(filters, scope), "pattern": pattern},
         )
@@ -632,8 +636,8 @@ async def rows(
         ),
         "events": (
             f"""FROM events e JOIN event_types et ON et.id=e.event_type_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' LEFT JOIN event_reports rep ON rep.event_id=e.id LEFT JOIN event_report_files rf ON rf.report_id=rep.id LEFT JOIN event_organizations eo ON eo.event_id=e.id LEFT JOIN organizations o ON o.id=eo.organization_id LEFT JOIN event_reporting_dzongkhags ed ON ed.event_id=e.id LEFT JOIN locations l ON l.id=ed.dzongkhag_id WHERE {EVENT_SCOPE} AND (e.title ILIKE :pattern ESCAPE '\\' OR et.name ILIKE :pattern ESCAPE '\\' OR coalesce(o.name,'') ILIKE :pattern ESCAPE '\\')""",
-            "e.id,rep.id report_id,e.title AS \"primary\",coalesce(string_agg(DISTINCT o.name,', ' ORDER BY o.name),'') secondary,coalesce(rep.status,'NOT_STARTED') status,rep.workflow_stage,e.status event_status,to_char(e.start_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') event_date,coalesce(string_agg(DISTINCT l.name,', ' ORDER BY l.name),'') dzongkhag,count(DISTINCT er.id)::float registered_volunteers,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float verified_participants,left(regexp_replace(rep.event_summary,'<[^>]+>','','g'),160) activities,left(regexp_replace(coalesce(nullif(rep.activity_key_outcomes,''),rep.results_challenges),'<[^>]+>','','g'),160) outcomes,left(regexp_replace(coalesce(nullif(rep.challenges_risks,''),rep.results_challenges),'<[^>]+>','','g'),160) challenges,left(regexp_replace(coalesce(nullif(rep.upcoming_plans,''),rep.opportunities),'<[^>]+>','','g'),160) recommendations,count(DISTINCT rf.file_id)::float attachments,rep.review_comment,to_char(rep.submitted_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') submitted_at",
-            "e.id,e.title,e.status,e.start_at,rep.id,rep.status,rep.workflow_stage,rep.event_summary,rep.activity_key_outcomes,rep.results_challenges,rep.challenges_risks,rep.upcoming_plans,rep.opportunities,rep.review_comment,rep.submitted_at",
+            f"e.id,rep.id report_id,e.title AS \"primary\",coalesce(string_agg(DISTINCT o.name,', ' ORDER BY o.name),'') secondary,coalesce(rep.status,'NOT_STARTED') status,rep.workflow_stage,{EVENT_STATUS} event_status,to_char(e.start_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') event_date,coalesce(string_agg(DISTINCT l.name,', ' ORDER BY l.name),'') dzongkhag,count(DISTINCT er.id)::float registered_volunteers,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float verified_participants,left(regexp_replace(rep.event_summary,'<[^>]+>','','g'),160) activities,left(regexp_replace(coalesce(nullif(rep.activity_key_outcomes,''),rep.results_challenges),'<[^>]+>','','g'),160) outcomes,left(regexp_replace(coalesce(nullif(rep.challenges_risks,''),rep.results_challenges),'<[^>]+>','','g'),160) challenges,left(regexp_replace(coalesce(nullif(rep.upcoming_plans,''),rep.opportunities),'<[^>]+>','','g'),160) recommendations,count(DISTINCT rf.file_id)::float attachments,rep.review_comment,to_char(rep.submitted_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') submitted_at",
+            "e.id,e.title,e.status,e.start_at,e.end_at,rep.id,rep.status,rep.workflow_stage,rep.event_summary,rep.activity_key_outcomes,rep.results_challenges,rep.challenges_risks,rep.upcoming_plans,rep.opportunities,rep.review_comment,rep.submitted_at",
             "e.start_at",
         ),
         "clusters": (

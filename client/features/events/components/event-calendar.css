@@ -1,0 +1,109 @@
+.vmis-event-calendar .sx-react-calendar-wrapper {
+  width: 100%;
+  height: clamp(30rem, 68vh, 48rem);
+}
+
+.vmis-event-calendar .sx__calendar-wrapper {
+  --sx-color-primary: var(--primary-button);
+  --sx-color-on-primary: var(--primary-button-foreground);
+  --sx-color-primary-container: var(--accent);
+  --sx-color-on-primary-container: var(--accent-foreground);
+  --sx-color-background: var(--card);
+  --sx-color-on-background: var(--foreground);
+  --sx-color-surface: var(--card);
+  --sx-color-surface-bright: var(--card);
+  --sx-color-surface-dim: var(--muted);
+  --sx-color-surface-container: var(--muted);
+  --sx-color-surface-container-low: var(--background);
+  --sx-color-surface-container-high: var(--muted);
+  --sx-color-on-surface: var(--foreground);
+  --sx-color-outline: var(--muted-foreground);
+  --sx-color-outline-variant: var(--border);
+  --sx-border: 1px solid var(--border);
+  --sx-internal-color-text: var(--foreground);
+  --sx-color-neutral: var(--muted-foreground);
+  --sx-rounding-extra-small: calc(var(--radius) / 2);
+  --sx-rounding-small: var(--radius);
+  --sx-rounding-extra-large: calc(var(--radius) + 4px);
+  font-family: inherit;
+}
+
+.vmis-event-calendar .sx__calendar {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.vmis-event-calendar .sx__calendar-header {
+  display: none;
+}
+
+.vmis-event-calendar .sx__month-grid-week:first-child {
+  border-top: 0;
+}
+
+.vmis-event-calendar .sx__month-grid-day__header-day-name {
+  align-self: stretch;
+  margin-top: calc(-1 * var(--sx-spacing-padding2));
+  margin-bottom: 0.375rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--muted);
+  text-align: center;
+  text-transform: none;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.vmis-event-calendar .sx__month-grid-day {
+  min-width: 0;
+  cursor: pointer;
+}
+
+.vmis-event-calendar .sx__month-grid-day:hover {
+  background-color: var(--background);
+}
+
+.vmis-event-calendar .sx__month-grid-day__header-date {
+  border-radius: calc(var(--radius) - 2px);
+  font-weight: 500;
+}
+
+.vmis-event-calendar .sx__month-grid-event {
+  border-radius: calc(var(--radius) - 4px);
+  font-weight: 500;
+}
+
+.vmis-event-calendar .sx__month-grid-event-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vmis-event-calendar
+  .sx-react-calendar-wrapper:has(
+    :is(.is-month-agenda-view, .is-week-agenda-view)
+  ) {
+  height: auto;
+}
+
+/* The shadcn agenda card supplies event details below the compact date grid. */
+.vmis-event-calendar
+  :is(.is-month-agenda-view, .is-week-agenda-view)
+  .sx__month-agenda-events {
+  display: none;
+}
+
+.vmis-event-calendar .sx__month-agenda-wrapper {
+  padding-bottom: 0.625rem;
+}
+
+.vmis-event-calendar .sx__year-grid-wrapper {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+}
+
+.vmis-event-calendar .sx__event:focus-visible,
+.vmis-event-calendar .sx__button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}

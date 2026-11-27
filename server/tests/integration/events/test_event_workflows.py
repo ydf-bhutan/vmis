@@ -2,7 +2,6 @@
 
 import base64
 import io
-import json
 import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta
@@ -84,6 +83,100 @@ async def published_event(w, *, as_user="admin", audience=None):
     return await flows.call(
         w, "POST", f"/events/{draft['id']}/publish", as_user=as_user
     )
+
+
+async def test_public_events_expose_only_upcoming_national_summaries(events):
+    w = events
+    now = datetime.now(UTC)
+    published = await published_event(w)
+    for overrides in (
+        {"visibility_scope": "RESTRICTED"},
+        {"status": "DRAFT", "published_at": None},
+        {"status": "CANCELLED", "cancelled_at": now},
+        {"status": "ARCHIVED", "archived_at": now},
+        {"registration_closes_at": now - timedelta(hours=1)},
+        {"start_at": now - timedelta(minutes=30)},
+    ):
+        values = {
+            "title": "Event excluded from the landing page",
+            "event_type_id": uuid.UUID(w["event_type"]),
+            "created_by_user_id": w["users"]["admin"],
+            "status": "OPEN",
+            "published_at": now - timedelta(hours=1),
+            "start_at": now + timedelta(hours=2),
+            "end_at": now + timedelta(hours=3),
+            "registration_closes_at": now + timedelta(hours=1),
+        }
+        w["db"].add(Event(**(values | overrides)))
+    await w["db"].commit()
+
+    response = await w["client"].get("/api/v1/public/events?page=1&page_size=3")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    payload = response.json()
+    assert payload["meta"]["total_items"] == 1
+    [entry] = payload["data"]
+    assert entry["id"] == published["id"]
+    assert entry["participation_format"] == "VIRTUAL"
+    assert set(entry) == {
+        "id",
+        "title",
+        "event_type_name",
+        "start_at",
+        "end_at",
+        "timezone_name",
+        "participation_format",
+        "registration_closes_at",
+    }
+    await flows.call(
+        w,
+        "POST",
+        f"/events/{published['id']}/registrations",
+        as_user="anonymous",
+        expected=401,
+    )
+
+
+async def test_admin_can_grant_and_revoke_event_coordinator_access(events):
+    w = events
+    db = w["db"]
+    event = await published_event(w)
+    coordinator = await db.get(User, w["users"]["volunteer"])
+    coordinator_role = await db.scalar(
+        select(Role).where(Role.code == "DZONGKHAG_COORDINATOR")
+    )
+    await assign_account_role(db, coordinator.id, coordinator_role)
+    db.add(
+        AdministrativeAreaCoordinatorAssignment(
+            user_id=coordinator.id,
+            administrative_area_id=uuid.UUID(w["area"]),
+            started_at=datetime.now(UTC) - timedelta(days=1),
+            assigned_by_user_id=w["users"]["admin"],
+            source="ADMIN_MANUAL",
+        )
+    )
+    await db.commit()
+    path = f"/events/{event['id']}"
+    grant = {"email": coordinator.email, "manages_event": True}
+    await flows.call(w, "GET", path, as_user="volunteer", expected=404)
+    await flows.call(
+        w,
+        "POST",
+        f"{path}/coordinator-contributions",
+        grant,
+        as_user="volunteer",
+        expected=404,
+    )
+    await flows.call(w, "POST", f"{path}/coordinator-contributions", grant)
+    assert (await flows.call(w, "GET", path, as_user="volunteer"))["can_co_manage"]
+    await flows.call(w, "GET", f"{path}/participants", as_user="volunteer")
+    await flows.call(
+        w,
+        "POST",
+        f"{path}/coordinator-contributions",
+        {**grant, "manages_event": False},
+    )
+    await flows.call(w, "GET", path, as_user="volunteer", expected=404)
 
 
 async def test_coordinator_contributions_review_and_overlap(events):
@@ -207,7 +300,7 @@ async def test_coordinator_contributions_review_and_overlap(events):
         f"/admin/volunteers/{w['users']['volunteer']}/event-experience?kind=coordinated",
     )
     assert pending_experience[0]["contribution_status"] == "PENDING"
-    assert pending_experience[0]["verified_hours"] is None
+    assert float(pending_experience[0]["verified_hours"]) == 2
     assert (
         await flows.call(w, "PUT", own_path, submission, as_user="volunteer") == waiting
     )
@@ -222,7 +315,7 @@ async def test_coordinator_contributions_review_and_overlap(events):
 
     before = await flows.call(w, "GET", "/me/service-hours", as_user="volunteer")
     assert float(before["verified_hours"]) == 2
-    assert float(before["coordinator_hours"]) == 0
+    assert float(before["coordinator_hours"]) == 2
     changes = await flows.call(
         w,
         "PATCH",
@@ -269,7 +362,7 @@ async def test_coordinator_contributions_review_and_overlap(events):
     assert result["history"][-1]["actor_user_id"] == str(w["users"]["admin"])
     after = await flows.call(w, "GET", "/me/service-hours", as_user="volunteer")
     assert float(after["verified_hours"]) == 2
-    assert float(after["coordinator_hours"]) == 2
+    assert float(after["coordinator_hours"]) == 3
     assert float(after["combined_hours"]) == 3
     assert after["badges"] == before["badges"]
     experience_path = f"/admin/volunteers/{w['users']['volunteer']}/event-experience"
@@ -279,7 +372,7 @@ async def test_coordinator_contributions_review_and_overlap(events):
     assert float(participated[0]["verified_hours"]) == 2
     coordinated = await flows.call(w, "GET", experience_path + "?kind=coordinated")
     assert len(coordinated) == 1 and coordinated[0]["contribution_status"] == "VERIFIED"
-    assert float(coordinated[0]["verified_hours"]) == 2
+    assert float(coordinated[0]["verified_hours"]) == 3
     assert not await flows.call(w, "GET", experience_path + "?search=no-such-event")
     await flows.call(w, "GET", experience_path, as_user="other_volunteer", expected=403)
     await flows.call(
@@ -390,7 +483,7 @@ async def test_coordinator_contributions_review_and_overlap(events):
         float(totals["verified"]),
         float(totals["coordinator"]),
         float(totals["combined"]),
-    ) == (2, 2, 3)
+    ) == (2, 3, 3)
 
 
 async def test_daily_attendance_hours_cannot_be_replaced_by_event_override(events):
@@ -857,6 +950,44 @@ async def test_publish_calendar_and_private_management(events):
         {"event_summary": "Not finished", "results_challenges": "Not finished"},
         expected=409,
     )
+
+
+async def test_event_unpublish_republish_and_delete_preserve_registration_history(
+    events,
+):
+    event = await published_event(events)
+    path = f"/events/{event['id']}"
+    draft = await flows.call(events, "POST", f"{path}/unpublish")
+    assert draft["status"] == "DRAFT"
+    assert draft["published_at"] is None
+    published = await flows.call(events, "POST", f"{path}/publish")
+    assert published["status"] == "OPEN"
+
+    event_id = uuid.UUID(event["id"])
+    registration = EventRegistration(
+        event_id=event_id,
+        volunteer_user_id=events["users"]["volunteer"],
+        status="CANCELLED",
+        registered_at=datetime.now(UTC) - timedelta(minutes=1),
+        cancelled_at=datetime.now(UTC),
+        cancellation_reason="Schedule conflict",
+    )
+    db = events["db"]
+    db.add(registration)
+    await db.commit()
+    registration_id = registration.id
+
+    listing = await flows.call(events, "GET", "/events")
+    row = next(item for item in listing if item["id"] == event["id"])
+    assert row["registered_count"] == 0
+    assert row["has_protected_history"] is True
+    await flows.call(events, "POST", f"{path}/unpublish", expected=409)
+    await flows.call(events, "DELETE", path, expected=409)
+    assert await db.get(EventRegistration, registration_id) is not None
+
+    empty = await published_event(events)
+    await flows.call(events, "DELETE", f"/events/{empty['id']}")
+    await flows.call(events, "GET", f"/events/{empty['id']}", expected=404)
 
 
 async def test_session_attendance_rejects_registration_for_another_event(events):
@@ -1365,35 +1496,62 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     published = await published_event(w)
     db = w["db"]
     event = await db.get(Event, uuid.UUID(published["id"]))
+    path = f"/events/{event.id}"
+    await flows.call(w, "POST", f"{path}/certificates/issue", expected=409)
+    w["settings"].onboarding_consent_policy = "NONE"
+    w["settings"].onboarding_allow_independent_volunteers = True
+    registered = await flows.call(
+        w,
+        "POST",
+        f"/events/{event.id}/registrations",
+        as_user="volunteer",
+        expected=201,
+    )
+    registration = await db.get(EventRegistration, uuid.UUID(registered["id"]))
+    qrs = await flows.call(w, "GET", f"/events/{event.id}/attendance-qr")
+    assert qrs["check_in"]["payload"] != qrs["check_out"]["payload"]
+    from app.modules.events.services.events import (
+        send_upcoming_attendance_scan_reminders,
+    )
+
+    reminder_window = event.start_at - timedelta(hours=12)
+    assert (
+        await send_upcoming_attendance_scan_reminders(db, current_time=reminder_window)
+        == 1
+    )
+    assert (
+        await send_upcoming_attendance_scan_reminders(db, current_time=reminder_window)
+        == 0
+    )
     now = datetime.now(UTC)
     event.start_at = now - timedelta(hours=1)
     event.end_at = now + timedelta(hours=1)
     event.registration_closes_at = now - timedelta(hours=2)
-    registration = EventRegistration(
-        event_id=event.id, volunteer_user_id=w["users"]["volunteer"]
-    )
-    db.add(registration)
     await db.commit()
-    for action in ["CHECK_IN", "CHECK_OUT"]:
+    for action, expected_status in [
+        ("CHECK_IN", "NOT_MARKED"),
+        ("CHECK_OUT", "PRESENT"),
+    ]:
         scanned = await flows.call(
             w,
             "POST",
             "/events/attendance/scan",
-            {
-                "qr_payload": json.dumps(
-                    {
-                        "type": "VMIS_EVENT_ATTENDANCE",
-                        "version": 1,
-                        "event_id": str(event.id),
-                        "action": action,
-                    }
-                )
-            },
+            {"qr_payload": qrs[action.lower()]["payload"]},
             as_user="volunteer",
         )
-        assert scanned["attendance_status"] == "PRESENT"
+        assert scanned["attendance_status"] == expected_status
     event.end_at = datetime.now(UTC) - timedelta(seconds=1)
     await db.commit()
+    assert (
+        await flows.call(
+            w,
+            "POST",
+            "/events/attendance/scan",
+            {"qr_payload": qrs["check_out"]["payload"]},
+            as_user="volunteer",
+        )
+        == scanned
+    )
     from app.modules.service_hours.models import ServiceHourRecord
 
     hours_record = await db.scalar(
@@ -1492,7 +1650,15 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
 
     monkeypatch.setattr(certificate_issuance, "get_settings", lambda: w["settings"])
     monkeypatch.setattr(certificate_signing, "get_settings", lambda: w["settings"])
+    attendance_path = f"{path}/participants/{registration.id}/attendance"
+    await flows.call(w, "PATCH", attendance_path, {"action": "ABSENT"})
+    assert await flows.call(w, "POST", f"{path}/certificates/issue") == []
+    await flows.call(w, "PATCH", attendance_path, {"action": "PRESENT"})
+    await flows.call(
+        w, "POST", f"{path}/certificates/issue", as_user="volunteer", expected=403
+    )
     await flows.call(w, "POST", f"/events/{event.id}/certificates/issue")
+    assert await flows.call(w, "POST", f"/events/{event.id}/certificates/issue") == []
     certificate = await flows.call(
         w, "GET", f"/events/{event.id}/certificate/me", as_user="volunteer"
     )
@@ -1508,16 +1674,19 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
             EventCertificate.registration_id == registration.id
         )
     )
+    report_date = (
+        issued.issued_at.astimezone(ZoneInfo("Asia/Thimphu")).date().isoformat()
+    )
     skills = await flows.call(
         w,
         "GET",
-        f"/admin/reports/skills?date_from={now.date().isoformat()}&date_to={now.date().isoformat()}",
+        f"/admin/reports/skills?date_from={report_date}&date_to={report_date}",
     )
     assert any(row["id"] == str(issued.id) for row in skills)
     overview = await flows.call(
         w,
         "GET",
-        f"/admin/reports/overview?date_from={now.date().isoformat()}&date_to={now.date().isoformat()}",
+        f"/admin/reports/overview?date_from={report_date}&date_to={report_date}",
     )
     assert "verified_achievements" in overview
     assert "verified_achievement_trends" in overview
@@ -1573,6 +1742,27 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     assert verification.status_code == 200
     assert verification.json()["data"]["status"] == "VALID"
     assert "cid_hash" not in verification.json()["data"]
+    await flows.call(w, "PATCH", attendance_path, {"action": "ABSENT"})
+    after_correction = await flows.call(
+        w, "GET", "/me/service-hours", as_user="volunteer"
+    )
+    assert float(after_correction["verified_hours"]) == 0
+    unchanged = await flows.call(
+        w, "GET", f"{path}/certificate/me", as_user="volunteer"
+    )
+    assert unchanged["certificate_number"] == certificate["certificate_number"]
+    assert unchanged["volunteer_hours"] == certificate["volunteer_hours"]
+    private_view = await flows.call(
+        w, "GET", f"{path}/volunteer-view", as_user="volunteer"
+    )
+    assert private_view["current_user_has_certificate"] is True
+    await flows.call(
+        w, "GET", f"{path}/certificate/me", as_user="other_volunteer", expected=404
+    )
+    verification = await w["client"].get(
+        f"/api/v1/events/certificates/{issued.id}/verify"
+    )
+    assert verification.json()["data"]["status"] == "VALID"
     identity = await w["client"].post(
         f"/api/v1/events/certificates/{issued.id}/verify-cid",
         json={"cid": "12345678901"},
@@ -1596,6 +1786,254 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
         f"/api/v1/events/certificates/{issued.id}/verify"
     )
     assert verification.json()["data"]["status"] == "REVOKED"
+
+
+async def test_daily_attendance_review_correction_and_badge_threshold(
+    events, monkeypatch
+):
+    from app.modules.events.services import events as event_service
+    from app.modules.service_hours import services as hour_service
+    from app.modules.service_hours.models import ServiceHourAction, ServiceHourRecord
+
+    w = events
+    db = w["db"]
+    w["settings"].onboarding_consent_policy = "NONE"
+    w["settings"].onboarding_allow_independent_volunteers = True
+    other_profile = await db.get(UserProfile, w["users"]["other_volunteer"])
+    other_profile.nationality_country_id = uuid.UUID(w["country"])
+    other_profile.cid_status = "NO_CID"
+    await db.commit()
+    start = (datetime.now(ZoneInfo("Asia/Thimphu")) + timedelta(days=2)).replace(
+        hour=10, minute=0, second=0, microsecond=0
+    )
+    days = [start + timedelta(days=offset) for offset in range(3)]
+    sessions = [
+        {
+            "start_at": day.isoformat(),
+            "end_at": (day + timedelta(hours=2)).isoformat(),
+            "service_hours": credit,
+        }
+        for day, credit in zip(days, (2, 1, 2), strict=True)
+    ]
+    event = await published_event(
+        w,
+        audience={
+            "sessions": sessions,
+            "start_at": sessions[0]["start_at"],
+            "end_at": sessions[-1]["end_at"],
+            "capacity": None,
+        },
+    )
+    path = f"/events/{event['id']}"
+    registration = await flows.call(
+        w, "POST", f"{path}/registrations", as_user="volunteer", expected=201
+    )
+    other = await flows.call(
+        w, "POST", f"{path}/registrations", as_user="other_volunteer", expected=201
+    )
+    roster_path = f"{path}/participants/{registration['id']}"
+    qrs = (await flows.call(w, "GET", f"{path}/attendance-qr"))["sessions"]
+    assert len(qrs) == 3
+    assert (
+        len(
+            {
+                day[action]["payload"]
+                for day in qrs
+                for action in ("check_in", "check_out")
+            }
+        )
+        == 6
+    )
+    assert [day["session_date"] for day in qrs] == [
+        day.date().isoformat() for day in days
+    ]
+    for day in qrs:
+        for action in ("check_in", "check_out"):
+            pdf = base64.b64decode(day[action]["pdf_data_url"].split(",", 1)[1])
+            assert pdf.startswith(b"%PDF")
+            assert day["session_date"].encode() in pdf
+            assert event["title"].encode() in pdf
+            assert (
+                b"Check In QR code" if action == "check_in" else b"Check Out QR code"
+            ) in pdf
+
+    level = RecognitionLevel(code="DAILY_HOURS", name="Daily attendance badge")
+    db.add(level)
+    await db.flush()
+    db.add(
+        RecognitionRule(
+            recognition_level_id=level.id,
+            eligible_user_type="VOLUNTEER",
+            measurement_type="VERIFIED_VOLUNTEER_HOURS",
+            award_method="AUTOMATIC",
+            threshold_value=3,
+            effective_at=datetime.now(UTC) - timedelta(days=1),
+        )
+    )
+    await db.commit()
+
+    simulated_now = days[0] - timedelta(microseconds=1)
+
+    class EventClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return simulated_now.astimezone(tz)
+
+    monkeypatch.setattr(event_service, "datetime", EventClock)
+    monkeypatch.setattr(hour_service, "datetime", EventClock)
+
+    async def scan(index, action, *, expected=200):
+        return await flows.call(
+            w,
+            "POST",
+            "/events/attendance/scan",
+            {"qr_payload": qrs[index][action]["payload"]},
+            as_user="volunteer",
+            expected=expected,
+        )
+
+    async def progress():
+        return await flows.call(w, "GET", "/me/service-hours", as_user="volunteer")
+
+    await scan(0, "check_in", expected=409)
+    simulated_now = days[0]
+    await scan(1, "check_in", expected=409)
+    await scan(0, "check_out", expected=409)
+    check_in = await scan(0, "check_in")
+    assert check_in["session_date"] == qrs[0]["session_date"]
+    assert check_in["attendance_status"] == "NOT_MARKED"
+    simulated_now = days[0] + timedelta(hours=2)
+    checkout = await scan(0, "check_out")
+    assert checkout["check_in_at"] == check_in["check_in_at"]
+    assert checkout["attendance_status"] == "PRESENT"
+    below = await progress()
+    assert float(below["verified_hours"]) == 2
+    assert not any(badge["name"] == level.name for badge in below["badges"])
+
+    simulated_now = days[1] + timedelta(minutes=10)
+    await scan(1, "check_in")
+    simulated_now = days[2] + timedelta(hours=2, seconds=1)
+    await scan(1, "check_out", expected=409)
+    assert await scan(0, "check_out") == checkout
+
+    own = await flows.call(w, "GET", "/events/my-participation", as_user="volunteer")
+    assert next(row for row in own if row["event_id"] == event["id"])[
+        "attendance_review_required"
+    ]
+    assert await event_service.finalize_due_event_attendance(db) == 1
+    assert await event_service.finalize_due_event_attendance(db) == 0
+    completed_event = await db.get(Event, uuid.UUID(event["id"]))
+    assert completed_event.status == "COMPLETED"
+    assert completed_event.attendance_finalized_at is not None
+    finalized = await flows.call(w, "GET", roster_path)
+    assert finalized["attendance_review_required"] is True
+    assert [row["attendance_status"] for row in finalized["session_attendance"]] == [
+        "PRESENT",
+        "NOT_MARKED",
+        "NOT_MARKED",
+    ]
+    assert (
+        sum(
+            row["attendance_review_required"] for row in finalized["session_attendance"]
+        )
+        == 2
+    )
+    pending = await progress()
+    assert float(pending["verified_hours"]) == 2
+    assert float(pending["pending_hours"]) == 1
+
+    await flows.call(
+        w,
+        "PATCH",
+        f"{roster_path}/attendance",
+        {"action": "PRESENT", "session_id": qrs[1]["session_id"]},
+    )
+    await flows.call(
+        w,
+        "PATCH",
+        f"{path}/participants/bulk-attendance",
+        {
+            "registration_ids": [registration["id"], other["id"]],
+            "action": "ABSENT",
+            "session_id": qrs[2]["session_id"],
+        },
+    )
+    exact = await progress()
+    assert float(exact["verified_hours"]) == 3 and float(exact["pending_hours"]) == 0
+    awards = [badge["id"] for badge in exact["badges"] if badge["name"] == level.name]
+    assert len(awards) == 1
+
+    async def correct(action):
+        return await flows.call(
+            w,
+            "PATCH",
+            f"{roster_path}/attendance",
+            {"action": action, "session_id": qrs[2]["session_id"]},
+        )
+
+    await correct("PRESENT")
+    above = await progress()
+    assert float(above["verified_hours"]) == 5
+    assert [
+        badge["id"] for badge in above["badges"] if badge["name"] == level.name
+    ] == awards
+    record = await db.scalar(
+        select(ServiceHourRecord).where(
+            ServiceHourRecord.registration_id == uuid.UUID(registration["id"])
+        )
+    )
+    assert record is not None
+    before_retry = list(
+        await db.scalars(
+            select(ServiceHourAction).where(
+                ServiceHourAction.service_hour_record_id == record.id
+            )
+        )
+    )
+    await correct("PRESENT")
+    assert len(
+        list(
+            await db.scalars(
+                select(ServiceHourAction).where(
+                    ServiceHourAction.service_hour_record_id == record.id
+                )
+            )
+        )
+    ) == len(before_retry)
+    corrected = await correct("ABSENT")
+    assert [row["attendance_status"] for row in corrected["session_attendance"]] == [
+        "PRESENT",
+        "PRESENT",
+        "ABSENT",
+    ]
+    assert corrected["attendance_review_required"] is False
+    assert float((await progress())["verified_hours"]) == 3
+
+    await flows.call(
+        w,
+        "PATCH",
+        f"{roster_path}/attendance",
+        {"action": "ABSENT", "session_id": qrs[0]["session_id"]},
+    )
+    replay = await scan(0, "check_out")
+    assert replay["check_out_at"] == checkout["check_out_at"]
+    assert replay["attendance_status"] == "ABSENT"
+    corrected_progress = await progress()
+    assert float(corrected_progress["verified_hours"]) == 1
+    assert [
+        badge["id"]
+        for badge in corrected_progress["badges"]
+        if badge["name"] == level.name
+    ] == awards
+    await flows.call(w, "POST", f"{path}/archive", expected=409)
+    deleted = await db.get(User, w["users"]["other_volunteer"])
+    deleted.status = UserStatus.DEACTIVATED
+    deleted.deleted_at = datetime.now(UTC)
+    deleted.deleted_by_user_id = w["users"]["admin"]
+    deleted.deletion_reason = "Synthetic account removed"
+    await db.commit()
+    assert (await flows.call(w, "POST", f"{path}/archive"))["status"] == "ARCHIVED"
+    assert float((await progress())["verified_hours"]) == 1
 
 
 async def test_certificate_image_references_are_retained_and_authorized(events):

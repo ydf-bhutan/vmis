@@ -39,6 +39,7 @@ GROUPS = {
         "events.release": "Publish managed events|events.publish",
         "events.lifecycle": "Cancel, archive and delete managed events|events.cancel events.archive events.delete",
         "events.review": "Approve event submissions|events.approve",
+        "events.coordinators": "Manage event coordinators|events.coordinators",
         "events.administer": "Manage events across all audiences|events.manage_all",
         "events.attendance": "Manage attendance and verify service hours|registrations.read checkins.record hours.verify",
         "reports.view": "View reports|reports.read",

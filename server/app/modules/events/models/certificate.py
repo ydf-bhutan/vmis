@@ -76,4 +76,5 @@ class EventCertificate(Base):
             name="ck_event_certificate_revocation_state",
         ),
         Index("ix_event_certificate_volunteer", "volunteer_user_id", "issued_at"),
+        Index("ix_event_certificates_event_id", "event_id"),
     )

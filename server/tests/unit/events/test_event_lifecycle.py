@@ -7,9 +7,23 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.dialects import postgresql
 
 from app.modules.events.schemas.event import EventCancelInput, EventReviewInput
 from app.modules.events.services import events as service
+
+
+@pytest.mark.asyncio
+async def test_protected_history_query_constructs_for_event_list():
+    db = AsyncMock()
+    db.scalars.return_value = []
+    event_id = uuid.uuid4()
+
+    assert await service.protected_event_ids(db, [event_id]) == set()
+    query = db.scalars.await_args.args[0]
+    sql = str(query.compile(dialect=postgresql.dialect()))
+    assert "event_session_files" in sql
+    assert "JOIN event_sessions" in sql
 
 
 @pytest.fixture
@@ -37,6 +51,9 @@ def context(monkeypatch):
         meeting_platform_name=None,
         meeting_link="https://meet.google.com/abc-defg-hij",
         address=None,
+        attendance_finalized_at=None,
+        completed_at=None,
+        cancelled_at=None,
     )
     db = AsyncMock()
     db.add = Mock()
@@ -210,18 +227,103 @@ async def test_open_event_cannot_be_archived(context):
 
 
 @pytest.mark.asyncio
-async def test_only_drafts_can_be_deleted(context):
-    db, event, event_id, actor_id, _, _ = context
-    await service.delete_draft(db, event_id, actor_id)
+@pytest.mark.parametrize("status", ["DRAFT", "OPEN", "CANCELLED", "COMPLETED"])
+async def test_manager_can_delete_event_without_history(context, monkeypatch, status):
+    db, event, event_id, actor_id, lookup, owner = context
+    event.status = status
+    monkeypatch.setattr(service, "protected_event_ids", AsyncMock(return_value=set()))
+    await service.delete_event(db, event_id, actor_id)
+    lookup.assert_awaited_once_with(db, event_id, lock=True)
+    owner.assert_awaited_once_with(db, event, actor_id)
     db.delete.assert_awaited_once_with(event)
     db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_published_event_cannot_be_deleted(context):
+@pytest.mark.parametrize("action", [service.delete_event, service.unpublish_event])
+async def test_event_history_blocks_destructive_transitions(
+    context, monkeypatch, action
+):
+    db, event, event_id, actor_id, lookup, _ = context
+    event.status = "OPEN"
+    event.published_at = datetime.now(UTC)
+    monkeypatch.setattr(
+        service, "protected_event_ids", AsyncMock(return_value={event_id})
+    )
+    with pytest.raises(HTTPException, match="registration history") as error:
+        await action(db, event_id, actor_id)
+    assert error.value.status_code == 409
+    assert event.status == "OPEN"
+    lookup.assert_awaited_once_with(db, event_id, lock=True)
+    db.delete.assert_not_awaited()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_unpublish_returns_event_to_draft_and_retains_review_history(
+    context, monkeypatch
+):
     db, event, event_id, actor_id, _, _ = context
     event.status = "OPEN"
-    with pytest.raises(HTTPException) as error:
-        await service.delete_draft(db, event_id, actor_id)
-    assert error.value.status_code == 409
-    db.delete.assert_not_awaited()
+    event.approval_status = "APPROVED"
+    event.published_at = datetime.now(UTC)
+    approval = SimpleNamespace(status="APPROVED")
+    event.approval_requests = [approval]
+    monkeypatch.setattr(service, "protected_event_ids", AsyncMock(return_value=set()))
+    assert await service.unpublish_event(db, event_id, actor_id) is event
+    assert event.status == "DRAFT"
+    assert event.approval_status == "NOT_SUBMITTED"
+    assert event.published_at is None
+    assert event.approval_requests == [approval]
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_publish_rejects_elapsed_registration_deadline(context, monkeypatch):
+    db, event, event_id, actor_id, _, _ = context
+    event.registration_closes_at = datetime.now(UTC) - timedelta(minutes=1)
+    monkeypatch.setattr(
+        service,
+        "get_submission_policy",
+        AsyncMock(
+            return_value=service.EventSubmissionPolicy(submission_mode="DIRECT_PUBLISH")
+        ),
+    )
+    with pytest.raises(HTTPException, match="future registration deadline"):
+        await service.publish_event(db, event_id, actor_id)
+    assert event.status == "DRAFT"
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_live_edit_and_change_review_preserve_reserved_capacity(
+    context, monkeypatch
+):
+    db, event, _, _, _, _ = context
+    db.scalar.return_value = 10
+    now = datetime.now(UTC)
+    current = {key: None for key in service.EVENT_CHANGE_FIELD_LABELS}
+    current.update(
+        start_at=event.start_at,
+        sessions=[],
+        audience_user_ids=[],
+        organization_ids=[],
+        dzongkhag_ids=[],
+    )
+    monkeypatch.setattr(service, "_event_change_current_values", lambda _: current)
+    proposed = SimpleNamespace(**{**current, "capacity": 9})
+    with pytest.raises(HTTPException, match="cover all 10"):
+        await service._validate_published_edit(db, event, proposed, now)
+    proposed.capacity = 10
+    await service._validate_published_edit(db, event, proposed, now)
+    proposed.capacity = None
+    await service._validate_published_edit(db, event, proposed, now)
+    proposed.start_at = event.start_at + timedelta(hours=1)
+    with pytest.raises(HTTPException, match="Start date and time"):
+        await service._validate_published_edit(db, event, proposed, now)
+
+
+def test_unlimited_event_is_ready_for_publication(context):
+    _, event, _, _, _, _ = context
+    event.capacity = None
+    service._validate_publish_ready(event)

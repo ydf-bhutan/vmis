@@ -8,9 +8,19 @@ export type MeetingLinkDetails = {
 }
 
 export function getMeetingLinkDetails(text: string): MeetingLinkDetails | null {
-  const normalizedText = text
-    .replace(/\\/g, "")
-    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+  const parsed =
+    typeof DOMParser === "undefined"
+      ? null
+      : new DOMParser().parseFromString(text, "text/html")
+  const linksFromMarkup = parsed
+    ? Array.from(parsed.querySelectorAll("a[href]"))
+        .map((anchor) => anchor.getAttribute("href") ?? "")
+        .join(" ")
+    : ""
+  const normalizedText =
+    `${parsed?.body.textContent ?? text} ${linksFromMarkup}`
+      .replace(/\\/g, "")
+      .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
   const links = [...normalizedText.matchAll(/https:\/\/[^\s<>"']+/gi)]
     .map((match) => match[0].replace(/[.,;)]+$/, ""))
     .filter((link) => {

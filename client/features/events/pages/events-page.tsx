@@ -2,11 +2,12 @@
 
 import { StatusBadge } from "@/components/ui/status-badge"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
-  Archive,
+  EyeOff,
+  Send,
   CalendarDays,
   CalendarX2,
   Check,
@@ -83,9 +84,10 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import { countWords, richTextToPlainText } from "@/lib/description"
 import {
-  archiveEvent,
+  submitEvent,
+  unpublishEvent,
   cancelEvent,
-  deleteEventDraft,
+  deleteEvent,
   eventKeys,
   reviewEvent,
   type EventApprovalStatus,
@@ -99,11 +101,12 @@ import {
   useEventOptions,
   useEvents,
   useEventSummary,
+  useEventSubmissionPolicy,
 } from "@/features/events/hooks/use-events"
 import { formatEventDate } from "@/features/events/lib/event-time"
 
 type DialogAction = {
-  kind: "APPROVE" | "REJECT" | "CANCEL" | "ARCHIVE" | "DELETE"
+  kind: "APPROVE" | "REJECT" | "CANCEL" | "PUBLISH" | "UNPUBLISH" | "DELETE"
   event: EventRecord
 } | null
 
@@ -176,6 +179,18 @@ function EventsContent() {
   const access = usePermissions()
   const currentUser = useCurrentUser()
   const queryClient = useQueryClient()
+  const submissionPolicy = useEventSubmissionPolicy(
+    currentUser.data?.id,
+    access.can("events.publish")
+  )
+  const needsApproval =
+    submissionPolicy.data?.submission_mode === "APPROVAL_REQUIRED"
+  const publishLabel = needsApproval ? "Submit for approval" : "Publish event"
+  const [clientNow, setClientNow] = useState<number>()
+  useEffect(() => {
+    const timer = window.setTimeout(() => setClientNow(Date.now()), 0)
+    return () => window.clearTimeout(timer)
+  }, [])
   const [search, setSearch] = useState("")
   const [appliedFilters, setAppliedFilters] = useState<EventListFilterValues>(
     createEmptyEventListFilters
@@ -218,25 +233,29 @@ function EventsContent() {
           comment: comment.trim(),
         })
       if (kind === "CANCEL") return cancelEvent(event.id, comment.trim())
-      if (kind === "ARCHIVE") return archiveEvent(event.id)
-      await deleteEventDraft(event.id)
+      if (kind === "PUBLISH") return submitEvent(event.id)
+      if (kind === "UNPUBLISH") return unpublishEvent(event.id)
+      await deleteEvent(event.id)
       return event
     },
     onSuccess: async (_result, variables) => {
       setAction(null)
       setComment("")
       setActionError("")
-      toast.success(
-        variables.kind === "APPROVE"
-          ? "Event approved and opened to its selected audience."
-          : variables.kind === "REJECT"
-            ? "Event rejected."
-            : variables.kind === "CANCEL"
-              ? "Event cancelled."
-              : variables.kind === "ARCHIVE"
-                ? "Event archived."
-                : "Draft deleted."
-      )
+      const messages = {
+        APPROVE: "Event approved and opened to its selected audience.",
+        REJECT: "Event rejected.",
+        CANCEL: "Event cancelled.",
+        PUBLISH:
+          _result.status === "PENDING_APPROVAL"
+            ? "Event submitted for approval."
+            : "Event published.",
+        UNPUBLISH: "Event moved to drafts.",
+        DELETE: "Event deleted.",
+      }
+      toast.success(messages[variables.kind])
+      if (variables.kind === "DELETE" && records.length === 1 && page > 1)
+        setPage(page - 1)
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
     },
     onError: (error) =>
@@ -1065,85 +1084,126 @@ function EventsContent() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {records.map((event) => (
-                  <TableRow key={event.id}>
-                    <TableCell className="w-[250px] max-w-[250px] overflow-hidden">
-                      <Link
-                        href={
-                          event.status === "DRAFT" ||
-                          (event.status === "REJECTED" &&
-                            access.can("events.update") &&
-                            currentUser.data?.id === event.created_by_user_id)
-                            ? `/dashboard/events/${event.id}/edit`
-                            : `/dashboard/events/${event.id}`
-                        }
-                        title={event.title}
-                        className="block truncate font-medium hover:text-primary-text"
-                      >
-                        {event.title}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{event.event_type_name}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {formatEventDate(event.start_at, event.timezone_name)}
-                    </TableCell>
-                    <TableCell className="max-w-[180px]">
-                      {event.venue_name ? (
-                        <span
-                          className="block truncate"
-                          title={richTextToPlainText(event.venue_name)}
-                        >
-                          {richTextToPlainText(event.venue_name)}
-                        </span>
-                      ) : event.participation_format === "VIRTUAL" ? (
-                        "Online"
-                      ) : (
-                        "—"
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {access.can("registrations.read") ? (
+                {records.map((event) => {
+                  const ownsEvent =
+                    currentUser.data?.id === event.created_by_user_id
+                  const canManage =
+                    ownsEvent ||
+                    (event.status !== "REJECTED" &&
+                      access.can("events.manage_all"))
+                  const draft =
+                    event.status === "DRAFT" || event.status === "REJECTED"
+                  const published =
+                    event.status === "OPEN" || event.status === "FULL"
+                  const upcoming =
+                    published &&
+                    event.start_at !== null &&
+                    clientNow !== undefined &&
+                    Date.parse(event.start_at) > clientNow
+                  const noProtectedHistory =
+                    event.has_protected_history === false
+                  const canEdit =
+                    (canManage || (event.can_co_manage && published)) &&
+                    access.can("events.update") &&
+                    (draft || (upcoming && !event.change_request_pending))
+                  const canPublish =
+                    canManage &&
+                    draft &&
+                    access.can("events.publish") &&
+                    submissionPolicy.isSuccess
+                  const canUnpublish =
+                    canManage &&
+                    upcoming &&
+                    noProtectedHistory &&
+                    !event.change_request_pending &&
+                    access.can("events.publish")
+                  const canDelete =
+                    canManage &&
+                    noProtectedHistory &&
+                    event.status !== "PENDING_APPROVAL" &&
+                    event.status !== "ARCHIVED" &&
+                    (!event.change_request_pending ||
+                      event.status === "CANCELLED") &&
+                    access.can("events.delete")
+                  const canReview =
+                    event.status === "PENDING_APPROVAL" &&
+                    access.can("events.approve")
+                  const canCancel =
+                    canManage &&
+                    (published || event.status === "PENDING_APPROVAL") &&
+                    access.can("events.cancel")
+                  return (
+                    <TableRow key={event.id}>
+                      <TableCell className="w-[250px] max-w-[250px] overflow-hidden">
                         <Link
-                          className="hover:text-primary-text"
-                          href={`/dashboard/events/${event.id}/participants`}
-                        >
-                          {event.registered_count} / {event.capacity ?? "—"}
-                        </Link>
-                      ) : (
-                        <>
-                          {event.registered_count} / {event.capacity ?? "—"}
-                        </>
-                      )}
-                    </TableCell>
-                    <TableCell>{event.participated_count}</TableCell>
-                    <TableCell>
-                      {event.service_hours !== null
-                        ? `${Number(event.service_hours).toLocaleString()} hrs`
-                        : "Not set"}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge>{eventDisplayStatus(event)}</StatusBadge>
-                    </TableCell>
-
-                    <TableCell className="text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Actions for ${event.title}`}
-                            />
+                          href={
+                            draft && canEdit
+                              ? `/dashboard/events/${event.id}/edit`
+                              : `/dashboard/events/${event.id}`
                           }
+                          title={event.title}
+                          className="block truncate font-medium hover:text-primary-text"
                         >
-                          <EllipsisVertical className="size-4" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="min-w-44">
-                          {(event.status === "DRAFT" ||
-                            (event.status === "REJECTED" &&
-                              currentUser.data?.id ===
-                                event.created_by_user_id)) &&
-                            access.can("events.update") && (
+                          {event.title}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{event.event_type_name}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {formatEventDate(event.start_at, event.timezone_name)}
+                      </TableCell>
+                      <TableCell className="max-w-[180px]">
+                        {event.venue_name ? (
+                          <span
+                            className="block truncate"
+                            title={richTextToPlainText(event.venue_name)}
+                          >
+                            {richTextToPlainText(event.venue_name)}
+                          </span>
+                        ) : event.participation_format === "VIRTUAL" ? (
+                          "Online"
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {access.can("registrations.read") ? (
+                          <Link
+                            className="hover:text-primary-text"
+                            href={`/dashboard/events/${event.id}/participants`}
+                          >
+                            {event.registered_count} / {event.capacity ?? "—"}
+                          </Link>
+                        ) : (
+                          <>
+                            {event.registered_count} / {event.capacity ?? "—"}
+                          </>
+                        )}
+                      </TableCell>
+                      <TableCell>{event.participated_count}</TableCell>
+                      <TableCell>
+                        {event.service_hours !== null
+                          ? `${Number(event.service_hours).toLocaleString()} hrs`
+                          : "Not set"}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge>{eventDisplayStatus(event)}</StatusBadge>
+                      </TableCell>
+
+                      <TableCell className="text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Actions for ${event.title}`}
+                              />
+                            }
+                          >
+                            <EllipsisVertical className="size-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="min-w-44">
+                            {canEdit && (
                               <DropdownMenuItem
                                 render={
                                   <Link
@@ -1152,13 +1212,26 @@ function EventsContent() {
                                 }
                               >
                                 <Pencil className="size-4" aria-hidden="true" />
-                                {event.status === "REJECTED"
-                                  ? "Revise event"
-                                  : "Edit draft"}
+                                Edit event
                               </DropdownMenuItem>
                             )}
-                          {event.status === "PENDING_APPROVAL" &&
-                            access.can("events.approve") && (
+                            {canPublish && (
+                              <DropdownMenuItem
+                                onClick={() => openAction("PUBLISH", event)}
+                              >
+                                <Send className="size-4" aria-hidden="true" />
+                                {publishLabel}
+                              </DropdownMenuItem>
+                            )}
+                            {canUnpublish && (
+                              <DropdownMenuItem
+                                onClick={() => openAction("UNPUBLISH", event)}
+                              >
+                                <EyeOff className="size-4" aria-hidden="true" />
+                                Unpublish event
+                              </DropdownMenuItem>
+                            )}
+                            {canReview && (
                               <>
                                 <DropdownMenuItem
                                   onClick={() => openAction("APPROVE", event)}
@@ -1180,10 +1253,7 @@ function EventsContent() {
                                 </DropdownMenuItem>
                               </>
                             )}
-                          {["OPEN", "FULL", "PENDING_APPROVAL"].includes(
-                            event.status
-                          ) &&
-                            access.can("events.cancel") && (
+                            {canCancel && (
                               <DropdownMenuItem
                                 onClick={() => openAction("CANCEL", event)}
                               >
@@ -1194,20 +1264,15 @@ function EventsContent() {
                                 Cancel event
                               </DropdownMenuItem>
                             )}
-                          {["COMPLETED", "CANCELLED"].includes(event.status) &&
-                            access.can("events.archive") && (
-                              <DropdownMenuItem
-                                onClick={() => openAction("ARCHIVE", event)}
-                              >
-                                <Archive
-                                  className="size-4"
-                                  aria-hidden="true"
-                                />
-                                Archive event
-                              </DropdownMenuItem>
-                            )}
-                          {event.status === "DRAFT" &&
-                            access.can("events.delete") && (
+                            <DropdownMenuItem
+                              render={
+                                <Link href={`/dashboard/events/${event.id}`} />
+                              }
+                            >
+                              <Eye className="size-4" aria-hidden="true" />
+                              View details
+                            </DropdownMenuItem>
+                            {canDelete && (
                               <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
@@ -1218,34 +1283,16 @@ function EventsContent() {
                                     className="size-4"
                                     aria-hidden="true"
                                   />
-                                  Delete draft
+                                  Delete event
                                 </DropdownMenuItem>
                               </>
                             )}
-                          <DropdownMenuItem
-                            render={
-                              <Link href={`/dashboard/events/${event.id}`} />
-                            }
-                          >
-                            <Eye className="size-4" aria-hidden="true" />
-                            View details
-                          </DropdownMenuItem>
-                          {!(
-                            access.can("events.update") ||
-                            access.can("events.approve") ||
-                            access.can("events.cancel") ||
-                            access.can("events.archive") ||
-                            access.can("events.delete")
-                          ) && (
-                            <DropdownMenuItem disabled>
-                              No management actions available
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
           </div>
@@ -1273,9 +1320,11 @@ function EventsContent() {
                   ? "Reject this event?"
                   : action?.kind === "CANCEL"
                     ? "Cancel this event?"
-                    : action?.kind === "ARCHIVE"
-                      ? "Archive this event?"
-                      : "Delete this draft?"}
+                    : action?.kind === "UNPUBLISH"
+                      ? "Unpublish this event?"
+                      : action?.kind === "PUBLISH"
+                        ? `${publishLabel}?`
+                        : "Delete this event?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {action?.kind === "APPROVE"
@@ -1284,9 +1333,13 @@ function EventsContent() {
                   ? `The event “${action.event.title}” will be returned to its organiser with your review comment.`
                   : action?.kind === "CANCEL"
                     ? `The published event “${action.event.title}” will be marked cancelled.`
-                    : action?.kind === "ARCHIVE"
-                      ? `The completed or cancelled event “${action.event.title}” will be archived.`
-                      : `The draft “${action?.event.title}” will be permanently deleted.`}
+                    : action?.kind === "UNPUBLISH"
+                      ? `"${action.event.title}" will move to Draft and disappear from volunteer opportunities until it is published again.`
+                      : action?.kind === "PUBLISH"
+                        ? needsApproval
+                          ? `"${action.event.title}" will become visible to its audience after approval.`
+                          : `"${action.event.title}" will become visible to its selected audience.`
+                        : `"${action?.event.title}" will be permanently deleted.`}
             </AlertDialogDescription>
             {(action?.kind === "APPROVE" ||
               action?.kind === "REJECT" ||
@@ -1379,14 +1432,16 @@ function EventsContent() {
                 {mutation.isPending
                   ? "Saving…"
                   : action?.kind === "DELETE"
-                    ? "Delete draft"
+                    ? "Delete event"
                     : action?.kind === "APPROVE"
                       ? "Approve event"
                       : action?.kind === "REJECT"
                         ? "Reject event"
                         : action?.kind === "CANCEL"
                           ? "Cancel event"
-                          : "Archive event"}
+                          : action?.kind === "UNPUBLISH"
+                            ? "Unpublish event"
+                            : publishLabel}
               </Button>
             </div>
           </AlertDialogPopup>

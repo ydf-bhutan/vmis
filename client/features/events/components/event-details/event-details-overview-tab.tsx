@@ -251,7 +251,7 @@ export function EventDetailsOverviewTab({
               <p className="text-xs text-muted-foreground">
                 Volunteer capacity
               </p>
-              <p className="mt-1">{event.capacity ?? "Not specified"}</p>
+              <p className="mt-1">{event.capacity ?? "Unlimited"}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Eligible gender</p>

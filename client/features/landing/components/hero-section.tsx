@@ -347,7 +347,7 @@ export function HeroSection() {
             <Button
               size="lg"
               nativeButton={false}
-              render={<Link href="/resources" />}
+              render={<Link href="#upcoming-events" />}
               className="hero-copy-cta mt-6 h-11 rounded-md bg-primary-button px-6 text-base text-primary-button-foreground shadow-lg shadow-black/20 hover:bg-primary-button-hover sm:mt-8"
             >
               Explore opportunities

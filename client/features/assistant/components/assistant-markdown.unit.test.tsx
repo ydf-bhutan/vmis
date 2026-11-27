@@ -37,6 +37,43 @@ describe("assistant Markdown", () => {
     expect(screen.getByText("[Image: tracking image]")).toBeVisible()
   })
 
+  it("shows guide links and older quoted dashboard paths as navigation buttons", () => {
+    render(
+      <AssistantMarkdown
+        content={
+          "[Create an event](/dashboard/events/new)\n\nOpen `/dashboard/volunteers?tab=shortlists`."
+        }
+      />
+    )
+    const event = screen.getByRole("button", { name: "Create an event" })
+    expect(event).toHaveAttribute("href", "/dashboard/events/new")
+    expect(event).toHaveAttribute("data-slot", "button")
+    expect(event).not.toHaveAttribute("target")
+    const shortlist = screen.getByRole("button", { name: "Open page" })
+    expect(shortlist).toHaveAttribute(
+      "href",
+      "/dashboard/volunteers?tab=shortlists"
+    )
+    expect(shortlist).toHaveAttribute("data-slot", "button")
+  })
+
+  it("preserves fenced examples and leaves non-page paths as code", () => {
+    render(
+      <AssistantMarkdown
+        content={
+          "```\n/dashboard/events/new\n```\n\n`/dashboard/../api` `/api/v1/events` `//example.org/dashboard/events/new`"
+        }
+      />
+    )
+    expect(
+      screen.getByText("/dashboard/events/new").closest("pre")
+    ).not.toBeNull()
+    expect(screen.getByText("/dashboard/../api").tagName).toBe("CODE")
+    expect(screen.getByText("/api/v1/events").tagName).toBe("CODE")
+    expect(screen.queryByRole("link")).toBeNull()
+    expect(screen.queryByRole("button")).toBeNull()
+  })
+
   it("updates partial streamed syntax as it becomes complete", () => {
     const { rerender } = render(
       <AssistantMarkdown content="Answer: **not finished" />

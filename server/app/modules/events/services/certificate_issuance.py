@@ -32,6 +32,7 @@ from app.modules.events.services.events import (
 )
 from app.modules.service_hours.models import ServiceHourRecord
 from app.modules.users.models import User
+from app.modules.users.repositories.users import undeleted_user_exists
 
 
 def _name(registration: EventRegistration) -> str:
@@ -76,7 +77,7 @@ async def issue_event_certificates(
     event = await db.scalar(
         select(Event)
         .where(Event.id == event_id)
-        .options(selectinload(Event.event_type))
+        .options(selectinload(Event.event_type), selectinload(Event.sessions))
         .with_for_update()
     )
     if event is None:
@@ -96,57 +97,36 @@ async def issue_event_certificates(
     if not event.certificate_release_enabled:
         raise HTTPException(409, "Certificate release is disabled for this event")
 
-    await _flag_missing_checkouts_for_review(db, event.id)
-    event = await db.scalar(
-        select(Event)
-        .where(Event.id == event_id)
-        .options(selectinload(Event.event_type))
-        .with_for_update()
-    )
-    if event is None:
-        raise HTTPException(404, "Event not found")
-    await require_event_management_access(db, event, actor_id)
-    now = datetime.now(UTC)
-    effective_status = event.status
-    if effective_status == "OPEN" and event.end_at and event.end_at <= now:
-        effective_status = "COMPLETED"
-    if (
-        effective_status not in {"COMPLETED", "ARCHIVED"}
-        or event.cancelled_at is not None
-    ):
-        raise HTTPException(
-            409, "Certificates can be issued after the event is completed"
+    await _flag_missing_checkouts_for_review(db, event)
+    candidates = (
+        await db.execute(
+            select(EventRegistration, ServiceHourRecord.hours)
+            .join(
+                ServiceHourRecord,
+                ServiceHourRecord.registration_id == EventRegistration.id,
+            )
+            .where(
+                EventRegistration.event_id == event.id,
+                EventRegistration.status == "REGISTERED",
+                undeleted_user_exists(EventRegistration.volunteer_user_id),
+                EventRegistration.attendance_status == "PRESENT",
+                EventRegistration.attendance_review_required.is_(False),
+                ServiceHourRecord.status == "VERIFIED",
+                ~select(EventCertificate.id)
+                .where(EventCertificate.registration_id == EventRegistration.id)
+                .exists(),
+            )
+            .options(
+                selectinload(EventRegistration.volunteer).selectinload(User.profile)
+            )
+            .order_by(EventRegistration.id)
+            .with_for_update(of=EventRegistration)
         )
-    if not event.certificate_release_enabled:
-        raise HTTPException(409, "Certificate release is disabled for this event")
+    ).all()
+    if not candidates:
+        await db.commit()
+        return []
 
-    existing = set(
-        (
-            await db.scalars(
-                select(EventCertificate.registration_id).where(
-                    EventCertificate.event_id == event.id
-                )
-            )
-        ).all()
-    )
-    registrations = list(
-        (
-            await db.scalars(
-                select(EventRegistration)
-                .where(
-                    EventRegistration.event_id == event.id,
-                    EventRegistration.status == "REGISTERED",
-                    EventRegistration.attendance_status == "PRESENT",
-                    EventRegistration.attendance_review_required.is_(False),
-                )
-                .options(
-                    selectinload(EventRegistration.volunteer).selectinload(User.profile)
-                )
-                .order_by(EventRegistration.id)
-                .with_for_update()
-            )
-        ).all()
-    )
     # Serialize selection with activation so every new issuance uses the
     # administrator's active version, even when this event was issued before.
     await _lock_certificate_templates(db)
@@ -166,17 +146,7 @@ async def issue_event_certificates(
 
     issued: list[EventCertificateRead] = []
     settings = get_settings()
-    for registration in registrations:
-        if registration.id in existing:
-            continue
-        hour_record = await db.scalar(
-            select(ServiceHourRecord).where(
-                ServiceHourRecord.registration_id == registration.id,
-                ServiceHourRecord.status == "VERIFIED",
-            )
-        )
-        if hour_record is None:
-            continue
+    for registration, verified_hours in candidates:
         now = datetime.now(UTC)
         raw_cid = (
             registration.volunteer.profile.cid
@@ -189,7 +159,7 @@ async def issue_event_certificates(
                 "certificate_number": f"VOL-{certificate_id}",
                 "volunteer_name": _name(registration),
                 "volunteer_cid": _masked_cid(raw_cid),
-                "volunteer_hours": Decimal(hour_record.hours),
+                "volunteer_hours": Decimal(verified_hours),
                 "event_id": event.id,
                 "event_title": event.title,
                 "event_type_name": event.event_type.name,
@@ -258,10 +228,13 @@ async def get_volunteer_event_certificate(
     db: AsyncSession, event_id: uuid.UUID, user_id: uuid.UUID
 ) -> EventCertificateRead:
     row = await db.scalar(
-        select(EventCertificate).where(
+        select(EventCertificate)
+        .join(Event, Event.id == EventCertificate.event_id)
+        .where(
             EventCertificate.event_id == event_id,
             EventCertificate.volunteer_user_id == user_id,
             EventCertificate.status == "ISSUED",
+            Event.certificate_release_enabled.is_(True),
         )
     )
     if row is None:

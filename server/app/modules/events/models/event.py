@@ -103,6 +103,9 @@ class Event(IdentityTimestamps, Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attendance_finalized_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
 
     event_type: Mapped["EventType"] = relationship()
     certificate_template_version: Mapped["EventCertificateTemplateVersion | None"] = (
@@ -220,6 +223,15 @@ class Event(IdentityTimestamps, Base):
             name="ck_events_service_hours_positive",
         ),
         Index("ix_events_status_start", "status", "start_at"),
+        Index(
+            "ix_events_attendance_due",
+            "end_at",
+            "id",
+            postgresql_where=text(
+                "attendance_finalized_at IS NULL AND published_at IS NOT NULL "
+                "AND cancelled_at IS NULL AND status IN ('OPEN', 'COMPLETED')"
+            ),
+        ),
         Index("ix_events_creator_created", "created_by_user_id", "created_at"),
         Index("ix_events_banner_file_id", "banner_file_id"),
         Index(
