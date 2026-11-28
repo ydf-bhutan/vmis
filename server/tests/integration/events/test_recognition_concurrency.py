@@ -1,0 +1,342 @@
+"""Independent PostgreSQL connections for event and recognition races."""
+
+import asyncio
+import json
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi import HTTPException
+from pydantic import SecretStr
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.modules.badge_rules.models import RecognitionLevel, RecognitionRule
+from app.modules.event_types.models import EventType
+from app.modules.events.models import Event, EventCertificate, EventRegistration
+from app.modules.events.schemas.event import (
+    EventAttendanceScanInput,
+    EventAttendanceUpdateInput,
+)
+from app.modules.events.services import (
+    certificate_issuance,
+    certificate_signing,
+    events,
+)
+from app.modules.locations.models import Country
+from app.modules.service_hours import services as hours
+from app.modules.service_hours.models import (
+    ServiceHourAction,
+    ServiceHourRecord,
+    VolunteerAward,
+)
+from app.modules.users.models import User, UserProfile, UserStatus
+
+
+@pytest.mark.asyncio
+async def test_capacity_checkout_awards_and_issuance_serialize(
+    integration_engine, monkeypatch
+):
+    owner_id, first_id, second_id, type_id = (uuid.uuid4() for _ in range(4))
+    user_ids = [owner_id, first_id, second_id]
+    event_ids = [uuid.uuid4() for _ in range(2)]
+    level_id, rule_id = uuid.uuid4(), uuid.uuid4()
+    now = datetime.now(UTC)
+    settings = get_settings().model_copy(
+        update={
+            "onboarding_consent_policy": "NONE",
+            "onboarding_allow_independent_volunteers": True,
+            "certificate_signing_private_key_pem": SecretStr(
+                Ed25519PrivateKey.generate()
+                .private_bytes(
+                    serialization.Encoding.PEM,
+                    serialization.PrivateFormat.PKCS8,
+                    serialization.NoEncryption(),
+                )
+                .decode()
+            ),
+        }
+    )
+    monkeypatch.setattr(certificate_issuance, "get_settings", lambda: settings)
+    monkeypatch.setattr(certificate_signing, "get_settings", lambda: settings)
+
+    async def register(event_id, user_id):
+        async with AsyncSession(integration_engine, expire_on_commit=False) as db:
+            try:
+                return await events.register_for_event(
+                    db, event_id, user_id, settings=settings
+                )
+            except HTTPException as error:
+                return error
+
+    async def scan(event_id, user_id, action):
+        payload = EventAttendanceScanInput(
+            qr_payload=json.dumps(
+                {
+                    "type": "VMIS_EVENT_ATTENDANCE",
+                    "version": 1,
+                    "event_id": str(event_id),
+                    "action": action,
+                }
+            )
+        )
+        async with AsyncSession(integration_engine, expire_on_commit=False) as db:
+            return await events.scan_event_attendance(db, payload, user_id)
+
+    async def issue():
+        async with AsyncSession(integration_engine, expire_on_commit=False) as db:
+            return await certificate_issuance.issue_event_certificates(
+                db, event_ids[0], owner_id
+            )
+
+    async def confirm(event_id, user_id):
+        async with AsyncSession(integration_engine, expire_on_commit=False) as db:
+            event = await events.get_event(db, event_id, lock=True)
+            assert event is not None
+            registration = await db.scalar(
+                select(EventRegistration).where(
+                    EventRegistration.event_id == event_id,
+                    EventRegistration.volunteer_user_id == user_id,
+                )
+            )
+            assert registration is not None
+            return await events.update_participant_attendance(
+                db,
+                event,
+                registration.id,
+                EventAttendanceUpdateInput(action="PRESENT"),
+                owner_id,
+            )
+
+    try:
+        async with AsyncSession(integration_engine) as db:
+            nationality = await db.scalar(
+                select(Country.id).where(Country.iso2 == "BT")
+            )
+            assert nationality is not None
+            db.add_all(
+                [
+                    User(
+                        id=user_id,
+                        email=f"{user_id}@event-race.example",
+                        username=str(user_id),
+                        password_hash="unused-auth",
+                        status=UserStatus.ACTIVE,
+                        email_verified_at=now,
+                        volunteer_enrolled_at=now,
+                    )
+                    for user_id in user_ids
+                ]
+            )
+            db.add(EventType(id=type_id, name=f"Concurrency {type_id}", is_active=True))
+            db.add(
+                RecognitionLevel(
+                    id=level_id,
+                    code=f"RACE_{level_id.hex[:16]}",
+                    name="Concurrency test badge",
+                )
+            )
+            await db.flush()
+            db.add(
+                RecognitionRule(
+                    id=rule_id,
+                    recognition_level_id=level_id,
+                    eligible_user_type="VOLUNTEER",
+                    measurement_type="VERIFIED_VOLUNTEER_HOURS",
+                    award_method="AUTOMATIC",
+                    threshold_value=Decimal(2),
+                    effective_at=now - timedelta(days=1),
+                )
+            )
+            db.add_all(
+                [
+                    UserProfile(
+                        user_id=user_id,
+                        first_name="Synthetic",
+                        date_of_birth=date(2000, 1, 1),
+                        phone="+97517123456",
+                        gender="OTHER",
+                        nationality_country_id=nationality,
+                        cid_status="NO_CID",
+                    )
+                    for user_id in user_ids
+                ]
+            )
+            db.add_all(
+                [
+                    Event(
+                        id=event_id,
+                        title="Concurrency test",
+                        event_type_id=type_id,
+                        created_by_user_id=owner_id,
+                        status="OPEN",
+                        published_at=now,
+                        start_at=now + timedelta(hours=2),
+                        end_at=now + timedelta(hours=3),
+                        registration_closes_at=now + timedelta(hours=1),
+                        service_hours=Decimal(1),
+                        capacity=1 if index == 0 else None,
+                    )
+                    for index, event_id in enumerate(event_ids)
+                ]
+            )
+            await db.commit()
+
+        contenders = await asyncio.gather(
+            register(event_ids[0], first_id), register(event_ids[0], second_id)
+        )
+        assert sorted(
+            result.status_code if isinstance(result, HTTPException) else 201
+            for result in contenders
+        ) == [201, 409]
+        winner = first_id if not isinstance(contenders[0], HTTPException) else second_id
+        retries = await asyncio.gather(
+            register(event_ids[0], winner), register(event_ids[0], winner)
+        )
+        assert retries[0] == retries[1] and not isinstance(retries[0], HTTPException)
+        assert not isinstance(await register(event_ids[1], winner), HTTPException)
+
+        async with AsyncSession(integration_engine) as db:
+            await db.execute(
+                update(Event)
+                .where(Event.id.in_(event_ids))
+                .values(
+                    start_at=now - timedelta(minutes=30),
+                    end_at=now + timedelta(minutes=30),
+                    registration_closes_at=now - timedelta(hours=1),
+                )
+            )
+            await db.commit()
+        check_ins = await asyncio.gather(
+            *(scan(event_ids[0], winner, "CHECK_IN") for _ in range(2))
+        )
+        assert check_ins[0] == check_ins[1]
+        await scan(event_ids[1], winner, "CHECK_IN")
+
+        lock_credit = hours._lock_volunteer_credit
+        credits_ready = asyncio.Barrier(2)
+
+        async def synchronized_lock(db, user_id):
+            await asyncio.wait_for(credits_ready.wait(), timeout=10)
+            await lock_credit(db, user_id)
+
+        scans = await asyncio.gather(
+            *(scan(event_id, winner, "CHECK_OUT") for event_id in event_ids)
+        )
+        assert all(result.attendance_review_required for result in scans)
+        async with AsyncSession(integration_engine) as db:
+            assert (
+                await db.scalar(
+                    select(func.count(ServiceHourRecord.id)).where(
+                        ServiceHourRecord.event_id.in_(event_ids)
+                    )
+                )
+                == 0
+            )
+
+        with monkeypatch.context() as patch:
+            patch.setattr(hours, "_lock_volunteer_credit", synchronized_lock)
+            await asyncio.gather(*(confirm(event_id, winner) for event_id in event_ids))
+        await asyncio.gather(
+            *(scan(event_ids[0], winner, "CHECK_OUT") for _ in range(2))
+        )
+
+        async with AsyncSession(integration_engine) as db:
+            assert (
+                await db.scalar(
+                    select(func.count(ServiceHourRecord.id)).where(
+                        ServiceHourRecord.event_id.in_(event_ids)
+                    )
+                )
+                == 2
+            )
+            award = await db.scalar(
+                select(VolunteerAward).where(
+                    VolunteerAward.recognition_rule_id == rule_id
+                )
+            )
+            assert award is not None and award.verified_hours_at_award == 2
+            await db.execute(
+                update(Event)
+                .where(Event.id.in_(event_ids))
+                .values(end_at=now - timedelta(seconds=1))
+            )
+            await db.commit()
+
+        def unavailable_signer(_payload):
+            raise HTTPException(503, "Synthetic signing failure")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(certificate_issuance, "sign_payload", unavailable_signer)
+            with pytest.raises(HTTPException, match="Synthetic signing failure"):
+                await issue()
+        async with AsyncSession(integration_engine) as db:
+            event = await db.get(Event, event_ids[0])
+            assert event is not None and event.attendance_finalized_at is None
+            assert event.certificate_template_version_id is None
+            assert (
+                await db.scalar(
+                    select(EventCertificate.id).where(
+                        EventCertificate.event_id == event.id
+                    )
+                )
+                is None
+            )
+
+        issued = await asyncio.gather(issue(), issue())
+        assert sorted(map(len, issued)) == [0, 1]
+        async with AsyncSession(integration_engine) as db:
+            assert (
+                await db.scalar(
+                    select(func.count(EventCertificate.id)).where(
+                        EventCertificate.event_id.in_(event_ids)
+                    )
+                )
+                == 1
+            )
+    finally:
+        async with AsyncSession(integration_engine) as db:
+            await db.execute(
+                delete(EventCertificate).where(EventCertificate.event_id.in_(event_ids))
+            )
+            await db.execute(
+                delete(ServiceHourAction).where(
+                    ServiceHourAction.service_hour_record_id.in_(
+                        select(ServiceHourRecord.id).where(
+                            ServiceHourRecord.event_id.in_(event_ids)
+                        )
+                    )
+                )
+            )
+            await db.execute(
+                delete(ServiceHourRecord).where(
+                    ServiceHourRecord.event_id.in_(event_ids)
+                )
+            )
+            await db.execute(
+                delete(VolunteerAward).where(
+                    VolunteerAward.volunteer_user_id.in_(user_ids)
+                )
+            )
+            await db.execute(
+                delete(RecognitionRule).where(RecognitionRule.id == rule_id)
+            )
+            await db.execute(
+                delete(RecognitionLevel).where(RecognitionLevel.id == level_id)
+            )
+            await db.execute(
+                delete(EventRegistration).where(
+                    EventRegistration.event_id.in_(event_ids)
+                )
+            )
+            await db.execute(delete(Event).where(Event.id.in_(event_ids)))
+            await db.execute(delete(EventType).where(EventType.id == type_id))
+            await db.execute(
+                delete(UserProfile).where(UserProfile.user_id.in_(user_ids))
+            )
+            await db.execute(delete(User).where(User.id.in_(user_ids)))
+            await db.commit()

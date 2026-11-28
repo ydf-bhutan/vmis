@@ -1,0 +1,418 @@
+import secrets
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+
+from fastapi import HTTPException, status
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.core.config import Settings
+from app.modules.auth.models import AccountActionToken, AuthSession
+from app.modules.auth.repositories.account_actions import (
+    invalidate_account_action_tokens,
+)
+from app.modules.auth.services.account_link_tokens import token_for
+from app.modules.auth.services.security import hash_password, hash_refresh_token
+from app.modules.emails.schemas import EmailEnqueue
+from app.modules.emails.services import EmailService
+from app.modules.onboarding.models import AuditLog
+from app.modules.permissions.repositories.permissions import (
+    get_user_permission_codes,
+    user_has_active_role,
+)
+from app.modules.roles.models import Role, UserRole
+from app.modules.roles.repositories.roles import assign_account_role, get_role
+from app.modules.users.models import User, UserProfile, UserStatus
+from app.modules.users.repositories.users import (
+    find_duplicate,
+    get_managed_user,
+    list_managed_users,
+)
+from app.modules.users.schemas import (
+    AccessLinkRead,
+    ManagedUserCreate,
+    ManagedUserDetailRead,
+    ManagedUserRead,
+    ManagedUserUpdate,
+    UserRoleRead,
+)
+from app.shared import PaginationMeta, PaginationParams
+
+COORDINATOR_ROLES = {"CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"}
+
+
+async def require_assignable_role(
+    session: AsyncSession, actor: User, role: Role
+) -> None:
+    if role.code in COORDINATOR_ROLES:
+        raise HTTPException(422, "Use coordinator appointments to assign this role")
+    if role.code == "ADMIN" and not await user_has_active_role(
+        session, actor.id, "ADMIN"
+    ):
+        raise HTTPException(
+            403, "Only an administrator can assign the administrator role"
+        )
+    permissions = await get_user_permission_codes(session, actor.id)
+    if not {grant.permission.code for grant in role.permissions} <= permissions:
+        raise HTTPException(403, "You can assign only roles whose permissions you hold")
+
+
+async def require_account_management(
+    session: AsyncSession, actor: User, user: User
+) -> None:
+    if user.id == actor.id or await user_has_active_role(session, actor.id, "ADMIN"):
+        return
+    if any(assignment.role.code == "ADMIN" for assignment in user.roles):
+        raise HTTPException(
+            403, "Only an administrator can manage administrator accounts"
+        )
+    target_permissions = await get_user_permission_codes(session, user.id)
+    if not target_permissions <= await get_user_permission_codes(session, actor.id):
+        raise HTTPException(403, "You can manage only accounts within your own access")
+
+
+def managed_user_read(user: User) -> ManagedUserRead:
+    now = datetime.now(UTC)
+    profile = user.profile or UserProfile(user_id=user.id)
+    permissions = sorted(
+        {
+            permission.permission.code
+            for assignment in user.roles
+            if assignment.role.is_active
+            and (assignment.expires_at is None or assignment.expires_at > now)
+            for permission in assignment.role.permissions
+            if permission.permission.is_active
+        }
+    )
+    return ManagedUserRead(
+        id=user.id,
+        email=user.email,
+        status=user.status,
+        full_name=profile.full_name
+        or " ".join(
+            name
+            for name in (
+                profile.first_name,
+                profile.middle_name,
+                profile.last_name,
+            )
+            if name
+        )
+        or None,
+        username=user.username,
+        avatar_file_id=profile.profile_image_file_id,
+        first_name=profile.first_name,
+        middle_name=profile.middle_name,
+        last_name=profile.last_name,
+        roles=[
+            UserRoleRead(id=item.role.id, code=item.role.code, name=item.role.name)
+            for item in user.roles
+        ],
+        permissions=permissions,
+        invitation_status=(
+            "PENDING"
+            if user.status == UserStatus.PENDING
+            else "ACCEPTED"
+            if user.email_verified_at is not None
+            else "NOT_APPLICABLE"
+        ),
+        email_verified_at=user.email_verified_at,
+        last_login_at=user.last_login_at,
+        created_at=user.created_at,
+        updated_at=user.updated_at,
+    )
+
+
+def apply_full_name(profile: UserProfile, name: str) -> None:
+    profile.full_name = name
+    # Dashboard collects a single name; synchronize the existing split-name API.
+    first, separator, last = name.partition(" ")
+    if len(first) <= 100 and len(last) <= 100:
+        profile.first_name = first
+        profile.middle_name = None
+        profile.last_name = last if separator else None
+    else:
+        # Retain the full input losslessly; invitation users complete split names later.
+        profile.first_name = None
+        profile.middle_name = None
+        profile.last_name = None
+
+
+async def get_users(
+    session: AsyncSession,
+    pagination: PaginationParams,
+    search: str | None,
+    user_status: UserStatus | None,
+    role_id: uuid.UUID | None,
+    dzongkhag: str | None,
+    organization: str | None,
+    sort_by: str,
+    sort_order: str,
+    *,
+    scoped_ids: list[uuid.UUID] | None = None,
+) -> tuple[list[ManagedUserRead], PaginationMeta]:
+    users, meta = await list_managed_users(
+        session,
+        pagination,
+        search,
+        user_status,
+        role_id,
+        dzongkhag,
+        organization,
+        sort_by,
+        sort_order,
+        scoped_ids=scoped_ids,
+    )
+    return [managed_user_read(user) for user in users], meta
+
+
+async def get_user(session: AsyncSession, user_id: uuid.UUID) -> ManagedUserDetailRead:
+    user = await get_managed_user(session, user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    return ManagedUserDetailRead(**managed_user_read(user).model_dump())
+
+
+async def _issue_account_link(
+    session: AsyncSession,
+    user: User,
+    purpose: Literal["INVITATION", "RECOVERY"],
+    settings: Settings,
+) -> AccessLinkRead:
+    await invalidate_account_action_tokens(session, user.id)
+    token_id = uuid.uuid4()
+    raw_token = token_for(token_id, settings)
+    session.add(
+        AccountActionToken(
+            id=token_id,
+            user_id=user.id,
+            token_hash=hash_refresh_token(raw_token),
+            purpose=purpose,
+            expires_at=datetime.now(UTC)
+            + timedelta(hours=settings.account_action_token_hours),
+        )
+    )
+    await session.flush()
+    await EmailService(session).enqueue(
+        EmailEnqueue(
+            recipient_email=user.email,
+            recipient_user_id=user.id,
+            template_name="ACCOUNT_ACTION",
+            context={"token_id": str(token_id)},
+            idempotency_key=f"account-action:{token_id}",
+        )
+    )
+    return AccessLinkRead(purpose=purpose, sent_to=user.email)
+
+
+async def create_user(
+    session: AsyncSession,
+    data: ManagedUserCreate,
+    assigned_by: User,
+    settings: Settings,
+) -> ManagedUserRead:
+    from app.modules.users.services.management_scope import require_write
+
+    if await find_duplicate(session, str(data.email), data.username):
+        raise HTTPException(409, "Email or username already registered")
+    role = await get_role(session, data.role_id)
+    if role is None or not role.is_active:
+        raise HTTPException(422, "Selected role is unavailable")
+    # New accounts have no programme geography. Area-limited administrators may
+    # manage existing in-scope accounts, but cannot invent scope while inviting.
+    await require_assignable_role(session, assigned_by, role)
+    await require_write(session, assigned_by, role, None)
+    user = User(
+        email=str(data.email),
+        username=data.username or f"invited_{uuid.uuid4().hex}",
+        password_hash=await run_in_threadpool(hash_password, secrets.token_urlsafe(48)),
+        status=UserStatus.PENDING,
+    )
+    user.profile = UserProfile(
+        first_name=data.first_name,
+        middle_name=data.middle_name,
+        last_name=data.last_name,
+    )
+    user.roles.append(
+        UserRole(role_id=role.id, role=role, assigned_by_user_id=assigned_by.id)
+    )
+    session.add(user)
+    try:
+        await session.flush()
+        await _issue_account_link(session, user, "INVITATION", settings)
+        session.add(
+            AuditLog(
+                actor_user_id=assigned_by.id,
+                action="CREATED",
+                entity_type="user_account",
+                entity_id=user.id,
+                changes={"fields": sorted(data.model_fields_set)},
+            )
+        )
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        raise HTTPException(409, "Email or username already registered") from error
+    return managed_user_read(user)
+
+
+async def update_user(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data: ManagedUserUpdate,
+    assigned_by: User,
+) -> ManagedUserRead:
+    from app.modules.users.services.management_scope import require_write
+
+    user = await get_managed_user(session, user_id, for_update=True)
+    if user is None:
+        raise HTTPException(404, "User not found")
+    await require_account_management(session, assigned_by, user)
+    if await find_duplicate(
+        session, str(data.email), data.username, exclude_user_id=user.id
+    ):
+        raise HTTPException(409, "Email or username already registered")
+    role = await get_role(session, data.role_id) if data.role_id else None
+    if data.role_id and (role is None or not role.is_active):
+        raise HTTPException(422, "Selected role is unavailable")
+    profile = user.profile
+    if profile is None:
+        profile = user.profile = UserProfile(user_id=user.id)
+    await require_write(session, assigned_by, role, profile.location_id, target=user.id)
+    if (
+        role
+        and user.id == assigned_by.id
+        and any(a.role.code == "ADMIN" for a in user.roles)
+        and role.code != "ADMIN"
+    ):
+        raise HTTPException(409, "You cannot remove your own administrator role")
+    if user.email != str(data.email):
+        user.email_verified_at = None
+        user.auth_version = (user.auth_version or 0) + 1
+        await session.execute(
+            update(AuthSession)
+            .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(UTC))
+        )
+        await invalidate_account_action_tokens(session, user.id)
+    user.email = str(data.email)
+    if data.username:
+        user.username = data.username
+    profile.first_name, profile.middle_name, profile.last_name = (
+        data.first_name,
+        data.middle_name,
+        data.last_name,
+    )
+    profile.full_name = None
+    if role and all(assignment.role_id != role.id for assignment in user.roles):
+        if any(assignment.role.code in COORDINATOR_ROLES for assignment in user.roles):
+            raise HTTPException(
+                409, "End the coordinator's appointments before changing their role"
+            )
+        await require_assignable_role(session, assigned_by, role)
+        await assign_account_role(session, user.id, role, assigned_by=assigned_by.id)
+    user.updated_at = datetime.now(UTC)
+    session.add(
+        AuditLog(
+            actor_user_id=assigned_by.id,
+            action="UPDATED",
+            entity_type="user_account",
+            entity_id=user.id,
+            changes={"fields": sorted(data.model_fields_set)},
+        )
+    )
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        raise HTTPException(409, "Email or username already registered") from error
+    return managed_user_read(user)
+
+
+async def set_user_status(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    new_status: UserStatus,
+    current_user: User,
+) -> ManagedUserRead:
+    user = await get_managed_user(session, user_id, for_update=True)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    await require_account_management(session, current_user, user)
+    if user.id == current_user.id and new_status == UserStatus.DEACTIVATED:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "You cannot deactivate your own account"
+        )
+    user.status = new_status
+    if new_status == UserStatus.DEACTIVATED:
+        await session.execute(
+            update(AuthSession)
+            .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(UTC))
+        )
+    await session.commit()
+    # `updated_at` is generated by PostgreSQL during the UPDATE. SQLAlchemy
+    # expires that attribute after the commit; accessing it immediately while
+    # serializing an async response otherwise triggers a lazy-load/MissingGreenlet
+    # error even though the status change was already committed.
+    await session.refresh(user, attribute_names=["updated_at"])
+    return managed_user_read(user)
+
+
+async def resend_account_link(
+    session: AsyncSession, user_id: uuid.UUID, settings: Settings
+) -> AccessLinkRead:
+    user = await get_managed_user(session, user_id, for_update=True)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    if user.status == UserStatus.DEACTIVATED:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Reactivate the account before sending an access link",
+        )
+    purpose: Literal["INVITATION", "RECOVERY"] = (
+        "INVITATION" if user.status == UserStatus.PENDING else "RECOVERY"
+    )
+    try:
+        result = await _issue_account_link(session, user, purpose, settings)
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        raise
+    return result
+
+
+async def send_account_link(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    purpose: Literal["INVITATION", "RECOVERY"],
+    settings: Settings,
+) -> AccessLinkRead:
+    user = await get_managed_user(session, user_id, for_update=True)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    if user.status == UserStatus.DEACTIVATED:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Reactivate the account before sending an access link",
+        )
+    if purpose == "INVITATION" and user.status != UserStatus.PENDING:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Invitation links can only be sent to pending users",
+        )
+    if purpose == "RECOVERY" and user.status != UserStatus.ACTIVE:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Recovery links can only be sent to active users",
+        )
+    try:
+        result = await _issue_account_link(session, user, purpose, settings)
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        raise
+    return result

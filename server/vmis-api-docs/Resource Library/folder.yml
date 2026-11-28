@@ -1,0 +1,14 @@
+info:
+  name: Resource Library
+  type: folder
+  seq: 16
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+docs:
+  content: |
+    # Resource Library
+
+    Apply migration 20261011_0025 and run the RBAC seeder. Run Get Options first to capture an active category, then create/list/update/archive/restore. Attachment requests use the shared private Files lifecycle with purpose RESOURCE_ATTACHMENT. There is intentionally no DELETE request.
+  type: text/markdown

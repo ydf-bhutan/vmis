@@ -1,0 +1,47 @@
+info:
+  name: Complete Single Artwork Upload
+  type: http
+  seq: 10
+  description: Requires files.upload. Full contract is in the Badge Rules README.
+
+http:
+  method: POST
+  url: "{{base_url}}/files/uploads/{{badge_upload_session_id}}/complete"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Complete Single Artwork Upload
+
+  `POST /api/v1/files/uploads/{{badge_upload_session_id}}/complete`. Success: 200. Permission: `files.upload`.
+
+  Use only a SINGLE session returned by Initiate, after the storage PUT. Server verifies content, size, object identity, safe PNG/SVG structure and checksum if supplied. Requires the uploader's files.upload permission. A READY response permits attachment to a badge; this endpoint does not create a badge. MULTIPART sessions must use /files/multipart/{session_id}/complete with ordered ETag parts.
+
+  Success uses `{success,message,data}`; List also returns `meta`.
+  Errors use `{detail}`: 401 missing/expired session; 403 insufficient permission;
+  404 unknown rule/file; 409 duplicate, in-use, expired or unavailable file;
+  413 excessive upload size; 422 invalid data or unsafe artwork; 503 unavailable storage.
+
+  This API configures recognition rules; automatic award processing and volunteer
+  award records are outside this management module. No awards or certificates are
+  issued by saving or activating a rule. See README for the exact fields, compatible
+  measurements, SVG restrictions, date semantics, upload steps and ERD decisions.

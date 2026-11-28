@@ -10,12 +10,15 @@ http:
     type: json
     data: |-
       {
-        "email": "12230035.gcit@rub.edu.bt",
-        "password": "Password@1234567"
+        "email": "{{admin_email}}",
+        "password": "{{admin_password}}"
       }
   auth: inherit
 
 runtime:
+  variables:
+    - name: admin_password
+      value: Password@1234567
   scripts:
     - type: after-response
       code: |-
@@ -40,3 +43,33 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |-
+  # Login
+
+  Authenticates an active VMIS account and returns credentials used by subsequent protected APIs.
+
+  | Item | Value |
+  | --- | --- |
+  | Method / path | `POST /api/v1/auth/login` |
+  | Authentication | Public |
+  | Content type | `application/json` |
+  | Success | `200 OK` |
+
+  | JSON field | Type | Required | User supplies |
+  | --- | --- | --- | --- |
+  | `email` | email string | Yes | Their registered VMIS email. |
+  | `password` | string | Yes | Their current password. |
+
+  A successful response has the standard `{ "success", "message", "data" }` envelope. `data.access_token` is the bearer JWT, `data.token_type` is `"bearer"`, and `data.expires_in` is its lifetime in seconds. The refresh token is not exposed to JavaScript or JSON; it is set as the HttpOnly `vmis_refresh` cookie.
+
+  This Bruno request automatically stores `data.access_token` as runtime variable `access_token`, so protected requests can run afterward. Bruno's cookie jar retains the refresh cookie for **Refresh Token** and **Logout**.
+
+  ## What works / does not work
+
+  - Works after an invited user has consumed the invitation and set a password, or for an already-active seeded/admin account.
+  - Passwords are case-sensitive.
+  - A pending, suspended, deactivated, or temporarily locked account receives the same `401 Invalid credentials` response; this avoids revealing account state.
+  - Do not place real production credentials in this shared collection. Use a local environment or Bruno secrets.
+
+  Errors: `401` for invalid credentials/account state, `403` for a disallowed browser origin, or `422` for an invalid email/body.

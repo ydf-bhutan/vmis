@@ -1,0 +1,50 @@
+info:
+  name: Update Event Preferences
+  type: http
+  seq: 7
+
+http:
+  method: PUT
+  url: "{{base_url}}/me/notification-preferences/EVENT"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "in_app": true,
+        "email": false
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+
+docs: |
+  # Update Event Preferences
+
+  `PUT /api/v1/me/notification-preferences/EVENT`. Success: 200.
+
+  Replace both strict boolean channel choices for one supported category. SYSTEM and unknown categories return 422. Preferences apply to future fanout; email preference is rechecked immediately before sending queued informational mail.
+
+  Use auth/Login and the inherited access_token. All own-inbox APIs require an
+  active account, and all queries derive the recipient from authentication.
+  Errors use {detail}: 401 invalid session; 403 insufficient admin permissions;
+  404 unavailable/foreign receipt; 409 idempotency content conflict; 422 invalid
+  cursor, fields, relative link or category; 429 excessive SSE streams.
+
+  Read README.md for channel semantics, batching, preferences, templates, delivery
+  guarantees, Celery/Redis deployment, retention, and full request/response fields.

@@ -1,0 +1,12 @@
+info:
+  name: 03 Admin Countries
+  type: folder
+  seq: 3
+docs:
+  content: |
+    # 03 Admin Countries
+
+    Create and manage the synthetic ZZ/ZZZ QA country. Run after authentication.
+
+    See each request's Docs tab for its contract and the Locations folder Docs for setup.
+  type: text/markdown

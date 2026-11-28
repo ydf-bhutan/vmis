@@ -1,0 +1,118 @@
+info:
+  name: Country Types
+  type: http
+  seq: 3
+http:
+  method: GET
+  url: '{{base_url}}/locations/countries/{{bt_country_id}}/types'
+  headers:
+    - name: Accept
+      value: application/json
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["bt_country_id"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Country Types
+
+  `GET /api/v1/locations/countries/{country_id}/types`
+
+  Read the country-specific types ordered by level, sort order and name.
+
+  ## Authentication
+
+  No bearer token is sent. Public geography exposes active countries, types and locations only.
+
+  ## Workflow and example
+
+  Required variables: `bt_country_id`.
+  Earlier public discovery requests supply these UUIDs. No login is required. See the Locations folder Docs for the run order.
+
+  ## Parameters
+
+  | Name | In | Required | Type, limits and default |
+  | --- | --- | --- | --- |
+  | `country_id` | path | yes | uuid |
+
+  ## Response
+
+  This example expects **HTTP 200**.
+  Illustrative response (UUIDs, record values, timestamps and totals vary).
+  `success` is true; `message` is normally null for location endpoints; `data` has the documented response shape.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": [
+      {
+        "id": "97e989ab-1edd-4af0-b0f4-33a8be5728ce",
+        "created_at": "2026-10-04T17:41:37.618614Z",
+        "updated_at": "2026-10-04T17:41:37.618614Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "code": "DZONGKHAG",
+        "name": "Dzongkhag",
+        "category": "ADMINISTRATIVE",
+        "level_order": 10,
+        "is_required": true,
+        "is_active": true,
+        "sort_order": 0
+      },
+      {
+        "id": "16eecfec-2612-4fee-aaa0-1937d20f7cd9",
+        "created_at": "2026-10-04T17:41:37.618614Z",
+        "updated_at": "2026-10-04T17:41:37.618614Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "code": "GEWOG",
+        "name": "Gewog",
+        "category": "ADMINISTRATIVE",
+        "level_order": 20,
+        "is_required": false,
+        "is_active": true,
+        "sort_order": 0
+      },
+      {
+        "id": "c5ad89b6-3361-415e-b004-655335d4b3f3",
+        "created_at": "2026-10-04T17:41:37.618614Z",
+        "updated_at": "2026-10-04T17:41:37.618614Z",
+        "country_id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "code": "CHIWOG",
+        "name": "Chiwog",
+        "category": "ELECTORAL",
+        "level_order": 30,
+        "is_required": false,
+        "is_active": true,
+        "sort_order": 0
+      }
+    ]
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 404 | A referenced record does not exist or is hidden by active-only access. |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |

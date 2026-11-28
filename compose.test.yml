@@ -1,0 +1,28 @@
+name: vmis-tests
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: vmis_test
+      POSTGRES_PASSWORD: vmis_test
+      POSTGRES_DB: vmis_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vmis_test -d vmis_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:8-alpine
+    profiles: ["providers"]
+    ports:
+      - "127.0.0.1:56379:6379"
+  mailpit:
+    image: axllent/mailpit:v1.27
+    profiles: ["providers"]
+    ports:
+      - "127.0.0.1:51025:1025"
+      - "127.0.0.1:58025:8025"

@@ -1,0 +1,26 @@
+info:
+  {
+    name: List Resources,
+    type: http,
+    seq: 4,
+    description: "Management history or the current user's Active role-filtered library.",
+  }
+http:
+  {
+    method: GET,
+    url: "{{base_url}}/resources?page=1&page_size=10&search=&sort_by=created_at&sort_order=desc",
+    auth: inherit,
+  }
+runtime:
+  scripts:
+    - type: after-response
+      code: 'bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));'
+settings:
+  {
+    encodeUrl: true,
+    timeout: 0,
+    followRedirects: true,
+    maxRedirects: 5,
+    forwardAuthorizationHeader: false,
+  }
+docs: "Success 200 paginated envelope. Optional status, category_id, search, sort_by and sort_order. resources.read sees all states; other authenticated users see only matching Active records."

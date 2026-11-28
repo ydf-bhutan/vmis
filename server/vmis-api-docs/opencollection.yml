@@ -3,6 +3,55 @@ opencollection: 1.0.0
 info:
   name: vmis-api-docs
 bundled: false
+docs: |
+  # VMIS API documentation
+
+  **Notifications** provides a reusable in-app/email delivery API, cursor inbox,
+  preferences and authenticated SSE. **Emails** remains the compatible email-job
+  administration surface. Celery/Redis setup, local managed worker startup and
+  standalone deployment commands are in server/docs/notifications.md.
+
+  **Badge and Milestone Rules** contains recognition rule CRUD, constrained form
+  options, status updates, and private artwork access/upload helpers. Its README
+  documents SVG/PNG safety, file ownership, thresholds, dates and the configuration
+  boundary: saving rules does not process or issue automatic awards.
+
+  **Event Types**, **Skills**, and **Occupations** contain authenticated, paginated master-data CRUD
+  and separate availability updates. Each folder README documents permissions,
+  validation, response envelopes, errors, setup, and draft-ERD decisions. Run Create
+  before the detail/mutation requests; it captures the record ID automatically.
+
+  **Events** is grouped into Event Management, Attendance, Reporting and Feedback,
+  and Volunteer Event Operations. It covers publishing/review, volunteer QR scan
+  attendance, one-time feedback, report evidence downloads, and participation
+  certificate data. Open the Events README for the workflow and folder map; the
+  full contract is in `../docs/events-api.md`.
+
+  **GNH Pillars**, **SDGs**, and **Focus Areas** provide authenticated management
+  APIs for the opportunity catalogs shown in the client. SDG goal numbers are
+  assigned by the database; GNH and Focus Areas use codes. See
+  `../docs/gnh-sdg-api.md` for the shared contract.
+
+  **Account Settings** documents the authenticated own-account summary, personal/volunteer profile edits and private avatar upload/display/removal. **auth / Change Password** requires the current password and signs the account out on all devices. **auth / Me** returns split/full names and nullable avatar_file_id for navigation.
+
+  **Emails** provides Admin delivery queue inspection/retry/cancel requests.
+  Use the Onboarding Admin login/environment. Google SMTP setup and standalone
+  worker commands are in its folder Docs and server/docs/email.md.
+
+  **Onboarding** contains organizations, consent, memberships, coordinator
+  applications/assignments and eligibility. Select **onboarding local**. Follow
+  scenarios A–G in its folder Docs; review actions are mutually exclusive.
+  Existing Postman Files collection also contains the Onboarding folder.
+
+  **Files** contains 47 native requests for private single/multipart uploads,
+  downloads, ownership validation, abort and cleanup. Select **files local**,
+  configure credentials locally and start with **01 Authentication and Health**.
+  The Files folder Docs provide the API catalog and step-by-step workflows.
+
+  **Locations** contains public/admin geography requests; select the appropriate
+  local environment before running it. Existing auth and user requests are preserved.
+
+  For local setup and request-file links, open README.md in this collection.
 extensions:
   bruno:
     ignore:

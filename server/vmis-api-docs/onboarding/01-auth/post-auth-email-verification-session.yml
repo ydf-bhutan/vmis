@@ -1,0 +1,27 @@
+info:
+  name: Begin email verification (password proof)
+  type: http
+  seq: 9
+http:
+  method: POST
+  url: '{{base_url}}/auth/email-verification/session'
+  headers:
+    - name: Content-Type
+      value: application/json
+  auth:
+    type: none
+  body:
+    type: json
+    data: |-
+      {"email": "{{user_email}}", "password": "{{user_password}}"}
+runtime:
+  scripts:
+    - type: tests
+      code: |
+        test("Password proof accepted", function () { expect(res.getStatus()).to.equal(200); });
+        if (res.getStatus() === 200) { bru.setVar("verification_session_token", res.getBody().data.verification_token); }
+docs: |
+  Proves knowledge of the account password without creating a full login session.
+  The returned credential expires in 15 minutes and is accepted only by the email
+  verification request/confirm endpoints. No refresh cookie or ordinary access token
+  is issued. Enter the OTP from your email as verification_code, then log in normally.

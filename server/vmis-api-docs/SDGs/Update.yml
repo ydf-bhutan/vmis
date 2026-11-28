@@ -1,0 +1,31 @@
+info:
+  name: Update SDG
+  type: http
+  seq: 4
+  description: Requires sdgs.update.
+http:
+  method: PUT
+  url: "{{base_url}}/sdgs/{{sdg_id}}"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "No Poverty",
+        "description": "End poverty in all its forms."
+      }
+  auth: inherit
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |-
+  # Update SDGs
+
+  `PUT /api/v1/sdgs/{id}`. Requires `sdgs.update`; returns 200. PUT replaces name and description. The API does not accept or return internal identifiers.
+
+  All routes require a bearer access token from **auth → Login** and the permission shown here. A 401 indicates missing/invalid authentication; 403 means the account lacks `sdgs.update`; 404 means the ID does not exist; 409 indicates a duplicate or reference conflict; 422 indicates invalid body/query input. See the catalog folder Docs for the auth setup, role grant workflow, and response examples.

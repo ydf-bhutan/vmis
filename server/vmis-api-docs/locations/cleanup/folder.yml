@@ -1,0 +1,12 @@
+info:
+  name: 08 Cleanup
+  type: folder
+  seq: 8
+docs:
+  content: |
+    # 08 Cleanup
+
+    Cascade-deactivate the QA subtree and alternate root, deactivate the QA country, then log out. Records are retained, so recreating the same ISO codes on a later run returns 409.
+
+    See each request's Docs tab for its contract and the Locations folder Docs for setup.
+  type: text/markdown

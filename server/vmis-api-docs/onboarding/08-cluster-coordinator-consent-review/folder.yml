@@ -1,0 +1,8 @@
+info:
+  name: Cluster Coordinator Consent Review
+  type: folder
+  seq: 8
+docs: |
+  # Cluster Coordinator Consent Review
+
+  API reference requests. Follow scenarios A–G in the Onboarding folder Docs. Do not run all mutually exclusive review actions consecutively.

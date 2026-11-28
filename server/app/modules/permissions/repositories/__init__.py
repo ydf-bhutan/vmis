@@ -1,3 +1,6 @@
-from app.modules.permissions.repositories.permissions import get_user_permission_codes
+from app.modules.permissions.repositories.permissions import (
+    get_user_permission_codes,
+    user_has_active_role,
+)
 
-__all__ = ["get_user_permission_codes"]
+__all__ = ["get_user_permission_codes", "user_has_active_role"]

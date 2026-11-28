@@ -1,5 +1,41 @@
 <!-- BEGIN:nextjs-agent-rules -->
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
+
+# VMIS frontend conventions
+
+Follow [root instructions](../AGENTS.md). Preserve the generated Next.js block above; consult its installed docs for framework APIs.
+
+## Structure and UI
+
+- Thin App Router pages compose `features/<feature>/` pages. Keep domain APIs/hooks/query keys/schemas/components there; shared composition in `components/`, primitives in `components/ui/`, transport in `lib/api/`.
+- Use standard shadcn/Base UI components, including tables, tabs, dialogs, accordions and form controls. Reuse `components/ui/`; install missing primitives with `pnpm exec shadcn add <component>`. Keep `base-nova` conventions: links use `render={<Link ... />}` and `nativeButton={false}`, not Radix `asChild`. Selects need labels/items rather than raw UUIDs.
+- Make shared styling changes in shared components. Use default height/radius/size variants and intrinsic tab-list width unless requested otherwise. Accordion triggers must not underline on hover.
+- Status indicators use the neutral outlined `StatusBadge`; no status colors, dots, icons or geometry overrides. Ordinary badges remain available for categories/roles.
+- Use `PageTitle` without typography/icon overrides: 20px semibold title and 20px icon aligned to the first line. Dashboard headings include a relevant decorative icon and short useful description; public heroes retain display typography.
+- **Categories & Frameworks** is the default table/list/editor reference. Lists use `max-w-[1500px]` and `p-5 sm:p-7 lg:p-8`; add/edit/detail pages use centered `max-w-[900px]` and flat `CatalogEditorSection`, without an outer form card. Contain table overflow on narrow screens.
+- Use one section surface; group fields with spacing/headings/separators, without nested bordered cards. Prefer normal page scrolling; avoid fixed-height/independently scrolling detail panels. Show each fact once.
+- Toolbars use `ListToolbar` or `FilterBar`: search/filters left, actions right, primary action last. Keep record totals in pagination, not separate labels.
+- Empty states use shared `EmptyState`/`ListEmptyState`: icon, short title, useful copy and permission-gated action. Hide empty table chrome. When the primary action appears inside an initial empty state, hide its toolbar duplicate; restore it for populated/loading/error states. Filtered empty states offer Clear filters and retain the toolbar primary action.
+- A single non-destructive action executes directly. Use a dropdown for multiple/destructive choices, keeping labels readable. Review surfaces emphasize the usual next step; other choices use a shadcn dropdown labeled "Other actions". Preserve permissions, confirmations and required reasons.
+- Forms use controlled state/native FormData and Zod/domain validation. Preserve keyboard/IME, labels, focus, loading/error/retry and resumable drafts. Use familiar task labels and concise copy; follow root Organization / Institution wording.
+- Preserve `app/globals.css` tokens, responsive behavior and reduced motion; the app currently forces light theme.
+
+## Data and boundaries
+
+- Ordinary private requests use `lib/api/authenticated-request.ts`; public requests use shared HTTP transport. Registration has an owner-aware reconciliation wrapper: inspect before replacing it.
+- Use TanStack Query, abort signals, bounded server pagination, account-scoped private keys and relevant invalidation. Preserve auth cache clearing; do not download entire populations for selectors.
+- `AuthGate`, `Can` and `PermissionGate` are presentation/session controls; backend authorization remains authoritative. Workflow changes are server-confirmed; failed mutations retain input/reasons.
+- Presigned PUTs bypass API cookies/auth; never attach VMIS tokens to storage hosts. Reuse completion/abort logic. Client MIME/size checks are convenience only; never insert uploaded SVG/model output as raw HTML.
+- Bearer SSE uses streaming fetch with credentials omitted; REST inbox state is authoritative.
+- Geography uses configured parent rules, bounded paging and lazy expansion. Bhutan registration is a separate consumer; terminal rows need no redundant expansion controls.
+- Public network statistics and resources use existing APIs. Resource visibility must be public and Active. The public coordinator directory uses reviewed profiles backed by live assignments. Never substitute fictional records for empty API results. Vimo supports scoped user lookup and confirmed name changes; other record tools remain unimplemented.
+
+## Commands and checks (client/)
+
+Use `pnpm install --frozen-lockfile`, `pnpm dev`, `pnpm typecheck`, targeted `pnpm exec eslint <files>` / `pnpm exec prettier --check <files>`, and `pnpm build` as appropriate. `pnpm format` rewrites TS/TSX.
+
+Unit tests are colocated `*.unit.test.ts(x)`; integration tests live in `tests/integration/` and use MSW with real consumers. Commands: `pnpm test:unit`, `pnpm test:integration`, `pnpm test:coverage`. Browser tests/scripts have separate fixture/live requirements: read [test conventions](tests/README.md) or [E2E prerequisites](tests/e2e/README.md) before running them.

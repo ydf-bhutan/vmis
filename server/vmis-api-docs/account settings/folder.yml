@@ -1,0 +1,21 @@
+info:
+  name: Account Settings
+  type: folder
+  seq: 13
+
+request:
+  auth: inherit
+
+#docs
+docs:
+  content: |-
+    # Account settings
+    Own-account profile, avatar and security operations used by the Profile and Security tabs.
+    Use Login to configure access_token. Detailed personal data uses profile.read and
+    edits use profile.update. Volunteer availability requires VOLUNTEER. Password
+    changes are documented under auth / Change Password and invalidate existing credentials.
+    Avatar upload uses USER_AVATAR with the existing Files API, followed by PATCH /me/avatar.
+    GET /me/avatar issues an expiring private inline display URL; DELETE /me/avatar removes
+    the reference and schedules cleanup. See Set My Avatar for the complete image policy
+    and workflow. Run uv sync and alembic upgrade head before deployment.
+  type: text/markdown

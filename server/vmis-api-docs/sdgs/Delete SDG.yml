@@ -1,0 +1,33 @@
+info:
+  name: Delete SDG
+  type: http
+  seq: 6
+  description: Delete an unused SDG. Requires sdgs.delete.
+
+http:
+  method: DELETE
+  url: "{{base_url}}/sdgs/{{sdg_id}}"
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() !== 200 || body?.success !== true || body?.data !== null) {
+          throw new Error(`Expected successful SDG deletion, received ${res.getStatus()}: ${JSON.stringify(body)}`);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  Run Create SDG first so Bruno stores `sdg_id`. Records referenced by event
+  forms return `409 Conflict`.

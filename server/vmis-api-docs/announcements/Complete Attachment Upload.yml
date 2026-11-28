@@ -1,0 +1,11 @@
+info: { name: Complete Attachment Upload, type: http, seq: 12, description: "Completes and verifies bytes uploaded with the shared Files API." }
+http:
+  method: POST
+  url: "{{base_url}}/files/uploads/{{attachment_upload_session_id}}/complete"
+  auth: inherit
+runtime:
+  scripts:
+    - type: after-response
+      code: 'bru.test("Attachment is READY", () => { const body = res.getBody(); bru.expect(res.getStatus()).to.equal(200); bru.expect(body.data.status).to.equal("READY"); });'
+settings: { encodeUrl: true, timeout: 0, followRedirects: true, maxRedirects: 5, forwardAuthorizationHeader: false }
+docs: "Call only after PUTing the exact declared bytes to attachment_upload_url using every required header and without VMIS credentials. Success 200 READY. Errors: 401, 403, 409 missing/changed bytes, 413 size, 422 MIME/signature, 503 storage/scanner. Multipart sessions use the existing Files multipart requests instead."

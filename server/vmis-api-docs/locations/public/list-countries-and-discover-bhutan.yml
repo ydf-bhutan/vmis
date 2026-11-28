@@ -1,0 +1,127 @@
+info:
+  name: List Countries and discover Bhutan
+  type: http
+  seq: 1
+http:
+  method: GET
+  url: '{{base_url}}/locations/countries?search=Bhutan'
+  headers:
+    - name: Accept
+      value: application/json
+  params:
+    - name: search
+      value: Bhutan
+      type: query
+      description: 'string; max length: `150` or null'
+    - name: structured_only
+      value: 'false'
+      type: query
+      description: 'boolean; default: `false`'
+      disabled: true
+    - name: page
+      value: '1'
+      type: query
+      description: 'integer; minimum: `1`; default: `1`'
+      disabled: true
+    - name: page_size
+      value: '20'
+      type: query
+      description: 'integer; minimum: `1`; maximum: `100`; default: `20`'
+      disabled: true
+runtime:
+  scripts:
+    - type: after-response
+      code: |
+        bru.deleteVar("bt_country_id");
+        const rows = res.getBody()?.data;
+        const found = Array.isArray(rows) ? rows.find(row => row.iso2 === "BT") : null;
+        if (res.getStatus() !== 200 || !found) {
+          throw new Error("Seeded geography was not found. Run the country/Bhutan seeds before discovery.");
+        }
+        bru.setVar("bt_country_id", found.id);
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+        test("Pagination metadata", function () {
+          expect(res.getBody().data).to.be.an("array");
+          expect(res.getBody().meta).to.have.all.keys("page", "page_size", "total_items", "total_pages", "has_next", "has_previous");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # List Countries and discover Bhutan
+
+  `GET /api/v1/locations/countries`
+
+  List countries with optional name/ISO search and pagination.
+
+  ## Authentication
+
+  No bearer token is sent. Public geography exposes active countries, types and locations only.
+
+  ## Workflow and example
+
+  Seed the country list first. Finds the result with iso2=BT and saves `bt_country_id`; fails clearly when Bhutan is missing.
+
+  ## Parameters
+
+  | Name | In | Required | Type, limits and default |
+  | --- | --- | --- | --- |
+  | `search` | query | no | string; max length: `150` or null |
+  | `structured_only` | query | no | boolean; default: `false` |
+  | `page` | query | no | integer; minimum: `1`; default: `1` |
+  | `page_size` | query | no | integer; minimum: `1`; maximum: `100`; default: `20` |
+
+  Query parameters used by this example are enabled in the Params tab; other optional filters are disabled. Enable a filter and supply its value to use it.
+
+  ## Response
+
+  This example expects **HTTP 200**.
+  Illustrative response (UUIDs, record values, timestamps and totals vary).
+  `success` is true; `message` is normally null for location endpoints; `data` has the documented response shape.
+  `meta` contains page, page_size, total_items, total_pages, has_next and has_previous. Empty pages have data=[]; a zero-result query has total_pages=0.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": [
+      {
+        "id": "f4f579ff-59e7-432e-b44c-605ec7ef0593",
+        "created_at": "2026-10-04T17:41:34.522286Z",
+        "updated_at": "2026-10-04T17:41:34.522286Z",
+        "iso2": "BT",
+        "iso3": "BTN",
+        "numeric_code": "064",
+        "name": "Bhutan",
+        "official_name": "Kingdom of Bhutan",
+        "structured_locations_enabled": true,
+        "is_active": true
+      }
+    ],
+    "meta": {
+      "page": 1,
+      "page_size": 20,
+      "total_items": 1,
+      "total_pages": 1,
+      "has_next": false,
+      "has_previous": false
+    }
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |

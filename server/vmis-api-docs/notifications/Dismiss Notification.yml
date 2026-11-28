@@ -1,0 +1,43 @@
+info:
+  name: Dismiss Notification
+  type: http
+  seq: 5
+
+http:
+  method: DELETE
+  url: "{{base_url}}/me/notifications/{{notification_id}}"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+
+docs: |
+  # Dismiss Notification
+
+  `DELETE /api/v1/me/notifications/{{notification_id}}`. Success: 200.
+
+  Soft-dismiss an owned in-app receipt. Idempotent; shared content and other users' receipts are retained. Returns data=null.
+
+  Use auth/Login and the inherited access_token. All own-inbox APIs require an
+  active account, and all queries derive the recipient from authentication.
+  Errors use {detail}: 401 invalid session; 403 insufficient admin permissions;
+  404 unavailable/foreign receipt; 409 idempotency content conflict; 422 invalid
+  cursor, fields, relative link or category; 429 excessive SSE streams.
+
+  Read README.md for channel semantics, batching, preferences, templates, delivery
+  guarantees, Celery/Redis deployment, retention, and full request/response fields.

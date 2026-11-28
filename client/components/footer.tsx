@@ -2,23 +2,23 @@ import Image from "next/image"
 import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 
-import hillsArtwork from "@/assets/abstract-rounded-hills.webp"
+import footerArtwork from "@/assets/orange-wave-landscape.webp"
 
 const footerGroups = [
   {
     title: "Explore Y-VIA",
     links: [
       { label: "About Us", href: "/about-us" },
-      { label: "Coordinators", href: "/#get-started" },
-      { label: "Resources", href: "/#opportunities" },
+      { label: "Coordinators", href: "/coordinators" },
+      { label: "Resources", href: "/resources" },
     ],
   },
   {
     title: "Get involved",
     links: [
-      { label: "Volunteer with Y-VIA", href: "/#opportunities" },
-      { label: "Join as coordinator", href: "/#get-started" },
-      { label: "Login to VMIS", href: "/login", showArrow: true },
+      { label: "Sign up", href: "/register" },
+      { label: "Apply as a coordinator", href: "/#join-yvia" },
+      { label: "Log in to VMIS", href: "/login", showArrow: true },
       {
         label: "Visit YDF",
         href: "https://www.bhutanyouth.org/",
@@ -100,30 +100,30 @@ export function Footer() {
   return (
     <footer
       id="about"
-      className="relative isolate overflow-hidden bg-background text-foreground"
+      className="relative isolate overflow-hidden bg-primary-button text-primary-button-foreground"
     >
       <Image
-        src={hillsArtwork}
+        src={footerArtwork}
         alt=""
         aria-hidden="true"
         sizes="100vw"
-        className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-auto w-full opacity-20"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-auto w-full opacity-40"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-b from-background/70 via-transparent to-background/10"
+        className="pointer-events-none absolute inset-0 z-0 bg-linear-to-b from-primary-button/90 via-primary-button/65 to-primary-button/35"
       />
 
       <div
         id="get-started"
-        className="mx-auto w-full max-w-5xl px-6 pt-12 pb-5 sm:px-8 sm:pt-14"
+        className="relative z-10 mx-auto w-full max-w-5xl px-4 pt-12 pb-5 sm:px-8 sm:pt-14"
       >
         <div className="grid gap-10 pb-8 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-16">
-          <div className="max-w-[17rem]">
+          <div className="max-w-sm">
             <Link
               href="/#top"
               aria-label="Y-VIA home"
-              className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+              className="grid size-16 place-items-center rounded-xl bg-white/90 p-1.5 shadow-sm ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-button-foreground"
             >
               <Image
                 src="/logo-no-bg.png"
@@ -131,12 +131,11 @@ export function Footer() {
                 width={400}
                 height={399}
                 sizes="52px"
-                className="size-14 object-contain"
+                className="size-full object-contain"
               />
             </Link>
-            <p className="mt-2 text-[10px] leading-[1.35] text-foreground/85">
-              A youth network under the Bhutan Youth Development Fund, advancing
-              volunteerism, leadership and civic engagement in Bhutan.
+            <p className="mt-2 text-sm leading-6 text-primary-button-foreground/85">
+              Be the change. Lead with purpose. Serve with heart.
             </p>
             <nav
               aria-label="YDF social media"
@@ -149,7 +148,7 @@ export function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={label}
-                  className="grid size-5 place-items-center rounded-sm text-foreground transition-colors hover:text-primary-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="grid size-9 place-items-center rounded-full text-primary-button-foreground transition-colors hover:bg-primary-button-foreground/15 hover:text-primary-button-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-button-foreground"
                 >
                   <SocialIcon platform={platform} />
                 </a>
@@ -159,7 +158,7 @@ export function Footer() {
 
           <nav
             aria-label="Footer navigation"
-            className="grid grid-cols-2 gap-8 pt-1 sm:gap-12"
+            className="grid grid-cols-1 gap-8 pt-1 sm:grid-cols-2 sm:gap-12"
           >
             {footerGroups.map((group) => (
               <section
@@ -168,7 +167,7 @@ export function Footer() {
               >
                 <h2
                   id={`footer-${group.title.toLowerCase().replaceAll(" ", "-")}`}
-                  className="text-sm font-semibold text-foreground"
+                  className="text-sm font-semibold text-primary-button-foreground"
                 >
                   {group.title}
                 </h2>
@@ -180,7 +179,7 @@ export function Footer() {
                           href={link.href}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs leading-5 text-foreground/90 transition-colors hover:text-primary-text focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          className="inline-flex items-center gap-1 text-sm leading-6 text-primary-button-foreground/85 transition-colors hover:text-primary-button-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-button-foreground"
                         >
                           {link.label}
                           <ArrowUpRight
@@ -191,7 +190,7 @@ export function Footer() {
                       ) : (
                         <Link
                           href={link.href}
-                          className="inline-flex items-center gap-1 text-xs leading-5 text-foreground/90 transition-colors hover:text-primary-text focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          className="inline-flex items-center gap-1 text-sm leading-6 text-primary-button-foreground/85 transition-colors hover:text-primary-button-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-button-foreground"
                         >
                           {link.label}
                           {"showArrow" in link && link.showArrow ? (
@@ -210,10 +209,10 @@ export function Footer() {
           </nav>
         </div>
 
-        <div className="border-t border-foreground/10 pt-4 text-[10px] leading-5 text-foreground/80">
+        <div className="border-t border-primary-button-foreground/20 pt-4 text-xs leading-5 text-primary-button-foreground/75">
           <p>
-            &copy; {new Date().getFullYear()} Bhutan Youth Development Fund
-            &middot; Young Volunteers In Action
+            &copy; {new Date().getFullYear() + " "} &middot; Bhutan Youth
+            Development Fund &middot; Young Volunteers In Action
           </p>
         </div>
       </div>

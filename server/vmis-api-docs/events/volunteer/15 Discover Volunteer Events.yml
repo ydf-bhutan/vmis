@@ -1,0 +1,78 @@
+info:
+  name: 15 Discover Volunteer Events
+  type: http
+  seq: 15
+  description: Requires activities.read and an active VOLUNTEER role. Returns upcoming published opportunities matching the volunteer's audience.
+
+http:
+  method: GET
+  url: "{{base_url}}/events/opportunities?page=1&page_size=100&search={{search}}&audience=ALL"
+  params:
+    - name: page
+      value: "1"
+    - name: page_size
+      value: "100"
+    - name: search
+      value: ""
+      description: Optional search by event title, description or event type.
+    - name: audience
+      value: ALL
+      description: ALL includes national and matching designated events; DESIGNATED returns matching designated events only.
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Discover volunteer events
+
+  `GET /api/v1/events/opportunities` discovers upcoming, published events available to the authenticated volunteer. Requires `activities.read` and an active `VOLUNTEER` role.
+
+  Query parameters: `page`, `page_size` (maximum 100), optional `search` (title, description, or event type), and `audience`. `ALL` includes national events and matching designated events; `DESIGNATED` includes only matching organization/Dzongkhag events. Venue text is not used for audience matching. Each response item includes whether the volunteer is registered or saved, available capacity, and public schedule details. Registration separately requires `registrations.create` and server-side profile eligibility.
+
+  ## Authorization and workflow
+  Requires `activities.read` and an authenticated active account. Volunteer-only operations also require an active `VOLUNTEER` role. The endpoint-specific workflow and eligibility rules above apply.
+
+  ## Request details
+  Method and path: `GET /api/v1/events/opportunities?page=1&page_size=100&search={{search}}&audience=ALL`.
+
+  Query parameters:
+  | Parameter | Example | Description |
+  | --- | --- | --- |
+  | `page` | `1` | Pagination; page_size is limited to 100. |
+  | `page_size` | `100` | Pagination; page_size is limited to 100. |
+  | `search` | `{{search}}` | Filter or range input; accepted values and behavior are described above. |
+  | `audience` | `ALL` | Filter or range input; accepted values and behavior are described above. |
+
+  Request body: none.
+
+  For JSON bodies, unknown request fields are rejected. Lifecycle and reviewer fields are controlled by the server.
+
+  ## Response
+  Expected HTTP **200**. Success uses `{success: true, message, data}`; paginated lists also include `meta`. The endpoint-specific response fields are described above.
+
+  ```json
+  {
+    "success": true,
+    "message": "Example",
+    "data": [],
+    "meta": {
+      "page": 1,
+      "page_size": 20,
+      "total_items": 0,
+      "total_pages": 0,
+      "has_next": false,
+      "has_previous": false
+    }
+  }
+  ```
+
+  ## Security and errors
+  Errors use a `detail` response. Common statuses: 401 unauthenticated or inactive account; 403 missing permission, role, audience, ownership, or scope; 404 missing or inaccessible event/file; 409 duplicate action, capacity conflict, or invalid workflow transition; 422 malformed input or policy validation; 503 required service unavailable. Endpoint-specific conditions above take precedence. Never submit storage paths or public URLs in place of file IDs; file download URLs are short-lived and authorized against the event attachment.

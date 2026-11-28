@@ -1,0 +1,2047 @@
+import asyncio
+import base64
+import re
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
+from fastapi import (
+    File as FastAPIFile,
+)
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings, get_settings
+from app.db.session import get_db
+from app.modules.events import repositories as repo
+from app.modules.events.models import (
+    EventCertificateTemplateAsset,
+    EventSession,
+    EventSessionFile,
+)
+from app.modules.events.schemas import (
+    CertificateCidCheckInput,
+    CertificateCidCheckRead,
+    CertificateRevocationInput,
+    EventAttendanceQrs,
+    EventAttendanceScanInput,
+    EventAttendanceScanRead,
+    EventAttendanceStatusRead,
+    EventAttendanceUpdateInput,
+    EventBulkAttendanceInput,
+    EventBulkAttendanceRead,
+    EventCancelInput,
+    EventCertificateRead,
+    EventCertificateTemplateInput,
+    EventCertificateTemplateRead,
+    EventChangeRequestRead,
+    EventChangeReviewInput,
+    EventDraftCreateInput,
+    EventDraftInput,
+    EventFeedbackInput,
+    EventFeedbackQuestionsInput,
+    EventFeedbackRead,
+    EventFeedbackSummary,
+    EventMyFeedbackRead,
+    EventMyParticipationRead,
+    EventMyParticipationSummaryRead,
+    EventOpportunityRead,
+    EventRead,
+    EventRegistrationRead,
+    EventRegistrationResult,
+    EventReportInput,
+    EventReportListRead,
+    EventReportRead,
+    EventReviewInput,
+    EventServiceHoursInput,
+    EventSessionAttachmentInput,
+    EventSessionAttachmentRead,
+    EventSessionAttendanceSummaryRead,
+    EventSubmissionPolicy,
+    EventSummary,
+    EventVolunteerDetailRead,
+    EventWithdrawalInput,
+    PublicCertificateVerificationRead,
+)
+from app.modules.events.schemas.event import EventEditorOptions, EventFeedbackAnswerRead
+from app.modules.events.services import certificate_issuance
+from app.modules.events.services import events as service
+from app.modules.events.services.certificate_document import fill_certificate_docx
+from app.modules.events.services.certificate_pdf import render_certificate_pdf
+from app.modules.events.services.certificate_rendering import render_certificate_html
+from app.modules.events.services.options import editor_options
+from app.modules.events.services.report_export import convert_event_report_docx_to_pdf
+from app.modules.files.constants import GENERAL_PRIVATE_DOCUMENT, FileStatus
+from app.modules.files.models import File
+from app.modules.files.policies.access import FileActor
+from app.modules.files.routers.dependencies import (
+    get_file_actor,
+    get_file_service,
+    require_any_file_permission,
+)
+from app.modules.files.schemas import DownloadResponse
+from app.modules.files.services.files import FileService
+from app.modules.files.services.validation import content_disposition
+from app.modules.onboarding.services.common import (
+    WorkflowActor,
+    require_actor_permission,
+)
+from app.modules.permissions.services import require_permission
+from app.modules.permissions.services.authorization import get_current_user
+from app.modules.users.models import User
+from app.shared import (
+    ApiResponse,
+    PaginatedApiResponse,
+    PaginationParams,
+    pagination_params,
+)
+
+router = APIRouter(prefix="/api/v1/events", tags=["events"])
+
+
+def _event_export_content_disposition(
+    event_title: str, description: str, extension: str
+) -> str:
+    safe_title = re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*]+', "-", event_title)
+    safe_title = " ".join(safe_title.split()).strip(" .-")[:120].rstrip(" .-")
+    return content_disposition(f"{safe_title or 'Event'} - {description}.{extension}")
+
+
+async def _certificate_layout_assets(
+    session: AsyncSession, files: FileService, certificate: EventCertificateRead
+) -> dict[str, str]:
+    layout = certificate.layout_json
+    if layout is None:
+        return {}
+    asset_ids = {
+        element.file_id
+        for element in layout.elements
+        if element.type == "image" and element.file_id is not None
+    }
+    if not asset_ids:
+        return {}
+    rows = await session.scalars(select(File).where(File.id.in_(asset_ids)))
+    files_by_id = {row.id: row for row in rows}
+    assets: dict[str, str] = {}
+    for file_id in asset_ids:
+        file = files_by_id.get(file_id)
+        if (
+            file is None
+            or file.status != FileStatus.READY
+            or file.is_temporary
+            or file.deleted_at is not None
+            or file.purpose != "GENERAL_PRIVATE_IMAGE"
+            or file.size_bytes is None
+            or file.size_bytes <= 0
+            or file.size_bytes > 5 * 1024 * 1024
+            or file.detected_mime_type not in {"image/png", "image/jpeg"}
+            or file.etag is None
+        ):
+            raise HTTPException(503, "A certificate image is unavailable")
+        info = await files.storage.head_object(file.bucket, file.object_key)
+        if (
+            info.size_bytes != file.size_bytes
+            or info.etag != file.etag
+            or info.metadata.get("file-id") != str(file.id)
+        ):
+            raise HTTPException(503, "A certificate image failed integrity checks")
+        await files.ensure_clean_for_read(file, info)
+        content = await files.storage.get_object_range(
+            file.bucket, file.object_key, file.size_bytes, etag=file.etag
+        )
+        if len(content) != file.size_bytes:
+            raise HTTPException(503, "A certificate image is incomplete")
+        encoded = base64.b64encode(content).decode("ascii")
+        assets[str(file.id)] = f"data:{file.detected_mime_type};base64,{encoded}"
+    return assets
+
+
+@router.get(
+    "/certificate-templates",
+    response_model=ApiResponse[list[EventCertificateTemplateRead]],
+)
+async def list_certificate_templates(
+    actor: User = Depends(require_permission("certificate_templates.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[list[EventCertificateTemplateRead]]:
+    return ApiResponse(
+        message="Certificate templates retrieved successfully",
+        data=await service.list_certificate_templates(session),
+    )
+
+
+@router.get("/certificate-templates/{template_id}/assets/{file_id}")
+async def get_certificate_template_asset(
+    template_id: uuid.UUID,
+    file_id: uuid.UUID,
+    actor: User = Depends(require_permission("certificate_templates.read")),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    asset = await session.get(EventCertificateTemplateAsset, (template_id, file_id))
+    if asset is None:
+        raise HTTPException(404, "Certificate image not found")
+    file = await session.get(File, file_id)
+    if (
+        file is None
+        or file.status != FileStatus.READY
+        or file.is_temporary
+        or file.deleted_at is not None
+        or file.purpose != "GENERAL_PRIVATE_IMAGE"
+        or file.size_bytes is None
+        or file.size_bytes <= 0
+        or file.size_bytes > 5 * 1024 * 1024
+        or file.detected_mime_type not in {"image/png", "image/jpeg"}
+        or file.etag is None
+    ):
+        raise HTTPException(404, "Certificate image not found")
+    info = await files.storage.head_object(file.bucket, file.object_key)
+    if (
+        info.size_bytes != file.size_bytes
+        or info.etag != file.etag
+        or info.metadata.get("file-id") != str(file.id)
+    ):
+        raise HTTPException(503, "Certificate image failed integrity checks")
+    await files.ensure_clean_for_read(file, info)
+    content = await files.storage.get_object_range(
+        file.bucket, file.object_key, file.size_bytes, etag=file.etag
+    )
+    if len(content) != file.size_bytes:
+        raise HTTPException(503, "Certificate image is incomplete")
+    return Response(
+        content,
+        media_type=file.detected_mime_type,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/certificate-templates/active/preview/pdf")
+async def preview_active_certificate_template(
+    actor: FileActor = Depends(
+        require_any_file_permission(
+            "events.create", "events.update", "certificate_templates.read"
+        )
+    ),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    certificate = await service.get_active_certificate_template_preview(session)
+    try:
+        if certificate.document_template_format == "DOCX":
+            docx = fill_certificate_docx(
+                certificate, certificate.document_template_data or ""
+            )
+            pdf = await asyncio.to_thread(
+                convert_event_report_docx_to_pdf,
+                docx,
+                get_settings().libreoffice_path,
+            )
+        else:
+            document = render_certificate_html(
+                certificate,
+                await _certificate_layout_assets(session, files, certificate),
+            )
+            pdf = await render_certificate_pdf(
+                document, landscape=certificate.orientation == "LANDSCAPE"
+            )
+    except HTTPException:
+        raise
+    except Exception as error:
+        detail = (
+            "DOCX certificate preview is unavailable. Check the API host's LibreOffice installation."
+            if certificate.document_template_format == "DOCX"
+            else "Certificate preview is unavailable. Check the API host's Chromium installation."
+        )
+        raise HTTPException(503, detail) from error
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": 'inline; filename="Active-certificate-sample.pdf"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/certificate-templates/{template_id}/preview/pdf")
+async def preview_docx_certificate_template(
+    template_id: uuid.UUID,
+    actor: User = Depends(require_permission("certificate_templates.read")),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    certificate = await service.get_docx_certificate_template_preview(
+        session, template_id
+    )
+    try:
+        docx = fill_certificate_docx(
+            certificate, certificate.document_template_data or ""
+        )
+        pdf = await asyncio.to_thread(
+            convert_event_report_docx_to_pdf,
+            docx,
+            get_settings().libreoffice_path,
+        )
+    except Exception as error:
+        raise HTTPException(
+            503,
+            "DOCX certificate preview is unavailable. Check the API host's LibreOffice installation.",
+        ) from error
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": 'inline; filename="Certificate-template-sample.pdf"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post(
+    "/certificate-templates",
+    response_model=ApiResponse[EventCertificateTemplateRead],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_certificate_template_version(
+    data: EventCertificateTemplateInput,
+    actor: User = Depends(require_permission("certificate_templates.create")),
+    file_actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventCertificateTemplateRead]:
+    if file_actor.user_id != actor.id:
+        raise HTTPException(403, "Certificate asset uploader does not match actor")
+    if data.layout_json:
+        asset_ids = {
+            element.file_id
+            for element in data.layout_json.elements
+            if element.type == "image" and element.file_id is not None
+        }
+        for file_id in asset_ids:
+            await files.promote_file(
+                file_actor, file_id, allowed_purposes={"GENERAL_PRIVATE_IMAGE"}
+            )
+    return ApiResponse(
+        message="Certificate template version saved successfully",
+        data=await service.create_certificate_template_version(session, data, actor.id),
+    )
+
+
+@router.post(
+    "/certificate-templates/{template_id}/activate",
+    response_model=ApiResponse[EventCertificateTemplateRead],
+)
+async def activate_certificate_template_version(
+    template_id: uuid.UUID,
+    actor: User = Depends(require_permission("certificate_templates.activate")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventCertificateTemplateRead]:
+    return ApiResponse(
+        message="Certificate template version activated successfully",
+        data=await service.activate_certificate_template_version(session, template_id),
+    )
+
+
+@router.delete(
+    "/certificate-templates/{template_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+async def delete_certificate_template_version(
+    template_id: uuid.UUID,
+    actor: User = Depends(require_permission("certificate_templates.delete")),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    await service.delete_certificate_template_version(session, template_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def _attach_participant_avatar_url(
+    session: AsyncSession,
+    participant: EventRegistrationRead,
+    file_actor: FileActor,
+    files: FileService,
+) -> None:
+    avatar_file_id = participant.avatar_file_id
+    if avatar_file_id is None:
+        return
+    avatar_file = await session.get(File, avatar_file_id)
+    if (
+        avatar_file is None
+        or avatar_file.uploaded_by_user_id != participant.volunteer_user_id
+        or avatar_file.purpose != "USER_AVATAR"
+        or avatar_file.is_temporary
+        or avatar_file.deleted_at is not None
+    ):
+        return
+
+    async def authorize(file: File) -> bool:
+        return (
+            file.id == avatar_file_id
+            and file.uploaded_by_user_id == participant.volunteer_user_id
+            and file.purpose == "USER_AVATAR"
+            and not file.is_temporary
+            and file.deleted_at is None
+        )
+
+    download = await files.create_domain_download_url(
+        avatar_file_id, actor=file_actor, authorize=authorize
+    )
+    participant.avatar_url = download.download_url
+
+
+@router.get("/options", response_model=ApiResponse[EventEditorOptions])
+async def options(
+    _: FileActor = Depends(
+        require_any_file_permission("events.read", "events.create", "events.update")
+    ),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventEditorOptions]:
+    return ApiResponse(data=await editor_options(session))
+
+
+@router.get(
+    "/my-participation",
+    response_model=PaginatedApiResponse[EventMyParticipationRead],
+)
+async def my_event_participation(
+    response: Response,
+    actor: User = Depends(require_permission("activities.read")),
+    session: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+    period: Literal["ALL", "UPCOMING", "COMPLETED"] = Query(default="ALL"),
+    search: str | None = Query(default=None, max_length=255),
+) -> PaginatedApiResponse[EventMyParticipationRead]:
+    response.headers["Cache-Control"] = "no-store"
+    data, meta = await service.list_my_participation(
+        session, actor.id, pagination, period=period, search=search
+    )
+    return PaginatedApiResponse(
+        message="Your event participation retrieved successfully",
+        data=data,
+        meta=meta,
+    )
+
+
+@router.get(
+    "/my-participation/summary",
+    response_model=ApiResponse[EventMyParticipationSummaryRead],
+)
+async def my_event_participation_summary(
+    response: Response,
+    actor: User = Depends(require_permission("activities.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventMyParticipationSummaryRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(data=await service.my_participation_summary(session, actor.id))
+
+
+@router.get(
+    "/my-feedback",
+    response_model=PaginatedApiResponse[EventMyFeedbackRead],
+)
+async def my_event_feedback(
+    response: Response,
+    actor: User = Depends(require_permission("activities.read")),
+    session: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+) -> PaginatedApiResponse[EventMyFeedbackRead]:
+    response.headers["Cache-Control"] = "no-store"
+    data, meta = await service.list_my_event_feedback(session, actor.id, pagination)
+    return PaginatedApiResponse(
+        message="Your completed event feedback retrieved successfully",
+        data=data,
+        meta=meta,
+    )
+
+
+@router.get(
+    "/{event_id}/volunteer-view",
+    response_model=ApiResponse[EventVolunteerDetailRead],
+)
+async def volunteer_event_detail(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("activities.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventVolunteerDetailRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Volunteer event details retrieved successfully",
+        data=await service.volunteer_event_detail(session, event_id, actor.id),
+    )
+
+
+@router.get(
+    "/{event_id}/feedback/summary",
+    response_model=ApiResponse[EventFeedbackSummary],
+)
+async def event_feedback_summary(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventFeedbackSummary]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event feedback summary retrieved successfully",
+        data=await service.summarize_event_feedback(session, event_id, actor.id),
+    )
+
+
+@router.get(
+    "/{event_id}/feedback/answers",
+    response_model=PaginatedApiResponse[EventFeedbackAnswerRead],
+)
+async def event_feedback_answers(
+    event_id: uuid.UUID,
+    response: Response,
+    question_id: uuid.UUID,
+    search: str | None = Query(default=None, max_length=255),
+    sort_by: Literal["newest", "oldest"] = "newest",
+    pagination: PaginationParams = Depends(pagination_params),
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    rows, meta = await service.list_event_feedback_answers(
+        session,
+        event_id,
+        actor.id,
+        pagination,
+        question_id=question_id,
+        search=search,
+        sort_by=sort_by,
+    )
+    return {"data": rows, "meta": meta}
+
+
+@router.get("/{event_id}/feedback/export")
+async def export_event_feedback(
+    event_id: uuid.UUID,
+    file_format: Literal["csv", "xlsx"] = Query(default="csv", alias="format"),
+    view: Literal["summary", "question", "individual"] = "individual",
+    question_id: uuid.UUID | None = None,
+    search: str | None = Query(default=None, max_length=255),
+    rating: int | None = Query(default=None, ge=1, le=10),
+    has_comment: bool = False,
+    sort_by: Literal["newest", "oldest", "lowest_rating", "highest_rating"] = "newest",
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    event_title, content = await service.export_event_feedback(
+        session,
+        event_id,
+        actor.id,
+        file_format=file_format,
+        view=view,
+        question_id=question_id,
+        search=search,
+        rating=rating,
+        has_comment=has_comment,
+        sort_by=sort_by,
+    )
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8"
+        if file_format == "csv"
+        else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": _event_export_content_disposition(
+                event_title,
+                "Feedback responses" if view == "individual" else f"Feedback {view}",
+                file_format,
+            ),
+        },
+    )
+
+
+@router.delete(
+    "/{event_id}/feedback",
+    response_model=ApiResponse[int],
+)
+async def delete_event_feedback(
+    event_id: uuid.UUID,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[int]:
+    deleted_count = await service.delete_event_feedback(session, event_id, actor.id)
+    return ApiResponse(
+        message="Event feedback responses deleted successfully", data=deleted_count
+    )
+
+
+@router.delete("/{event_id}/feedback/{feedback_id}", status_code=204)
+async def delete_event_feedback_response(
+    event_id: uuid.UUID,
+    feedback_id: uuid.UUID,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> None:
+    await service.delete_event_feedback_response(
+        session, event_id, feedback_id, actor.id
+    )
+
+
+@router.get(
+    "/{event_id}/feedback",
+    response_model=PaginatedApiResponse[EventFeedbackRead],
+)
+async def event_feedback(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+    search: str | None = Query(default=None, max_length=255),
+    rating: int | None = Query(default=None, ge=1, le=10),
+    has_comment: bool = Query(default=False),
+    sort_by: Literal["newest", "oldest", "lowest_rating", "highest_rating"] = Query(
+        default="newest"
+    ),
+) -> PaginatedApiResponse[EventFeedbackRead]:
+    response.headers["Cache-Control"] = "no-store"
+    data, meta = await service.list_event_feedback(
+        session,
+        event_id,
+        actor.id,
+        pagination,
+        search=search,
+        rating=rating,
+        has_comment=has_comment,
+        sort_by=sort_by,
+    )
+    return PaginatedApiResponse(
+        message="Event feedback retrieved successfully", data=data, meta=meta
+    )
+
+
+@router.put(
+    "/{event_id}/feedback-questions",
+    response_model=ApiResponse[EventRead],
+)
+async def update_event_feedback_questions(
+    event_id: uuid.UUID,
+    data: EventFeedbackQuestionsInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event feedback questions updated successfully",
+        data=await service.update_feedback_questions(session, event_id, data, actor.id),
+    )
+
+
+@router.put(
+    "/{event_id}/service-hours",
+    response_model=ApiResponse[EventRead],
+)
+async def update_event_service_hours(
+    event_id: uuid.UUID,
+    data: EventServiceHoursInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event service hours updated successfully",
+        data=await service.update_event_service_hours(
+            session, event_id, data, actor.id
+        ),
+    )
+
+
+@router.get(
+    "/{event_id}/change-request",
+    response_model=ApiResponse[EventChangeRequestRead | None],
+)
+async def get_event_change_request(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventChangeRequestRead | None]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event change request retrieved successfully",
+        data=await service.get_event_change_request(session, event_id, actor.id),
+    )
+
+
+@router.post(
+    "/{event_id}/change-request/review",
+    response_model=ApiResponse[EventRead],
+)
+async def review_event_change_request(
+    event_id: uuid.UUID,
+    data: EventChangeReviewInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.approve")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event change request review saved successfully",
+        data=await service.review_event_change_request(
+            session, event_id, data, actor.id
+        ),
+    )
+
+
+@router.put(
+    "/{event_id}/feedback/me",
+    response_model=ApiResponse[EventFeedbackRead],
+)
+async def submit_my_event_feedback(
+    event_id: uuid.UUID,
+    data: EventFeedbackInput,
+    response: Response,
+    actor: User = Depends(require_permission("registrations.create")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventFeedbackRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event feedback submitted successfully",
+        data=await service.submit_event_feedback(session, event_id, data, actor.id),
+    )
+
+
+@router.get("/saved", response_model=PaginatedApiResponse[EventOpportunityRead])
+async def saved_volunteer_events(
+    response: Response,
+    actor: User = Depends(require_permission("activities.read")),
+    session: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+    search: str | None = Query(default=None, max_length=255),
+    participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"] | None = None,
+) -> PaginatedApiResponse[EventOpportunityRead]:
+    response.headers["Cache-Control"] = "no-store"
+    data, meta = await service.list_volunteer_opportunities(
+        session,
+        actor.id,
+        pagination,
+        search,
+        saved_only=True,
+        participation_format=participation_format,
+    )
+    return PaginatedApiResponse(
+        message="Saved volunteer events retrieved successfully",
+        data=data,
+        meta=meta,
+    )
+
+
+@router.get("/opportunities", response_model=PaginatedApiResponse[EventOpportunityRead])
+async def volunteer_event_opportunities(
+    response: Response,
+    actor: User = Depends(require_permission("activities.read")),
+    session: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+    search: str | None = Query(default=None, max_length=255),
+    participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"] | None = None,
+    audience: Literal["ALL", "DESIGNATED", "ORGANIZATION"] = Query(default="ALL"),
+) -> PaginatedApiResponse[EventOpportunityRead]:
+    response.headers["Cache-Control"] = "no-store"
+    data, meta = await service.list_volunteer_opportunities(
+        session,
+        actor.id,
+        pagination,
+        search,
+        audience=audience,
+        participation_format=participation_format,
+    )
+    return PaginatedApiResponse(
+        message="Event opportunities retrieved successfully",
+        data=data,
+        meta=meta,
+    )
+
+
+@router.post("/{event_id}/saved", response_model=ApiResponse[None])
+async def save_volunteer_event(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("activities.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[None]:
+    response.headers["Cache-Control"] = "no-store"
+    await service.save_volunteer_event(session, event_id, actor.id)
+    return ApiResponse(message="Event saved successfully", data=None)
+
+
+@router.delete("/{event_id}/saved", response_model=ApiResponse[None])
+async def unsave_volunteer_event(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("activities.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[None]:
+    response.headers["Cache-Control"] = "no-store"
+    await service.unsave_volunteer_event(session, event_id, actor.id)
+    return ApiResponse(message="Event removed from saved events", data=None)
+
+
+@router.post(
+    "/{event_id}/registrations",
+    response_model=ApiResponse[EventRegistrationResult],
+    status_code=status.HTTP_201_CREATED,
+)
+async def register_for_event(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("registrations.create")),
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[EventRegistrationResult]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Registered for event successfully",
+        data=await service.register_for_event(
+            session, event_id, actor.id, settings=settings
+        ),
+    )
+
+
+@router.delete("/{event_id}/registrations/me", response_model=ApiResponse[None])
+async def cancel_my_event_registration(
+    event_id: uuid.UUID,
+    data: EventWithdrawalInput,
+    response: Response,
+    actor: User = Depends(require_permission("registrations.cancel")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[None]:
+    response.headers["Cache-Control"] = "no-store"
+    await service.cancel_my_registration(session, event_id, actor.id, data.reason)
+    return ApiResponse(message="Event registration cancelled", data=None)
+
+
+@router.get(
+    "/{event_id}/participants",
+    response_model=PaginatedApiResponse[EventRegistrationRead],
+)
+async def event_participants(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("registrations.read")),
+    session: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+    file_actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+    search: str | None = Query(default=None, max_length=255),
+    attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT", "REVIEW_REQUIRED"]
+    | None = None,
+    registration_status: Literal["REGISTERED", "CANCELLED"] | None = None,
+    session_id: uuid.UUID | None = None,
+) -> PaginatedApiResponse[EventRegistrationRead]:
+    response.headers["Cache-Control"] = "no-store"
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    if "events.read" not in await get_user_permission_codes(session, actor.id):
+        raise HTTPException(403, "Missing required permission: events.read")
+    event = await repo.get_event(session, event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
+    )
+    participants, meta = await service.list_event_participants(
+        session,
+        event,
+        pagination,
+        search=search,
+        attendance_status=attendance_status,
+        registration_status=registration_status,
+        session_id=session_id,
+    )
+    for participant in participants:
+        await _attach_participant_avatar_url(session, participant, file_actor, files)
+    return PaginatedApiResponse(
+        message="Event participants retrieved successfully",
+        data=participants,
+        meta=meta,
+    )
+
+
+@router.get("/{event_id}/participants/export")
+async def export_event_participants(
+    event_id: uuid.UUID,
+    file_format: Literal["csv", "xlsx"] = Query(default="xlsx", alias="format"),
+    actor: User = Depends(require_permission("registrations.read")),
+    session: AsyncSession = Depends(get_db),
+    search: str | None = Query(default=None, max_length=255),
+    attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT", "REVIEW_REQUIRED"]
+    | None = None,
+    registration_status: Literal["REGISTERED", "CANCELLED"] | None = None,
+    session_id: uuid.UUID | None = None,
+) -> Response:
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    if "events.read" not in await get_user_permission_codes(session, actor.id):
+        raise HTTPException(403, "Missing required permission: events.read")
+    event = await repo.get_event(session, event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
+    )
+    content = await service.export_event_participants(
+        session,
+        event,
+        file_format=file_format,
+        search=search,
+        attendance_status=attendance_status,
+        registration_status=registration_status,
+        session_id=session_id,
+    )
+    selected_session = next(
+        (item for item in event.sessions if item.id == session_id), None
+    )
+    export_description = (
+        f"Attendance day {selected_session.session_order + 1} - "
+        f"{selected_session.session_date.isoformat()}"
+        if selected_session is not None
+        else "Attendance roster"
+    )
+    media_type = (
+        "text/csv; charset=utf-8"
+        if file_format == "csv"
+        else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    response = Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": _event_export_content_disposition(
+                event.title, export_description, file_format
+            ),
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+    return response
+
+
+@router.get(
+    "/{event_id}/participants/attendance-summary",
+    response_model=ApiResponse[EventSessionAttendanceSummaryRead],
+)
+async def event_session_attendance_summary(
+    event_id: uuid.UUID,
+    session_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("registrations.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventSessionAttendanceSummaryRead]:
+    response.headers["Cache-Control"] = "no-store"
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    if "events.read" not in await get_user_permission_codes(session, actor.id):
+        raise HTTPException(403, "Missing required permission: events.read")
+    event = await repo.get_event(session, event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
+    )
+    summary = await service.event_session_attendance_summary(session, event, session_id)
+    return ApiResponse(
+        message="Session attendance summary retrieved successfully",
+        data=summary,
+    )
+
+
+@router.get(
+    "/{event_id}/participants/{registration_id}",
+    response_model=ApiResponse[EventRegistrationRead],
+)
+async def get_event_participant(
+    event_id: uuid.UUID,
+    registration_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("registrations.read")),
+    session: AsyncSession = Depends(get_db),
+    file_actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+) -> ApiResponse[EventRegistrationRead]:
+    response.headers["Cache-Control"] = "no-store"
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    if "events.read" not in await get_user_permission_codes(session, actor.id):
+        raise HTTPException(403, "Missing required permission: events.read")
+    event = await repo.get_event(session, event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
+    )
+    participant = await service.read_event_participant(session, event, registration_id)
+    await _attach_participant_avatar_url(session, participant, file_actor, files)
+    return ApiResponse(
+        message="Event participant retrieved successfully",
+        data=participant,
+    )
+
+
+@router.patch(
+    "/{event_id}/participants/{registration_id}/attendance",
+    response_model=ApiResponse[EventRegistrationRead],
+)
+async def update_participant_attendance(
+    event_id: uuid.UUID,
+    registration_id: uuid.UUID,
+    data: EventAttendanceUpdateInput,
+    response: Response,
+    actor: User = Depends(require_permission("checkins.record")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRegistrationRead]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await repo.get_event(session, event_id, lock=True)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await service.require_event_management_access(session, event, actor.id)
+    return ApiResponse(
+        message="Participant attendance updated successfully",
+        data=await service.update_participant_attendance(
+            session, event, registration_id, data, actor.id
+        ),
+    )
+
+
+@router.patch(
+    "/{event_id}/participants/bulk-attendance",
+    response_model=ApiResponse[EventBulkAttendanceRead],
+)
+async def bulk_update_participant_attendance(
+    event_id: uuid.UUID,
+    data: EventBulkAttendanceInput,
+    response: Response,
+    actor: User = Depends(require_permission("checkins.record")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventBulkAttendanceRead]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await repo.get_event(session, event_id, lock=True)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await service.require_event_management_access(session, event, actor.id)
+    updated_ids = await service.bulk_update_participant_attendance(
+        session,
+        event,
+        data.registration_ids,
+        data.action,
+        actor.id,
+        session_id=data.session_id,
+    )
+    return ApiResponse(
+        message="Participant attendance updated successfully",
+        data=EventBulkAttendanceRead(
+            action=data.action,
+            updated_count=len(updated_ids),
+            updated_ids=updated_ids,
+        ),
+    )
+
+
+@router.post("/{event_id}/participants/attendance/import")
+async def import_participant_attendance(
+    event_id: uuid.UUID,
+    file: UploadFile = FastAPIFile(...),
+    session_id: uuid.UUID | None = Form(None),
+    actor: User = Depends(require_permission("checkins.record")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[dict[str, int | uuid.UUID | None]]:
+    content = await file.read(5 * 1024 * 1024 + 1)
+    rows = service.parse_event_attendance_import(
+        content, file.filename or "attendance.csv"
+    )
+    event = await repo.get_event(session, event_id, lock=True)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await service.require_event_management_access(session, event, actor.id)
+    result = await service.import_event_attendance(
+        session, event, rows, actor.id, session_id=session_id
+    )
+    return ApiResponse(message="Attendance imported successfully", data=result)
+
+
+@router.get(
+    "/{event_id}/sessions/{session_id}/attendance-attachments",
+    response_model=ApiResponse[list[EventSessionAttachmentRead]],
+)
+async def list_session_attendance_attachments(
+    event_id: uuid.UUID,
+    session_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("registrations.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[list[EventSessionAttachmentRead]]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await repo.get_event(session, event_id)
+    if event is None or session_id not in {item.id for item in event.sessions}:
+        raise HTTPException(404, "Event day not found")
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    if "events.read" not in await get_user_permission_codes(session, actor.id):
+        raise HTTPException(403, "Missing required permission: events.read")
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
+    )
+    rows = await session.execute(
+        select(EventSessionFile, File)
+        .join(File, File.id == EventSessionFile.file_id)
+        .where(
+            EventSessionFile.event_session_id == session_id,
+            File.status == FileStatus.READY,
+            File.deleted_at.is_(None),
+            File.purpose == GENERAL_PRIVATE_DOCUMENT,
+            File.size_bytes.is_not(None),
+        )
+        .order_by(EventSessionFile.created_at.desc(), EventSessionFile.file_id)
+    )
+    result = [
+        EventSessionAttachmentRead(
+            file_id=file_row.id,
+            original_filename=file_row.original_filename,
+            mime_type=file_row.detected_mime_type or "application/octet-stream",
+            size_bytes=file_row.size_bytes,
+            uploaded_at=link.created_at,
+        )
+        for link, file_row in rows
+        if file_row.size_bytes is not None
+    ]
+    return ApiResponse(message="Attendance files retrieved successfully", data=result)
+
+
+@router.post(
+    "/{event_id}/sessions/{session_id}/attendance-attachments",
+    response_model=ApiResponse[EventSessionAttachmentRead],
+    status_code=status.HTTP_201_CREATED,
+)
+async def attach_session_attendance_file(
+    event_id: uuid.UUID,
+    session_id: uuid.UUID,
+    data: EventSessionAttachmentInput,
+    response: Response,
+    actor: User = Depends(require_permission("checkins.record")),
+    session: AsyncSession = Depends(get_db),
+    file_actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+) -> ApiResponse[EventSessionAttachmentRead]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await repo.get_event(session, event_id, lock=True)
+    if event is None or session_id not in {item.id for item in event.sessions}:
+        raise HTTPException(404, "Event day not found")
+    await service.require_event_management_access(session, event, actor.id)
+    locked_event_session = await session.scalar(
+        select(EventSession)
+        .where(EventSession.id == session_id, EventSession.event_id == event_id)
+        .with_for_update()
+    )
+    if locked_event_session is None:
+        raise HTTPException(404, "Event day not found")
+    link = await session.get(EventSessionFile, (session_id, data.file_id))
+    if link is None:
+        attachment_count = await session.scalar(
+            select(func.count())
+            .select_from(EventSessionFile)
+            .where(EventSessionFile.event_session_id == session_id)
+        )
+        if (attachment_count or 0) >= service.MAX_EVENT_SESSION_ATTENDANCE_FILES:
+            raise HTTPException(
+                409,
+                "This event day already has the maximum of 10 attendance files",
+            )
+    file_row = await files.require_attachable_file(
+        file_actor,
+        data.file_id,
+        allowed_purposes={GENERAL_PRIVATE_DOCUMENT},
+    )
+    if (
+        file_row.detected_mime_type
+        not in {"application/pdf", "image/jpeg", "image/png"}
+        or not file_row.size_bytes
+        or file_row.size_bytes > 10 * 1024 * 1024
+    ):
+        raise HTTPException(
+            422, "Attendance evidence must be a PDF, PNG or JPEG up to 10 MB"
+        )
+    file_row = await files.promote_file(
+        file_actor,
+        data.file_id,
+        allowed_purposes={GENERAL_PRIVATE_DOCUMENT},
+    )
+    assert file_row.detected_mime_type is not None and file_row.size_bytes is not None
+    link = await session.get(EventSessionFile, (session_id, file_row.id))
+    if link is None:
+        link = EventSessionFile(
+            event_session_id=session_id,
+            file_id=file_row.id,
+            uploaded_by_user_id=actor.id,
+            created_at=datetime.now(UTC),
+        )
+        session.add(link)
+        await session.commit()
+    return ApiResponse(
+        message="Attendance file attached successfully",
+        data=EventSessionAttachmentRead(
+            file_id=file_row.id,
+            original_filename=file_row.original_filename,
+            mime_type=file_row.detected_mime_type,
+            size_bytes=file_row.size_bytes,
+            uploaded_at=link.created_at,
+        ),
+    )
+
+
+@router.delete(
+    "/{event_id}/sessions/{session_id}/attendance-attachments/{file_id}",
+    response_model=ApiResponse[bool],
+)
+async def remove_session_attendance_file(
+    event_id: uuid.UUID,
+    session_id: uuid.UUID,
+    file_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("checkins.record")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[bool]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await repo.get_event(session, event_id)
+    if event is None or session_id not in {item.id for item in event.sessions}:
+        raise HTTPException(404, "Event day not found")
+    await service.require_event_management_access(session, event, actor.id)
+    await service.remove_event_session_attendance_file(session, session_id, file_id)
+    return ApiResponse(message="Attendance file removed from this event day", data=True)
+
+
+@router.get(
+    "/{event_id}/sessions/{session_id}/attendance-attachments/{file_id}/download-url",
+    response_model=ApiResponse[DownloadResponse],
+)
+async def get_session_attendance_file_download_url(
+    event_id: uuid.UUID,
+    session_id: uuid.UUID,
+    file_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("registrations.read")),
+    file_actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[DownloadResponse]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await repo.get_event(session, event_id)
+    is_attached = await session.scalar(
+        select(EventSessionFile.event_session_id).where(
+            EventSessionFile.event_session_id == session_id,
+            EventSessionFile.file_id == file_id,
+        )
+    )
+    if (
+        event is None
+        or session_id not in {item.id for item in event.sessions}
+        or is_attached is None
+    ):
+        raise HTTPException(404, "Attendance file not found")
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    if "events.read" not in await get_user_permission_codes(session, actor.id):
+        raise HTTPException(403, "Missing required permission: events.read")
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
+    )
+
+    async def is_session_attendance_file(file_row: File) -> bool:
+        return (
+            file_row.id == file_id
+            and file_row.purpose == GENERAL_PRIVATE_DOCUMENT
+            and file_row.deleted_at is None
+        )
+
+    return ApiResponse(
+        message="Attendance file download link created successfully",
+        data=await files.create_domain_download_url(
+            file_id, actor=file_actor, authorize=is_session_attendance_file
+        ),
+    )
+
+
+@router.get("/summary", response_model=ApiResponse[EventSummary])
+async def event_summary(
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventSummary]:
+    response.headers["Cache-Control"] = "no-store"
+    is_admin, _ = await service.event_visibility_context(session, actor.id)
+    return ApiResponse(
+        message="Event summary retrieved successfully",
+        data=await repo.summary(
+            session,
+            actor_id=actor.id,
+            is_admin=is_admin,
+        ),
+    )
+
+
+@router.get(
+    "/reports",
+    response_model=PaginatedApiResponse[EventReportListRead],
+)
+async def list_submitted_event_reports(
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+    search: str | None = Query(default=None, max_length=255),
+    event_status: Literal["OPEN", "FULL", "COMPLETED", "ARCHIVED"] | None = None,
+) -> PaginatedApiResponse[EventReportListRead]:
+    response.headers["Cache-Control"] = "no-store"
+    data, meta = await service.list_event_reports(
+        session, pagination, actor.id, search, event_status
+    )
+    return PaginatedApiResponse(
+        message="Submitted event reports retrieved successfully",
+        data=data,
+        meta=meta,
+    )
+
+
+@router.get("", response_model=PaginatedApiResponse[EventRead])
+async def list_events(
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+    search: str | None = Query(default=None, max_length=255),
+    status_filter: Literal[
+        "DRAFT",
+        "PENDING_APPROVAL",
+        "OPEN",
+        "FULL",
+        "REJECTED",
+        "COMPLETED",
+        "CANCELLED",
+        "ARCHIVED",
+    ]
+    | None = Query(default=None, alias="status"),
+    approval_status: Literal["NOT_SUBMITTED", "PENDING", "APPROVED", "REJECTED"]
+    | None = None,
+    event_type_ids: list[uuid.UUID] | None = Query(default=None, max_length=50),
+    focus_area_ids: list[uuid.UUID] | None = Query(default=None, max_length=30),
+    sdg_ids: list[uuid.UUID] | None = Query(default=None, max_length=30),
+    gnh_pillar_ids: list[uuid.UUID] | None = Query(default=None, max_length=30),
+    participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"] | None = None,
+    start_at_from: datetime | None = None,
+    start_at_to: datetime | None = None,
+    sort_by: Literal["start_at", "created_at"] = "start_at",
+    sort_order: Literal["asc", "desc"] = "asc",
+) -> PaginatedApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    if any(
+        value is not None and (value.tzinfo is None or value.utcoffset() is None)
+        for value in (start_at_from, start_at_to)
+    ):
+        raise HTTPException(422, "Date and time filters must include a time zone.")
+    if (
+        start_at_from is not None
+        and start_at_to is not None
+        and start_at_from > start_at_to
+    ):
+        raise HTTPException(422, "The start date/time range is invalid.")
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
+    events, meta = await repo.list_events(
+        session,
+        pagination,
+        search=search,
+        status=status_filter,
+        approval_status=approval_status,
+        event_type_ids=event_type_ids,
+        focus_area_ids=focus_area_ids,
+        sdg_ids=sdg_ids,
+        gnh_pillar_ids=gnh_pillar_ids,
+        participation_format=participation_format,
+        start_at_from=start_at_from,
+        start_at_to=start_at_to,
+        sort_by=sort_by,
+        sort_order=sort_order,
+        actor_id=actor.id,
+        is_admin=is_admin,
+        can_review=can_review,
+    )
+    event_ids = [event.id for event in events]
+    counts = await repo.participant_counts(session, event_ids)
+    protected_ids = await service.protected_event_ids(session, event_ids)
+    co_managed_ids = await repo.co_managed_event_ids(session, actor.id, event_ids)
+    return PaginatedApiResponse(
+        message="Events retrieved successfully",
+        data=[
+            service.event_read(
+                event,
+                registered_count=counts.get(event.id, (0, 0))[0],
+                participated_count=counts.get(event.id, (0, 0))[1],
+                has_protected_history=event.id in protected_ids,
+                can_co_manage=event.id in co_managed_ids,
+            )
+            for event in events
+        ],
+        meta=meta,
+    )
+
+
+@router.post(
+    "", response_model=ApiResponse[EventRead], status_code=status.HTTP_201_CREATED
+)
+async def create_event_draft(
+    data: EventDraftCreateInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.create")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event draft created successfully",
+        data=await service.create_draft(
+            session, data, actor.id, draft_id=data.draft_id
+        ),
+    )
+
+
+@router.get("/submission-policy", response_model=ApiResponse[EventSubmissionPolicy])
+async def event_submission_policy(
+    response: Response,
+    actor: FileActor = Depends(
+        require_any_file_permission("events.create", "events.update", "events.publish")
+    ),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventSubmissionPolicy]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event submission policy retrieved successfully",
+        data=await service.get_submission_policy(session, actor.user_id),
+    )
+
+
+@router.get("/calendar", response_model=ApiResponse[list[EventRead]])
+async def event_calendar(
+    response: Response,
+    range_start: datetime = Query(),
+    range_end: datetime = Query(),
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[list[EventRead]]:
+    response.headers["Cache-Control"] = "no-store"
+    if (
+        range_start.utcoffset() is None
+        or range_end.utcoffset() is None
+        or range_end <= range_start
+        or range_end - range_start > timedelta(days=366)
+    ):
+        raise HTTPException(
+            422,
+            "Provide timezone-aware range_start and range_end no more than 366 days apart",
+        )
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
+    events = await repo.list_calendar_events(
+        session,
+        range_start,
+        range_end,
+        actor_id=actor.id,
+        is_admin=is_admin,
+        can_review=can_review,
+    )
+    counts = await repo.participant_counts(session, [event.id for event in events])
+    return ApiResponse(
+        message="Calendar events retrieved successfully",
+        data=[
+            service.event_read(
+                event,
+                registered_count=counts.get(event.id, (0, 0))[0],
+                participated_count=counts.get(event.id, (0, 0))[1],
+            )
+            for event in events
+        ],
+    )
+
+
+@router.get("/{event_id}", response_model=ApiResponse[EventRead])
+async def get_event(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await repo.get_event(session, event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
+    )
+    (
+        registered_count,
+        withdrawn_count,
+        participated_count,
+        absent_count,
+        attendance_review_count,
+        gender_counts,
+    ) = await repo.participant_summary_counts(session, event.id)
+    _, present_gender_counts = await repo.event_report_participant_counts(
+        session, event.id
+    )
+    co_managed_ids = await repo.co_managed_event_ids(session, actor.id, [event.id])
+    return ApiResponse(
+        message="Event retrieved successfully",
+        data=service.event_read(
+            event,
+            registered_count=registered_count,
+            withdrawn_count=withdrawn_count,
+            participated_count=participated_count,
+            absent_count=absent_count,
+            attendance_review_count=attendance_review_count,
+            gender_counts=gender_counts,
+            present_gender_counts=present_gender_counts,
+            feedback_questions_locked=await service.feedback_questions_locked(
+                session, event.id
+            ),
+            can_co_manage=event.id in co_managed_ids,
+        ),
+    )
+
+
+@router.get(
+    "/{event_id}/report",
+    response_model=ApiResponse[EventReportRead | None],
+)
+async def get_event_report(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventReportRead | None]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event report retrieved successfully",
+        data=await service.read_event_report(session, event_id, actor.id),
+    )
+
+
+@router.put(
+    "/{event_id}/report",
+    response_model=ApiResponse[EventReportRead],
+)
+async def save_event_report(
+    event_id: uuid.UUID,
+    data: EventReportInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventReportRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event report submitted successfully",
+        data=await service.save_event_report(session, event_id, data, actor.id),
+    )
+
+
+@router.delete("/{event_id}/report", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_event_report_draft(
+    event_id: uuid.UUID,
+    actor: WorkflowActor = Depends(require_actor_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    await service.delete_event_report_draft(session, event_id, actor)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{event_id}/report/export")
+async def export_event_report(
+    event_id: uuid.UUID,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+    file_format: Literal["docx", "pdf"] = Query(default="docx", alias="format"),
+) -> Response:
+    if file_format == "pdf":
+        filename, content = await service.export_event_report_pdf(
+            session, event_id, actor.id
+        )
+        media_type = "application/pdf"
+    else:
+        filename, content = await service.export_event_report(
+            session, event_id, actor.id
+        )
+        media_type = (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
+
+
+@router.get(
+    "/{event_id}/report/attachments/{file_id}/download-url",
+    response_model=ApiResponse[DownloadResponse],
+)
+async def get_event_report_attachment_download_url(
+    event_id: uuid.UUID,
+    file_id: uuid.UUID,
+    response: Response,
+    user: User = Depends(require_permission("events.read")),
+    actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[DownloadResponse]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await repo.get_event(session, event_id)
+    report = await repo.get_event_report(session, event_id)
+    if (
+        event is None
+        or report is None
+        or not any(
+            link.file_id == file_id and link.file.deleted_at is None
+            for link in report.attachments
+        )
+    ):
+        raise HTTPException(404, "Event report attachment not found")
+    is_admin, can_review = await service.event_visibility_context(session, user.id)
+    await service.require_event_visible(
+        session, event, user.id, is_admin=is_admin, can_review=can_review
+    )
+
+    async def is_event_report_attachment(file: File) -> bool:
+        return file.id == file_id and file.deleted_at is None
+
+    return ApiResponse(
+        message="Event report attachment download URL created successfully",
+        data=await files.create_domain_download_url(
+            file_id, actor=actor, authorize=is_event_report_attachment
+        ),
+    )
+    counts = await repo.participant_counts(session, [event.id])
+    registered_count, participated_count = counts.get(event.id, (0, 0))
+    return ApiResponse(
+        message="Event retrieved successfully",
+        data=service.event_read(
+            event,
+            registered_count=registered_count,
+            participated_count=participated_count,
+        ),
+    )
+
+
+@router.get(
+    "/{event_id}/attachments/{file_id}/download-url",
+    response_model=ApiResponse[DownloadResponse],
+)
+async def get_event_attachment_download_url(
+    event_id: uuid.UUID,
+    file_id: uuid.UUID,
+    response: Response,
+    user: User = Depends(get_current_user),
+    actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[DownloadResponse]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await repo.get_event(session, event_id)
+    is_attachment = event is not None and any(
+        link.file_id == file_id and link.file.deleted_at is None
+        for link in event.file_links
+    )
+    is_banner = (
+        event is not None
+        and event.banner_file_id == file_id
+        and event.banner_image_file is not None
+        and event.banner_image_file.deleted_at is None
+    )
+    if event is None or not (is_attachment or is_banner):
+        raise HTTPException(404, "Event attachment not found")
+    from app.modules.permissions.repositories import get_user_permission_codes
+
+    permissions = await get_user_permission_codes(session, user.id)
+    is_admin, can_review = await service.event_visibility_context(session, user.id)
+    can_manage = "events.read" in permissions and (
+        is_admin
+        or event.created_by_user_id == user.id
+        or bool(await repo.co_managed_event_ids(session, user.id, [event.id]))
+        or (can_review and event.status == "PENDING_APPROVAL")
+    )
+    if not can_manage:
+        if "activities.read" not in permissions:
+            raise HTTPException(404, "Event attachment not found")
+        await service.require_volunteer_event_audience(session, event, user.id)
+
+    async def is_event_attachment(file: File) -> bool:
+        return file.id == file_id and file.deleted_at is None
+
+    return ApiResponse(
+        message="Event attachment download URL created successfully",
+        data=await files.create_domain_download_url(
+            file_id, actor=actor, authorize=is_event_attachment
+        ),
+    )
+
+
+@router.get("/{event_id}/attendance-qr", response_model=ApiResponse[EventAttendanceQrs])
+async def get_event_attendance_qrs(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventAttendanceQrs]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await repo.get_event(session, event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    is_admin, can_review = await service.event_visibility_context(session, actor.id)
+    await service.require_event_visible(
+        session, event, actor.id, is_admin=is_admin, can_review=can_review
+    )
+    return ApiResponse(
+        message="Event attendance QR codes retrieved successfully",
+        data=await asyncio.to_thread(service.get_attendance_qrs, event),
+    )
+
+
+@router.post("/attendance/scan", response_model=ApiResponse[EventAttendanceScanRead])
+async def scan_event_attendance(
+    data: EventAttendanceScanInput,
+    response: Response,
+    actor: User = Depends(require_permission("activities.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventAttendanceScanRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event attendance recorded successfully",
+        data=await service.scan_event_attendance(session, data, actor.id),
+    )
+
+
+@router.get(
+    "/{event_id}/attendance/status",
+    response_model=ApiResponse[EventAttendanceStatusRead],
+)
+async def my_event_attendance_status(
+    event_id: uuid.UUID,
+    response: Response,
+    session_id: uuid.UUID | None = Query(default=None),
+    actor: User = Depends(require_permission("activities.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventAttendanceStatusRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Your event attendance status retrieved successfully",
+        data=await service.get_my_event_attendance_status(
+            session, event_id, session_id, actor.id
+        ),
+    )
+
+
+@router.get(
+    "/{event_id}/certificate/me",
+    response_model=ApiResponse[EventCertificateRead],
+)
+async def my_event_certificate(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("activities.read")),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventCertificateRead]:
+    response.headers["Cache-Control"] = "no-store"
+    certificate = await certificate_issuance.get_volunteer_event_certificate(
+        session, event_id, actor.id
+    )
+    certificate = certificate.model_copy(
+        update={
+            "preview_html": ""
+            if certificate.document_template_format == "DOCX"
+            else render_certificate_html(
+                certificate,
+                await _certificate_layout_assets(session, files, certificate),
+                template_html=certificate.html_template,
+            )
+        }
+    )
+    return ApiResponse(
+        message="Event participation certificate retrieved successfully",
+        data=certificate,
+    )
+
+
+@router.get("/{event_id}/certificate/me/pdf")
+async def download_my_event_certificate(
+    event_id: uuid.UUID,
+    response: Response,
+    inline: bool = Query(default=False),
+    actor: User = Depends(require_permission("activities.read")),
+    files: FileService = Depends(get_file_service),
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    response.headers["Cache-Control"] = "no-store"
+    certificate = await certificate_issuance.get_volunteer_event_certificate(
+        session, event_id, actor.id
+    )
+    try:
+        if (
+            certificate.document_template_format == "DOCX"
+            and certificate.document_template_data
+        ):
+            docx = fill_certificate_docx(
+                certificate, certificate.document_template_data
+            )
+            pdf = await asyncio.to_thread(
+                convert_event_report_docx_to_pdf,
+                docx,
+                get_settings().libreoffice_path,
+            )
+        else:
+            document = render_certificate_html(
+                certificate,
+                await _certificate_layout_assets(session, files, certificate),
+                template_html=certificate.html_template,
+            )
+            pdf = await render_certificate_pdf(
+                document, landscape=certificate.orientation == "LANDSCAPE"
+            )
+    except Exception as error:
+        detail = (
+            "DOCX certificate conversion is unavailable. Install LibreOffice on the API host or set LIBREOFFICE_PATH."
+            if certificate.document_template_format == "DOCX"
+            else "Certificate PDF rendering is unavailable. Check the API host's Chromium installation and logs."
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=detail,
+        ) from error
+    filename = f"VMIS-Certificate-{certificate.certificate_number}.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": (
+                f'{"inline" if inline else "attachment"}; filename="{filename}"'
+            ),
+        },
+    )
+
+
+@router.post(
+    "/{event_id}/certificates/issue",
+    response_model=ApiResponse[list[EventCertificateRead]],
+)
+async def issue_event_certificates(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[list[EventCertificateRead]]:
+    response.headers["Cache-Control"] = "no-store"
+    issued = await certificate_issuance.issue_event_certificates(
+        session, event_id, actor.id
+    )
+    return ApiResponse(
+        message=f"Issued {len(issued)} event certificate(s)", data=issued
+    )
+
+
+@router.get(
+    "/certificates/{certificate_id}/verify",
+    response_model=ApiResponse[PublicCertificateVerificationRead],
+)
+async def verify_public_certificate(
+    certificate_id: uuid.UUID,
+    response: Response,
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[PublicCertificateVerificationRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Certificate verification retrieved successfully",
+        data=PublicCertificateVerificationRead.model_validate(
+            await certificate_issuance.public_certificate_verification(
+                session, certificate_id
+            )
+        ),
+    )
+
+
+@router.post(
+    "/certificates/{certificate_id}/verify-cid",
+    response_model=ApiResponse[CertificateCidCheckRead],
+)
+async def verify_certificate_cid(
+    certificate_id: uuid.UUID,
+    data: CertificateCidCheckInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.read")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[CertificateCidCheckRead]:
+    response.headers["Cache-Control"] = "no-store"
+    from app.modules.events.models import EventCertificate
+
+    certificate = await session.get(EventCertificate, certificate_id)
+    if certificate is None:
+        raise HTTPException(404, "Certificate not found")
+    event = await repo.get_event(session, certificate.event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    await service.require_event_management_access(session, event, actor.id)
+    matches = await certificate_issuance.verify_certificate_cid(
+        session, certificate_id, data.cid
+    )
+    return ApiResponse(
+        message="CID check completed", data=CertificateCidCheckRead(matches=matches)
+    )
+
+
+@router.post("/certificates/{certificate_id}/revoke")
+async def revoke_issued_certificate(
+    certificate_id: uuid.UUID,
+    data: CertificateRevocationInput,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[None]:
+    await certificate_issuance.revoke_certificate(
+        session, certificate_id, actor.id, data.reason
+    )
+    return ApiResponse(message="Certificate revoked successfully", data=None)
+
+
+@router.put("/{event_id}", response_model=ApiResponse[EventRead])
+async def update_event_draft(
+    event_id: uuid.UUID,
+    data: EventDraftInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.update")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await service.update_draft(session, event_id, data, actor.id)
+    return ApiResponse(
+        message=(
+            "Event changes submitted for approval"
+            if event.change_request_pending
+            else "Rejected event changes saved successfully"
+            if event.status == "REJECTED"
+            else "Event details updated successfully"
+            if event.published_at is not None
+            else "Event draft updated successfully"
+        ),
+        data=event,
+    )
+
+
+@router.post("/{event_id}/publish", response_model=ApiResponse[EventRead])
+async def publish_event(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.publish")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    event = await service.publish_event(session, event_id, actor.id)
+    message = (
+        "Event submitted for approval"
+        if event.status == "PENDING_APPROVAL"
+        else "Event published successfully"
+    )
+    return ApiResponse(message=message, data=event)
+
+
+@router.post("/{event_id}/unpublish", response_model=ApiResponse[EventRead])
+async def unpublish_event(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.publish")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event unpublished successfully",
+        data=await service.unpublish_event(session, event_id, actor.id),
+    )
+
+
+@router.post("/{event_id}/review", response_model=ApiResponse[EventRead])
+async def review_event(
+    event_id: uuid.UUID,
+    data: EventReviewInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.approve")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event review saved successfully",
+        data=await service.review_event(session, event_id, data, actor.id),
+    )
+
+
+@router.post("/{event_id}/cancel", response_model=ApiResponse[EventRead])
+async def cancel_event(
+    event_id: uuid.UUID,
+    data: EventCancelInput,
+    response: Response,
+    actor: User = Depends(require_permission("events.cancel")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event cancelled successfully",
+        data=await service.cancel_event(session, event_id, data, actor.id),
+    )
+
+
+@router.post("/{event_id}/archive", response_model=ApiResponse[EventRead])
+async def archive_event(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.archive")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[EventRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Event archived successfully",
+        data=await service.archive_event(session, event_id, actor.id),
+    )
+
+
+@router.delete("/{event_id}", response_model=ApiResponse[None])
+async def delete_event(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("events.delete")),
+    session: AsyncSession = Depends(get_db),
+) -> ApiResponse[None]:
+    response.headers["Cache-Control"] = "no-store"
+    await service.delete_event(session, event_id, actor.id)
+    return ApiResponse(message="Event deleted successfully", data=None)

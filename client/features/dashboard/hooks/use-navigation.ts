@@ -1,0 +1,77 @@
+"use client"
+
+import { useQuery } from "@tanstack/react-query"
+import { publicCoordinatorEligibility } from "@/features/public-coordinators/api/directory-api"
+import { usePermissions } from "@/features/permissions/hooks/use-permissions"
+import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import {
+  catalogGroups,
+  catalogHub,
+  dashboardItem,
+  navigationGroups,
+  navigationItemVisible,
+  personalItems,
+  primaryItems,
+  personalizeItem,
+} from "../lib/navigation"
+
+export function useNavigation() {
+  const access = usePermissions()
+  const user = useCurrentUser()
+  const directory = useRegistrationDirectory()
+  const permissions = new Set(access.isError ? [] : access.permissions)
+  const membershipReview =
+    directory.data?.policies.membership_requires_verification === true
+  const roleCodes = new Set(user.data?.role_codes ?? [])
+  const eligibility = useQuery({
+    queryKey: ["public-coordinators", "eligibility", user.data?.id],
+    queryFn: ({ signal }) => publicCoordinatorEligibility(signal),
+    enabled:
+      !!user.data?.id &&
+      (roleCodes.has("CLUSTER_COORDINATOR") ||
+        roleCodes.has("DZONGKHAG_COORDINATOR")),
+    retry: false,
+    staleTime: 0,
+  })
+  const visible = (item: Parameters<typeof navigationItemVisible>[0]) =>
+    (!item.publicCoordinatorOwner ||
+      (eligibility.isEnabled && eligibility.data === true)) &&
+    navigationItemVisible(item, permissions, membershipReview, roleCodes)
+  const groups = navigationGroups
+    .map((group) => ({
+      ...group,
+      items: group.items
+        .filter(visible)
+        .map((item) => personalizeItem(item, permissions)),
+    }))
+    .filter((group) => group.items.length > 0)
+  const catalogs = catalogGroups
+    .map((group) => ({ ...group, items: group.items.filter(visible) }))
+    .filter((group) => group.items.length > 0)
+
+  return {
+    primary: primaryItems.filter(visible),
+    groups,
+    catalogs,
+    accountId: user.data?.id,
+    isLoading: access.isLoading,
+    isError: access.isError,
+    searchGroups: [
+      {
+        id: "personal",
+        label: "Your Workspace",
+        items: [dashboardItem, ...personalItems],
+      },
+      ...groups.filter((group) => group.id !== "catalogs"),
+      {
+        id: "catalogs",
+        label: "Categories & Frameworks",
+        items: [
+          ...(visible(catalogHub) ? [catalogHub] : []),
+          ...catalogs.flatMap((group) => group.items),
+        ],
+      },
+    ].filter((group) => group.items.length > 0),
+  }
+}

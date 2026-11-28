@@ -1,42 +1,175 @@
-import { apiRequest, ApiError } from "@/lib/api/http"
-import {
-  clearAccessToken,
-  getAccessToken,
-} from "@/features/auth/lib/access-token"
-import { refreshAccessToken } from "@/features/auth/api/auth-api"
+import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
+import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import type { User } from "@/features/users/types/user"
-import type { ApiResponse } from "@/lib/api/types"
+import type {
+  ApiManagedUser,
+  CreateApiUserInput,
+  ManagedUser,
+  ManagedUsersParams,
+  UpdateApiUserInput,
+} from "@/features/users/types/managed-user"
 
-async function requestCurrentUser(accessToken: string): Promise<User> {
-  const response = await apiRequest<ApiResponse<User>>("/api/v1/auth/me", {
-    headers: { Authorization: `Bearer ${accessToken}` },
+type UserOption = { id: string; name: string; avatar_file_id?: string | null }
+
+export function getUserOptions(
+  search: string,
+  page: number,
+  signal?: AbortSignal,
+  { activeOnly = false, includeAvatar = false } = {}
+) {
+  const params = new URLSearchParams({
+    search: search.trim(),
+    page: String(page),
+    page_size: "20",
+  })
+  if (activeOnly) params.set("status", "ACTIVE")
+  if (includeAvatar) params.set("include_avatar", "true")
+  return authenticatedApiRequest<PaginatedApiResponse<UserOption>>(
+    `/api/v1/lookups/users?${params}`,
+    { signal }
+  )
+}
+
+function formatTimestamp(value: string | null): string {
+  if (!value) return "Never"
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? "Unavailable"
+    : date.toLocaleString(undefined, {
+        month: "short",
+        day: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+}
+
+export function mapApiManagedUser(user: ApiManagedUser): ManagedUser {
+  return {
+    id: user.id,
+    fullName: user.full_name || user.email,
+    avatarFileId: user.avatar_file_id,
+    firstName: user.first_name ?? "",
+    middleName: user.middle_name ?? "",
+    lastName: user.last_name ?? "",
+    username: user.username,
+    email: user.email,
+    role: user.roles.map((role) => role.name).join(", ") || "Unassigned",
+    status:
+      user.status === "ACTIVE"
+        ? "ACTIVE"
+        : user.status === "PENDING"
+          ? "PENDING"
+          : "INACTIVE",
+    apiStatus: user.status,
+    roleCodes: user.roles.map((role) => role.code),
+    activationSent: "Not provided by API",
+    lastLogin: formatTimestamp(user.last_login_at),
+  }
+}
+
+export async function getManagedUsers(
+  params: ManagedUsersParams = {}
+): Promise<ManagedUser[]> {
+  const pageSize = Math.min(params.pageSize ?? 100, 100)
+  const users: ApiManagedUser[] = []
+  let page = params.page ?? 1
+  let hasNext = true
+  while (hasNext) {
+    const search = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize),
+      sort_by: "created_at",
+      sort_order: "desc",
+    })
+    if (params.search?.trim()) search.set("search", params.search.trim())
+    if (params.status) search.set("status", params.status)
+    if (params.roleId) search.set("role_id", params.roleId)
+
+    const response = await authenticatedApiRequest<
+      PaginatedApiResponse<ApiManagedUser>
+    >(`/api/v1/users?${search.toString()}`)
+    users.push(...response.data)
+    hasNext = response.meta.has_next
+    page += 1
+  }
+  return users.map(mapApiManagedUser)
+}
+
+export async function getManagedUser(userId: string): Promise<ManagedUser> {
+  const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>(
+    `/api/v1/users/${encodeURIComponent(userId)}`
+  )
+  return mapApiManagedUser(response.data)
+}
+
+export async function createManagedUser(
+  payload: CreateApiUserInput
+): Promise<ManagedUser> {
+  const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>(
+    "/api/v1/users",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  )
+  return mapApiManagedUser(response.data)
+}
+
+export async function updateManagedUser(
+  userId: string,
+  payload: UpdateApiUserInput
+): Promise<ManagedUser> {
+  const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>(
+    `/api/v1/users/${encodeURIComponent(userId)}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  )
+  return mapApiManagedUser(response.data)
+}
+
+export async function updateManagedUserStatus(
+  userId: string,
+  active: boolean
+): Promise<ManagedUser> {
+  const response = await authenticatedApiRequest<ApiResponse<ApiManagedUser>>(
+    `/api/v1/users/${encodeURIComponent(userId)}/${active ? "activate" : "deactivate"}`,
+    { method: "POST" }
+  )
+  return mapApiManagedUser(response.data)
+}
+
+export async function getAssignableRoles() {
+  const response = await authenticatedApiRequest<
+    ApiResponse<{ id: string; name: string; is_active: boolean }[]>
+  >("/api/v1/lookups/roles")
+  return response.data
+}
+
+export async function resendManagedUserAccessLink(
+  userId: string,
+  status: "PENDING" | "ACTIVE" | "SUSPENDED"
+): Promise<{ purpose: "INVITATION" | "RECOVERY"; sent_to: string }> {
+  const action = status === "PENDING" ? "resend-invitation" : "recovery-link"
+  const response = await authenticatedApiRequest<
+    ApiResponse<{ purpose: "INVITATION" | "RECOVERY"; sent_to: string }>
+  >(`/api/v1/users/${encodeURIComponent(userId)}/${action}`, {
+    method: "POST",
   })
   return response.data
 }
 
 export async function getCurrentUser(): Promise<User> {
-  let accessToken = getAccessToken()
-  if (!accessToken) {
-    accessToken = await refreshAccessToken()
-  }
+  const response =
+    await authenticatedApiRequest<ApiResponse<User>>("/api/v1/auth/me")
+  return response.data
+}
 
-  try {
-    return await requestCurrentUser(accessToken)
-  } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401) {
-      throw error
-    }
-
-    clearAccessToken()
-    const refreshedAccessToken = await refreshAccessToken()
-
-    try {
-      return await requestCurrentUser(refreshedAccessToken)
-    } catch (retryError) {
-      if (retryError instanceof ApiError && retryError.status === 401) {
-        clearAccessToken()
-      }
-      throw retryError
-    }
-  }
+export async function deleteManagedUser(
+  userId: string,
+  input: { confirmation_email: string; reason: string }
+): Promise<void> {
+  await authenticatedApiRequest(`/api/v1/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+    body: JSON.stringify(input),
+  })
 }

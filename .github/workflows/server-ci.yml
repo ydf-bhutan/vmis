@@ -1,0 +1,87 @@
+name: Server tests
+
+on:
+  pull_request:
+    paths: ["server/**", ".github/workflows/server-ci.yml", "compose.test.yml"]
+  push:
+    branches: [development, develop, main]
+    paths: ["server/**", ".github/workflows/server-ci.yml", "compose.test.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.28"
+          enable-cache: true
+          cache-dependency-glob: server/uv.lock
+      - run: uv sync --locked --python 3.12
+      - run: uv run ruff check app alembic tests scripts/registration_validation_api.py
+      - run: uv run ruff format --check tests scripts/registration_validation_api.py
+      - run: uv run mypy app
+      - run: >-
+          uv run pytest tests/unit tests/contracts/permissions --cov
+          --cov-report=term-missing --cov-report=xml --junitxml=test-results/unit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: server-unit-results
+          path: |
+            server/coverage.xml
+            server/test-results/
+          retention-days: 7
+
+  auth-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: vmis_test
+          POSTGRES_PASSWORD: vmis_test
+          POSTGRES_DB: vmis_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vmis_test -d vmis_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://vmis_test:vmis_test@127.0.0.1:5432/vmis_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.28"
+          enable-cache: true
+          cache-dependency-glob: server/uv.lock
+      - run: uv sync --locked --python 3.12
+      - run: uv run python -m tests.support.migrate --seed-geography
+      - run: >-
+          uv run pytest tests/integration/auth tests/integration/events
+          tests/integration/files tests/integration/onboarding
+          --junitxml=test-results/auth-integration.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: server-auth-integration-results
+          path: server/test-results/
+          retention-days: 7

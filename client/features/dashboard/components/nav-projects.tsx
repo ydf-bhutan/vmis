@@ -17,7 +17,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import {
-  MoreHorizontalIcon,
+  EllipsisVerticalIcon,
   FolderIcon,
   ArrowRightIcon,
   Trash2Icon,
@@ -52,7 +52,7 @@ export function NavProjects({
                   />
                 }
               >
-                <MoreHorizontalIcon />
+                <EllipsisVerticalIcon />
                 <span className="sr-only">More</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -79,7 +79,7 @@ export function NavProjects({
         ))}
         <SidebarMenuItem>
           <SidebarMenuButton className="text-sidebar-foreground/70">
-            <MoreHorizontalIcon className="text-sidebar-foreground/70" />
+            <EllipsisVerticalIcon className="text-sidebar-foreground/70" />
             <span>More</span>
           </SidebarMenuButton>
         </SidebarMenuItem>

@@ -1,0 +1,75 @@
+info:
+  name: 05 Review Event
+  type: http
+  seq: 5
+  description: Requires events.approve. Run Submit for Approval first.
+
+http:
+  method: POST
+  url: "{{base_url}}/events/{{event_id}}/review"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "decision": "APPROVE",
+        "comment": "Approved for publication."
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Review an event
+
+  `POST /api/v1/events/{event_id}/review` approves or rejects an event currently awaiting approval. Requires `events.approve` and reviewer visibility for the event.
+
+  The JSON body requires `decision` (`APPROVE` or `REJECT`) and accepts a `comment` up to 2,000 characters. Supply a review reason when rejecting. Approval changes the event to `OPEN`; rejection changes it to `REJECTED` and stores the review comment so the organizer can revise and resubmit. Non-pending events return 409; actors outside reviewer scope receive 403/404.
+
+  ## Authorization and workflow
+  Requires `events.approve` and an authenticated active account. Volunteer-only operations also require an active `VOLUNTEER` role. The endpoint-specific workflow and eligibility rules above apply.
+
+  ## Request details
+  Method and path: `POST /api/v1/events/{{event_id}}/review`.
+
+  Request body fields:
+  | Field | Required | Type and constraints |
+  | --- | --- | --- |
+  | `decision` | Yes | APPROVE or REJECT |
+  | `comment` | No / defaulted | string |
+
+  ```json
+  {
+    "decision": "APPROVE",
+    "comment": "Approved for publication."
+  }
+  ```
+
+  For JSON bodies, unknown request fields are rejected. Lifecycle and reviewer fields are controlled by the server.
+
+  ## Response
+  Expected HTTP **200**. Success uses `{success: true, message, data}`; paginated lists also include `meta`. The endpoint-specific response fields are described above.
+
+  ```json
+  {
+    "success": true,
+    "message": "Example",
+    "data": {
+      "id": "<event-uuid>",
+      "status": "OPEN",
+      "approval_status": "APPROVED"
+    }
+  }
+  ```
+
+  ## Security and errors
+  Errors use a `detail` response. Common statuses: 401 unauthenticated or inactive account; 403 missing permission, role, audience, ownership, or scope; 404 missing or inaccessible event/file; 409 duplicate action, capacity conflict, or invalid workflow transition; 422 malformed input or policy validation; 503 required service unavailable. Endpoint-specific conditions above take precedence. Never submit storage paths or public URLs in place of file IDs; file download URLs are short-lived and authorized against the event attachment.

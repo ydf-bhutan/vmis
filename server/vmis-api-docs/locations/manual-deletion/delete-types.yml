@@ -1,0 +1,66 @@
+info:
+  name: Delete unused location type
+  type: http
+  seq: 2
+http:
+  method: DELETE
+  url: '{{base_url}}/admin/locations/types/{{delete_type_id}}'
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        for (const name of ["access_token", "delete_type_id"]) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Set " + name + " explicitly before deleting an unused record.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Unused record deleted", function () {
+          expect(res.getStatus()).to.equal(200);
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody().data).to.equal(null);
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Delete unused location type
+
+  `DELETE /api/v1/admin/locations/types/{delete_type_id}`
+
+  Requires bearer access and `locations.types.delete`. No body or cascade option.
+  Set `delete_type_id` to the UUID of an unused record. Do not include this manual folder
+  in the normal QA runner. This operation is permanent and cannot be undone.
+
+  All database references block deletion, including inactive children, parent rules,
+  user profiles, organizations, requests, events and historical coordinator assignments.
+  No references are cleared automatically. Remove unused dependencies first; retain
+  referenced geography using deactivation. Country-scoped locks, target row locks
+  and database foreign keys prevent a concurrent assignment from being lost.
+
+  The deletion and audit snapshot commit atomically. The audit includes actor, time,
+  entity UUID and its previous name/configuration; administrators with audit access
+  can review it at `/dashboard/audit-logs`, even after the source row is gone.
+
+  Response: HTTP 200, `{"success":true,"message":null,"data":null}`.
+
+  | Status | Meaning |
+  | --- | --- |
+  | 401 | Missing/invalid authentication. |
+  | 403 | Missing or disabled delete permission. |
+  | 404 | Record does not exist, including a repeated deletion. |
+  | 409 | Record still has dependencies, or a concurrent mutation conflicts. Nothing deleted. |
+  | 422 | Malformed UUID. |
+
+  Example blocked response: `{"detail":"Cannot delete: referenced by child locations. Remove unused dependencies first, or deactivate this record to retain existing references."}`.

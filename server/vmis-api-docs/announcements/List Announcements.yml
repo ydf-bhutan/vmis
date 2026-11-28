@@ -1,0 +1,8 @@
+info: { name: List Announcements, type: http, seq: 3, description: "Managers see history; other users see only published announcements matching their audience." }
+http: { method: GET, url: "{{base_url}}/announcements?page=1&page_size=10&search=&sort_order=desc", auth: inherit }
+runtime:
+  scripts:
+    - type: after-response
+      code: 'bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));'
+settings: { encodeUrl: true, timeout: 0, followRedirects: true, maxRedirects: 5, forwardAuthorizationHeader: false }
+docs: "Success 200 paginated envelope. `announcements.read` returns management history with status and audience labels; authenticated users without it receive only audience-matched published items with a plain-text excerpt (max 240 characters) and attachment count, and no audience label. Optional status DRAFT/SCHEDULED/PUBLISHED/ARCHIVED, audience ALL/TARGETED, literal title search, sort_order asc/desc. Errors: 401, 422."

@@ -1,0 +1,43 @@
+info:
+  name: Mark All Read
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{base_url}}/me/notifications/read-all"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+
+docs: |
+  # Mark All Read
+
+  `POST /api/v1/me/notifications/read-all`. Success: 200.
+
+  Marks current owned, undismissed in-app receipts read and returns {updated}. Does not delete messages or change email delivery.
+
+  Use auth/Login and the inherited access_token. All own-inbox APIs require an
+  active account, and all queries derive the recipient from authentication.
+  Errors use {detail}: 401 invalid session; 403 insufficient admin permissions;
+  404 unavailable/foreign receipt; 409 idempotency content conflict; 422 invalid
+  cursor, fields, relative link or category; 429 excessive SSE streams.
+
+  Read README.md for channel semantics, batching, preferences, templates, delivery
+  guarantees, Celery/Redis deployment, retention, and full request/response fields.

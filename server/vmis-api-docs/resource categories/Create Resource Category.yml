@@ -1,0 +1,54 @@
+info:
+  name: Create Resource Category
+  type: http
+  seq: 2
+  description: Create an active resource category. Requires resource_categories.create.
+
+http:
+  method: POST
+  url: "{{base_url}}/resource-categories"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Policies & Guidelines",
+        "description": "Official policies, procedures, standards, and guidelines."
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        if (res.getStatus() === 201 && body?.data?.id) {
+          bru.setVar("resource_category_id", body.data.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Create Resource Category
+
+  Create an active resource category. Requires resource_categories.create.
+
+  Method: `POST`. URL: `{{base_url}}/resource-categories`. Success: `201`.
+  Response: `{ success, message, data }`.
+  ## Request body
+
+  JSON fields: `name`, `description`. Use the example above; field validation follows the OpenAPI schema.
+
+  ## Security
+
+  Supply the shared bearer access_token. Permissions are enforced on the server.
+  Errors: 401 for invalid sessions, 403 for missing permission, 404 for missing IDs, 409 for catalog conflicts and 422 for invalid fields.

@@ -1,18 +1,16 @@
 """Shared success response and page-based pagination contracts."""
 
 import math
-from typing import Generic, Literal, TypeVar
+from typing import Literal
 
 from fastapi import Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import RowMapping, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
-T = TypeVar("T")
 
-
-class ApiResponse(BaseModel, Generic[T]):
+class ApiResponse[T](BaseModel):
     """Standard successful API response envelope."""
 
     success: Literal[True] = True
@@ -38,7 +36,7 @@ class PaginationMeta(BaseModel):
     has_previous: bool
 
 
-class PaginatedApiResponse(BaseModel, Generic[T]):
+class PaginatedApiResponse[T](BaseModel):
     """Successful response envelope for a page of records."""
 
     success: Literal[True] = True
@@ -54,20 +52,37 @@ def pagination_params(
     return PaginationParams(page=page, page_size=page_size)
 
 
-async def paginate_statement(
+async def paginate_statement[T](
     session: AsyncSession,
     statement: Select[tuple[T]],
     pagination: PaginationParams,
 ) -> tuple[list[T], PaginationMeta]:
+    meta = await _pagination_meta(session, statement, pagination)
+    result = await session.scalars(
+        statement.offset(pagination.offset).limit(pagination.page_size)
+    )
+    return list(result.unique().all()), meta
+
+
+async def paginate_mappings(
+    session: AsyncSession, statement: Select, pagination: PaginationParams
+) -> tuple[list[RowMapping], PaginationMeta]:
+    meta = await _pagination_meta(session, statement, pagination)
+    result = await session.execute(
+        statement.offset(pagination.offset).limit(pagination.page_size)
+    )
+    return list(result.mappings().all()), meta
+
+
+async def _pagination_meta(
+    session: AsyncSession, statement: Select, pagination: PaginationParams
+) -> PaginationMeta:
     count_statement = select(func.count()).select_from(
         statement.order_by(None).subquery()
     )
     total_items = await session.scalar(count_statement) or 0
-    result = await session.scalars(
-        statement.offset(pagination.offset).limit(pagination.page_size)
-    )
     total_pages = math.ceil(total_items / pagination.page_size)
-    meta = PaginationMeta(
+    return PaginationMeta(
         page=pagination.page,
         page_size=pagination.page_size,
         total_items=total_items,
@@ -75,4 +90,3 @@ async def paginate_statement(
         has_next=pagination.page < total_pages,
         has_previous=pagination.page > 1,
     )
-    return list(result.unique().all()), meta

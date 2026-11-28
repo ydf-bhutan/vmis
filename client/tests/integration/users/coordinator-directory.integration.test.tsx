@@ -1,0 +1,181 @@
+import { screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { http, HttpResponse } from "msw/http"
+import { expect, it, vi } from "vitest"
+import { setAccessToken } from "@/features/auth/lib/access-token"
+import { CoordinatorsPage } from "@/features/coordinators/pages/coordinators-page"
+import { server } from "@/tests/mocks/server"
+import { renderWithProviders } from "@/tests/render"
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }))
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => "/dashboard/coordinators",
+  useParams: () => ({}),
+}))
+
+it("opens the public directory inside Coordinators and links to profile preview", async () => {
+  const user = userEvent.setup()
+  const origin = "https://api.vmis.test/api/v1"
+  const profileRequest = vi.fn(() =>
+    HttpResponse.json({
+      data: [
+        {
+          id: "person",
+          name: "Pema Dorji",
+          avatar_file_id: "account-avatar",
+          assignments: [],
+          visibility: "PUBLISHED",
+          review_status: "APPROVED",
+        },
+      ],
+      meta: { total_items: 1 },
+    })
+  )
+  setAccessToken("synthetic-staff-access")
+  const avatarRequest = vi.fn(() =>
+    HttpResponse.json({
+      data: {
+        file_id: "account-avatar",
+        download_url: "https://storage.example.test/account-avatar.png",
+        expires_at: new Date(Date.now() + 120_000).toISOString(),
+      },
+    })
+  )
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({
+        data: {
+          id: "reviewer",
+          permissions: ["coordinators.assignments.read"],
+        },
+      })
+    ),
+    http.get(`${origin}/admin/coordinators`, () =>
+      HttpResponse.json({ data: [], meta: { total_items: 0 } })
+    ),
+    http.get(`${origin}/admin/public-coordinators`, profileRequest),
+    http.get(`${origin}/admin/coordinators/person/avatar-url`, avatarRequest)
+  )
+  const { rerender } = renderWithProviders(<CoordinatorsPage />)
+  const directoryTab = await screen.findByRole("tab", {
+    name: "Public directory",
+  })
+  expect(screen.getByRole("tab", { name: "Assignments" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  expect(profileRequest).not.toHaveBeenCalled()
+  await user.click(directoryTab)
+  expect(push).toHaveBeenCalledWith("/dashboard/coordinators/public-profiles", {
+    scroll: false,
+  })
+
+  rerender(<CoordinatorsPage showPublicDirectory />)
+  expect(screen.getByRole("tab", { name: "Public directory" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  const table = await screen.findByRole("table")
+  await waitFor(() => expect(avatarRequest).toHaveBeenCalledTimes(1))
+  await user.click(
+    within(table).getByRole("button", { name: "Preview Pema Dorji" })
+  )
+  expect(push).toHaveBeenLastCalledWith(
+    "/dashboard/coordinators/public-profiles/person?preview=1"
+  )
+})
+
+it("ends only the selected active assignment from the coordinators list", async () => {
+  const user = userEvent.setup()
+  const origin = "https://api.vmis.test/api/v1"
+  const coordinator = {
+    id: "person",
+    full_name: "Pema Dorji",
+    username: "pema",
+    account_status: "ACTIVE",
+  }
+  const started_at = "2026-01-01T00:00:00Z"
+  const current = {
+    id: "current",
+    organization_id: "school",
+    administrative_area_id: null,
+    started_at,
+    is_active: true,
+  }
+  const other = {
+    ...current,
+    id: "other",
+    organization_id: "centre",
+  }
+  const deactivate = vi.fn(() => {
+    current.is_active = false
+    return HttpResponse.json({ data: current })
+  })
+  const list = vi.fn(() =>
+    HttpResponse.json({ data: [coordinator], meta: { total_items: 1 } })
+  )
+  setAccessToken("synthetic-staff-access")
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({
+        data: {
+          id: "reviewer",
+          permissions: [
+            "coordinators.assignments.read",
+            "coordinators.assignments.manage",
+          ],
+        },
+      })
+    ),
+    http.get(`${origin}/admin/coordinators`, list),
+    http.get(`${origin}/admin/coordinators/person`, () =>
+      HttpResponse.json({
+        data: {
+          user: coordinator,
+          roles: [],
+          organization_assignments: [
+            current,
+            other,
+            { ...current, id: "historical", is_active: false },
+          ],
+          administrative_area_assignments: [],
+        },
+      })
+    ),
+    http.get(`${origin}/organizations/school`, () =>
+      HttpResponse.json({ data: { id: "school", name: "Community School" } })
+    ),
+    http.get(`${origin}/organizations/centre`, () =>
+      HttpResponse.json({ data: { id: "centre", name: "Youth Centre" } })
+    ),
+    http.post(
+      `${origin}/admin/organization-coordinator-assignments/current/deactivate`,
+      deactivate
+    )
+  )
+
+  renderWithProviders(<CoordinatorsPage />)
+  const table = await screen.findByRole("table")
+  const actions = within(table).getByRole("button", {
+    name: "Actions for Pema Dorji",
+  })
+  actions.focus()
+  await user.keyboard("{Enter}")
+  await user.click(
+    await screen.findByRole("menuitem", { name: "End assignment" })
+  )
+  const dialog = within(await screen.findByRole("alertdialog"))
+  const confirm = dialog.getByRole("button", { name: "End Assignment" })
+  expect(confirm).toBeDisabled()
+  await user.click(
+    await dialog.findByRole("radio", { name: /Community School/ })
+  )
+  expect(dialog.getAllByRole("radio")).toHaveLength(2)
+  expect(deactivate).not.toHaveBeenCalled()
+  await user.click(confirm)
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  expect(deactivate).toHaveBeenCalledTimes(1)
+  expect(list).toHaveBeenCalledTimes(2)
+})

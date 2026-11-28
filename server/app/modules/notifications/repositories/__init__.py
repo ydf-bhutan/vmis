@@ -1,0 +1,99 @@
+import base64
+import json
+import uuid
+from datetime import datetime
+
+from fastapi import HTTPException
+from sqlalchemy import func, literal, or_, select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import contains_eager
+
+from app.modules.notifications.models import NotificationMessage as Message
+from app.modules.notifications.models import NotificationReceipt as Receipt
+from app.modules.notifications.schemas import NotificationRead
+from app.modules.onboarding.services.common import now
+
+
+def inbox_statement(user_id: uuid.UUID):
+    return (
+        select(Receipt)
+        .join(Receipt.message)
+        .options(contains_eager(Receipt.message))
+        .where(
+            Receipt.user_id == user_id,
+            Receipt.in_app.is_(True),
+            Receipt.dismissed_at.is_(None),
+            or_(Message.expires_at.is_(None), Message.expires_at > now()),
+        )
+    )
+
+
+def read(row: Receipt) -> NotificationRead:
+    return NotificationRead(
+        id=row.id,
+        message_id=row.message_id,
+        type=row.message.type,
+        category=row.message.category,
+        title=row.message.title,
+        body=row.message.body,
+        action_path=row.message.action_path,
+        read_at=row.read_at,
+        created_at=row.created_at,
+    )
+
+
+async def list_inbox(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    limit: int,
+    cursor: str | None,
+    unread_only: bool,
+):
+    statement = inbox_statement(user_id)
+    if unread_only:
+        statement = statement.where(Receipt.read_at.is_(None))
+    if cursor:
+        try:
+            timestamp, identifier = json.loads(
+                base64.urlsafe_b64decode(cursor.encode()).decode()
+            )
+            timestamp = datetime.fromisoformat(timestamp)
+            if timestamp.tzinfo is None:
+                raise ValueError("Naive cursor")
+            statement = statement.where(
+                tuple_(Receipt.created_at, Receipt.id)
+                < tuple_(literal(timestamp), literal(uuid.UUID(identifier)))
+            )
+        except (ValueError, TypeError, UnicodeError, json.JSONDecodeError):
+            raise HTTPException(422, "Invalid notification cursor") from None
+    rows = list(
+        await db.scalars(
+            statement.order_by(Receipt.created_at.desc(), Receipt.id.desc()).limit(
+                limit + 1
+            )
+        )
+    )
+    more, rows = len(rows) > limit, rows[:limit]
+    next_cursor = (
+        base64.urlsafe_b64encode(
+            json.dumps([rows[-1].created_at.isoformat(), str(rows[-1].id)]).encode()
+        ).decode()
+        if more
+        else None
+    )
+    return [read(row) for row in rows], {
+        "next_cursor": next_cursor,
+        "has_more": more,
+        "limit": limit,
+    }
+
+
+async def unread_count(db: AsyncSession, user_id: uuid.UUID) -> int:
+    return (
+        await db.scalar(
+            select(func.count()).select_from(
+                inbox_statement(user_id).where(Receipt.read_at.is_(None)).subquery()
+            )
+        )
+        or 0
+    )

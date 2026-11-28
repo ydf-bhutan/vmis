@@ -1,0 +1,35 @@
+info:
+  name: List Countries
+  type: http
+  seq: 9
+  description: Load active countries for the Country dropdown in Create/Update User.
+
+http:
+  method: GET
+  url: "{{base_url}}/countries"
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  Lookup data means the allowed dropdown values used by Create/Update User. This
+  request loads countries. The related authenticated endpoints are:
+
+  - `GET /countries`
+  - `GET /lookups/organizations`
+  - `GET /dzongkhags`
+  - `GET /gewogs?dzongkhag_id=<uuid>`
+  - `GET /chiwogs?gewog_id=<uuid>`
+
+  Country, organization and geography adapters require `users.read`.
+  They read the same authoritative catalogs used by registration. `GET /organizations` remains the public paginated organization API.

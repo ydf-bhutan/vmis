@@ -1,0 +1,60 @@
+info:
+  name: Send In App Only
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{base_url}}/admin/notifications"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "type": "events.updated",
+        "category": "EVENT",
+        "title": "Event update",
+        "body": "A new update is available in VMIS.",
+        "recipient_ids": [
+          "{{notification_recipient_id}}"
+        ],
+        "channels": [
+          "IN_APP"
+        ],
+        "idempotency_key": "manual-in-app-001"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 201", () => bru.expect(res.getStatus()).to.equal(201));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+        if (body?.data?.message_id) bru.setVar("notification_message_id", body.data.message_id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+
+docs: |
+  # Send In App Only
+
+  `POST /api/v1/admin/notifications`. Success: 201.
+
+  Requires notifications.send. Creates in-app receipts without email jobs. Set a stable, unique logical-event idempotency key.
+
+  Use auth/Login and the inherited access_token. All own-inbox APIs require an
+  active account, and all queries derive the recipient from authentication.
+  Errors use {detail}: 401 invalid session; 403 insufficient admin permissions;
+  404 unavailable/foreign receipt; 409 idempotency content conflict; 422 invalid
+  cursor, fields, relative link or category; 429 excessive SSE streams.
+
+  Read README.md for channel semantics, batching, preferences, templates, delivery
+  guarantees, Celery/Redis deployment, retention, and full request/response fields.

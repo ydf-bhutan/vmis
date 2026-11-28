@@ -1,0 +1,29 @@
+info:
+  name: Reschedule
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{base_url}}/announcements/{{announcement_id}}/schedule"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: '{"scheduled_at":"2026-12-02T14:30:00+06:00"}'
+  auth: inherit
+
+runtime:
+  variables:
+    - name: announcement_id
+      value: 4236ed2c-29f2-49ad-a040-d2f93053e2e5
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: Same contract as Schedule. Row locking and status checks prevent stale or duplicate publication transitions.

@@ -1,0 +1,128 @@
+info:
+  name: Admin Login
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{base_url}}/auth/login"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+    - name: Origin
+      value: "{{api_origin}}"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{admin_email}}",
+        "password": "{{admin_password}}"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        bru.deleteVar("access_token");
+        const required = ["admin_email", "admin_password"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+        req.setBody({
+          email: bru.getVar("admin_email") ?? bru.getEnvVar("admin_email"),
+          password: bru.getVar("admin_password") ?? bru.getEnvVar("admin_password")
+        });
+    - type: after-response
+      code: |-
+        const token = res.getBody()?.data?.access_token;
+        if (res.getStatus() === 200 && typeof token === "string" && token.length > 0) {
+          bru.setVar("access_token", token);
+        } else {
+          bru.deleteVar("access_token");
+          throw new Error("Authentication failed; runtime access_token was cleared.");
+        }
+    - type: tests
+      code: |-
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Admin Login
+
+  `POST /api/v1/auth/login`
+
+  Sign in and capture the access JWT in the runtime access_token variable.
+
+  ## Authentication
+
+  No bearer token is sent. Login uses email/password; refresh and logout use Bruno's cookie jar. `Origin: {{api_origin}}` must match an allowed origin.
+
+  ## Workflow and example
+
+  Required variables: `admin_email`, `admin_password`.
+  Login supplies `access_token`; earlier creation/discovery requests supply UUIDs. See the Locations folder Docs for the run order.
+
+  ## Parameters
+
+  No path or query parameters.
+
+  ## JSON body
+
+  | Field | Required | Type, limits and default |
+  | --- | --- | --- |
+  | `email` | yes | email |
+  | `password` | yes | string; min length: `1`; max length: `128` |
+
+  Configured request body:
+
+  ```json
+  {
+    "email": "{{admin_email}}",
+    "password": "{{admin_password}}"
+  }
+  ```
+
+  ## Response
+
+  This example expects **HTTP 200**.
+  Illustrative response (UUIDs, record values, timestamps and totals vary).
+  `success` is true and `message` describes the authentication result.
+
+  ```json
+  {
+    "success": true,
+    "message": "Login successful",
+    "data": {
+      "access_token": "<access JWT>",
+      "token_type": "bearer",
+      "expires_in": 900
+    }
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 403 | Supplied Origin is not an allowed frontend/API origin. |
+  | 401 | Invalid login credentials or an inactive account. |
+  | 422 | Invalid email, missing credentials or password outside the allowed length. |
+
+  The access JWT is returned in JSON. `expires_in` is a duration in seconds determined by server configuration. The opaque `vmis_refresh` token is delivered only in an HttpOnly cookie scoped to `/api/v1/auth`; Bruno stores/rotates it in the cookie jar. Do not add it to a bearer header or request body.

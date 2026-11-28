@@ -1,0 +1,197 @@
+"""Provider configuration, optimistic updates and audited persistence."""
+
+import uuid
+from typing import cast
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.modules.assistant.credentials import decrypt_key, encrypt_key
+from app.modules.assistant.models import (
+    AssistantCredential,
+    AssistantProviderModel,
+    AssistantSettings,
+)
+from app.modules.assistant.providers import ProviderError, resolve_provider
+from app.modules.assistant.schemas import (
+    AssistantSettingsRead,
+    AssistantSettingsUpdate,
+    Provider,
+    ProviderSettingsRead,
+)
+from app.modules.onboarding.services.common import WorkflowActor, emit, mutation, now
+from app.shared import ApiResponse
+
+_providers: tuple[Provider, ...] = (
+    "openai",
+    "anthropic",
+    "gemini",
+    "ollama",
+    "openrouter",
+    "groq",
+    "compatible",
+)
+
+
+def _read(
+    row: AssistantSettings | None,
+    settings: Settings,
+    credential: AssistantCredential | None,
+    models: list[AssistantProviderModel] | None = None,
+    credentials: list[AssistantCredential] | None = None,
+) -> AssistantSettingsRead:
+    provider = cast(Provider, row.provider if row else "openai")
+    model = row.model if row else "gpt-4.1-mini"
+    configured = True
+    try:
+        saved_key = (
+            decrypt_key(settings, provider, credential.ciphertext)
+            if credential
+            else None
+        )
+        resolve_provider(settings, provider, model, saved_key)
+    except ProviderError:
+        configured = False
+    return AssistantSettingsRead(
+        version=row.version if row else 0,
+        provider=provider,
+        model=model,
+        enabled=row.enabled if row else False,
+        configured=configured,
+        api_key_configured=bool(
+            credential or getattr(settings, f"vimo_{provider}_api_key", None)
+        ),
+        api_key_saved=bool(credential),
+        updated_at=row.updated_at if row else None,
+        providers=[
+            ProviderSettingsRead(
+                provider=p,
+                model=next(
+                    (m.model for m in models or [] if m.provider == p),
+                    model if p == provider and row else None,
+                ),
+                api_key_saved=any(c.provider == p for c in credentials or []),
+                api_key_configured=any(c.provider == p for c in credentials or [])
+                or bool(getattr(settings, f"vimo_{p}_api_key", None)),
+            )
+            for p in _providers
+        ],
+    )
+
+
+async def read_settings(db: AsyncSession, settings: Settings):
+    row = await db.get(AssistantSettings, 1)
+    credential = await db.get(AssistantCredential, row.provider if row else "openai")
+    models = list((await db.scalars(select(AssistantProviderModel))).all())
+    credentials = list((await db.scalars(select(AssistantCredential))).all())
+    return ApiResponse(data=_read(row, settings, credential, models, credentials))
+
+
+async def update_settings(
+    data: AssistantSettingsUpdate,
+    actor: WorkflowActor,
+    db: AsyncSession,
+    settings: Settings,
+):
+    actor.require("assistant.settings.update")
+    async with mutation(db):
+        inserted = await db.scalar(
+            insert(AssistantSettings)
+            .values(
+                id=1,
+                version=1,
+                provider=data.provider,
+                model=data.model,
+                enabled=False,
+                updated_by_user_id=actor.user_id,
+            )
+            .on_conflict_do_nothing()
+            .returning(AssistantSettings.id)
+        )
+        row = await db.scalar(
+            select(AssistantSettings)
+            .where(AssistantSettings.id == 1)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if row is None or data.version != (0 if inserted else row.version):
+            raise HTTPException(409, "Settings changed; reload before saving")
+        target = data.edit_provider or data.provider
+        target_model = data.edit_model or data.model
+        credential = await db.get(AssistantCredential, target)
+        if data.api_key:
+            ciphertext = encrypt_key(settings, target, data.api_key.get_secret_value())
+            if credential:
+                credential.ciphertext = ciphertext
+            else:
+                credential = AssistantCredential(provider=target, ciphertext=ciphertext)
+                db.add(credential)
+        elif data.clear_api_key and credential:
+            await db.delete(credential)
+            credential = None
+        active_provider = target if data.activate else cast(Provider, row.provider)
+        active_model = target_model if data.activate else row.model
+        active_credential = (
+            credential
+            if active_provider == target
+            else await db.get(AssistantCredential, active_provider)
+        )
+        if data.enabled:
+            try:
+                saved_key = (
+                    decrypt_key(settings, active_provider, active_credential.ciphertext)
+                    if active_credential
+                    else None
+                )
+                resolve_provider(settings, active_provider, active_model, saved_key)
+            except ProviderError as exc:
+                raise HTTPException(422, str(exc)) from None
+        changed = (
+            ["provider", "model", "enabled"]
+            if inserted
+            else [
+                field
+                for field in ("provider", "model", "enabled")
+                if getattr(row, field)
+                != {
+                    "provider": active_provider,
+                    "model": active_model,
+                    "enabled": data.enabled,
+                }[field]
+            ]
+        )
+        if data.api_key or data.clear_api_key:
+            changed.append("api_key")
+        await db.execute(
+            insert(AssistantProviderModel)
+            .values(provider=target, model=target_model)
+            .on_conflict_do_update(
+                index_elements=[AssistantProviderModel.provider],
+                set_={"model": target_model},
+            )
+        )
+        if target != active_provider:
+            changed.append("provider_model")
+        row.provider, row.model, row.enabled = (
+            active_provider,
+            active_model,
+            data.enabled,
+        )
+        row.version = 1 if inserted else row.version + 1
+        row.updated_at, row.updated_by_user_id = now(), actor.user_id
+        await emit(
+            db,
+            actor,
+            "assistant_settings",
+            uuid.UUID(int=1),
+            "UPDATED",
+            data={"changed_fields": changed},
+        )
+        await db.flush()
+        models = list((await db.scalars(select(AssistantProviderModel))).all())
+        credentials = list((await db.scalars(select(AssistantCredential))).all())
+        result = _read(row, settings, active_credential, models, credentials)
+    return ApiResponse(data=result)

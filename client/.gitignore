@@ -10,9 +10,14 @@
 
 # testing
 /coverage
+/playwright-report/
+/test-results/
+/tests/e2e/.auth/
+/.vitest/
 
 # next.js
 /.next/
+/.tmp-coordinators-pdf/
 /out/
 
 # production

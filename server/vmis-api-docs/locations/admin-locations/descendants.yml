@@ -1,0 +1,113 @@
+info:
+  name: Descendants
+  type: http
+  seq: 11
+http:
+  method: GET
+  url: '{{base_url}}/admin/locations/{{root_location_id}}/descendants?max_depth=2'
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: bearer
+    token: '{{access_token}}'
+  params:
+    - name: max_depth
+      value: '2'
+      type: query
+      description: 'integer; minimum: `1`; maximum: `10`; default: `3`'
+    - name: include_inactive
+      value: 'false'
+      type: query
+      description: 'boolean; default: `false`'
+      disabled: true
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        const required = ["access_token", "root_location_id"];
+        for (const name of required) {
+          const value = bru.getVar(name) ?? bru.getEnvVar(name);
+          if (typeof value !== "string" || value.trim().length === 0) {
+            throw new Error("Missing " + name + ". Configure the Locations environment or run the preceding request first.");
+          }
+        }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("VMIS success envelope", function () {
+          expect(res.getBody().success).to.equal(true);
+          expect(res.getBody()).to.have.property("data");
+        });
+settings:
+  encodeUrl: true
+  timeout: 30000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  # Descendants
+
+  `GET /api/v1/admin/locations/{location_id}/descendants`
+
+  Read a flat list of descendants, excluding the selected root itself.
+
+  ## Authentication
+
+  Bearer access JWT; requires `locations.read`.
+  Admin reads additionally require `locations.read_inactive` when returning inactive records or using `include_inactive=true` / `is_active=false`.
+
+  ## Workflow and example
+
+  Required variables: `access_token`, `root_location_id`.
+  Login supplies `access_token`; earlier creation/discovery requests supply UUIDs. See the Locations folder Docs for the run order.
+
+  ## Parameters
+
+  | Name | In | Required | Type, limits and default |
+  | --- | --- | --- | --- |
+  | `location_id` | path | yes | uuid |
+  | `max_depth` | query | no | integer; minimum: `1`; maximum: `10`; default: `3` |
+  | `include_inactive` | query | no | boolean; default: `false` |
+
+  Query parameters used by this example are enabled in the Params tab; other optional filters are disabled. Enable a filter and supply its value to use it.
+
+  ## Response
+
+  This example expects **HTTP 200**.
+  Illustrative response (UUIDs, record values, timestamps and totals vary).
+  `success` is true; `message` is normally null for location endpoints; `data` has the documented response shape.
+
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": [
+      {
+        "id": "4f86be40-a4c0-4b86-b10e-339402fc7e74",
+        "country_id": "1ef4d2fa-0ff9-47d0-bbb8-dc3a253cd685",
+        "location_type_id": "026b2bcd-2416-4685-ac60-ed601694c7b1",
+        "parent_id": "2976f399-76e8-4e5a-a3f1-6ff1e1b70eff",
+        "name": "VMIS TEST CHILD",
+        "code": null,
+        "is_active": true
+      }
+    ]
+  }
+  ```
+
+  ## Errors and rules
+
+  | Status | Meaning |
+  | --- | --- |
+  | 401 | Missing, expired or invalid bearer token, or an inactive/missing user. |
+  | 403 | Required permission is missing; inactive reads additionally require locations.read_inactive. |
+  | 404 | A referenced record does not exist or is hidden by active-only access. |
+  | 422 | Invalid UUID, missing required input, unsupported JSON field or input outside the documented constraints. Validation detail is an array. |
+  | 409 | Duplicate data, invalid hierarchy/lifecycle, in-use configuration or traversal limit, as applicable. Business-error detail is a string. |
+
+  Country ownership is immutable. Parent and child must share a country and have increasing type levels. Once rules exist, every edge must be permitted. Active nodes require active ancestors, country and type. A type with an incoming rule cannot be a root.
+  Trees/descendants accept depth 1..10 (default 3), counting edges below the root, and at most 1,000 total nodes including roots. Overlarge results return 409; select a narrower root or depth. Maximum stored path is 64 nodes.
+  Countries, types and locations can be deleted only when completely unused, including inactive/historical references. Referenced records should be deactivated. Unused parent rules can also be removed.

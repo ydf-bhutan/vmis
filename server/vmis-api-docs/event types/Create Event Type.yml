@@ -1,0 +1,54 @@
+info:
+  name: Create Event Type
+  type: http
+  seq: 2
+  description: Requires event_types.create. See folder README for the complete contract.
+
+http:
+  method: POST
+  url: "{{base_url}}/event-types"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Community Service",
+        "description": "Community Service catalog description."
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("Expected HTTP 201", () => bru.expect(res.getStatus()).to.equal(201));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+        if (res.getStatus() === 201 && body?.data?.id) bru.setVar("event_type_id", body.data.id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Create Event Type
+
+  `POST /api/v1/event-types`. Permission: `event_types.create`. Success: `201`.
+
+  Creates an active record. name is required, trimmed and limited to 255 characters. description is optional/null, trimmed and limited to 10000 characters; blank becomes null. No code or status field is accepted.
+
+  Success uses `{ success: true, message, data }`; list also includes `meta`.
+  Record fields: `id`, `name`, `description`, `is_active`, `created_at`, `updated_at`.
+  Errors use `{ detail }`: 401 missing/expired authentication; 403 missing permission;
+  404 record not found; 409 duplicate trimmed/case-insensitive name or a referenced
+  record on deletion; 422 invalid UUID, body, pagination, filter or sort value.
+
+  Descriptions are plain text. The UI renders text safely, without HTML interpretation.
+  The server enforces permissions even if requests bypass the dashboard.

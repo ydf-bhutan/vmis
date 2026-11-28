@@ -1,0 +1,60 @@
+info:
+  name: Initiate Artwork Upload
+  type: http
+  seq: 9
+  description: Requires files.upload. Full contract is in the Badge Rules README.
+
+http:
+  method: POST
+  url: "{{base_url}}/files/uploads"
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Accept
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "filename": "badge.png",
+        "content_type": "image/png",
+        "size_bytes": 1024,
+        "purpose": "BADGE_ARTWORK"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 201", () => bru.expect(res.getStatus()).to.equal(201));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+        if (res.getStatus() === 201 && body?.data) {
+          bru.setVar("badge_artwork_file_id", body.data.file_id);
+          bru.setVar("badge_upload_session_id", body.data.upload_session_id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |
+  # Initiate Artwork Upload
+
+  `POST /api/v1/files/uploads`. Success: 201. Permission: `files.upload`.
+
+  Replace the illustrative size_bytes=1024 with the exact local file byte count and use a matching filename/MIME. PNG or restricted static SVG, maximum 10 MiB or the lower server upload cap. Optional SHA-256 is supported. This request captures file/session IDs; PUT your actual file to the returned signed URL with every required_header before completing. Larger files may use multipart; follow the Files multipart workflow instead of the Single Complete request.
+
+  Success uses `{success,message,data}`; List also returns `meta`.
+  Errors use `{detail}`: 401 missing/expired session; 403 insufficient permission;
+  404 unknown rule/file; 409 duplicate, in-use, expired or unavailable file;
+  413 excessive upload size; 422 invalid data or unsafe artwork; 503 unavailable storage.
+
+  This API configures recognition rules; automatic award processing and volunteer
+  award records are outside this management module. No awards or certificates are
+  issued by saving or activating a rule. See README for the exact fields, compatible
+  measurements, SVG restrictions, date semantics, upload steps and ERD decisions.

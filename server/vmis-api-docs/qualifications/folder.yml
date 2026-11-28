@@ -1,0 +1,9 @@
+info:
+  name: Qualifications
+  type: folder
+  seq: 99
+docs: |
+  Qualifications use /api/v1/admin/qualifications.
+  The Delete example requires qualifications.delete and an explicitly chosen unused qualification_id.
+  Set base_url (including /api/v1) and admin_token using the normal authenticated admin setup.
+  Referenced qualifications cannot be deleted. See server/docs/catalog-deletion.md for permissions and error contracts.

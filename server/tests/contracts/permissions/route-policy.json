@@ -1,0 +1,5330 @@
+[
+  {
+    "method": "GET",
+    "path": "/",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.main.root",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/achievement-categories",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.categories",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/achievement-categories",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.create_category",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/achievement-categories/{identifier}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.category",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/achievement-categories/{identifier}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.update_category",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/administrative-area-coordinator-assignments/{assignment_id}/deactivate",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.deactivate_area",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/administrative-areas/{area_id}/coordinators",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.area_coordinators",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/administrative-areas/{area_id}/coordinators/{user_id}/assign",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.manual_area",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/assistant-settings",
+    "authenticated": true,
+    "all": [
+      "assistant.settings.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.read_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/assistant-settings",
+    "authenticated": true,
+    "all": [
+      "assistant.settings.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.update_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/audit-logs",
+    "authenticated": true,
+    "all": [
+      "audit_logs.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.audit.list_logs",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/audit-logs/{identifier}",
+    "authenticated": true,
+    "all": [
+      "audit_logs.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.audit.get_log",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/coordinator-applications",
+    "authenticated": true,
+    "all": [
+      "coordinators.applications.read_all"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.admin_list",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/coordinator-applications/{application_id}",
+    "authenticated": true,
+    "all": [
+      "coordinators.applications.read_all"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.admin_detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/coordinator-applications/{application_id}/approve",
+    "authenticated": true,
+    "all": [
+      "coordinators.applications.approve"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.approve",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/coordinator-applications/{application_id}/reject",
+    "authenticated": true,
+    "all": [
+      "coordinators.applications.reject"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.reject",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/coordinator-applications/{application_id}/request-revision",
+    "authenticated": true,
+    "all": [
+      "coordinators.applications.request_revision"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.revise",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/coordinators",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.list_coordinators",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/coordinators/{user_id}",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.coordinator",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/coordinators/{user_id}/avatar-url",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.coordinator_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/coordinators/{user_id}/event-experience",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.coordinator_event_experience",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/coordinators/{user_id}/portfolio",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.coordinator_portfolio",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/emails",
+    "authenticated": true,
+    "all": [
+      "emails.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.emails.routers.jobs",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/emails/stats",
+    "authenticated": true,
+    "all": [
+      "emails.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.emails.routers.stats",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/emails/{job_id}/cancel",
+    "authenticated": true,
+    "all": [
+      "emails.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.emails.routers.cancel",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/emails/{job_id}/retry",
+    "authenticated": true,
+    "all": [
+      "emails.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.emails.routers.retry",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/analytics",
+    "authenticated": true,
+    "all": [
+      "feedback.view"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.get_feedback_analytics",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/export",
+    "authenticated": true,
+    "all": [
+      "feedback.export"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.export_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/qualitative",
+    "authenticated": true,
+    "all": [
+      "feedback.view"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.list_qualitative_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/settings",
+    "authenticated": true,
+    "all": [
+      "feedback.settings.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.get_feedback_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/feedback/settings",
+    "authenticated": true,
+    "all": [
+      "feedback.settings.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.update_feedback_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/feedback/settings/publish",
+    "authenticated": true,
+    "all": [
+      "feedback.settings.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.publish_feedback_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/submissions",
+    "authenticated": true,
+    "all": [
+      "feedback.view"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.list_feedback_submissions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/feedback/submissions/{submission_id}",
+    "authenticated": true,
+    "all": [
+      "feedback.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.delete_feedback_submission",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/feedback/submissions/{submission_id}",
+    "authenticated": true,
+    "all": [
+      "feedback.view"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.get_feedback_submission",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/locations",
+    "authenticated": true,
+    "all": [
+      "locations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.list_locations",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations",
+    "authenticated": true,
+    "all": [
+      "locations.areas.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.create_location",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/locations/countries",
+    "authenticated": true,
+    "all": [
+      "locations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.list_countries",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations/countries",
+    "authenticated": true,
+    "all": [
+      "locations.countries.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.create_country",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/locations/countries/{country_id}",
+    "authenticated": true,
+    "all": [
+      "locations.countries.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.delete_country",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/locations/countries/{country_id}",
+    "authenticated": true,
+    "all": [
+      "locations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.get_country",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/locations/countries/{country_id}",
+    "authenticated": true,
+    "all": [
+      "locations.countries.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.update_country",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations/countries/{country_id}/activate",
+    "authenticated": true,
+    "all": [
+      "locations.countries.activate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.activate_country",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations/countries/{country_id}/deactivate",
+    "authenticated": true,
+    "all": [
+      "locations.countries.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.deactivate_country",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/locations/parent-rules",
+    "authenticated": true,
+    "all": [
+      "locations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.list_rules",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations/parent-rules",
+    "authenticated": true,
+    "all": [
+      "locations.parent_rules.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.create_rule",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/locations/parent-rules/{parent_type_id}/{child_type_id}",
+    "authenticated": true,
+    "all": [
+      "locations.parent_rules.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.remove_rule",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/locations/tree",
+    "authenticated": true,
+    "all": [
+      "locations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.tree",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/locations/types",
+    "authenticated": true,
+    "all": [
+      "locations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.list_types",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations/types",
+    "authenticated": true,
+    "all": [
+      "locations.types.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.create_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/locations/types/{type_id}",
+    "authenticated": true,
+    "all": [
+      "locations.types.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.delete_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/locations/types/{type_id}",
+    "authenticated": true,
+    "all": [
+      "locations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.get_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/locations/types/{type_id}",
+    "authenticated": true,
+    "all": [
+      "locations.types.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.update_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations/types/{type_id}/activate",
+    "authenticated": true,
+    "all": [
+      "locations.types.activate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.activate_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations/types/{type_id}/deactivate",
+    "authenticated": true,
+    "all": [
+      "locations.types.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.deactivate_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/locations/{location_id}",
+    "authenticated": true,
+    "all": [
+      "locations.areas.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.delete_location",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/locations/{location_id}",
+    "authenticated": true,
+    "all": [
+      "locations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.get_location",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/locations/{location_id}",
+    "authenticated": true,
+    "all": [
+      "locations.areas.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.update_location",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations/{location_id}/activate",
+    "authenticated": true,
+    "all": [
+      "locations.areas.activate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.activate",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/locations/{location_id}/children",
+    "authenticated": true,
+    "all": [
+      "locations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.children",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations/{location_id}/deactivate",
+    "authenticated": true,
+    "all": [
+      "locations.areas.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.deactivate",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/locations/{location_id}/descendants",
+    "authenticated": true,
+    "all": [
+      "locations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.descendants",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/locations/{location_id}/move",
+    "authenticated": true,
+    "all": [
+      "locations.areas.move"
+    ],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.admin.move",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/notifications",
+    "authenticated": true,
+    "all": [
+      "notifications.send"
+    ],
+    "any": [],
+    "endpoint": "app.modules.notifications.routers.send_notification",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/notifications/stats",
+    "authenticated": true,
+    "all": [
+      "notifications.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.notifications.routers.stats",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/onboarding-settings",
+    "authenticated": true,
+    "all": [
+      "onboarding.settings.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.review_policy.read",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/onboarding-settings",
+    "authenticated": true,
+    "all": [
+      "onboarding.settings.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.review_policy.update",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organization-coordinator-assignments/{assignment_id}/deactivate",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.deactivate_organization",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/organization-registration-requests",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.requests.read_all",
+        "organizations.requests.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.requests.admin_requests",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/organization-registration-requests/{request_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.requests.read_all",
+        "organizations.requests.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.requests.admin_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organization-registration-requests/{request_id}/approve",
+    "authenticated": true,
+    "all": [
+      "organizations.requests.approve"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.requests.approve",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organization-registration-requests/{request_id}/reject",
+    "authenticated": true,
+    "all": [
+      "organizations.requests.reject"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.requests.reject",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organization-registration-requests/{request_id}/request-revision",
+    "authenticated": true,
+    "all": [
+      "organizations.requests.request_revision"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.requests.revise",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/organization-types",
+    "authenticated": true,
+    "all": [
+      "organizations.types.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.admin.types",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organization-types",
+    "authenticated": true,
+    "all": [
+      "organizations.types.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.admin.create_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/organization-types/{type_id}",
+    "authenticated": true,
+    "all": [
+      "organizations.types.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.admin.delete_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/organization-types/{type_id}",
+    "authenticated": true,
+    "all": [
+      "organizations.types.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.admin.update_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organization-types/{type_id}/activate",
+    "authenticated": true,
+    "all": [
+      "organizations.types.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.admin.activate_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organization-types/{type_id}/deactivate",
+    "authenticated": true,
+    "all": [
+      "organizations.types.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.admin.deactivate_type",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/organizations",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.read",
+        "organizations.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.admin.organizations",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organizations",
+    "authenticated": true,
+    "all": [
+      "organizations.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.admin.create",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/organizations/options",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.read",
+        "organizations.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.admin.managed_organization_options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/organizations/{organization_id}",
+    "authenticated": true,
+    "all": [
+      "organizations.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.admin.delete",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/organizations/{organization_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.read",
+        "organizations.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.admin.get",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/organizations/{organization_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.update",
+        "organizations.update_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.admin.update",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organizations/{organization_id}/activate",
+    "authenticated": true,
+    "all": [
+      "organizations.activate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.admin.activate",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/organizations/{organization_id}/coordinators",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.organization_coordinators",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organizations/{organization_id}/coordinators/{user_id}/assign",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.manual_organization",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/organizations/{organization_id}/suspend",
+    "authenticated": true,
+    "all": [
+      "organizations.suspend"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.admin.suspend",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/portfolio-review-settings",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.read_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/portfolio-review-settings",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.update_settings",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/public-coordinators",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.admin_list",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/public-coordinators/{user_id}",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.admin_detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/public-coordinators/{user_id}",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.admin_save",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/public-coordinators/{user_id}/portraits/{revision_id}",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.admin_portrait",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/public-coordinators/{user_id}/review",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.review",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/public-coordinators/{user_id}/{action}",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.admin_action",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/qualifications",
+    "authenticated": true,
+    "all": [
+      "qualifications.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.qualifications.routers.qualifications.listing",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/qualifications",
+    "authenticated": true,
+    "all": [
+      "qualifications.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.qualifications.routers.qualifications.create",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/qualifications/{identifier}",
+    "authenticated": true,
+    "all": [
+      "qualifications.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.qualifications.routers.qualifications.delete",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/qualifications/{identifier}",
+    "authenticated": true,
+    "all": [
+      "qualifications.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.qualifications.routers.qualifications.get_one",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/qualifications/{identifier}",
+    "authenticated": true,
+    "all": [
+      "qualifications.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.qualifications.routers.qualifications.update",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/admin/qualifications/{identifier}/status",
+    "authenticated": true,
+    "all": [
+      "qualifications.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.qualifications.routers.qualifications.status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/reports/consolidated",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.create_consolidated",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/consolidated/preview",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.preview_consolidated",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/reports/consolidated/{report_id}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.remove_consolidated",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/consolidated/{report_id}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.get_consolidated",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/reports/consolidated/{report_id}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.update_consolidated",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/reports/consolidated/{report_id}/transition",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.transition_consolidated",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/export/{kind}.csv",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.export_report_rows",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/export/{kind}.docx",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.export_report_docx",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/export/{kind}.xlsx",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.export_report_workbook",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/overview",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.get_overview",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/system",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.list_system_report_records",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/reports/system",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.create_system_report_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/reports/system/{report_id}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.remove_system_report_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/system/{report_id}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.read_system_report_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/reports/system/{report_id}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.update_system_report_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/system/{report_id}/export.docx",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.export_system_report_docx",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/system/{report_id}/export.xlsx",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.export_system_report_workbook",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/{kind}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.list_report_rows",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/reports/{report_id}/transition",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.change_report_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/testimonials",
+    "authenticated": true,
+    "all": [
+      "testimonials.read_all"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.list_admin_testimonials",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/testimonials/{testimonial_id}",
+    "authenticated": true,
+    "all": [
+      "testimonials.read_all"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.get_admin_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/testimonials/{testimonial_id}/publish",
+    "authenticated": true,
+    "all": [
+      "testimonials.publish"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.publish_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/testimonials/{testimonial_id}/reject",
+    "authenticated": true,
+    "all": [
+      "testimonials.reject"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.reject_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/testimonials/{testimonial_id}/unpublish",
+    "authenticated": true,
+    "all": [
+      "testimonials.unpublish"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.unpublish_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteer-consents",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.list_consents",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteer-consents/{consent_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteer-consents/{consent_id}/avatar-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.review_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteer-consents/{consent_id}/document-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/volunteer-consents/{consent_id}/reject",
+    "authenticated": true,
+    "all": [
+      "volunteers.consents.reject"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.review.reject",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/volunteer-consents/{consent_id}/request-revision",
+    "authenticated": true,
+    "all": [
+      "volunteers.consents.request_revision"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.review.revise",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/volunteer-consents/{consent_id}/verify",
+    "authenticated": true,
+    "all": [
+      "volunteers.consents.verify"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.review.verify",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteers",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.directory",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteers/{user_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteers/{user_id}/avatar-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.volunteer_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteers/{user_id}/event-experience",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.volunteer_event_experience",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/volunteers/{user_id}/portfolio",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.volunteer_portfolio",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/{kind}-coordinator-assignments/{assignment_id}/replace",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.replace_assignment",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.list_announcements",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements",
+    "authenticated": true,
+    "all": [
+      "announcements.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.create_announcement",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements/options",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "announcements.create",
+        "announcements.read",
+        "announcements.update"
+      ]
+    ],
+    "endpoint": "app.modules.announcements.routers.announcements.options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/announcements/{announcement_id}",
+    "authenticated": true,
+    "all": [
+      "announcements.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.delete_announcement",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements/{announcement_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.get_announcement",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/announcements/{announcement_id}",
+    "authenticated": true,
+    "all": [
+      "announcements.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.update_announcement",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/{announcement_id}/archive",
+    "authenticated": true,
+    "all": [
+      "announcements.archive"
+    ],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.archive_announcement",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/{announcement_id}/attachments",
+    "authenticated": true,
+    "all": [
+      "announcements.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.add_attachment",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/announcements/{announcement_id}/attachments/{attachment_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.download_attachment",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/{announcement_id}/cancel-schedule",
+    "authenticated": true,
+    "all": [
+      "announcements.publish"
+    ],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.cancel_schedule",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/{announcement_id}/publish",
+    "authenticated": true,
+    "all": [
+      "announcements.publish"
+    ],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.publish_announcement",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/announcements/{announcement_id}/schedule",
+    "authenticated": true,
+    "all": [
+      "announcements.publish"
+    ],
+    "any": [],
+    "endpoint": "app.modules.announcements.routers.announcements.schedule_announcement",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/assistant/chat/stream",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.chat",
+    "policy": "bearer-stream"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/assistant/conversations",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.list_conversations",
+    "policy": "owner-scoped"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/assistant/conversations/{conversation_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.delete_conversation",
+    "policy": "owner-scoped"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/assistant/conversations/{conversation_id}/turns",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.read_turns",
+    "policy": "owner-scoped"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/assistant/name-proposals/{proposal_id}/approve",
+    "authenticated": true,
+    "all": [
+      "roles.assign",
+      "users.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.approve_name_proposal",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/assistant/name-proposals/{proposal_id}/reject",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.reject_name_proposal",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/change-password",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.change_password_endpoint",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/email-verification/confirm",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.confirm_email",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/email-verification/request",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.request_email",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/email-verification/resume",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.resume_verification",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/auth/email-verification/session",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.cancel_verification",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/email-verification/session",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.verification_session",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/login",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.login_endpoint",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/logout",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.logout_endpoint",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/me",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.me_endpoint",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/refresh",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.refresh_endpoint",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/register",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.basic_account",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/set-password",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.set_password_endpoint",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/badge-rules",
+    "authenticated": true,
+    "all": [
+      "badge_rules.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.badge_rules.routers.badge_rules.list_catalog",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/badge-rules",
+    "authenticated": true,
+    "all": [
+      "badge_rules.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.badge_rules.routers.badge_rules.create_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/badge-rules/options",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "badge_rules.create",
+        "badge_rules.read",
+        "badge_rules.update"
+      ]
+    ],
+    "endpoint": "app.modules.badge_rules.routers.badge_rules.options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/badge-rules/{rule_id}",
+    "authenticated": true,
+    "all": [
+      "badge_rules.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.badge_rules.routers.badge_rules.delete_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/badge-rules/{rule_id}",
+    "authenticated": true,
+    "all": [
+      "badge_rules.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.badge_rules.routers.badge_rules.get_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/badge-rules/{rule_id}",
+    "authenticated": true,
+    "all": [
+      "badge_rules.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.badge_rules.routers.badge_rules.update_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/badge-rules/{rule_id}/artwork-url",
+    "authenticated": true,
+    "all": [
+      "badge_rules.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.badge_rules.routers.badge_rules.get_artwork",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/badge-rules/{rule_id}/status",
+    "authenticated": true,
+    "all": [
+      "badge_rules.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.badge_rules.routers.badge_rules.change_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/chiwogs",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.lookups.chiwogs",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/coordinator-applications",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.submit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator-applications/{application_id}/supporting-document-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.document",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/organization-memberships",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.read_scoped"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.scoped",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/organization-memberships/pending",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.read_scoped"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.scoped",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/organization-memberships/{membership_id}",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.read_scoped"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.review_detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/coordinator/organization-memberships/{membership_id}/approve",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.approve",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/organization-memberships/{membership_id}/avatar-url",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.read_scoped"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.review_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/coordinator/organization-memberships/{membership_id}/reject",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.reject",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/coordinator/organization-memberships/{membership_id}/remove",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.remove_member",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/coordinator/organization-memberships/{membership_id}/request-revision",
+    "authenticated": true,
+    "all": [
+      "organizations.memberships.review"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.request_revision",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteer-consents",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.list_consents",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteer-consents/{consent_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteer-consents/{consent_id}/avatar-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.review_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteer-consents/{consent_id}/document-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.consents.read_all",
+        "volunteers.consents.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.review.document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/coordinator/volunteer-consents/{consent_id}/reject",
+    "authenticated": true,
+    "all": [
+      "volunteers.consents.reject"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.review.reject",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/coordinator/volunteer-consents/{consent_id}/request-revision",
+    "authenticated": true,
+    "all": [
+      "volunteers.consents.request_revision"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.review.revise",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/coordinator/volunteer-consents/{consent_id}/verify",
+    "authenticated": true,
+    "all": [
+      "volunteers.consents.verify"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.review.verify",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteers",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.directory",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteers/{user_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteers/{user_id}/avatar-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteers.routers.directory.volunteer_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/coordinator/volunteers/{user_id}/portfolio",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.volunteer_portfolio",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/countries",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.lookups.countries",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/dzongkhags",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.lookups.dzongkhags",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/event-types",
+    "authenticated": true,
+    "all": [
+      "event_types.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.event_types.routers.event_types.list_catalog",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/event-types",
+    "authenticated": true,
+    "all": [
+      "event_types.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.event_types.routers.event_types.create_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/event-types/{event_type_id}",
+    "authenticated": true,
+    "all": [
+      "event_types.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.event_types.routers.event_types.delete_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/event-types/{event_type_id}",
+    "authenticated": true,
+    "all": [
+      "event_types.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.event_types.routers.event_types.get_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/event-types/{event_type_id}",
+    "authenticated": true,
+    "all": [
+      "event_types.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.event_types.routers.event_types.update_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/event-types/{event_type_id}/status",
+    "authenticated": true,
+    "all": [
+      "event_types.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.event_types.routers.event_types.update_catalog_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.list_events",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events",
+    "authenticated": true,
+    "all": [
+      "events.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.create_event_draft",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/attendance/scan",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.scan_event_attendance",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/calendar",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.event_calendar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificate-templates",
+    "authenticated": true,
+    "all": [
+      "certificate_templates.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.list_certificate_templates",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificate-templates",
+    "authenticated": true,
+    "all": [
+      "certificate_templates.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.create_certificate_template_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificate-templates/active/preview/pdf",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "certificate_templates.read",
+        "events.create",
+        "events.update"
+      ]
+    ],
+    "endpoint": "app.modules.events.routers.events.preview_active_certificate_template",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/certificate-templates/{template_id}",
+    "authenticated": true,
+    "all": [
+      "certificate_templates.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.delete_certificate_template_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificate-templates/{template_id}/activate",
+    "authenticated": true,
+    "all": [
+      "certificate_templates.activate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.activate_certificate_template_version",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificate-templates/{template_id}/assets/{file_id}",
+    "authenticated": true,
+    "all": [
+      "certificate_templates.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_certificate_template_asset",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificate-templates/{template_id}/preview/pdf",
+    "authenticated": true,
+    "all": [
+      "certificate_templates.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.preview_docx_certificate_template",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificates/{certificate_id}/revoke",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.revoke_issued_certificate",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/certificates/{certificate_id}/verify",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.verify_public_certificate",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/certificates/{certificate_id}/verify-cid",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.verify_certificate_cid",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/my-feedback",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.my_event_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/my-participation",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.my_event_participation",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/my-participation/summary",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.my_event_participation_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/opportunities",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.volunteer_event_opportunities",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/options",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "events.create",
+        "events.read",
+        "events.update"
+      ]
+    ],
+    "endpoint": "app.modules.events.routers.events.options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/reports",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.list_submitted_event_reports",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/saved",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.saved_volunteer_events",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/submission-policy",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "events.create",
+        "events.publish",
+        "events.update"
+      ]
+    ],
+    "endpoint": "app.modules.events.routers.events.event_submission_policy",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/summary",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.event_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}",
+    "authenticated": true,
+    "all": [
+      "events.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.delete_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/events/{event_id}",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.update_event_draft",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/archive",
+    "authenticated": true,
+    "all": [
+      "events.archive"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.archive_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/attachments/{file_id}/download-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event_attachment_download_url",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/attendance-qr",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event_attendance_qrs",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/attendance/status",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.my_event_attendance_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/cancel",
+    "authenticated": true,
+    "all": [
+      "events.cancel"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.cancel_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/certificate/me",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.my_event_certificate",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/certificate/me/pdf",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.download_my_event_certificate",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/certificates/issue",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.issue_event_certificates",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/change-request",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event_change_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/change-request/review",
+    "authenticated": true,
+    "all": [
+      "events.approve"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.review_event_change_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/coordinator-contributions",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "events.coordinators",
+        "events.update",
+        "hours.verify"
+      ]
+    ],
+    "endpoint": "app.modules.service_hours.routers.event_contributions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/coordinator-contributions",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.assign_event_contributor",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/events/{event_id}/coordinator-contributions/{user_id}",
+    "authenticated": true,
+    "all": [
+      "hours.verify"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.review_coordinator_contribution",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/coordinator-options",
+    "authenticated": true,
+    "all": [
+      "events.coordinators"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.coordinator_options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}/feedback",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.delete_event_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/feedback",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.event_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/events/{event_id}/feedback-questions",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.update_event_feedback_questions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/feedback/answers",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.event_feedback_answers",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/feedback/export",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.export_event_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/events/{event_id}/feedback/me",
+    "authenticated": true,
+    "all": [
+      "registrations.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.submit_my_event_feedback",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/feedback/summary",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.event_feedback_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}/feedback/{feedback_id}",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.delete_event_feedback_response",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/participants",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.event_participants",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/participants/attendance-summary",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.event_session_attendance_summary",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/participants/attendance/import",
+    "authenticated": true,
+    "all": [
+      "checkins.record"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.import_participant_attendance",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/events/{event_id}/participants/bulk-attendance",
+    "authenticated": true,
+    "all": [
+      "checkins.record"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.bulk_update_participant_attendance",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/participants/export",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.export_event_participants",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/participants/{registration_id}",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event_participant",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/events/{event_id}/participants/{registration_id}/attendance",
+    "authenticated": true,
+    "all": [
+      "checkins.record"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.update_participant_attendance",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/participants/{registration_id}/service-hours",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.get_participant_service_hours",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/events/{event_id}/participants/{registration_id}/service-hours",
+    "authenticated": true,
+    "all": [
+      "hours.verify"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.review_participant_service_hours",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/publish",
+    "authenticated": true,
+    "all": [
+      "events.publish"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.publish_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/registrations",
+    "authenticated": true,
+    "all": [
+      "registrations.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.register_for_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}/registrations/me",
+    "authenticated": true,
+    "all": [
+      "registrations.cancel"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.cancel_my_event_registration",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}/report",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.delete_event_report_draft",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/report",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event_report",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/events/{event_id}/report",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.save_event_report",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/report/attachments/{file_id}/download-url",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_event_report_attachment_download_url",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/report/export",
+    "authenticated": true,
+    "all": [
+      "events.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.export_event_report",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/review",
+    "authenticated": true,
+    "all": [
+      "events.approve"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.review_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}/saved",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.unsave_volunteer_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/saved",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.save_volunteer_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/events/{event_id}/service-hours",
+    "authenticated": true,
+    "all": [
+      "events.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.update_event_service_hours",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/sessions/{session_id}/attendance-attachments",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.list_session_attendance_attachments",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/sessions/{session_id}/attendance-attachments",
+    "authenticated": true,
+    "all": [
+      "checkins.record"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.attach_session_attendance_file",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/events/{event_id}/sessions/{session_id}/attendance-attachments/{file_id}",
+    "authenticated": true,
+    "all": [
+      "checkins.record"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.remove_session_attendance_file",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/sessions/{session_id}/attendance-attachments/{file_id}/download-url",
+    "authenticated": true,
+    "all": [
+      "registrations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.get_session_attendance_file_download_url",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/unpublish",
+    "authenticated": true,
+    "all": [
+      "events.publish"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.unpublish_event",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/volunteer-view",
+    "authenticated": true,
+    "all": [
+      "activities.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.volunteer_event_detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/feedback/form",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.get_feedback_form",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/feedback/submissions",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.submit_feedback",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/feedback/submissions/me",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.list_my_feedback_submissions",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/feedback/submissions/me/{submission_id}",
+    "authenticated": true,
+    "all": [
+      "feedback.delete_own"
+    ],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.delete_my_feedback_submission",
+    "policy": "permission-and-owner-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/feedback/submissions/me/{submission_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.feedback.routers.get_my_feedback_submission",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/files",
+    "authenticated": true,
+    "all": [
+      "files.view_own"
+    ],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.list_my_files",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/multipart/initiate",
+    "authenticated": true,
+    "all": [
+      "files.upload"
+    ],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.initiate_multipart",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/multipart/{upload_session_id}/abort",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.abort_multipart",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/multipart/{upload_session_id}/complete",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.complete_multipart",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/multipart/{upload_session_id}/parts/{part_number}/presign",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.presign_part",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/files/storage/health",
+    "authenticated": true,
+    "all": [
+      "files.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.storage_health",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/uploads",
+    "authenticated": true,
+    "all": [
+      "files.upload"
+    ],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.create_upload",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/uploads/{upload_session_id}/complete",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.complete_upload",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/files/{file_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.soft_delete",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/files/{file_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.get_file",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/{file_id}/download-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.download_url",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/{file_id}/purge",
+    "authenticated": true,
+    "all": [
+      "files.manage"
+    ],
+    "any": [],
+    "endpoint": "app.modules.files.routers.files.purge_file",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/focus-areas",
+    "authenticated": true,
+    "all": [
+      "focus_areas.read"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.list_catalog",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/focus-areas",
+    "authenticated": true,
+    "all": [
+      "focus_areas.create"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.create_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/focus-areas/{record_id}",
+    "authenticated": true,
+    "all": [
+      "focus_areas.delete"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.delete_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/focus-areas/{record_id}",
+    "authenticated": true,
+    "all": [
+      "focus_areas.read"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.get_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/focus-areas/{record_id}",
+    "authenticated": true,
+    "all": [
+      "focus_areas.update"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.update_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/focus-areas/{record_id}/status",
+    "authenticated": true,
+    "all": [
+      "focus_areas.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.update_catalog_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gewogs",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.lookups.gewogs",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gnh-pillars",
+    "authenticated": true,
+    "all": [
+      "gnh_pillars.read"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.list_catalog",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/gnh-pillars",
+    "authenticated": true,
+    "all": [
+      "gnh_pillars.create"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.create_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/gnh-pillars/{record_id}",
+    "authenticated": true,
+    "all": [
+      "gnh_pillars.delete"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.delete_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/gnh-pillars/{record_id}",
+    "authenticated": true,
+    "all": [
+      "gnh_pillars.read"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.get_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/gnh-pillars/{record_id}",
+    "authenticated": true,
+    "all": [
+      "gnh_pillars.update"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.update_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/gnh-pillars/{record_id}/status",
+    "authenticated": true,
+    "all": [
+      "gnh_pillars.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.update_catalog_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/areas",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.areas",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/countries",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.list_countries",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/countries/{country_id}",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.get_country",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/countries/{country_id}/hierarchy",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.hierarchy",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/countries/{country_id}/types",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.country_types",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/network",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.network_overview",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/network/{dzongkhag_id}",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.network_dzongkhag",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/roots",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.roots",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/search",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.search",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/{location_id}/children",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.children",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/locations/{location_id}/path",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.locations.routers.public.path",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/lookups/organizations",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.lookups.organizations",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/lookups/roles",
+    "authenticated": true,
+    "all": [
+      "roles.assign"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.lookups.assignable_roles",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/lookups/users",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.lookups.user_options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/account",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.users.routers.account.account_settings",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/me/account",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.users.routers.account.edit_account",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/account/delete",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.users.routers.account.delete_account",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/account/username-availability",
+    "authenticated": true,
+    "all": [
+      "profile.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.account.username_availability",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/me/avatar",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.users.routers.account.remove_avatar",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/avatar",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.users.routers.account.get_avatar",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/me/avatar",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.users.routers.account.set_avatar",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/coordinator-application-drafts",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.drafts.own",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/me/coordinator-application-drafts/{draft_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.drafts.discard",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/coordinator-application-drafts/{draft_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.drafts.save",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/coordinator-application-drafts/{kind}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.drafts.start",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/coordinator-applications",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.own",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/coordinator-applications/{application_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.detail",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/me/coordinator-applications/{application_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.edit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/coordinator-applications/{application_id}/cancel",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.cancel",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/coordinator-applications/{application_id}/resubmit",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.resubmit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/coordinator-areas",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.own_coordinator_areas",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/notification-preferences",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.notifications.routers.preferences",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/notification-preferences/{category}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.notifications.routers.preference",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/notifications",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.notifications.routers.inbox",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/notifications/read-all",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.notifications.routers.read_all",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/notifications/stream",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.notifications.routers.stream",
+    "policy": "bearer-stream"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/notifications/unread-count",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.notifications.routers.count",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/me/notifications/{identifier}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.notifications.routers.dismiss",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/me/notifications/{identifier}/read",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.notifications.routers.read_one",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/onboarding-status",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.status",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/organization-memberships",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.own",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/organization-memberships",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.submit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/organization-memberships/{membership_id}",
+    "authenticated": true,
+    "all": [
+      "profile.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.own_detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/organization-memberships/{membership_id}/leave",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.leave",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/organization-memberships/{membership_id}/make-primary",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.primary",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/organization-memberships/{membership_id}/resubmit",
+    "authenticated": true,
+    "all": [
+      "profile.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.resubmit",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/organization-registration-requests",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.requests.my_requests",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/organization-registration-requests/{request_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.requests.my_request",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/me/organization-registration-requests/{request_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.requests.edit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/organization-registration-requests/{request_id}/cancel",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.requests.cancel",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/organization-registration-requests/{request_id}/resubmit",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.requests.resubmit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/organizations",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.memberships.own_organizations",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/portfolio",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.own_portfolio",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/portfolio",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.complete",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/portfolio-records",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.own_records",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/portfolio-records",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.submit",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/portfolio-records/options/categories",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.category_options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/portfolio-records/options/skills",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.skill_options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/portfolio-records/policy",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.own_policy",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/portfolio-records/{identifier}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.own_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/portfolio-records/{identifier}/document-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.own_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/portfolio-records/{identifier}/resubmit",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.resubmit",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/portfolio-records/{identifier}/withdraw",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.withdraw",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/me/portfolio/draft",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.discard_draft",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/portfolio/draft",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.read_draft",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/portfolio/draft",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.save_draft",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/portfolio/draft/finish",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.finish_draft",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/portfolio/organization",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.organization",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/me/portfolio/participation",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.participation",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/me/portfolio/personal",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolios.routers.personal",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/profile",
+    "authenticated": true,
+    "all": [
+      "profile.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.personal",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/me/profile",
+    "authenticated": true,
+    "all": [
+      "profile.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.update_personal",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/public-coordinator-eligibility",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.eligibility",
+    "policy": "authenticated-self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/public-coordinator-profile",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.own",
+    "policy": "authenticated-self"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/public-coordinator-profile",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.own_save",
+    "policy": "authenticated-self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/public-coordinator-profile/portraits/{revision_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.own_portrait",
+    "policy": "authenticated-self"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/public-coordinator-profile/{action}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.own_action",
+    "policy": "authenticated-self"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/service-hours",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.my_service_hours",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/service-hours/awards/{award_id}/celebration",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.acknowledge_my_badge_celebration",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/service-hours/contributions",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.my_contributions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/service-hours/contributions/{event_id}",
+    "authenticated": true,
+    "all": [
+      "hours.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.submit_my_contribution",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/volunteer-consent",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.consent",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/me/volunteer-consent",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.edit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/volunteer-consent",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.submit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/volunteer-consent/document-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.document",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/volunteer-consent/resubmit",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.resubmit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/volunteer-eligibility",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.eligible",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/volunteer-profile",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.volunteer",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/me/volunteer-profile",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.update_volunteer",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/volunteer-registration",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.volunteers.routers.own.register_volunteer_account",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/occupations",
+    "authenticated": true,
+    "all": [
+      "occupations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.occupations.routers.occupations.list_catalog",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/occupations",
+    "authenticated": true,
+    "all": [
+      "occupations.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.occupations.routers.occupations.create_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/occupations/{occupation_id}",
+    "authenticated": true,
+    "all": [
+      "occupations.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.occupations.routers.occupations.delete_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/occupations/{occupation_id}",
+    "authenticated": true,
+    "all": [
+      "occupations.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.occupations.routers.occupations.get_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/occupations/{occupation_id}",
+    "authenticated": true,
+    "all": [
+      "occupations.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.occupations.routers.occupations.update_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/occupations/{occupation_id}/status",
+    "authenticated": true,
+    "all": [
+      "occupations.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.occupations.routers.occupations.update_catalog_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/onboarding/options",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.onboarding.routers.registration_options",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/organization-registration-requests",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.requests.submit",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/organization-registration-requests/{request_id}/logo-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.logos.request_logo",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/organization-registration-requests/{request_id}/registration-certificate-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.certificates.request_certificate",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/organization-registration-requests/{request_id}/supporting-document-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.requests.document",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/organization-types",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.public.types",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/organizations",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.public.organizations",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/organizations/options",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.public.public_organization_options",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organization_id}",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.public.organization",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organization_id}/logo-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.organizations.routers.logos.organization_logo",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organization_id}/registration-certificate-url",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "organizations.read",
+        "organizations.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.organizations.routers.certificates.organization_certificate",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/permissions",
+    "authenticated": true,
+    "all": [
+      "permissions.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.permissions.routers.permissions.get_permissions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/permissions/grouped",
+    "authenticated": true,
+    "all": [
+      "permissions.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.permissions.routers.permissions.get_grouped_permissions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portfolio-records",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.staff_records",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portfolio-records/{identifier}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.staff_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portfolio-records/{identifier}/avatar-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.staff_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/portfolio-records/{identifier}/decision",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.decision",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/portfolio-records/{identifier}/document-url",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.portfolio_records.routers.staff_document",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/coordinators",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.directory",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/coordinators/options",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.options",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/coordinators/{profile_id}/portrait",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.public_coordinators.routers.public_portrait",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/events",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.events.routers.public.list_public_events",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/qualifications",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.catalogs.routers.public.qualifications",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/resources",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.public.list_public_resources",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/resources/categories",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.public.list_public_categories",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/resources/{resource_id}",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.public.get_public_resource",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/resources/{resource_id}/attachments/{attachment_id}",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.public.download_public_attachment",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/testimonials",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.list_public_testimonials",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/resource-categories",
+    "authenticated": true,
+    "all": [
+      "resource_categories.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resource_categories.routers.resource_categories.list_categories",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/resource-categories",
+    "authenticated": true,
+    "all": [
+      "resource_categories.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resource_categories.routers.resource_categories.post_category",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/resource-categories/{category_id}",
+    "authenticated": true,
+    "all": [
+      "resource_categories.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resource_categories.routers.resource_categories.remove_category",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/resource-categories/{category_id}",
+    "authenticated": true,
+    "all": [
+      "resource_categories.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resource_categories.routers.resource_categories.retrieve_category",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/resource-categories/{category_id}",
+    "authenticated": true,
+    "all": [
+      "resource_categories.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resource_categories.routers.resource_categories.put_category",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/resource-categories/{category_id}/status",
+    "authenticated": true,
+    "all": [
+      "resource_categories.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resource_categories.routers.resource_categories.patch_category_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/resources",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.list_resources",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/resources",
+    "authenticated": true,
+    "all": [
+      "resources.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.create_resource",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/resources/categories",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.list_filter_categories",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/resources/options",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "resources.create",
+        "resources.read",
+        "resources.update"
+      ]
+    ],
+    "endpoint": "app.modules.resources.routers.resources.options",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/resources/{resource_id}",
+    "authenticated": true,
+    "all": [
+      "resources.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.delete_resource",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/resources/{resource_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.get_resource",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/resources/{resource_id}",
+    "authenticated": true,
+    "all": [
+      "resources.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.update_resource",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/resources/{resource_id}/archive",
+    "authenticated": true,
+    "all": [
+      "resources.archive"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.archive_resource",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/resources/{resource_id}/attachments",
+    "authenticated": true,
+    "all": [
+      "resources.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.add_attachment",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/resources/{resource_id}/attachments/{attachment_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.download_attachment",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/resources/{resource_id}/download",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.download_primary_attachment",
+    "policy": "authenticated-domain-authorization"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/resources/{resource_id}/restore",
+    "authenticated": true,
+    "all": [
+      "resources.archive"
+    ],
+    "any": [],
+    "endpoint": "app.modules.resources.routers.resources.restore_resource",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/roles",
+    "authenticated": true,
+    "all": [
+      "roles.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.roles.routers.roles.get_roles",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/roles",
+    "authenticated": true,
+    "all": [
+      "permissions.update",
+      "roles.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.roles.routers.roles.post_role",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/roles/{role_id}",
+    "authenticated": true,
+    "all": [
+      "roles.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.roles.routers.roles.remove_role",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/roles/{role_id}",
+    "authenticated": true,
+    "all": [
+      "roles.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.roles.routers.roles.retrieve_role",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/roles/{role_id}",
+    "authenticated": true,
+    "all": [
+      "permissions.update",
+      "roles.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.roles.routers.roles.put_role",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/roles/{role_id}/permissions",
+    "authenticated": true,
+    "all": [
+      "permissions.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.roles.routers.roles.put_role_permissions",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/roles/{role_id}/status",
+    "authenticated": true,
+    "all": [
+      "roles.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.roles.routers.roles.patch_role_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sdgs",
+    "authenticated": true,
+    "all": [
+      "sdgs.read"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.list_catalog",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/sdgs",
+    "authenticated": true,
+    "all": [
+      "sdgs.create"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.create_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/sdgs/{record_id}",
+    "authenticated": true,
+    "all": [
+      "sdgs.delete"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.delete_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/sdgs/{record_id}",
+    "authenticated": true,
+    "all": [
+      "sdgs.read"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.get_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/sdgs/{record_id}",
+    "authenticated": true,
+    "all": [
+      "sdgs.update"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.update_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/sdgs/{record_id}/status",
+    "authenticated": true,
+    "all": [
+      "sdgs.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.shared.catalog_router.update_catalog_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/skills",
+    "authenticated": true,
+    "all": [
+      "skills.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.skills.routers.skills.list_catalog",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/skills",
+    "authenticated": true,
+    "all": [
+      "skills.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.skills.routers.skills.create_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/skills/{skill_id}",
+    "authenticated": true,
+    "all": [
+      "skills.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.skills.routers.skills.delete_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/skills/{skill_id}",
+    "authenticated": true,
+    "all": [
+      "skills.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.skills.routers.skills.get_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/skills/{skill_id}",
+    "authenticated": true,
+    "all": [
+      "skills.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.skills.routers.skills.update_catalog_record",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/skills/{skill_id}/status",
+    "authenticated": true,
+    "all": [
+      "skills.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.skills.routers.skills.update_catalog_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/testimonials",
+    "authenticated": true,
+    "all": [
+      "testimonials.read_own"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.list_my_testimonials",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/testimonials",
+    "authenticated": true,
+    "all": [
+      "testimonials.create_own"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.create_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/testimonials/{testimonial_id}",
+    "authenticated": true,
+    "all": [
+      "testimonials.delete_own"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.delete_my_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/testimonials/{testimonial_id}",
+    "authenticated": true,
+    "all": [
+      "testimonials.read_own"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.get_my_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/testimonials/{testimonial_id}/withdraw",
+    "authenticated": true,
+    "all": [
+      "testimonials.withdraw_own"
+    ],
+    "any": [],
+    "endpoint": "app.modules.testimonials.routers.testimonials.withdraw_my_testimonial",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/users",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.list_users",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/users",
+    "authenticated": true,
+    "all": [
+      "roles.assign",
+      "users.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.post_user",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/users/{user_id}",
+    "authenticated": true,
+    "all": [
+      "users.delete"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.remove_user",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/users/{user_id}",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.retrieve_user",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/users/{user_id}",
+    "authenticated": true,
+    "all": [
+      "roles.assign",
+      "users.update"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.put_user",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/users/{user_id}/activate",
+    "authenticated": true,
+    "all": [
+      "users.activate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.activate_user",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/users/{user_id}/avatar-url",
+    "authenticated": true,
+    "all": [
+      "users.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.managed_user_avatar",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/users/{user_id}/deactivate",
+    "authenticated": true,
+    "all": [
+      "users.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.deactivate_user",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/users/{user_id}/recovery-link",
+    "authenticated": true,
+    "all": [
+      "users.send_recovery_link"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.send_recovery_link",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/users/{user_id}/resend-invitation",
+    "authenticated": true,
+    "all": [
+      "users.resend_invitation"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.resend_invitation",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/users/{user_id}/status",
+    "authenticated": true,
+    "all": [
+      "users.activate",
+      "users.deactivate"
+    ],
+    "any": [],
+    "endpoint": "app.modules.users.routers.management.patch_user_status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/volunteer-shortlists",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.lists",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/volunteer-shortlists",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.create",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/volunteer-shortlists/{identifier}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.detail",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/volunteer-shortlists/{identifier}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.update",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/interpret",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.interpret_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/volunteers",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.candidates",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/volunteers/{action}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.members",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/{action}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.status",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/health/live",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.core.health.live",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/health/ready",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.core.health.ready",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/health/worker",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.core.health.worker",
+    "policy": "public-auth-or-reference"
+  }
+]

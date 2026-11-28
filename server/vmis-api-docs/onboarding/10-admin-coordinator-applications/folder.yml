@@ -1,0 +1,8 @@
+info:
+  name: Admin Coordinator Applications
+  type: folder
+  seq: 10
+docs: |
+  # Admin Coordinator Applications
+
+  API reference requests. Follow scenarios A–G in the Onboarding folder Docs. Do not run all mutually exclusive review actions consecutively.

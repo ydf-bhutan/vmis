@@ -1,0 +1,62 @@
+info:
+  name: Send Both Channels
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{base_url}}/admin/notifications"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "type": "events.updated",
+        "category": "EVENT",
+        "title": "Event schedule updated",
+        "body": "The event schedule has changed. Sign in to view the update.",
+        "action_path": "/dashboard/notifications",
+        "recipient_ids": [
+          "{{notification_recipient_id}}"
+        ],
+        "channels": [
+          "IN_APP",
+          "EMAIL"
+        ],
+        "idempotency_key": "manual-event-update-001"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 201", () => bru.expect(res.getStatus()).to.equal(201));
+        bru.test("Success envelope", () => bru.expect(body.success).to.equal(true));
+        if (body?.data?.message_id) bru.setVar("notification_message_id", body.data.message_id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+
+docs: |
+  # Send Both Channels
+
+  `POST /api/v1/admin/notifications`. Success: 201.
+
+  Requires notifications.send. Shared plain-text content is sent to eligible system user IDs through both selected channels, subject to category preferences. Captures notification_message_id. An email is queued durably; 201 does not mean SMTP delivery.
+
+  Use auth/Login and the inherited access_token. All own-inbox APIs require an
+  active account, and all queries derive the recipient from authentication.
+  Errors use {detail}: 401 invalid session; 403 insufficient admin permissions;
+  404 unavailable/foreign receipt; 409 idempotency content conflict; 422 invalid
+  cursor, fields, relative link or category; 429 excessive SSE streams.
+
+  Read README.md for channel semantics, batching, preferences, templates, delivery
+  guarantees, Celery/Redis deployment, retention, and full request/response fields.

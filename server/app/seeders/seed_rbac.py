@@ -4,81 +4,24 @@ import asyncio
 import re
 from uuid import uuid4
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.db.session import get_session_factory
+from app.modules.auth.models import AuthSession
 from app.modules.auth.services.security import hash_password
+from app.modules.permissions.catalog import PERMISSION_GROUPS
 from app.modules.permissions.models import Permission
+from app.modules.roles.defaults import DEFAULT_GRANTS, SYSTEM_ROLES
 from app.modules.roles.models import Role, RolePermission, UserRole
+from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import User, UserProfile, UserStatus
 
-PERMISSIONS = {
-    "users.read": ("Read users", "View user accounts."),
-    "users.create": ("Create users", "Create user accounts."),
-    "users.update": ("Update users", "Update user accounts."),
-    "users.deactivate": ("Deactivate users", "Deactivate user accounts."),
-    "roles.read": ("Read roles", "View roles and their assigned permissions."),
-    "roles.create": ("Create roles", "Create roles."),
-    "roles.update": ("Update roles", "Update role definitions."),
-    "roles.assign": ("Assign roles", "Assign roles to users."),
-    "permissions.read": ("Read permissions", "View available permissions."),
-    "activities.read": ("Read activities", "View volunteer activities."),
-    "activities.create": ("Create activities", "Create volunteer activities."),
-    "activities.update": ("Update activities", "Update volunteer activities."),
-    "activities.delete": ("Delete activities", "Delete volunteer activities."),
-    "registrations.read": ("Read registrations", "View activity registrations."),
-    "registrations.create": ("Register for activities", "Register for activities."),
-    "registrations.cancel": ("Cancel registrations", "Cancel own registrations."),
-    "checkins.read": ("Read check-ins", "View volunteer check-ins."),
-    "checkins.record": ("Record check-ins", "Record volunteer attendance."),
-    "hours.read": ("Read service hours", "View verified service hours."),
-    "hours.verify": ("Verify service hours", "Verify submitted service hours."),
-    "reports.read": ("Read reports", "View operational reports."),
-    "settings.read": ("Read settings", "View system settings."),
-    "settings.update": ("Update settings", "Update system settings."),
-    "profile.read": ("Read own profile", "View own volunteer profile."),
-    "profile.update": ("Update own profile", "Update own volunteer profile."),
-}
-
 ADMIN_ROLE = "ADMIN"
-COORDINATOR_ROLE = "COORDINATOR"
-VOLUNTEER_ROLE = "VOLUNTEER"
-
-ALL_PERMISSIONS = set(PERMISSIONS)
-ROLE_PERMISSIONS = {
-    ADMIN_ROLE: ALL_PERMISSIONS,
-    COORDINATOR_ROLE: {
-        "users.read",
-        "activities.read",
-        "activities.create",
-        "activities.update",
-        "registrations.read",
-        "checkins.read",
-        "checkins.record",
-        "hours.read",
-        "hours.verify",
-        "reports.read",
-    },
-    VOLUNTEER_ROLE: {
-        "activities.read",
-        "registrations.create",
-        "registrations.cancel",
-        "profile.read",
-        "profile.update",
-        "hours.read",
-    },
-}
-ROLE_DETAILS = {
-    ADMIN_ROLE: ("Administrator", "Full system administration access."),
-    COORDINATOR_ROLE: (
-        "Coordinator",
-        "Manage activities and verify volunteer attendance and service hours.",
-    ),
-    VOLUNTEER_ROLE: ("Volunteer", "Self-registered volunteer access."),
-}
+PERMISSIONS = {code: (name, name) for code, (_, name, _) in PERMISSION_GROUPS.items()}
+ROLE_PERMISSIONS = DEFAULT_GRANTS
 
 
 def required_admin_settings() -> tuple[str, str, str, str, str]:
@@ -119,24 +62,33 @@ def required_admin_settings() -> tuple[str, str, str, str, str]:
     )
 
 
-async def seed(session: AsyncSession) -> None:
-    email, username, password, first_name, last_name = required_admin_settings()
-
+async def seed_catalog(session: AsyncSession) -> dict[str, Role]:
     permissions: dict[str, Permission] = {}
     for code, (name, description) in PERMISSIONS.items():
+        category, _, _ = PERMISSION_GROUPS[code]
+        module = code.partition(".")[0]
         permission = await session.scalar(
             select(Permission).where(Permission.code == code)
         )
         if permission is None:
-            permission = Permission(code=code, name=name, description=description)
+            permission = Permission(
+                code=code,
+                name=name,
+                description=description,
+                module=module,
+                category=category,
+                is_active=True,
+            )
             session.add(permission)
         else:
             permission.name = name
             permission.description = description
+            permission.module = module
+            permission.category = category
         permissions[code] = permission
 
     roles: dict[str, Role] = {}
-    for code, (name, description) in ROLE_DETAILS.items():
+    for code, (name, description) in SYSTEM_ROLES.items():
         role = await session.scalar(select(Role).where(Role.code == code))
         if role is None:
             role = Role(
@@ -147,36 +99,28 @@ async def seed(session: AsyncSession) -> None:
                 is_active=True,
             )
             session.add(role)
-        else:
-            role.name = name
-            role.description = description
-            role.is_system_role = True
-            role.is_active = True
+            await session.flush()
+            session.add_all(
+                RolePermission(role_id=role.id, permission_id=permissions[key].id)
+                for key in DEFAULT_GRANTS[code]
+            )
         roles[code] = role
 
-    await session.flush()
-    for role_code, permission_codes in ROLE_PERMISSIONS.items():
-        role = roles[role_code]
-        for permission_code in permission_codes:
-            existing = await session.get(
-                RolePermission, (role.id, permissions[permission_code].id)
-            )
-            if existing is None:
-                session.add(
-                    RolePermission(
-                        role_id=role.id,
-                        permission_id=permissions[permission_code].id,
-                    )
-                )
+    return roles
 
+
+async def seed(session: AsyncSession) -> None:
+    email, username, password, first_name, last_name = required_admin_settings()
+    roles = await seed_catalog(session)
     matches = list(
         (
             await session.scalars(
                 select(User).where(
+                    User.deleted_at.is_(None),
                     or_(
                         func.lower(User.email) == email,
                         func.lower(User.username) == username,
-                    )
+                    ),
                 )
             )
         ).all()
@@ -204,9 +148,24 @@ async def seed(session: AsyncSession) -> None:
         session.add(admin)
         await session.flush()
 
-    has_admin_role = await session.get(UserRole, (admin.id, roles[ADMIN_ROLE].id))
-    if has_admin_role is None:
-        session.add(UserRole(user_id=admin.id, role_id=roles[ADMIN_ROLE].id))
+    current_role = await session.scalar(
+        select(UserRole.role_id).where(UserRole.user_id == admin.id).with_for_update()
+    )
+    # This configured operator-controlled account is provisioned by the seeder;
+    # public registrations must prove ownership through email verification.
+    if admin.email_verified_at is None:
+        from datetime import UTC, datetime
+
+        timestamp = datetime.now(UTC)
+        admin.email_verified_at = timestamp
+        admin.auth_version = (admin.auth_version or 0) + 1
+        await session.execute(
+            update(AuthSession)
+            .where(AuthSession.user_id == admin.id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=timestamp)
+        )
+    if current_role != roles[ADMIN_ROLE].id:
+        await assign_account_role(session, admin.id, roles[ADMIN_ROLE])
     await session.commit()
 
 

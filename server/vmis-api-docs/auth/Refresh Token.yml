@@ -1,0 +1,54 @@
+info:
+  name: Refresh Token
+  type: http
+  seq: 3
+  description: Rotate the HttpOnly refresh session and obtain a new access token.
+
+http:
+  method: POST
+  url: "{{base_url}}/auth/refresh"
+  headers:
+    - name: Accept
+      value: application/json
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        const accessToken = body?.data?.access_token;
+        if (res.getStatus() === 200 && typeof accessToken === "string") {
+          bru.setVar("access_token", accessToken);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Refresh access token
+
+  Rotates the current refresh session and returns a new short-lived access token. The refresh token stays in an HttpOnly cookie so frontend JavaScript cannot read it.
+
+  | Item | Value |
+  | --- | --- |
+  | Method / path | `POST /api/v1/auth/refresh` |
+  | JSON body | None |
+  | Authentication | `vmis_refresh` HttpOnly cookie from Login |
+  | Success | `200 OK` |
+
+  Response `data` contains `access_token`, `token_type`, and `expires_in`. The response also replaces the refresh cookie. This Bruno request stores the new access token in runtime variable `access_token`.
+
+  ## Frontend requirements
+
+  - Send browser requests with credentials enabled (`credentials: "include"` in Fetch or `withCredentials: true` in Axios).
+  - Keep the access token in application memory where practical; do not attempt to read the HttpOnly refresh cookie.
+  - Retry an API request only once after a successful refresh to avoid loops.
+
+  **Will not work:** calling before Login, disabling the cookie jar, using an expired/revoked cookie, or calling from an origin outside configured CORS origins.
+
+  Errors: `401` for a missing/invalid/expired refresh cookie and `403` for an invalid browser origin.

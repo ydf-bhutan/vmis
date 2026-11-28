@@ -1,0 +1,24 @@
+info:
+  {
+    name: Get Options,
+    type: http,
+    seq: 1,
+    description: "Active categories, supported roles, and upload policy.",
+  }
+http: { method: GET, url: "{{base_url}}/resources/options", auth: inherit }
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+        bru.test("HTTP 200", () => bru.expect(res.getStatus()).to.equal(200));
+        if (body?.data?.categories?.[0]?.id) bru.setVar("resource_category_id", body.data.categories[0].id);
+settings:
+  {
+    encodeUrl: true,
+    timeout: 0,
+    followRedirects: true,
+    maxRedirects: 5,
+    forwardAuthorizationHeader: false,
+  }
+docs: "Success 200. Requires resources.read, resources.create, or resources.update. Captures the first active category. Errors: 401, 403."

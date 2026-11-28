@@ -3,8 +3,10 @@
 import { useEffect, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 
+import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api/http"
+import { loginReturnPath } from "@/features/auth/lib/login-return"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -15,7 +17,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isUnauthorized) {
-      router.replace("/login")
+      const next = loginReturnPath(
+        window.location.pathname + window.location.search
+      )
+      router.replace(
+        next ? `/login?${new URLSearchParams({ next })}` : "/login"
+      )
     }
   }, [isUnauthorized, router])
 
@@ -37,9 +44,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
           aria-labelledby="session-error-heading"
           className="max-w-sm text-center"
         >
-          <h1 id="session-error-heading" className="text-lg font-semibold">
+          <PageTitle id="session-error-heading">
             We couldn&apos;t verify your session
-          </h1>
+          </PageTitle>
           <p role="alert" className="mt-2 text-sm text-muted-foreground">
             {currentUser.error.message}
           </p>

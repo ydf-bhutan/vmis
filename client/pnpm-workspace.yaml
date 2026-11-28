@@ -1,6 +1,11 @@
 packages: []
 
+overrides:
+  # Remove when typescript-estree accepts the patched minimatch major.
+  "@typescript-eslint/typescript-estree>minimatch": "11.0.9"
+
 allowBuilds:
   sharp: true
   unrs-resolver: true
   msw: false
+  core-js: false

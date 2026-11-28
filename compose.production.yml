@@ -1,0 +1,206 @@
+x-backend: &backend
+  build:
+    context: ./server
+  init: true
+
+x-runtime: &runtime
+  APP_ENV: production
+  DATABASE_URL: postgresql+asyncpg://vmis:${VMIS_DATABASE_PASSWORD:?}@postgres:5432/vmis
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}
+  FRONTEND_URL: ${FRONTEND_URL:?}
+  CORS_ORIGINS: '["${FRONTEND_URL:?}"]'
+  REFRESH_COOKIE_SECURE: "true"
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+  NOTIFICATIONS_ENABLED: "true"
+  NOTIFICATIONS_WORKER_IN_APP: "false"
+  REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+  CELERY_WORKER_CONCURRENCY: ${CELERY_WORKER_CONCURRENCY:-2}
+  EMAIL_ENABLED: "true"
+  EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:?}
+  EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
+  EMAIL_SMTP_SECURITY: ${EMAIL_SMTP_SECURITY:-STARTTLS}
+  EMAIL_SMTP_USERNAME: ${EMAIL_SMTP_USERNAME:?}
+  EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:?}
+  EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:?}
+  STORAGE_ENABLED: "true"
+  CLAMAV_HOST: scanner
+  S3_INTERNAL_ENDPOINT_URL: ${S3_INTERNAL_ENDPOINT_URL:?}
+  S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:?}
+  S3_PRIVATE_BUCKET: ${S3_PRIVATE_BUCKET:?}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ADDRESSING_STYLE: ${S3_ADDRESSING_STYLE:-path}
+  FILE_MAX_UPLOAD_SIZE_BYTES: "20971520"
+  FILE_DOCUMENT_MAX_SIZE_BYTES: "20971520"
+  MULTIPART_UPLOAD_THRESHOLD_BYTES: "10485760"
+  VIMO_GUIDANCE_PRIVATE_NETWORK: "true"
+  VIMO_QDRANT_URL: http://qdrant:6333
+  VIMO_QDRANT_API_KEY: ${QDRANT_API_KEY:?}
+
+x-runtime-dependencies: &runtime-dependencies
+  database-release:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
+
+services:
+  api:
+    <<: *backend
+    environment:
+      <<: *runtime
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      CERTIFICATE_SIGNING_PRIVATE_KEY_PEM: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PEM:-}
+      CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE: ${CERTIFICATE_SIGNING_PRIVATE_KEY_PASSPHRASE:-}
+      CERTIFICATE_SIGNING_TRUSTED_PUBLIC_KEYS_PEM: ${CERTIFICATE_SIGNING_TRUSTED_PUBLIC_KEYS_PEM:-[]}
+      VIMO_CREDENTIAL_ENCRYPTION_KEY: ${VIMO_CREDENTIAL_ENCRYPTION_KEY:?}
+    depends_on: *runtime-dependencies
+    expose: ["8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=8)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 2m
+    restart: unless-stopped
+    networks: [app, data, guidance]
+
+  database-release:
+    <<: *backend
+    command: ["python", "-m", "app.scripts.release_database", "--apply"]
+    environment:
+      <<: *runtime
+      VMIS_BOOTSTRAP_ADMIN: ${VMIS_BOOTSTRAP_ADMIN:-false}
+      VMIS_SEED_REFERENCE_DATA: ${VMIS_SEED_REFERENCE_DATA:-false}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_FIRST_NAME: ${ADMIN_FIRST_NAME:-}
+      ADMIN_LAST_NAME: ${ADMIN_LAST_NAME:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [data]
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.scripts.notification_worker"]
+    environment: *runtime
+    depends_on: *runtime-dependencies
+    restart: unless-stopped
+    stop_grace_period: 2m
+    networks: [app, data]
+
+  beat:
+    <<: *backend
+    command: ["python", "-m", "app.scripts.notification_worker", "--beat", "--schedule", "/tmp/vmis-celerybeat-schedule"]
+    environment: *runtime
+    depends_on: *runtime-dependencies
+    restart: unless-stopped
+    networks: [data]
+
+  postgres:
+    build:
+      context: ./server
+      dockerfile: deploy/postgres.Dockerfile
+    environment:
+      POSTGRES_DB: vmis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_INITDB_ARGS: --data-checksums
+      VMIS_DATABASE_PASSWORD: ${VMIS_DATABASE_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$VMIS_DATABASE_PASSWORD\" psql -h 127.0.0.1 -U vmis -d vmis -tAc 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+    restart: unless-stopped
+    networks: [data]
+
+  redis:
+    image: redis:8-alpine
+    command: ["/bin/sh", "-ec", "exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+    networks: [data]
+
+  scanner:
+    build:
+      context: ./server
+      dockerfile: deploy/clamav.Dockerfile
+    volumes:
+      - clamav-data:/var/lib/clamav
+    restart: unless-stopped
+    networks: [scanner-egress, data]
+
+  ollama:
+    image: ollama/ollama:0.40.17
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "OLLAMA_HOST=127.0.0.1:11434 ollama list"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    networks: [guidance, model-egress]
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped
+    networks: [guidance]
+
+  guide-index:
+    <<: *backend
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ "$$VMIS_INDEX_GUIDES" = "true" ]; then
+          exec python -m app.modules.assistant.guidance.index --apply --pull-private-model
+        fi
+    environment:
+      <<: *runtime
+      VMIS_INDEX_GUIDES: ${VMIS_INDEX_GUIDES:-true}
+    depends_on:
+      ollama:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    restart: "on-failure:3"
+    networks: [guidance]
+
+networks:
+  app: {}
+  data:
+    internal: true
+  guidance:
+    internal: true
+  model-egress: {}
+  scanner-egress: {}
+
+volumes:
+  postgres-data:
+  redis-data:
+  clamav-data:
+  ollama-models:
+  qdrant-data:

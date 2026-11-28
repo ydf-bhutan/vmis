@@ -1,0 +1,39 @@
+info:
+  name: POST auth/email-verification/request
+  type: http
+  seq: 9
+http:
+  method: POST
+  url: '{{base_url}}/auth/email-verification/request'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{verification_session_token}}'
+runtime:
+  scripts:
+    - type: before-request
+      code: |
+        bru.deleteVar("verification_id");
+        const lookup = name => bru.getVar(name) ?? bru.getEnvVar(name);
+        for (const name of ["base_url", "verification_session_token"]) { const value = lookup(name); if (value === undefined || value === null || String(value).trim() === "") throw new Error("Missing variable " + name + "; configure the environment or run the prerequisite request."); }
+    - type: tests
+      code: |
+        test("Expected HTTP 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("VMIS success and required fields", function () { expect(res.getBody().success).to.equal(true); expect(res.getBody()).to.have.property("data"); });
+        if (res.getStatus() === 200 && res.getBody().data?.verification_id != null) { bru.setVar("verification_id", res.getBody().data.verification_id); } else { bru.deleteVar("verification_id"); }
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+docs: |
+  First call POST /auth/email-verification/session with user_email and user_password.
+  Use its verification_session_token for request and confirm. It cannot access private APIs.
+  Request returns verification_id, expires_at and resend_available_at; the API never returns a code.
+  Set verification_code to the six-digit string from the delivered email, retaining leading zeroes.
+  Confirm sends {verification_id, code}; normal login becomes available only after confirmation.
+  Codes expire within ten minutes. Five incorrect attempts exhaust a code. Resend waits 60 seconds
+  and is limited to five requests per account per hour. Codes are single-use and replaced on resend.
+  Email delivery must be configured and the existing notification/email worker supervised.
+  QUEUED does not mean delivered. No plaintext code is stored in job/outbox context.

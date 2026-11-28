@@ -1,0 +1,23 @@
+info:
+  name: Retrieve Attachment
+  type: http
+  seq: 14
+
+http:
+  method: GET
+  url: "{{base_url}}/announcements/{{announcement_id}}/attachments/{{announcement_attachment_id}}"
+  auth: inherit
+
+runtime:
+  variables:
+    - name: announcement_id
+      value: 4236ed2c-29f2-49ad-a040-d2f93053e2e5
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: "Success 200 with file_id, download_url, expires_at. Management readers or users eligible for the published announcement can access only its exact attachment. Unauthorized/unknown records return 404. Errors: 401, 404, 409, 503."

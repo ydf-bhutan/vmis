@@ -1,0 +1,23 @@
+info:
+  name: Cancel Schedule
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{base_url}}/announcements/{{announcement_id}}/cancel-schedule"
+  auth: inherit
+
+runtime:
+  variables:
+    - name: announcement_id
+      value: 4236ed2c-29f2-49ad-a040-d2f93053e2e5
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: Success 200 with DRAFT status. Only SCHEDULED is valid; otherwise 409. Clears scheduled_at and prevents the reconciliation worker from publishing it.

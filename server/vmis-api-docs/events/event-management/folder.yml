@@ -1,0 +1,16 @@
+info:
+  name: Event Management
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit
+
+docs:
+  content: |
+    # Event Management
+
+    Draft creation and editing, event listing/details, publishing, review, completion, and private attachment downloads.
+    These requests use event management permissions such as `events.create`, `events.read`, `events.publish`, `events.approve`, and `events.update`.
+    Publishing may route a Dzongkhag Coordinator's event to approval or directly publish a school coordinator's event, based on live assignments.
+    Run Create Draft first to capture `event_id`; publish before testing report, QR, registration, or volunteer operations.
