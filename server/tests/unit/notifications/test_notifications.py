@@ -2,6 +2,7 @@ import uuid
 from unittest.mock import MagicMock
 
 import pytest
+from celery import Celery
 from pydantic import ValidationError
 
 from app.core.config import Settings
@@ -11,6 +12,7 @@ from app.modules.notifications.services.runtime import (
     app_notification_workers,
     worker_environment,
 )
+from app.scripts import notification_worker
 
 
 def data(**values):
@@ -65,6 +67,23 @@ def test_channel_defaults_and_safe_email_template():
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "&lt;b&gt;text&lt;/b&gt;" in html
     assert "Bhutan Youth Development Fund" in html
+
+
+def test_standalone_beat_passes_schedule_to_celery(monkeypatch):
+    app = Celery("test-notifications")
+    beat = MagicMock()
+    schedule = "test-state/celerybeat-schedule"
+    monkeypatch.setattr(app, "Beat", beat)
+    monkeypatch.setattr(notification_worker, "celery_app", app)
+    monkeypatch.setattr(notification_worker, "get_settings", settings)
+    monkeypatch.setattr(
+        "sys.argv", ["notification_worker", "--beat", "--schedule", schedule]
+    )
+
+    notification_worker.main()
+
+    assert beat.call_args.kwargs["schedule"] == schedule
+    beat.return_value.run.assert_called_once_with()
 
 
 @pytest.mark.asyncio

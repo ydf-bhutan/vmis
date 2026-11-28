@@ -1,4 +1,6 @@
-from sqlalchemy import Integer, exists, func, or_, select
+import uuid
+
+from sqlalchemy import exists, func, literal, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.modules.coordinators.models import (
@@ -141,7 +143,9 @@ async def get_user(db, user_id, *, lock=False):
 
 
 async def assignments_for_users(db, user_ids) -> dict:
-    result = {user_id: [] for user_id in user_ids}
+    result: dict[uuid.UUID, list[AssignmentRead]] = {
+        user_id: [] for user_id in user_ids
+    }
     if not result:
         return result
     areas = await db.execute(
@@ -184,7 +188,7 @@ async def dzongkhags_for_locations(db, locations) -> dict:
             Location.id.label("origin"),
             Location.id,
             Location.parent_id,
-            func.cast(0, Integer).label("depth"),
+            literal(0).label("depth"),
         )
         .where(Location.id.in_(locations))
         .cte(recursive=True)
@@ -255,7 +259,7 @@ async def list_users(
         )
     if dzongkhag:
         nodes = (
-            select(Location.id, func.cast(0, Integer).label("depth"))
+            select(Location.id, literal(0).label("depth"))
             .join(LocationType, LocationType.id == Location.location_type_id)
             .where(
                 Location.name == dzongkhag,

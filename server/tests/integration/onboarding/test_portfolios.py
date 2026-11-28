@@ -13,6 +13,7 @@ from app.modules.permissions.models import Permission
 from app.modules.portfolios.models import UserPortfolio
 from app.modules.qualifications.models.qualification import Qualification
 from app.modules.roles.models import Role, RolePermission, UserRole
+from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import UserProfile
 from tests.support import onboarding as flows
 
@@ -24,7 +25,7 @@ async def test_personal_and_organization_steps_complete_without_programme_detail
     workflow, owner
 ):
     w = workflow
-    body = {"personal": complete_body()["personal"]}
+    body = {"personal": complete_body(w["country"])["personal"]}
     personal = await flows.call(w, "PUT", "/me/portfolio", body, as_user=owner)
     assert personal["participation"] is None
     assert personal["organization_setup"]["complete"]
@@ -168,9 +169,9 @@ async def test_profile_organization_rejects_foreign_owner_and_reviewer_fields(wo
         as_user="anonymous",
         expected=401,
     )
-    role_id = await w["db"].scalar(select(Role.id).where(Role.code == "APPLICANT"))
+    role_id = await w["db"].scalar(select(Role.id).where(Role.code == "USER"))
     permission_id = await w["db"].scalar(
-        select(Permission.id).where(Permission.code == "profile.update")
+        select(Permission.id).where(Permission.code == "account.self_service")
     )
     await w["db"].execute(
         delete(RolePermission).where(
@@ -189,10 +190,12 @@ async def test_profile_organization_rejects_foreign_owner_and_reviewer_fields(wo
     )
 
 
-def complete_body(**participation):
+def complete_body(country_id, **participation):
     return {
         "personal": {
             "first_name": "  Complete  ",
+            "nationality_country_id": country_id,
+            "cid_status": "NO_CID",
             "middle_name": "",
             "last_name": "Profile",
             "date_of_birth": "2000-01-01",
@@ -221,7 +224,9 @@ async def test_complete_profile_saves_all_sections_without_changing_access(
         )
     )
     body = complete_body(
-        qualification_id=str(qualification_id), education_details="University studies"
+        w["country"],
+        qualification_id=str(qualification_id),
+        education_details="University studies",
     )
     result = await flows.call(w, "PUT", "/me/portfolio", body, as_user=owner)
     assert result["account"]["first_name"] == "Complete"
@@ -229,7 +234,6 @@ async def test_complete_profile_saves_all_sections_without_changing_access(
     assert result["profile"]["phone"] == "+97517234567"
     assert result["participation"]["qualification_id"] == str(qualification_id)
     assert result["participation"]["education_details"] == "University studies"
-    assert result["participation"]["skills"] == []
     assert (
         list(
             await w["db"].scalars(
@@ -271,7 +275,7 @@ async def test_complete_profile_rolls_back_all_sections_and_events_on_catalog_fa
         w,
         "PUT",
         "/me/portfolio",
-        complete_body(qualification_id=str(uuid.uuid4())),
+        complete_body(w["country"], qualification_id=str(uuid.uuid4())),
         as_user="applicant",
         expected=422,
     )
@@ -309,20 +313,25 @@ async def test_complete_profile_requires_owner_permissions_and_rejects_privilege
         ("personal", "phone", "123"),
         ("personal", "first_name", "   "),
     ]:
-        body = complete_body()
+        body = complete_body(w["country"])
         body[section][key] = value
         await flows.call(
             w, "PUT", "/me/portfolio", body, as_user="applicant", expected=422
         )
-    body = complete_body()
+    body = complete_body(w["country"])
     del body["personal"]["date_of_birth"]
     await flows.call(w, "PUT", "/me/portfolio", body, as_user="applicant", expected=422)
     await flows.call(
-        w, "PUT", "/me/portfolio", complete_body(), as_user="anonymous", expected=401
+        w,
+        "PUT",
+        "/me/portfolio",
+        complete_body(w["country"]),
+        as_user="anonymous",
+        expected=401,
     )
-    role_id = await w["db"].scalar(select(Role.id).where(Role.code == "APPLICANT"))
+    role_id = await w["db"].scalar(select(Role.id).where(Role.code == "USER"))
     permission_id = await w["db"].scalar(
-        select(Permission.id).where(Permission.code == "profile.update")
+        select(Permission.id).where(Permission.code == "account.self_service")
     )
     await w["db"].execute(
         delete(RolePermission).where(
@@ -332,7 +341,12 @@ async def test_complete_profile_requires_owner_permissions_and_rejects_privilege
     )
     await w["db"].commit()
     await flows.call(
-        w, "PUT", "/me/portfolio", complete_body(), as_user="applicant", expected=403
+        w,
+        "PUT",
+        "/me/portfolio",
+        complete_body(w["country"]),
+        as_user="applicant",
+        expected=403,
     )
 
 
@@ -437,7 +451,6 @@ async def test_owners_persist_canonical_programme_fields_without_gaining_roles(
     assert result["account"]["id"] == str(w["users"][owner])
     assert result["participation"]["qualification_id"] == str(qualification.id)
     assert result["participation"]["qualification"] == qualification.name
-    assert result["participation"]["skills"] == []
     assert result["profile"]["address_text"] == "Portfolio-only address"
     assert (
         list(
@@ -489,14 +502,15 @@ async def test_directory_permissions_and_scope_are_required(workflow):
     w["db"].add(account_reader)
     await w["db"].flush()
     permission = await w["db"].scalar(
-        select(Permission).where(Permission.code == "users.read")
+        select(Permission).where(Permission.code == "accounts.view")
     )
     w["db"].add_all(
         [
             RolePermission(role_id=account_reader.id, permission_id=permission.id),
-            UserRole(user_id=w["users"]["other_volunteer"], role_id=account_reader.id),
         ]
     )
+    await w["db"].commit()
+    await assign_account_role(w["db"], w["users"]["other_volunteer"], account_reader)
     await w["db"].commit()
     # Account administration rights alone do not reveal programme records.
     account = await flows.call(w, "GET", f"/users/{target}", as_user="other_volunteer")
@@ -525,7 +539,7 @@ async def test_directory_permissions_and_scope_are_required(workflow):
     )
     # A scoped role without a live assignment must not retain directory access.
     role = await w["db"].scalar(select(Role).where(Role.code == "CLUSTER_COORDINATOR"))
-    w["db"].add(UserRole(user_id=w["users"]["applicant"], role_id=role.id))
+    await assign_account_role(w["db"], w["users"]["applicant"], role)
     await w["db"].commit()
     await flows.call(
         w,
@@ -594,9 +608,6 @@ async def test_coordinator_uses_portfolio_and_cannot_submit_incomplete_details(
 
 async def test_admin_account_contract_cannot_edit_programme_data(workflow):
     w = workflow
-    role = await w["db"].scalar(select(Role).where(Role.code == "ADMIN"))
-    w["db"].add(UserRole(user_id=w["users"]["admin"], role_id=role.id))
-    await w["db"].commit()
     target = str(w["users"]["volunteer"])
     account = await flows.call(w, "GET", f"/users/{target}")
     assert not {

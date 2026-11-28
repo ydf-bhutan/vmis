@@ -44,9 +44,8 @@ def test_event_editors_get_minimal_active_choices_without_catalog_admin_rights(
             "gnh_pillars",
         }
         assert all(
-            rows == [
-                {"id": str(identifier), "name": "Active choice", "logo_file_id": None}
-            ]
+            rows
+            == [{"id": str(identifier), "name": "Active choice", "logo_file_id": None}]
             for rows in data.values()
         )
         assert db.execute.await_count == 5

@@ -10,7 +10,7 @@ from app.modules.files.models import File, FileUploadSession
 from app.modules.files.policies import UploadPolicy
 from app.modules.files.services.avatar_images import validate_avatar_image
 from app.modules.files.services.badge_artwork import validate_badge_artwork
-from app.modules.files.services.scanning import FileScanner
+from app.modules.files.services.scanning import FileScanner, require_approved_scan
 from app.modules.files.services.validation import detect_resource_document_mime
 
 
@@ -109,11 +109,7 @@ async def verify_object(
         )
         if checksum != upload.expected_checksum_sha256:
             raise HTTPException(422, "Uploaded SHA-256 checksum does not match")
-    scan = await scanner.scan(file, storage, key)
+    scan = await scanner.scan(file, storage, key, info)
     file.scan_status = scan
-    if scan not in {ScanStatus.NOT_CONFIGURED, ScanStatus.CLEAN}:
-        raise HTTPException(
-            422 if scan == ScanStatus.INFECTED else 503,
-            "File scanner did not approve this object",
-        )
+    require_approved_scan(scan, allow_unconfigured=True)
     return VerificationResult(info, detected, checksum, scan)

@@ -14,9 +14,7 @@ from app.shared import PaginationParams
 @pytest.mark.asyncio
 async def test_effective_permission_query_filters_inactive_and_expired_grants():
     db = AsyncMock()
-    db.scalars.return_value = SimpleNamespace(
-        all=lambda: ["events.organize"]
-    )
+    db.scalars.return_value = SimpleNamespace(all=lambda: ["events.organize"])
 
     codes = await permissions.get_user_permission_codes(db, uuid.uuid4())
 

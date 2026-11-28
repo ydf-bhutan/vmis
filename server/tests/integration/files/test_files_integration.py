@@ -321,7 +321,7 @@ async def test_scanner_infected_object_never_becomes_ready(files_api):
     ctx = files_api
 
     class InfectedScanner:
-        async def scan(self, file, storage, object_key):
+        async def scan(self, file, storage, object_key, info):
             return ScanStatus.INFECTED
 
     ctx[3].scanner = InfectedScanner()

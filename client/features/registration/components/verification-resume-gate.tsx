@@ -56,7 +56,7 @@ export function VerificationResumeGate({
       if (loginPage) {
         setSession(null)
         setError("")
-      } else window.location.assign("/login")
+      } else router.replace("/login")
     } catch (problem) {
       setError(
         problem instanceof Error

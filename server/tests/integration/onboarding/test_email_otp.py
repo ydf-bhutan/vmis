@@ -31,7 +31,7 @@ async def pending_account(client, db):
     )
     assert created.status_code == 201
     account = created.json()["data"]
-    assert re.fullmatch(r"vmis_[0-9a-f]{32}", account["username"])
+    assert re.fullmatch(r"otp\.volunteer\.[0-9a-f]{12}", account["username"])
     session = await client.post(
         "/api/v1/auth/email-verification/session", json=credentials
     )

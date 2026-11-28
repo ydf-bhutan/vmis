@@ -1,3 +1,4 @@
+import ipaddress
 import re
 from functools import lru_cache
 from typing import Literal
@@ -12,6 +13,45 @@ from pydantic import (
     model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def is_production_origin(value: str) -> bool:
+    try:
+        url = urlsplit(value)
+        hostname = url.hostname
+        port = url.port
+    except ValueError:
+        return False
+    if (
+        url.scheme != "https"
+        or not hostname
+        or url.username is not None
+        or url.password is not None
+        or url.path
+        or url.query
+        or url.fragment
+        or any(char in value for char in "?#\\")
+        or (port is not None and port == 0)
+        or any(char.isspace() for char in value)
+    ):
+        return False
+    try:
+        address = ipaddress.ip_address(hostname)
+        return (
+            address.is_global and not address.is_multicast and not address.is_reserved
+        )
+    except ValueError:
+        hostname = hostname.rstrip(".")
+        labels = hostname.split(".")
+        return (
+            len(labels) > 1
+            and not hostname.endswith((".localhost", ".local"))
+            and not labels[-1].isdigit()
+            and all(
+                re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                for label in labels
+            )
+        )
 
 
 class Settings(BaseSettings):
@@ -68,6 +108,7 @@ class Settings(BaseSettings):
     vimo_compatible_api_key: SecretStr | None = Field(default=None, repr=False)
     vimo_compatible_base_url: str | None = None
     vimo_ollama_base_url: str = "http://127.0.0.1:11434"
+    vimo_guidance_private_network: bool = False
     vimo_qdrant_url: str = "http://127.0.0.1:6333"
     vimo_qdrant_api_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_enabled: bool = False
@@ -97,6 +138,7 @@ class Settings(BaseSettings):
     notifications_enabled: bool = True
     notifications_worker_in_app: bool = True
     notifications_poll_seconds: float = Field(2, ge=0.5, le=60)
+    notifications_reconcile_health_seconds: int = Field(300, ge=60, le=3600)
     notification_batch_size: int = Field(100, ge=1, le=500)
     notification_publish_lease_seconds: int = Field(120, ge=30, le=1800)
     notification_max_inflight: int = Field(32, ge=1, le=1000)
@@ -194,6 +236,9 @@ class Settings(BaseSettings):
     s3_presigned_download_ttl_seconds: int = Field(default=300, ge=30, le=900)
     s3_server_side_encryption: Literal["AES256"] | None = None
     storage_auto_create_buckets: bool = False
+    clamav_host: str | None = Field(default=None, min_length=1)
+    clamav_port: int = Field(default=3310, ge=1, le=65535)
+    clamav_timeout_seconds: int = Field(default=120, ge=1, le=600)
     file_max_upload_size_bytes: int = Field(default=1024**3, ge=1, le=5 * 1024**3)
     file_document_max_size_bytes: int = Field(default=1024**3, ge=1)
     file_image_max_size_bytes: int = Field(default=10 * 1024**2, ge=1)
@@ -305,6 +350,32 @@ class Settings(BaseSettings):
     @classmethod
     def normalize_frontend_url(cls, value: str) -> str:
         return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def production_configuration(self) -> "Settings":
+        if self.app_env != "production":
+            return self
+        if not self.refresh_cookie_secure:
+            raise ValueError("Production requires secure authentication cookies")
+        if not is_production_origin(self.frontend_url):
+            raise ValueError("Production FRONTEND_URL must be an HTTPS origin")
+        if self.frontend_url not in self.cors_origins or not all(
+            is_production_origin(origin) for origin in self.cors_origins
+        ):
+            raise ValueError(
+                "Production CORS origins must be HTTPS and include FRONTEND_URL"
+            )
+        if not self.notifications_enabled or self.notifications_worker_in_app:
+            raise ValueError(
+                "Production requires standalone notification workers and Beat"
+            )
+        if not self.email_enabled:
+            raise ValueError(
+                "Production requires email delivery for account verification"
+            )
+        if self.storage_enabled and not self.clamav_host:
+            raise ValueError("Production private storage requires CLAMAV_HOST")
+        return self
 
 
 @lru_cache

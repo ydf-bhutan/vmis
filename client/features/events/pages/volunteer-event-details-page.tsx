@@ -660,6 +660,8 @@ function VolunteerEventDetailsContent({
               <p className="text-sm">
                 Check-out recorded at{" "}
                 {formatEventDate(checkedOutAt, event.timezone_name)}.
+                {attendanceStatus?.attendance_review_required &&
+                  " A coordinator will review your attendance before hours are credited."}
               </p>
             ) : checkedInAt ? (
               <div className="space-y-3 text-sm">
@@ -1046,9 +1048,7 @@ function VolunteerEventDetailsContent({
                       {event.current_user_attendance_status === "ABSENT"
                         ? "Attendance was marked absent."
                         : event.current_user_attendance_review_required
-                          ? event.service_hours !== null
-                            ? `Your check-in is awaiting coordinator review because no check-out was recorded. If confirmed as Present, ${event.service_hours} volunteer hours will be added to your profile.`
-                            : "Your check-in is awaiting coordinator review because no check-out was recorded."
+                          ? "Your attendance is awaiting coordinator review."
                           : "Check in with the coordinator when you arrive."}
                     </p>
                   </div>

@@ -119,7 +119,7 @@ Successful backend payload types live in `lib/api/types.ts`: `ApiResponse<T>` ma
 
 ## Troubleshooting and CI
 
-- **Font download failures:** `app/layout.tsx` uses `next/font/google` for Inter and Geist Mono. Development or builds may need network access to download these fonts.
+- **Fonts:** `app/layout.tsx` uses `next/font/local` with locked Inter and Geist Mono assets from Fontsource. Font compilation works without Google Fonts access.
 - **Links do not open a feature:** many anchors represent planned sections or workflows; those destinations are not implemented yet.
 - **Frozen install fails:** check that `package.json` and `pnpm-lock.yaml` agree. After intentional dependency changes, update and commit the lockfile.
 - **CI:** [client-ci.yml](../.github/workflows/client-ci.yml) uses frozen pnpm installs, tests, lint, typecheck and build. Inspect the failing job/log before changing dependencies.

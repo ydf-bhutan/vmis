@@ -61,7 +61,14 @@ async def tick():
         socket_timeout=2,
     )
     try:
-        await redis.delete(f"{settings.notification_namespace}:tick-scheduled")
+        async with redis.pipeline(transaction=True) as pipeline:
+            pipeline.delete(f"{settings.notification_namespace}:tick-scheduled")
+            pipeline.set(
+                f"{settings.notification_namespace}:tick-healthy",
+                "1",
+                ex=settings.notifications_reconcile_health_seconds,
+            )
+            await pipeline.execute()
     finally:
         await redis.aclose()
 

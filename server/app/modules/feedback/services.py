@@ -3,11 +3,13 @@ import io
 import uuid
 from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
-from copy import copy
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from openpyxl import Workbook  # type: ignore[import-untyped]
+from openpyxl.cell import WriteOnlyCell
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -875,22 +877,26 @@ def tabular_csv(headers: list[str], rows: list[list[object]]) -> bytes:
 def tabular_xlsx(
     headers: list[str], rows: list[list[object]], *, sheet_name: str
 ) -> bytes:
-    workbook = Workbook()
-    sheet = workbook.active
-    sheet.title = sheet_name
+    workbook = Workbook(write_only=True)
+    sheet = workbook.create_sheet(sheet_name)
     sheet.freeze_panes = "A2"
-    sheet.append(headers)
-    for cell in sheet[1]:
-        font = copy(cell.font)
-        font.bold = True
-        cell.font = font
+    widths = [len(header) for header in headers]
+    for row in rows:
+        for index, value in enumerate(row[: len(widths)]):
+            widths[index] = max(widths[index], len(str(value or "")))
+    for index, width in enumerate(widths, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = min(
+            48, max(12, width + 2)
+        )
+    heading_font = Font(bold=True)
+    heading_cells = []
+    for header in headers:
+        cell = WriteOnlyCell(sheet, value=header)
+        cell.font = heading_font
+        heading_cells.append(cell)
+    sheet.append(heading_cells)
     for row in rows:
         sheet.append(row)
-    for column in sheet.columns:
-        letter = column[0].column_letter
-        sheet.column_dimensions[letter].width = min(
-            48, max(12, max(len(str(cell.value or "")) for cell in column) + 2)
-        )
     stream = io.BytesIO()
     workbook.save(stream)
     return stream.getvalue()

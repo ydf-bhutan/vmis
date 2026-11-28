@@ -9,10 +9,17 @@ from app.modules.assistant.providers import ProviderError, resolve_provider
 
 MODEL = "nomic-embed-text:v1.5"
 DIMENSIONS = 768
+PRIVATE_OLLAMA_URL = "http://ollama:11434"
 
 
 class EmbeddingUnavailable(Exception):
     """Embedding service failed or returned an invalid vector."""
+
+
+def embedding_url(settings: Settings) -> str:
+    if settings.vimo_guidance_private_network:
+        return PRIVATE_OLLAMA_URL
+    return resolve_provider(settings, "ollama", MODEL).url
 
 
 async def embed(
@@ -25,7 +32,7 @@ async def embed(
     ):
         raise ValueError("Invalid embedding input")
     try:
-        endpoint = resolve_provider(settings, "ollama", MODEL).url
+        endpoint = embedding_url(settings)
         response = await client.post(
             f"{endpoint}/api/embed",
             json={

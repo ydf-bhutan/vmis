@@ -222,6 +222,7 @@ export type EventAttendanceQrs = {
   }[]
 }
 export type EventAttendanceScanResult = {
+  attendance_review_required: boolean
   event_id: string
   event_title: string
   action: "CHECK_IN" | "CHECK_OUT"
@@ -232,6 +233,7 @@ export type EventAttendanceScanResult = {
   session_date: string | null
 }
 export type EventAttendanceStatus = {
+  attendance_review_required: boolean
   event_id: string
   event_title: string
   attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT"

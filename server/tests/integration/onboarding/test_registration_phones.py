@@ -37,10 +37,10 @@ async def test_registration_rejects_invalid_country_numbers_before_creating_acco
 async def phone_account(db_session):
     user = make_user(password_hash=hash_password(PASSWORD))
     permission = await db_session.scalar(
-        select(Permission).where(Permission.code == "profile.update")
+        select(Permission).where(Permission.code == "account.self_service")
     )
     if permission is None:
-        permission = Permission(code="profile.update", name="Update own profile")
+        permission = Permission(code="account.self_service", name="Manage own profile")
         db_session.add(permission)
     role = Role(
         code=f"PHONE_TEST_{uuid.uuid4().hex}",

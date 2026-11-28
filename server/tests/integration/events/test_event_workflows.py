@@ -1530,7 +1530,7 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     await db.commit()
     for action, expected_status in [
         ("CHECK_IN", "NOT_MARKED"),
-        ("CHECK_OUT", "PRESENT"),
+        ("CHECK_OUT", "NOT_MARKED"),
     ]:
         scanned = await flows.call(
             w,
@@ -1554,6 +1554,15 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
     )
     from app.modules.service_hours.models import ServiceHourRecord
 
+    hours_record = await db.scalar(
+        select(ServiceHourRecord).where(
+            ServiceHourRecord.registration_id == registration.id
+        )
+    )
+    assert scanned["attendance_review_required"] is True
+    assert hours_record is None
+    attendance_path = f"{path}/participants/{registration.id}/attendance"
+    await flows.call(w, "PATCH", attendance_path, {"action": "PRESENT"})
     hours_record = await db.scalar(
         select(ServiceHourRecord).where(
             ServiceHourRecord.registration_id == registration.id
@@ -1650,7 +1659,6 @@ async def test_attendance_feedback_report_and_certificate(events, monkeypatch):
 
     monkeypatch.setattr(certificate_issuance, "get_settings", lambda: w["settings"])
     monkeypatch.setattr(certificate_signing, "get_settings", lambda: w["settings"])
-    attendance_path = f"{path}/participants/{registration.id}/attendance"
     await flows.call(w, "PATCH", attendance_path, {"action": "ABSENT"})
     assert await flows.call(w, "POST", f"{path}/certificates/issue") == []
     await flows.call(w, "PATCH", attendance_path, {"action": "PRESENT"})
@@ -1905,7 +1913,15 @@ async def test_daily_attendance_review_correction_and_badge_threshold(
     simulated_now = days[0] + timedelta(hours=2)
     checkout = await scan(0, "check_out")
     assert checkout["check_in_at"] == check_in["check_in_at"]
-    assert checkout["attendance_status"] == "PRESENT"
+    assert checkout["attendance_status"] == "NOT_MARKED"
+    assert checkout["attendance_review_required"] is True
+    assert float((await progress())["verified_hours"]) == 0
+    await flows.call(
+        w,
+        "PATCH",
+        f"{roster_path}/attendance",
+        {"action": "PRESENT", "session_id": qrs[0]["session_id"]},
+    )
     below = await progress()
     assert float(below["verified_hours"]) == 2
     assert not any(badge["name"] == level.name for badge in below["badges"])
@@ -1914,7 +1930,7 @@ async def test_daily_attendance_review_correction_and_badge_threshold(
     await scan(1, "check_in")
     simulated_now = days[2] + timedelta(hours=2, seconds=1)
     await scan(1, "check_out", expected=409)
-    assert await scan(0, "check_out") == checkout
+    assert (await scan(0, "check_out"))["attendance_status"] == "PRESENT"
 
     own = await flows.call(w, "GET", "/events/my-participation", as_user="volunteer")
     assert next(row for row in own if row["event_id"] == event["id"])[

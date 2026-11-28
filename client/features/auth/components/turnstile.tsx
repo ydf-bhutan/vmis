@@ -33,7 +33,7 @@ type Turnstile = {
   remove: (id: string) => void
 }
 
-const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()
 const unavailable =
   "The security check could not load. Reload this page and try again."
 

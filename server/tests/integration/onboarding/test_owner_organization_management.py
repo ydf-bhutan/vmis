@@ -15,7 +15,7 @@ from tests.support import onboarding as flows
 pytestmark = flows.pytestmark
 
 
-async def test_read_only_owners_can_follow_status_but_cannot_change_affiliations_or_requests(
+async def test_owners_without_profile_access_cannot_read_or_change_affiliations(
     workflow,
 ):
     w = workflow
@@ -30,9 +30,9 @@ async def test_read_only_owners_can_follow_status_but_cannot_change_affiliations
     membership = (
         await flows.call(w, "GET", "/me/organization-memberships", as_user="applicant")
     )[0]
-    role = await w["db"].scalar(select(Role.id).where(Role.code == "APPLICANT"))
+    role = await w["db"].scalar(select(Role.id).where(Role.code == "USER"))
     permission = await w["db"].scalar(
-        select(Permission.id).where(Permission.code == "profile.update")
+        select(Permission.id).where(Permission.code == "account.self_service")
     )
     await w["db"].execute(
         delete(RolePermission).where(
@@ -40,13 +40,8 @@ async def test_read_only_owners_can_follow_status_but_cannot_change_affiliations
         )
     )
     await w["db"].flush()
-    assert (
-        len(
-            await flows.call(
-                w, "GET", "/me/organization-memberships", as_user="applicant"
-            )
-        )
-        == 1
+    await flows.call(
+        w, "GET", "/me/organization-memberships", as_user="applicant", expected=403
     )
     await flows.call(
         w,

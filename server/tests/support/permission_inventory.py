@@ -35,7 +35,8 @@ def inventory(routes):
                     "method": method,
                     "path": context.path,
                     "authenticated": any(
-                        getattr(call, "__name__", "") in {"get_current_user", "get_verification_actor"}
+                        getattr(call, "__name__", "")
+                        in {"get_current_user", "get_verification_actor"}
                         for call in calls
                     ),
                     "all": sorted(all_codes),

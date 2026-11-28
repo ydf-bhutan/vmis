@@ -20,7 +20,7 @@ Follow [root instructions](../AGENTS.md). Inspect the relevant domain before edi
 
 ## Files and delivery
 
-- Reuse `FileService` and provider-neutral storage. Owning domains commit promotion and authorize exact attachments. Preserve private staging/final identity, size/MIME/checksum and multipart checks. READY does not authenticate document content; malware scanning is currently `NOT_CONFIGURED`.
+- Reuse `FileService` and provider-neutral storage. Owning domains commit promotion and authorize exact attachments. Preserve private staging/final identity, size/MIME/checksum and multipart checks. Production storage requires ClamAV. Legacy files without a clean verdict must pass a scan before authorized reads.
 - PostgreSQL holds durable outbox/message/job state; Redis carries hints/task identifiers. Preserve leases, idempotency, quotas and current-state checks. Do not hold transactions/locks during SMTP; queued is not sent, and SMTP acceptance is not inbox delivery or exactly-once delivery.
 - Production uses `NOTIFICATIONS_WORKER_IN_APP=false` and separately supervised workers/Beat. Run commands from `server/` for correct settings resolution.
 

@@ -148,11 +148,14 @@ class S3ObjectStorageBackend:
         )
 
     async def get_object_range(
-        self, bucket: str, key: str, size: int, *, etag: str
+        self, bucket: str, key: str, size: int, *, etag: str, offset: int = 0
     ) -> bytes:
         def read() -> bytes:
             result = self.internal.get_object(
-                Bucket=bucket, Key=key, Range=f"bytes=0-{size - 1}", IfMatch=etag
+                Bucket=bucket,
+                Key=key,
+                Range=f"bytes={offset}-{offset + size - 1}",
+                IfMatch=etag,
             )
             body = result["Body"]
             try:

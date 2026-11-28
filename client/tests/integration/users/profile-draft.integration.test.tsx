@@ -263,6 +263,7 @@ describe("resumable profile setup tabs", () => {
   })
 
   it("omits consent for a coordinator who is not a volunteer", async () => {
+    current.eligibility.volunteer_role = false
     current.roles = [
       {
         id: "coordinator",

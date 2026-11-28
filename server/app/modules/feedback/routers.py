@@ -4,6 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.db.session import get_db
 from app.modules.feedback import repositories as repo
@@ -31,6 +32,7 @@ from app.shared import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["feedback"])
+MAX_EXPORT_SUBMISSIONS = 1_000
 
 
 def private(response: Response) -> None:
@@ -274,17 +276,24 @@ async def export_feedback(
     del actor
     rows = await repo.all_filtered_submissions(
         db,
+        limit=MAX_EXPORT_SUBMISSIONS + 1,
         search=search if view == "individual" else None,
         role_code=role_code,
         submitted_from=submitted_from,
         submitted_to=submitted_to,
     )
+    if len(rows) > MAX_EXPORT_SUBMISSIONS:
+        raise HTTPException(
+            413, "Export up to 1,000 submissions at a time. Narrow the date range."
+        )
     headers, export_rows = services.export_table(rows, view, search=search)
     if format == "xlsx":
-        content = services.tabular_xlsx(headers, export_rows, sheet_name=view.title())
+        content = await run_in_threadpool(
+            services.tabular_xlsx, headers, export_rows, sheet_name=view.title()
+        )
         media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     else:
-        content = services.tabular_csv(headers, export_rows)
+        content = await run_in_threadpool(services.tabular_csv, headers, export_rows)
         media_type = "text/csv; charset=utf-8"
     return Response(
         content=content,

@@ -51,6 +51,7 @@ async def test_migration_retires_old_challenges_and_refuses_unsafe_credential_ro
                         "digest": digest,
                     },
                 )
+            connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
             migration.upgrade()
             assert (
                 connection.scalar(

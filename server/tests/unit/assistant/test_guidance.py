@@ -163,6 +163,28 @@ def test_remote_qdrant_requires_tls_and_key():
     assert qdrant.endpoint(settings)[1] == {"api-key": "test-key"}
 
 
+def test_private_guidance_does_not_enable_arbitrary_plain_http_or_change_chat():
+    settings = get_settings().model_copy(
+        update={
+            "vimo_guidance_private_network": True,
+            "vimo_ollama_base_url": "https://chat.example.org",
+            "vimo_qdrant_url": qdrant.PRIVATE_QDRANT_URL,
+        }
+    )
+    assert embeddings.embedding_url(settings) == embeddings.PRIVATE_OLLAMA_URL
+    assert settings.vimo_ollama_base_url == "https://chat.example.org"
+    with pytest.raises(qdrant.QdrantUnavailable):
+        qdrant.endpoint(settings)
+    settings.vimo_qdrant_api_key = SecretStr("private-key")
+    assert qdrant.endpoint(settings) == (
+        qdrant.PRIVATE_QDRANT_URL,
+        {"api-key": "private-key"},
+    )
+    settings.vimo_qdrant_url = "http://example.org:6333"
+    with pytest.raises(qdrant.QdrantUnavailable):
+        qdrant.endpoint(settings)
+
+
 @pytest.mark.asyncio
 async def test_guide_tool_rechecks_auth_and_falls_back_to_keyword_search(monkeypatch):
     class Session:

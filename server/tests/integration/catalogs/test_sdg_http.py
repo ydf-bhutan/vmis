@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import pytest
@@ -35,6 +36,7 @@ def test_sdg_endpoints_require_permissions(
         username="user",
         password_hash="unused",
         status=UserStatus.ACTIVE,
+        email_verified_at=datetime.now(UTC),
     )
     session = AsyncMock()
     session.get.return_value = user

@@ -42,7 +42,7 @@ describe("auth mutation hooks", () => {
     await act(async () => {
       await result.current.mutateAsync(credentials)
     })
-    expect(login).toHaveBeenCalledWith(credentials, undefined)
+    expect(login).toHaveBeenCalledWith(credentials, undefined, undefined)
     expect(queryClient.getQueryData(userQueryKeys.current())).toBeUndefined()
     queryClient.clear()
   })

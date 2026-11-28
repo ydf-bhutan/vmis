@@ -185,7 +185,7 @@ async def test_retained_requests_do_not_expose_deleted_user_avatars(workflow):
     user.deletion_reason = "Review avatar privacy test"
     await w["db"].commit()
     for path in paths(member, consent):
-        assert await flows.call(w, "GET", path, as_user="applicant") is None
+        await flows.call(w, "GET", path, as_user="applicant", expected=404)
 
 
 async def test_directory_avatars_follow_the_owning_directory(workflow):

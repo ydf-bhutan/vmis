@@ -11,6 +11,7 @@ from app.modules.reports.models import SystemReport
 from app.modules.reports.repositories import ReportScope, search_pattern
 from app.modules.reports.schemas import (
     ReportFilters,
+    ReportsOverview,
     SystemReportInput,
     SystemReportListItem,
     SystemReportRead,
@@ -39,7 +40,7 @@ def _list_item(report: SystemReport) -> SystemReportListItem:
 def _read(report: SystemReport) -> SystemReportRead:
     return SystemReportRead(
         **_list_item(report).model_dump(),
-        snapshot=report.snapshot,
+        snapshot=ReportsOverview.model_validate(report.snapshot),
     )
 
 

@@ -1,6 +1,7 @@
 """Store the service-hour credit defined by each event."""
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "20261112_0088_event"
@@ -15,14 +16,14 @@ def upgrade() -> None:
         "events",
         "service_hours IS NULL OR service_hours > 0",
     )
-    op.drop_constraint(
-        "ck_service_hour_source", "service_hour_records", type_="check"
-    )
+    op.drop_constraint("ck_service_hour_source", "service_hour_records", type_="check")
     op.create_check_constraint(
         "ck_service_hour_source",
         "service_hour_records",
         "source IN ('EVENT_CREDIT','CHECK_IN_OUT','MANUAL')",
     )
+
+
 def downgrade() -> None:
     connection = op.get_bind()
     has_event_credits = connection.scalar(

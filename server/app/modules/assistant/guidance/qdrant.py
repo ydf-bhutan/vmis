@@ -21,6 +21,7 @@ CATALOG_HASH = hashlib.sha256(
     ).encode()
 ).hexdigest()
 COLLECTION = f"vmis_guides_{CATALOG_HASH[:24]}"
+PRIVATE_QDRANT_URL = "http://qdrant:6333"
 
 
 class QdrantUnavailable(Exception):
@@ -45,8 +46,14 @@ def endpoint(settings: Settings) -> tuple[str, dict[str, str]]:
             raise ValueError
         is_local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
         key = settings.vimo_qdrant_api_key
+        private_service = (
+            settings.vimo_guidance_private_network
+            and settings.vimo_qdrant_url.rstrip("/") == PRIVATE_QDRANT_URL
+        )
         if not is_local and (
-            parts.scheme != "https" or not key or not key.get_secret_value().strip()
+            (parts.scheme != "https" and not private_service)
+            or not key
+            or not key.get_secret_value().strip()
         ):
             raise ValueError
         headers = {"api-key": key.get_secret_value().strip()} if key else {}

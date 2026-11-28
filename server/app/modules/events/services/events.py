@@ -1861,6 +1861,9 @@ async def get_my_event_attendance_status(
                 if attendance
                 else "NOT_MARKED"
             ),
+            attendance_review_required=bool(
+                attendance and attendance.attendance_review_required
+            ),
             check_in_at=attendance.check_in_at if attendance else None,
             check_out_at=attendance.check_out_at if attendance else None,
             session_id=event_session.id,
@@ -1875,6 +1878,7 @@ async def get_my_event_attendance_status(
         attendance_status=cast(
             Literal["NOT_MARKED", "PRESENT", "ABSENT"], registration.attendance_status
         ),
+        attendance_review_required=registration.attendance_review_required,
         check_in_at=registration.check_in_at,
         check_out_at=registration.check_out_at,
     )
@@ -1955,7 +1959,7 @@ async def scan_event_attendance(
     if registration is None:
         raise HTTPException(403, "Register for this event before scanning attendance")
     attendance, changed = await _record_attendance_scan(
-        db, event, registration, session, action, user_id
+        db, event, registration, session, action, user_id, self_scan=True
     )
     if changed:
         await db.commit()
@@ -1966,6 +1970,7 @@ async def scan_event_attendance(
         attendance_status=cast(
             Literal["NOT_MARKED", "PRESENT", "ABSENT"], attendance.attendance_status
         ),
+        attendance_review_required=attendance.attendance_review_required,
         check_in_at=attendance.check_in_at,
         check_out_at=attendance.check_out_at,
         session_id=session.id if session else None,
@@ -1980,6 +1985,8 @@ async def _record_attendance_scan(
     session: EventSession | None,
     action: str,
     actor_id: uuid.UUID,
+    *,
+    self_scan: bool = False,
 ) -> tuple[EventRegistration | EventSessionAttendance, bool]:
     attendance: EventRegistration | EventSessionAttendance | None = registration
     if session is not None:
@@ -2031,16 +2038,19 @@ async def _record_attendance_scan(
         attendance.check_in_at = now
     else:
         attendance.check_out_at = now
-        attendance.attendance_status = "PRESENT"
+        attendance.attendance_review_required = self_scan
+        if not self_scan:
+            attendance.attendance_status = "PRESENT"
     if session is not None:
         assert isinstance(attendance, EventSessionAttendance)
         attendance.updated_by_user_id = actor_id
-        if not check_in:
+        if not check_in and not self_scan:
             await sync_session_attendance_hours(db, event, registration, actor_id)
         await _sync_session_attendance_summary(db, event, registration, actor_id)
     else:
         registration.attendance_updated_by_user_id = actor_id
-        if not check_in:
+        if not check_in and not self_scan:
+            registration.attendance_review_resolved = True
             await verify_attendance_hours(db, event, registration, actor_id)
     return attendance, True
 

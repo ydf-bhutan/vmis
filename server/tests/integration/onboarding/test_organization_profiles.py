@@ -122,6 +122,8 @@ async def test_exempt_draft_omits_stale_registration_fields_and_blank_optional_d
         "data": {
             "personal": {
                 "firstName": "Exempt",
+                "nationalityCountryId": w["country"],
+                "cidStatus": "NO_CID",
                 "dateOfBirth": "2000-01-01",
                 "gender": "Other",
                 "phone": "+97517123456",
@@ -303,6 +305,8 @@ async def test_profile_draft_restores_and_submits_new_organization_details(workf
         "data": {
             "personal": {
                 "firstName": "Profile",
+                "nationalityCountryId": w["country"],
+                "cidStatus": "NO_CID",
                 "lastName": "Applicant",
                 "dateOfBirth": "2000-01-01",
                 "gender": "Other",

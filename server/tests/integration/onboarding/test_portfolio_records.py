@@ -19,7 +19,8 @@ from app.modules.portfolio_records.models import (
     PortfolioRecordAction,
     PortfolioReviewPolicy,
 )
-from app.modules.roles.models import Role, UserRole
+from app.modules.roles.models import Role
+from app.modules.roles.repositories.roles import assign_account_role
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
@@ -28,9 +29,6 @@ pytestmark = flows.pytestmark
 @pytest_asyncio.fixture
 async def evidence(workflow):
     w = workflow
-    role = await w["db"].scalar(select(Role).where(Role.code == "ADMIN"))
-    w["db"].add(UserRole(user_id=w["users"]["admin"], role_id=role.id))
-    await w["db"].commit()
     w["skill"] = await flows.call(
         w,
         "POST",
@@ -287,7 +285,7 @@ async def test_policy_controls_scope_documents_and_notification_routing(
     area_role = await w["db"].scalar(
         select(Role).where(Role.code == "DZONGKHAG_COORDINATOR")
     )
-    w["db"].add(UserRole(user_id=w["users"]["other_applicant"], role_id=area_role.id))
+    await assign_account_role(w["db"], w["users"]["other_applicant"], area_role)
     assignment = AdministrativeAreaCoordinatorAssignment(
         user_id=w["users"]["other_applicant"],
         administrative_area_id=uuid.UUID(w["area"]),
@@ -373,6 +371,7 @@ async def test_missing_coordinator_falls_back_to_admin_and_coordinator_claims_st
     assert w["users"]["admin"] in {
         u.id for u in await reviewers(w["db"], event, w["settings"])
     }
+    await flows.approve_coordinator(w, (await flows.organization(w))["id"])
     owner_policy = await flows.call(
         w, "GET", "/me/portfolio-records/policy", as_user="applicant"
     )
@@ -646,6 +645,7 @@ async def test_coordinator_applicant_evidence_requires_national_review(evidence)
     w = evidence
     org = await flows.organization(w)
     await flows.approve_coordinator(w, org["id"])
+    await flows.approve_coordinator(w, as_user="other_applicant", area=True)
     w["db"].add(
         OrganizationMembership(
             user_id=w["users"]["other_applicant"],

@@ -18,7 +18,10 @@ from app.core.config import get_settings
 from app.modules.badge_rules.models import RecognitionLevel, RecognitionRule
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventCertificate, EventRegistration
-from app.modules.events.schemas.event import EventAttendanceScanInput
+from app.modules.events.schemas.event import (
+    EventAttendanceScanInput,
+    EventAttendanceUpdateInput,
+)
 from app.modules.events.services import (
     certificate_issuance,
     certificate_signing,
@@ -88,6 +91,25 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
         async with AsyncSession(integration_engine, expire_on_commit=False) as db:
             return await certificate_issuance.issue_event_certificates(
                 db, event_ids[0], owner_id
+            )
+
+    async def confirm(event_id, user_id):
+        async with AsyncSession(integration_engine, expire_on_commit=False) as db:
+            event = await events.get_event(db, event_id, lock=True)
+            assert event is not None
+            registration = await db.scalar(
+                select(EventRegistration).where(
+                    EventRegistration.event_id == event_id,
+                    EventRegistration.volunteer_user_id == user_id,
+                )
+            )
+            assert registration is not None
+            return await events.update_participant_attendance(
+                db,
+                event,
+                registration.id,
+                EventAttendanceUpdateInput(action="PRESENT"),
+                owner_id,
             )
 
     try:
@@ -202,11 +224,23 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
             await asyncio.wait_for(credits_ready.wait(), timeout=10)
             await lock_credit(db, user_id)
 
+        scans = await asyncio.gather(
+            *(scan(event_id, winner, "CHECK_OUT") for event_id in event_ids)
+        )
+        assert all(result.attendance_review_required for result in scans)
+        async with AsyncSession(integration_engine) as db:
+            assert (
+                await db.scalar(
+                    select(func.count(ServiceHourRecord.id)).where(
+                        ServiceHourRecord.event_id.in_(event_ids)
+                    )
+                )
+                == 0
+            )
+
         with monkeypatch.context() as patch:
             patch.setattr(hours, "_lock_volunteer_credit", synchronized_lock)
-            await asyncio.gather(
-                *(scan(event_id, winner, "CHECK_OUT") for event_id in event_ids)
-            )
+            await asyncio.gather(*(confirm(event_id, winner) for event_id in event_ids))
         await asyncio.gather(
             *(scan(event_ids[0], winner, "CHECK_OUT") for _ in range(2))
         )

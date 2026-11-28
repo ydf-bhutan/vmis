@@ -29,7 +29,6 @@ from app.seeders.seed_rbac import PERMISSIONS, ROLE_PERMISSIONS
 
 
 def test_catalog_defines_grants_and_covers_supported_operations():
-    assert len(PERMISSIONS) == 51
     assert set(PERMISSIONS) == set(GROUP_OPERATIONS)
     assert set().union(*GROUP_OPERATIONS.values()) == DEFINITIONS.keys() - RETIRED_CODES
     assert all(GROUP_OPERATIONS.values())

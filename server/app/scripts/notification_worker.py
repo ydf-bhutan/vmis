@@ -16,6 +16,7 @@ def main():
     parser.add_argument(
         "--beat", action="store_true", help="Run the standalone scheduler"
     )
+    parser.add_argument("--schedule", help="Writable Beat schedule file path")
     args = parser.parse_args()
     settings = get_settings()
     if args.once:
@@ -23,7 +24,10 @@ def main():
         print("One durable reconciliation task submitted to Celery")
         return
     if args.beat:
-        celery_app.start(["celery", "beat", "--loglevel=WARNING"])
+        options = ["beat", "--loglevel=WARNING"]
+        if args.schedule:
+            options.extend(["--schedule", args.schedule])
+        celery_app.start(options)
         return
     prefix = settings.notification_namespace
     queues = f"{prefix}.email_critical,{prefix}.email"

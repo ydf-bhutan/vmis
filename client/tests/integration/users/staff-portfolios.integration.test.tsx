@@ -254,7 +254,7 @@ describe("Staff portfolio pages", () => {
       .click(screen.getByRole("button", { name: "End Assignment" }))
     expect(
       within(screen.getByRole("alertdialog")).getByText(
-        /preserves historical records/
+        /its history is preserved/
       )
     ).toBeVisible()
   })
@@ -287,7 +287,7 @@ describe("Staff portfolio pages", () => {
       await screen.findByRole("heading", { name: "Pema Dorji" })
     ).toBeVisible()
     expect(
-      screen.getByRole("heading", { name: "Coordinator assignments" })
+      screen.getByRole("heading", { name: "Current assignments" })
     ).toBeVisible()
     expect(
       screen.queryByRole("heading", { name: "Coordinator appointments" })
@@ -298,7 +298,7 @@ describe("Staff portfolio pages", () => {
     )
     expect(
       within(screen.getByRole("alertdialog")).getByText(
-        /preserves historical records/
+        /its history is preserved/
       )
     ).toBeVisible()
     await waitFor(() =>
@@ -335,18 +335,20 @@ describe("Staff portfolio pages", () => {
       )
     )
     renderWithProviders(<CoordinatorsPage />)
+    await screen.findByRole("heading", { name: "Pema Dorji" })
     const current = await screen.findByRole("region", {
       name: "Coordinator assignments",
     })
-    const history = screen
-      .getByRole("heading", { name: "Assignment history" })
-      .closest("[data-slot=card]")!
     expect(
       within(current).getByRole("button", { name: "End Assignment" })
     ).toBeVisible()
-    expect(within(history as HTMLElement).getByText("Ended")).toBeVisible()
+    await userEvent.click(
+      within(current).getByRole("button", { name: "Past assignments (1)" })
+    )
+    const history = await within(current).findByRole("list")
+    expect(within(history).getByText("Ended")).toBeVisible()
     expect(
-      within(history as HTMLElement).queryByRole("button", {
+      within(history).queryByRole("button", {
         name: "End Assignment",
       })
     ).not.toBeInTheDocument()

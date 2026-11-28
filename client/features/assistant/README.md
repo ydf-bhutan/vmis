@@ -32,7 +32,9 @@ No PostgreSQL migration or pgvector extension is needed for guidance. To run a p
 docker compose -f compose.vimo.yml up -d
 ```
 
-This binds Qdrant to `127.0.0.1:6333` and persists its data in a Docker volume. Alternatively, configure an existing instance with `VIMO_QDRANT_URL` and, if needed, `VIMO_QDRANT_API_KEY`; remote instances require HTTPS and an API key. Keep Qdrant private and protect its credentials. Install and run Ollama, pull `nomic-embed-text:v1.5` (`ollama pull nomic-embed-text:v1.5`), and set `VIMO_OLLAMA_BASE_URL` if it is not local. The embedding model is separate from the configured chat model. From `server/`, publish the catalog to the configured Qdrant instance:
+This binds Qdrant to `127.0.0.1:6333` and persists its data in a Docker volume. Alternatively, configure an existing instance with `VIMO_QDRANT_URL` and, if needed, `VIMO_QDRANT_API_KEY`; remote instances require HTTPS and an API key. Keep Qdrant private and protect its credentials. Install and run Ollama, pull `nomic-embed-text:v1.5` (`ollama pull nomic-embed-text:v1.5`), and set `VIMO_OLLAMA_BASE_URL` for a different origin. The production Compose stack supplies private Ollama and Qdrant services and initializes this index through a one-shot job. The configured chat provider remains independent. See the [deployment guide](../../../docs/DEPLOYMENT.md).
+
+For local setup, publish the catalog from `server/`:
 
 ```powershell
 uv run python -m app.modules.assistant.guidance.index --apply

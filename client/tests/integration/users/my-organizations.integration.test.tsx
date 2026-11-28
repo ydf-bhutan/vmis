@@ -53,6 +53,7 @@ const portfolio = {
     pending_request_name: null,
   },
   eligibility: {
+    volunteer_role: true,
     profile_complete: true,
     consent_required: true,
     consent_status: "PENDING",
@@ -107,6 +108,7 @@ beforeEach(() => {
       HttpResponse.json({ data: portfolio })
     ),
     http.get(`${origin}/api/v1/me/organizations`, () => page([])),
+    http.get(`${origin}/api/v1/locations/countries`, () => page([])),
     http.get(
       `${origin}/api/v1/me/volunteer-consent/document-url`,
       ({ request }) => {

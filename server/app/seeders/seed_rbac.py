@@ -62,9 +62,7 @@ def required_admin_settings() -> tuple[str, str, str, str, str]:
     )
 
 
-async def seed(session: AsyncSession) -> None:
-    email, username, password, first_name, last_name = required_admin_settings()
-
+async def seed_catalog(session: AsyncSession) -> dict[str, Role]:
     permissions: dict[str, Permission] = {}
     for code, (name, description) in PERMISSIONS.items():
         category, _, _ = PERMISSION_GROUPS[code]
@@ -108,6 +106,12 @@ async def seed(session: AsyncSession) -> None:
             )
         roles[code] = role
 
+    return roles
+
+
+async def seed(session: AsyncSession) -> None:
+    email, username, password, first_name, last_name = required_admin_settings()
+    roles = await seed_catalog(session)
     matches = list(
         (
             await session.scalars(

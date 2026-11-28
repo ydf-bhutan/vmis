@@ -243,8 +243,10 @@ async def export_system_report_workbook(
         )
     achievement_trends = workbook.create_sheet("Skills and achievements")
     achievement_trends.append(["Period", "Verified skills", "Verified achievements"])
-    for point in report.snapshot.verified_achievement_trends:
-        achievement_trends.append([point.period, point.skills, point.achievements])
+    for achievement in report.snapshot.verified_achievement_trends:
+        achievement_trends.append(
+            [achievement.period, achievement.skills, achievement.achievements]
+        )
     for title, points in (
         ("Dzongkhags", report.snapshot.top_dzongkhags),
         ("Organizations", report.snapshot.top_organizations),
@@ -253,8 +255,8 @@ async def export_system_report_workbook(
     ):
         sheet = workbook.create_sheet(title)
         sheet.append(["Name", "Value"])
-        for point in points:
-            sheet.append([export_cell(point.label), point.value])
+        for breakdown in points:
+            sheet.append([export_cell(breakdown.label), breakdown.value])
     output = io.BytesIO()
     workbook.save(output)
     output.seek(0)
@@ -303,19 +305,19 @@ async def export_system_report_docx(
         paragraphs.append(
             ("Period | Events | Registrations | Verified participation", "Normal")
         )
-        for point in report.snapshot.trends:
+        for trend in report.snapshot.trends:
             paragraphs.append(
                 (
-                    f"{point.period} | {point.events} | {point.registrations} | {point.participation}",
+                    f"{trend.period} | {trend.events} | {trend.registrations} | {trend.participation}",
                     "Normal",
                 )
             )
     if report.snapshot.verified_achievement_trends:
         paragraphs.append(("Verified skills and achievements over time", "Heading1"))
-        for point in report.snapshot.verified_achievement_trends:
+        for achievement in report.snapshot.verified_achievement_trends:
             paragraphs.append(
                 (
-                    f"{point.period} | {point.skills} verified skills | {point.achievements} verified achievements",
+                    f"{achievement.period} | {achievement.skills} verified skills | {achievement.achievements} verified achievements",
                     "Normal",
                 )
             )

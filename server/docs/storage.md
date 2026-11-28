@@ -7,6 +7,23 @@ upload sessions, verified file metadata, download authorization, lifecycle and
 cleanup. Owning modules implement consent, organization, coordinator, avatar and
 recognition-artwork workflows using this service; operational events remain planned.
 
+## Production malware scanning
+
+Set `CLAMAV_HOST`, `CLAMAV_PORT` and, if needed, `CLAMAV_TIMEOUT_SECONDS`.
+Run the unauthenticated ClamAV TCP listener on a private network reachable only
+by the API. Update signatures regularly and configure `StreamMaxLength`,
+`MaxFileSize`, and `MaxScanSize` to cover accepted uploads. Enable
+`AlertExceedsMax` and encrypted archive/document alerts so files that cannot
+be fully examined are rejected. Lower the VMIS upload limits to match scanner
+capacity, and test a clean upload, a rejected test file, and scanner downtime
+before launch.
+
+VMIS scans the immutable final object before it marks a new upload READY.
+Infected objects are rejected. A scanner outage leaves completion retryable.
+On deployments that require scanning, authorized reads of older files without
+a clean verdict must pass a scan before a URL or certificate image is returned.
+Existing download URLs expire on their original schedule.
+
 ## Architecture
 
 `app/integrations/object_storage/` owns the provider-neutral `ObjectStorageBackend`
@@ -283,10 +300,9 @@ disposition and an octet-stream response override. General-purpose uploads rejec
 are rejected, path components removed and unsafe header characters sanitized;
 UTF-8 download names use RFC 5987 encoding.
 
-`FileScanner` is an extension interface. The default implementation reports
-**NOT_CONFIGURED**; it does not pretend to scan malware. No ClamAV deployment was
-found or added. A future scanner must return CLEAN before a scanned file becomes
-READY; INFECTED/PENDING/ERROR do not approve it. Malware scanning is not enabled.
+`FileScanner` accepts a ClamAV verdict when configured. Production storage
+requires CLEAN for new files and for legacy-file reads. Development can use the
+default scanner, which records **NOT_CONFIGURED**.
 
 ## Permissions
 

@@ -175,10 +175,14 @@ async def list_submissions(
     return rows, meta
 
 
-async def all_filtered_submissions(db: AsyncSession, **filters):
+async def all_filtered_submissions(
+    db: AsyncSession, *, limit: int | None = None, **filters
+):
     statement = filtered_submissions(**filters).order_by(
         desc(FeedbackSubmission.submitted_at), desc(FeedbackSubmission.id)
     )
+    if limit is not None:
+        statement = statement.limit(limit)
     return list((await db.scalars(submission_eager(statement))).unique().all())
 
 

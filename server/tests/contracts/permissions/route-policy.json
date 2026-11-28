@@ -2563,7 +2563,7 @@
       "events.delete"
     ],
     "any": [],
-    "endpoint": "app.modules.events.routers.events.delete_event_draft",
+    "endpoint": "app.modules.events.routers.events.delete_event",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -2703,6 +2703,7 @@
     "all": [],
     "any": [
       [
+        "events.coordinators",
         "events.update",
         "hours.verify"
       ]
@@ -2730,6 +2731,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.service_hours.routers.review_coordinator_contribution",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/events/{event_id}/coordinator-options",
+    "authenticated": true,
+    "all": [
+      "events.coordinators"
+    ],
+    "any": [],
+    "endpoint": "app.modules.service_hours.routers.coordinator_options",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -3093,6 +3105,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.events.routers.events.get_session_attendance_file_download_url",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/unpublish",
+    "authenticated": true,
+    "all": [
+      "events.publish"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.unpublish_event",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -4514,6 +4537,15 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/public/events",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.events.routers.public.list_public_events",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/public/qualifications",
     "authenticated": false,
     "all": [],
@@ -5284,6 +5316,15 @@
     "all": [],
     "any": [],
     "endpoint": "app.core.health.ready",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/health/worker",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.core.health.worker",
     "policy": "public-auth-or-reference"
   }
 ]

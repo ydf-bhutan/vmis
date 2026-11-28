@@ -486,8 +486,13 @@ describe("overall feedback", () => {
     server.use(
       http.get(`${origin}/feedback/submissions/me`, () =>
         HttpResponse.json({
-          data: [submission],
-          meta: { page: 1, page_size: 10, total_items: 1, total_pages: 1 },
+          data: deleted ? [] : [submission],
+          meta: {
+            page: 1,
+            page_size: 10,
+            total_items: deleted ? 0 : 1,
+            total_pages: 1,
+          },
         })
       ),
       http.get(`${origin}/feedback/submissions/me/:id`, () =>
@@ -516,13 +521,10 @@ describe("overall feedback", () => {
     renderWithProviders(<UserFeedbackPage />)
     expect(await screen.findByText("Your feedback")).toBeVisible()
     expect(
-      await screen.findByRole("columnheader", { name: "Sl. No." })
-    ).toBeVisible()
-    expect(
-      screen.getByRole("columnheader", { name: "Overall rating" })
+      await screen.findByRole("columnheader", { name: "Overall rating" })
     ).toBeVisible()
     expect(await screen.findByText(/03 Nov 2026/)).toBeVisible()
-    expect(screen.getByRole("cell", { name: "1" })).toBeVisible()
+    expect(screen.getByRole("cell", { name: "5 out of 5" })).toBeVisible()
     expect(
       screen.getByRole("button", { name: /View feedback shared/ })
     ).toHaveAttribute(
@@ -546,6 +548,7 @@ describe("overall feedback", () => {
       })
     )
     await waitFor(() => expect(deleted).toBe(true))
+    expect(await screen.findByText("No feedback yet")).toBeVisible()
   })
 
   it("shows the owned feedback detail and confirms permitted deletion", async () => {

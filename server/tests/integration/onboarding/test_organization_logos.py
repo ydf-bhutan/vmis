@@ -185,6 +185,8 @@ async def test_profile_draft_saves_and_finishes_with_a_logo(workflow):
         "data": {
             "personal": {
                 "firstName": "Logo",
+                "nationalityCountryId": w["country"],
+                "cidStatus": "NO_CID",
                 "dateOfBirth": "2000-01-01",
                 "gender": "Other",
                 "phone": "+97517123456",

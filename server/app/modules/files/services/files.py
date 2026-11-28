@@ -10,12 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.integrations.object_storage import ObjectStorageBackend, get_object_storage
+from app.integrations.object_storage.base import ObjectInfo
 from app.integrations.object_storage.exceptions import (
     ObjectNotFound,
     ObjectStorageError,
 )
 from app.modules.files import repositories as repo
-from app.modules.files.constants import FileStatus, UploadStatus, UploadType
+from app.modules.files.constants import FileStatus, ScanStatus, UploadStatus, UploadType
 from app.modules.files.models import File, FileUploadSession
 from app.modules.files.policies import UploadPolicyRegistry
 from app.modules.files.policies.access import FileActor, require_file_access
@@ -27,7 +28,12 @@ from app.modules.files.schemas import (
     UploadResponse,
 )
 from app.modules.files.services.common import audit, mutation
-from app.modules.files.services.scanning import FileScanner, UnconfiguredScanner
+from app.modules.files.services.scanning import (
+    ClamAVScanner,
+    FileScanner,
+    UnconfiguredScanner,
+    require_approved_scan,
+)
 from app.modules.files.services.uploads import allocate_upload
 from app.modules.files.services.validation import (
     content_disposition,
@@ -51,7 +57,34 @@ class FileService:
         self.settings = settings
         self._storage = storage
         self.policies = policies or UploadPolicyRegistry(settings)
-        self.scanner = scanner or UnconfiguredScanner()
+        self.scanner: FileScanner = scanner or (
+            ClamAVScanner(
+                settings.clamav_host,
+                settings.clamav_port,
+                settings.clamav_timeout_seconds,
+            )
+            if settings.clamav_host
+            else UnconfiguredScanner()
+        )
+
+    @property
+    def scanning_required(self) -> bool:
+        return (
+            self.settings.app_env == "production"
+            or self.settings.clamav_host is not None
+        )
+
+    async def ensure_clean_for_read(self, file: File, info: ObjectInfo) -> None:
+        if file.version_id is not None and file.version_id != info.version_id:
+            raise HTTPException(409, "Verified file version has changed")
+        if not self.scanning_required or file.scan_status == ScanStatus.CLEAN:
+            return
+        status = (
+            file.scan_status
+            if file.scan_status == ScanStatus.INFECTED
+            else await self.scanner.scan(file, self.storage, file.object_key, info)
+        )
+        require_approved_scan(status, allow_unconfigured=False)
 
     @property
     def storage(self) -> ObjectStorageBackend:
@@ -351,6 +384,9 @@ class FileService:
                         self.settings,
                         self.scanner,
                     )
+                require_approved_scan(
+                    verified.scan_status, allow_unconfigured=not self.scanning_required
+                )
             except ObjectNotFound:
                 raise HTTPException(
                     409, "Upload object is missing; PUT the file before completing"
@@ -436,12 +472,6 @@ class FileService:
             raise HTTPException(
                 409, "Verified file object has changed; contact an administrator"
             )
-        now = utcnow()
-        ttl = self.settings.s3_presigned_download_ttl_seconds
-        if file.is_temporary and file.expires_at:
-            ttl = min(ttl, int((file.expires_at - now).total_seconds()))
-        if ttl < 1:
-            raise HTTPException(409, "Temporary file has expired")
         inline = self.policies.get(file.purpose).download_disposition == "inline"
         if preview:
             if file.purpose not in {
@@ -476,6 +506,13 @@ class FileService:
             )
         ):
             raise HTTPException(409, "Image has not been verified for inline display")
+        await self.ensure_clean_for_read(file, info)
+        now = utcnow()
+        ttl = self.settings.s3_presigned_download_ttl_seconds
+        if file.is_temporary and file.expires_at:
+            ttl = min(ttl, int((file.expires_at - now).total_seconds()))
+        if ttl < 1:
+            raise HTTPException(409, "Temporary file has expired")
         url = await self.storage.generate_presigned_get_url(
             file.bucket,
             file.object_key,

@@ -370,7 +370,7 @@ function ParticipantDetailContent({
               <AlertTitle>Attendance needs review</AlertTitle>
               <AlertDescription>
                 {participant.check_out_at
-                  ? "Both check-in and check-out are recorded, but this record is still flagged for review. Refresh the page; if it remains flagged, resolve it as Present or Absent."
+                  ? "Check-in and check-out were recorded. Review the scans, then confirm Present or Absent."
                   : "This volunteer has no check-out record. Review the available details, then confirm Present or Absent."}
               </AlertDescription>
             </Alert>

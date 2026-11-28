@@ -155,6 +155,7 @@ async def _certificate_layout_assets(
             or info.metadata.get("file-id") != str(file.id)
         ):
             raise HTTPException(503, "A certificate image failed integrity checks")
+        await files.ensure_clean_for_read(file, info)
         content = await files.storage.get_object_range(
             file.bucket, file.object_key, file.size_bytes, etag=file.etag
         )
@@ -211,6 +212,7 @@ async def get_certificate_template_asset(
         or info.metadata.get("file-id") != str(file.id)
     ):
         raise HTTPException(503, "Certificate image failed integrity checks")
+    await files.ensure_clean_for_read(file, info)
     content = await files.storage.get_object_range(
         file.bucket, file.object_key, file.size_bytes, etag=file.etag
     )

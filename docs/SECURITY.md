@@ -49,7 +49,7 @@ See the [permission model and route review](PERMISSIONS.md) for friendly task ch
 
 Avatar JPEG/PNG validation performs full image checks and bounds dimensions. Badge PNG/static SVG validation has a strict XML/element/attribute policy; uploaded SVG is not inserted as arbitrary DOM. Other document signature checks do not prove full PDF safety or authenticity.
 
-The scanner defaults to **NOT_CONFIGURED**. READY does not mean antivirus scanning succeeded. Signing cannot itself impose a byte limit on a replayed staging PUT before completion; bucket lifecycle/quotas and deployment controls matter. Signed URLs are short-lived bearer credentials and existing URLs cannot be immediately revoked by a role change or soft deletion.
+Production private storage requires ClamAV. New files require a clean verdict for READY, and previously unscanned files must pass a scan before an authorized read. Development without a configured scanner still records **NOT_CONFIGURED**. Bucket lifecycle rules and quotas limit the impact of abandoned staging uploads. Existing signed download URLs remain valid until their expiry. See the [storage guide](../server/docs/storage.md).
 
 Storage clients omit application cookies/bearer tokens, validate destinations and use only supplied signed headers. Keep URLs out of audit and logs. [Storage guide](../server/docs/storage.md), [object adapter](../server/app/integrations/object_storage).
 
@@ -83,7 +83,7 @@ For a future real Vimo backend, bind actor/context server-side, allowlist typed 
 | No app HTTPS redirect/TrustedHost policy observed                                       | Actual TLS/host/proxy posture is a deployment responsibility, not verified here                        |
 | Partial audit and private cache isolation                                               | Existing differences need scoped investigation before standardization                                  |
 | Managed email change does not explicitly reset verification in inspected update service | Investigate intended invalidation; this review does not establish a live exploit                       |
-| No malware scanner integration enabled                                                  | File type/integrity validation and malware safety are different claims                                 |
+| Malware detection depends on the configured ClamAV service and signatures                | Keep signatures and scan limits current and test rejection on the deployed service                    |
 
 Evidence for the managed-email observation: [management.py](../server/app/modules/users/services/management.py). Do not automatically fix any of these while handling an unrelated task; define requirements and tests first.
 

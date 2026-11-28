@@ -54,11 +54,11 @@ class FakeObjectStorage:
             len(value.body), value.content_type, value.etag, value.metadata
         )
 
-    async def get_object_range(self, bucket, key, size, *, etag):
+    async def get_object_range(self, bucket, key, size, *, etag, offset=0):
         info = await self.head_object(bucket, key)
         if info.etag != etag:
             raise ObjectChanged("Object changed")
-        return self.objects[(bucket, key)].body[:size]
+        return self.objects[(bucket, key)].body[offset : offset + size]
 
     async def checksum_sha256(self, bucket, key, *, etag, max_bytes):
         content = await self.get_object_range(bucket, key, max_bytes + 1, etag=etag)

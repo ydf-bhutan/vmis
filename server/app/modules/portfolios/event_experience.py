@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.events.models import Event, EventRegistration
@@ -48,6 +48,10 @@ async def list_experience(
     search: str | None,
 ) -> tuple[list[EventExperience], PaginationMeta]:
     actor.require("hours.read")
+    statement: (
+        Select[tuple[EventRegistration, Event, ServiceHourRecord]]
+        | Select[tuple[CoordinatorServiceContribution, Event]]
+    )
     if kind == "participated":
         statement = (
             select(EventRegistration, Event, ServiceHourRecord)

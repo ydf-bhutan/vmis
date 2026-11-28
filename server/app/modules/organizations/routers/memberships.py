@@ -152,7 +152,7 @@ async def own_organizations(
         if ids
         else []
     )
-    by_org = {}
+    by_org: dict[uuid.UUID, Membership] = {}
     for membership in memberships:
         by_org.setdefault(membership.organization_id, membership)
     coordinated_ids = (

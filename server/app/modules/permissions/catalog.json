@@ -1852,6 +1852,16 @@
       "risk": "sensitive"
     },
     {
+      "code": "events.coordinators",
+      "name": "Manage event coordinators",
+      "description": "Manage coordinator contributions for events within the assigned scope.",
+      "module": "events",
+      "module_name": "Event management",
+      "category": "Events",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "certificate_templates.read",
       "name": "View certificate templates",
       "description": "View saved certificate template versions.",
@@ -2999,6 +3009,13 @@
         "events.manage_all"
       ],
       "description": "View or manage events across owner and coordinator scopes.",
+      "risk": "sensitive"
+    },
+    {
+      "id": "events.coordinators",
+      "name": "Manage event coordinators",
+      "codes": ["events.coordinators"],
+      "description": "Manage coordinator contributions for events within the assigned scope.",
       "risk": "sensitive"
     },
     {

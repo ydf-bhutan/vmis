@@ -891,6 +891,7 @@ class EventAttendanceScanRead(BaseModel):
     event_title: str
     action: Literal["CHECK_IN", "CHECK_OUT"]
     attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"]
+    attendance_review_required: bool
     check_in_at: datetime | None
     check_out_at: datetime | None
     session_id: uuid.UUID | None = None
@@ -901,6 +902,7 @@ class EventAttendanceStatusRead(BaseModel):
     event_id: uuid.UUID
     event_title: str
     attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"]
+    attendance_review_required: bool
     check_in_at: datetime | None
     check_out_at: datetime | None
     session_id: uuid.UUID | None = None

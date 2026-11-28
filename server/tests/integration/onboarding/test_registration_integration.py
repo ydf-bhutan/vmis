@@ -48,12 +48,11 @@ async def test_profile_registration_fields_are_saved_and_status_is_protected(wor
         "/me/profile",
         {
             "marital_status": "Single",
-            "qualification": "Higher secondary education",
             "address_text": "QA address",
         },
         as_user="volunteer",
     )
-    assert profile["qualification"] == "Higher secondary education"
+    assert profile["marital_status"] == "Single"
     assert profile["address_text"] == "QA address"
     await flows.call(
         w,
@@ -74,6 +73,9 @@ async def test_psea_document_is_owned_promoted_and_privately_downloadable(workfl
         "application_type": "ORGANIZATION",
         "organization_id": org["id"],
         "reason": "QA coordinator",
+        "supporting_file_id": await flows.ready_document(
+            w, "applicant", "COORDINATOR_DOCUMENT"
+        ),
         "psea_certificate_file_id": foreign,
     }
     await flows.call(

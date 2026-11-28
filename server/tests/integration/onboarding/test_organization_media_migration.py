@@ -34,6 +34,9 @@ async def test_organization_address_logo_migration_preserves_existing_values(wor
                     text(f"ALTER TABLE {table} DROP COLUMN {field} CASCADE")
                 )
             for table in ("organizations", "organization_registration_requests"):
+                connection.execute(
+                    text(f"ALTER TABLE {table} ADD COLUMN legacy_address_text TEXT")
+                )
                 for old, new in [
                     ("address_country_id", "country_id"),
                     ("address_location_id", "location_id"),

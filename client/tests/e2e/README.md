@@ -1,6 +1,6 @@
 # End-to-end tests
 
-Place Playwright journeys in `*.spec.ts` here. This folder currently contains infrastructure only; no E2E coverage is claimed. Put browser fixtures in `fixtures/` and reusable helpers in `support/` when needed.
+The auth smoke spec covers protected-page redirects and navigation to staff-assisted password recovery. Set `VMIS_E2E_EMAIL` and `VMIS_E2E_PASSWORD` for a verified synthetic account on the isolated deployment to exercise login and refresh-cookie persistence after a reload.
 
 Use a disposable API/database and synthetic accounts. Set `NEXT_PUBLIC_API_BASE_URL` to that API's HTTPS origin **before** `pnpm build`, then run `pnpm test:e2e`. Playwright starts `pnpm start`; it never starts or resets the backend. Production-mode client requests require HTTPS. Supply a trusted local TLS proxy or an isolated HTTPS test deployment; do not weaken the application's HTTPS checks.
 

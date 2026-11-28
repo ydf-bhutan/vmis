@@ -376,8 +376,8 @@ async def test_public_organization_filters_and_lifecycle(workflow):
     }
     await call(w, "GET", f"/organizations/{org['id']}", expected=404)
     await call(w, "POST", f"/admin/organizations/{org['id']}/activate")
-    await call(w, "POST", f"/admin/organizations/{org['id']}/archive")
-    await call(w, "POST", f"/admin/organizations/{org['id']}/activate", expected=409)
+    await call(w, "DELETE", f"/admin/organizations/{org['id']}")
+    await call(w, "POST", f"/admin/organizations/{org['id']}/activate", expected=404)
 
 
 @pytest.mark.parametrize("action", ["approve", "request-revision", "reject"])
@@ -407,6 +407,12 @@ async def test_application_revision_rejection_cancellation_and_duplicates(workfl
             "application_type": "ORGANIZATION",
             "organization_id": org["id"],
             "reason": "Duplicate",
+            "supporting_file_id": await ready_document(
+                w, "applicant", "COORDINATOR_DOCUMENT"
+            ),
+            "psea_certificate_file_id": await ready_document(
+                w, "applicant", "COORDINATOR_DOCUMENT"
+            ),
         },
         as_user="applicant",
         expected=409,
@@ -415,13 +421,13 @@ async def test_application_revision_rejection_cancellation_and_duplicates(workfl
         w,
         "POST",
         f"/admin/coordinator-applications/{row['id']}/request-revision",
-        {"comment": "Provide experience"},
+        {"comment": "Clarify your reason for applying"},
     )
     await call(
         w,
         "PATCH",
         f"/me/coordinator-applications/{row['id']}",
-        {"experience": "Community work"},
+        {"reason": "I can organize and support local volunteering activities."},
         as_user="applicant",
     )
     await call(
@@ -661,13 +667,27 @@ async def test_last_assignment_returns_independent_coordinator_to_user(workflow)
     assert await w["db"].get(UserRole, (user_id, user_role.id)) is not None
 
 
-async def test_area_and_organization_roles_are_removed_independently(workflow):
+async def test_coordinator_type_can_change_only_after_ending_the_existing_appointment(
+    workflow,
+):
     w = workflow
     w["settings"].onboarding_allow_manual_coordinator_assignment = True
     user_id = w["users"]["applicant"]
     org = await organization(w)
-    await call(
+    organization_assignment = await call(
         w, "POST", f"/admin/organizations/{org['id']}/coordinators/{user_id}/assign", {}
+    )
+    await call(
+        w,
+        "POST",
+        f"/admin/administrative-areas/{w['area']}/coordinators/{user_id}/assign",
+        {},
+        expected=409,
+    )
+    await call(
+        w,
+        "POST",
+        f"/admin/organization-coordinator-assignments/{organization_assignment['id']}/deactivate",
     )
     area_assignment = await call(
         w,
@@ -692,7 +712,7 @@ async def test_area_and_organization_roles_are_removed_independently(workflow):
     )
     assert (
         await w["db"].get(UserRole, (user_id, org_role.id), populate_existing=True)
-        is not None
+        is None
     )
 
 
@@ -929,7 +949,7 @@ async def test_volunteer_directory_is_scoped_without_guardian_data(workflow):
         expected=403,
     )
     assert {row["user_id"] for row in await call(w, "GET", "/admin/volunteers")} == {
-        str(w["users"][name]) for name in ("volunteer", "other_volunteer", "applicant")
+        str(w["users"][name]) for name in ("volunteer", "other_volunteer")
     }
 
 
@@ -1002,11 +1022,13 @@ async def test_unverified_applicant_and_required_document_are_policy_gates(workf
     user = await w["db"].get(User, w["users"]["applicant"])
     user.email_verified_at = now()
     await w["db"].commit()
-    w["settings"].onboarding_require_coordinator_documents = True
     await call(
         w, "POST", "/coordinator-applications", body, as_user="applicant", expected=422
     )
     body["supporting_file_id"] = await ready_document(
+        w, "applicant", "COORDINATOR_DOCUMENT"
+    )
+    body["psea_certificate_file_id"] = await ready_document(
         w, "applicant", "COORDINATOR_DOCUMENT"
     )
     await call(
@@ -1060,10 +1082,10 @@ async def test_profile_and_independent_membership_policies(workflow):
         w,
         "PATCH",
         "/me/volunteer-profile",
-        {"skills": [" First aid "]},
+        {"motivation": " First aid "},
         as_user="volunteer",
     )
-    assert details["skills"] == ["First aid"]
+    assert details["motivation"] == "First aid"
     await call(
         w,
         "PATCH",
@@ -1076,7 +1098,7 @@ async def test_profile_and_independent_membership_policies(workflow):
         w,
         "PATCH",
         "/me/volunteer-profile",
-        {"skills": ["test"]},
+        {"motivation": "test"},
         as_user="applicant",
         expected=403,
     )
@@ -1137,6 +1159,12 @@ async def test_own_organizations_combines_membership_and_live_assignment(workflo
     assert first_row["membership"] is not None
     assert first_row["coordinator"] is False
     assert first_row["can_manage"] is False
+    await call(
+        w,
+        "POST",
+        f"/admin/organization-coordinator-assignments/{assignments[1]['id']}/deactivate",
+        {},
+    )
     area_assignment = await call(
         w,
         "POST",
@@ -1183,13 +1211,13 @@ async def test_one_coordinator_per_target_and_one_person_can_coordinate_multiple
     await call(
         w,
         "POST",
-        f"/admin/administrative-areas/{w['area']}/coordinators/{user}/assign",
+        f"/admin/administrative-areas/{w['area']}/coordinators/{other}/assign",
         {},
     )
     await call(
         w,
         "POST",
-        f"/admin/administrative-areas/{w['area']}/coordinators/{other}/assign",
+        f"/admin/administrative-areas/{w['area']}/coordinators/{user}/assign",
         {},
         expected=409,
     )
@@ -1216,7 +1244,7 @@ async def test_one_coordinator_per_target_and_one_person_can_coordinate_multiple
             started_at=datetime.now(UTC),
         ),
         AdministrativeAreaCoordinatorAssignment(
-            user_id=other,
+            user_id=user,
             administrative_area_id=w["area"],
             started_at=datetime.now(UTC),
         ),
@@ -1245,6 +1273,7 @@ async def test_file_promotion_and_consent_rollback_together(workflow, monkeypatc
         frozenset({"files.view_own"}),
         frozenset({"USER"}),
         True,
+        volunteer_enrolled=True,
     )
     with pytest.raises(RuntimeError, match="Injected audit failure"):
         await consents.submit(
