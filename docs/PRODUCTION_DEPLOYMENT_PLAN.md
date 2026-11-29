@@ -25,7 +25,6 @@ flowchart LR
         SC["ClamAV<br/>File scanner"]
         S[("RustFS<br/>S3-compatible file storage")]
         Q[("Qdrant<br/>Guidance index")]
-        O["Ollama<br/>Guidance embeddings"]
         C -->|Frontend domain| F
         C -->|API domain| A
         A --> D
@@ -35,7 +34,6 @@ flowchart LR
         A --> S
         C -->|Storage domain| S
         A --> Q
-        A --> O
     end
     U -->|HTTPS| C
     U -.->|Presigned file transfer over HTTPS| C
