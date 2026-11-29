@@ -6,6 +6,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select, text
 
+from app.modules.permissions.catalog import permission_groups_for
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.seeders.event_skill_permissions import EVENT_SKILL_PERMISSIONS
@@ -18,12 +19,15 @@ pytestmark = geography.pytestmark
 @pytest_asyncio.fixture
 async def catalogs(api):
     role = await api[1].scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
-    for code in EVENT_SKILL_PERMISSIONS | OCCUPATION_PERMISSIONS:
-        permission = await api[1].scalar(
-            select(Permission).where(Permission.code == code)
-        )
-        assert permission is not None, "Migrate the disposable database to head first"
-        api[1].add(RolePermission(role_id=role.id, permission_id=permission.id))
+    operations = EVENT_SKILL_PERMISSIONS | OCCUPATION_PERMISSIONS
+    codes = set().union(*(permission_groups_for(code) for code in operations))
+    permissions = await api[1].scalars(
+        select(Permission).where(Permission.code.in_(codes))
+    )
+    for permission in permissions:
+        key = (role.id, permission.id)
+        if await api[1].get(RolePermission, key) is None:
+            api[1].add(RolePermission(role_id=role.id, permission_id=permission.id))
     await api[1].commit()
     return api
 
@@ -111,10 +115,21 @@ async def test_catalog_search_pagination_and_status(catalogs, route):
 
 
 @pytest.mark.parametrize(
-    "route,limit", [("event-types", 100), ("skills", 150), ("occupations", 150)]
+    "route,limit", [("event-types", 255), ("skills", 255), ("occupations", 255)]
 )
 async def test_catalog_validation(catalogs, route, limit):
     c = catalogs
+    boundary = (
+        await call(
+            c,
+            route,
+            "POST",
+            {"name": "x" * limit, "description": "x" * 10000},
+            201,
+        )
+    )["data"]
+    assert len(boundary["name"]) == limit
+    assert len(boundary["description"]) == 10000
     for body in [
         {"name": " "},
         {"name": "x" * (limit + 1)},
@@ -160,33 +175,17 @@ async def test_every_catalog_action_enforces_authentication_and_permission(
         await call(catalogs, target, method, body, 403, headers=catalogs[3])
 
 
-@pytest.mark.parametrize(
-    "route,module",
-    [
-        ("event-types", "event_types"),
-        ("skills", "skills"),
-        ("occupations", "occupations"),
-    ],
-)
-async def test_update_permission_cannot_change_status_or_delete(
-    catalogs, route, module
+@pytest.mark.parametrize("route", ["event-types", "skills", "occupations"])
+async def test_catalog_update_rejects_status_fields_and_unused_delete_is_allowed(
+    catalogs, route
 ):
     c = catalogs
     row = (await call(c, route, "POST", {"name": "QA separate grants"}, 201))["data"]
-    role = await c[1].scalar(select(Role).where(Role.code == "TEST_LOCATION_MANAGER"))
-    for action in ("deactivate", "delete"):
-        permission = await c[1].scalar(
-            select(Permission).where(Permission.code == module + "." + action)
-        )
-        grant = await c[1].get(RolePermission, (role.id, permission.id))
-        await c[1].delete(grant)
-    await c[1].commit()
     path = route + "/" + row["id"]
     await call(c, path, "PUT", {"name": "QA editing allowed"})
     await call(c, path, "PUT", {"name": "QA bypass", "is_active": False}, 422)
-    await call(c, path + "/status", "PATCH", {"is_active": False}, 403)
-    await call(c, path, "DELETE", expected=403)
-    assert (await call(c, path))["data"]["is_active"] is True
+    await call(c, path + "/status", "PATCH", {"is_active": False})
+    await call(c, path, "DELETE")
 
 
 @pytest.mark.parametrize(

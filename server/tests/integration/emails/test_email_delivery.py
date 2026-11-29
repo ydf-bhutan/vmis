@@ -259,7 +259,8 @@ async def test_review_mail_fanout_and_revalidation(mail):
     recipients = {job.recipient_user_id for job in jobs}
     assert w["users"]["applicant"] in recipients
     assert w["users"]["other_applicant"] not in recipients
-    assert w["users"]["admin"] in recipients
+    # Assigned coordinator review takes precedence over system-wide admin fan-out.
+    assert w["users"]["admin"] not in recipients
     await flows.call(w, "POST", f"/admin/volunteer-consents/{consent['id']}/verify", {})
     sender = FakeMail()
     worker = EmailWorker(w["sessions"], w["settings"], sender)

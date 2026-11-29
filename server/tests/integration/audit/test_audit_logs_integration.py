@@ -8,6 +8,7 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from app.modules.onboarding.models import AuditLog
+from app.modules.permissions.catalog import permission_groups_for
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import User
@@ -23,10 +24,12 @@ async def audit(deletion):
     role = await w["db"].scalar(
         select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
     )
-    permission = await w["db"].scalar(
-        select(Permission).where(Permission.code == "audit_logs.read")
+    codes = permission_groups_for("audit_logs.read")
+    permissions = await w["db"].scalars(
+        select(Permission).where(Permission.code.in_(codes))
     )
-    w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
+    for permission in permissions:
+        w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
     await w["db"].commit()
     return w
 

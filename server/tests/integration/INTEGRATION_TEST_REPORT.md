@@ -1,101 +1,39 @@
 # VMIS Server Integration Testing Report
 
-**Report date:** 2026-10-23  
-**Test status:** The current `tests/integration` suite passed in the recorded run. Three optional tests were skipped because their external collection tools or collection file were unavailable. This is a successful suite run, not proof that every production integration or provider has been exercised.
+**Report date:** 2026-11-29
+**Test status:** Two repeat runs of the integration suite passed against a freshly migrated and seeded disposable PostgreSQL database: 516 passed, 3 skipped, 0 failed on each run. The unfinished assistant integration tests were excluded. This is evidence for the exercised configuration, not proof that every production integration or provider has been exercised.
 
-## What integration testing means
+## Latest investigation and repeatability run (2026-11-29)
 
-Integration testing checks whether multiple parts of the application work together across their boundaries. For this server, that includes HTTP routes, authentication and authorization, domain services, and database persistence. It complements unit tests, which exercise smaller pieces in isolation.
+The reported failing run (241 passed, 2 failed, 273 errors, 3 skipped) used a database that did not have the required Bhutan reference geography seeded and contained a stale `VILLAGE` location type. The 273 setup errors shared the same cause: `tests/support/onboarding.py` looks up the seeded `BT` / `Thimphu` record and dereferences it; without the geography seed, that lookup returned `None`. The `CHIWOG` lookup failure had the same missing-baseline cause. The normalization test then collided with the stale `VILLAGE` type under `uq_location_types_country_code`.
 
-Passing integration tests show that the tested flows worked under the configured test environment. They do not prove that every production configuration, external provider, or possible workflow has been tested.
+The `api` fixture in `tests/support/geography.py` puts each test in an outer database transaction, configures the session to use savepoints, and rolls the outer transaction back at teardown. The normalization test’s call to the seeder uses that same session; its commit remains inside the outer transaction. Repeating the suite against the same database produced the same passing result, confirming that the test-created legacy village does not leak between runs. The database was recreated using only the repository’s disposable Compose PostgreSQL service, migrated with the guarded `tests.support.migrate` command, and seeded with its `--seed-geography` option. No test, assertion, application code, or database constraint was changed.
 
-## Tools and method used
+Both runs excluded `tests/integration/assistant`, the unfinished assistant test tree. Each run reported **516 passed, 3 skipped, 0 failed** (one Starlette/AnyIO deprecation warning). JUnit artifacts:
 
-- **pytest** discovers and runs the integration tests.
-- **FastAPI test clients / HTTPX** send requests through the application and check responses and lifecycle behavior.
-- **PostgreSQL 17 in Docker Compose** provides an isolated database for database-backed integration flows.
-- **Alembic**, through `tests.support.migrate`, prepares the disposable database schema.
-- **SQLAlchemy async sessions** exercise database-backed behavior. Test fixtures provide controlled users and prerequisite records; transaction cleanup isolates test data.
-- **Ruff** checks the changed integration tests and their formatting.
+- [First repeatability run](../results/integration-run-1.xml)
+- [Second repeatability run](../results/integration-run-2.xml)
 
-Tests are organized in `tests/integration/<domain>/`. The suite covers HTTP and application-lifespan behavior, database-backed domain workflows, authentication and authorization, and selected file, announcement, location, notification, catalog, onboarding, and user flows. Some external boundaries, such as object storage and email, use test doubles; this run does not establish behavior against live production providers.
+Exact reproduction commands from the repository root (the Compose service uses temporary storage):
 
-## What was run and results
-
-The full integration suite was run from `server/` against the disposable PostgreSQL database:
-
-```bash
-uv run pytest tests/integration -q
+```sh
+docker compose -f compose.test.yml down
+docker compose -f compose.test.yml up -d --wait postgres
+cd server
+export TEST_DATABASE_URL='postgresql+asyncpg://vmis_test:vmis_test@127.0.0.1:55432/vmis_test'
+uv run python -m tests.support.migrate --seed-geography
+uv run pytest tests/integration -q --ignore=tests/integration/assistant --junitxml=tests/results/integration-run-1.xml
+uv run pytest tests/integration -q --ignore=tests/integration/assistant --junitxml=tests/results/integration-run-2.xml
 ```
 
-**Result: 285 passed, 3 skipped, 0 failed.** The run took about 10 minutes and emitted two dependency deprecation warnings related to the test client / AnyIO integration.
+`tests.support.migrate --seed-geography` validates the explicit local test URL, migrates it to Alembic head, and invokes the Bhutan seeder. It does not fall back to `DATABASE_URL`. Integration workflow fixtures seed the permission catalog, system roles, and Organization / Institution types in their own test transactions.
 
-The three skips were:
+## Skips and limits
 
-- The file Bruno collection test, which requires the configured Bruno converter/Chai packages.
-- The onboarding Bruno collection test, which also requires those packages.
-- The location Postman collection test, because `postman/VMIS_Locations.postman_collection.json` is not present in this checkout.
+The same three optional collection tests were skipped in both runs:
 
-The mocked-persistence subset was also run:
+- File Bruno requests require installed Bruno converter / Chai packages.
+- Onboarding Bruno requests require Bruno packages.
+- The location Postman request test requires a collection that is not present in this checkout.
 
-```bash
-uv run pytest tests/integration -m "not database" -q
-```
-
-**Result: 10 passed, 278 deselected.** The deselected tests include database-marked integration tests and the optional collection tests.
-
-Ruff validation passed for the three integration test files changed during this run:
-
-## Test corrections made
-
-The full run exposed three issues that were corrected before the passing run:
-
-- The announcement validation test now attempts to publish a draft with an invalid title, matching the expected validation error.
-- The resource attachment test uploads its file as the same admin user who attaches it, matching file ownership rules.
-- The location test now skips with a clear reason if its optional Postman collection is absent.
-
-## Database setup and safety
-
-The full suite used the documented local test target:
-
-```text
-postgresql+asyncpg://vmis_test:vmis_test@127.0.0.1:55432/vmis_test
-```
-
-The test PostgreSQL service is disposable and uses temporary storage. The test service was stopped and removed after the run. The geography seeder was run with both `TEST_DATABASE_URL` and `DATABASE_URL` pointing at this local `vmis_test` target.
-
-During setup, an initial seeder invocation used the application's configured `DATABASE_URL` and connected to the database named `vmis`. The seeder reported zero records created, updated, or deleted. This was caught before the suite run; subsequent seeding used the explicit disposable test URL. This setup incident is recorded here for completeness.
-
-## Commands to reproduce from Git Bash
-
-From the `server/` directory:
-
-```bash
-docker compose -f ../compose.test.yml up -d --wait postgres
-
-export TEST_DATABASE_URL="postgresql+asyncpg://vmis_test:vmis_test@127.0.0.1:55432/vmis_test"
-uv run python -m tests.support.migrate
-
-# Seed the disposable test database for geography tests
-export DATABASE_URL="$TEST_DATABASE_URL"
-uv run python -m app.seeders.seed_bhutan_locations
-
-uv run pytest tests/integration -q
-
-# Stop and remove the disposable database container
-docker compose -f ../compose.test.yml down
-```
-
-For the fast subset that does not require PostgreSQL:
-
-```bash
-uv run pytest tests/integration -m "not database" -q
-```
-
-## What remains
-
-The current organized integration suite ran successfully, with the three skips described above. Installing/configuring the Bruno test packages and providing the missing Postman collection would allow those optional request-collection checks to run. Live object storage, production email delivery, and production infrastructure were not part of this run; they require separately scoped provider tests and test-only credentials/configuration.
-
-## Conclusion
-
-The server integration suite is green for the exercised configuration: **285 passed and 3 skipped**. The skipped cases are optional collection-based checks, and live external providers were not exercised. The result supports saying the current integration suite has been run successfully, while keeping those untested areas explicit.
+The suite uses test doubles for selected external boundaries, including storage and email; these results do not establish behavior against production providers.

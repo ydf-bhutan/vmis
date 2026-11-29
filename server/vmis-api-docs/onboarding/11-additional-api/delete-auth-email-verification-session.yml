@@ -1,0 +1,29 @@
+info:
+  name: DELETE /api/v1/auth/email-verification/session
+  type: http
+  seq: 106
+http:
+  method: DELETE
+  url: '{{base_url}}/auth/email-verification/session'
+  headers: []
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  forwardAuthorizationHeader: false
+docs: |
+  # DELETE /api/v1/auth/email-verification/session
+
+  Cancel Verification.
+
+  ## Authorization
+
+  This route is public.
+
+  ## Response
+
+  The response follows the operation schema in the generated API specification. Errors use the standard `detail` response.
+
+  ## Security
+
+  Use synthetic records and identifiers from the disposable test environment. Authorization and record scope are enforced by the server.

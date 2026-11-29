@@ -37,3 +37,15 @@ docs: |
   and is limited to five requests per account per hour. Codes are single-use and replaced on resend.
   Email delivery must be configured and the existing notification/email worker supervised.
   QUEUED does not mean delivered. No plaintext code is stored in job/outbox context.
+
+  ## Authorization
+
+  Requires the short-lived bearer from the password-proven verification session. An ordinary access token is also accepted for the signed-in account.
+
+  ## Response
+
+  Success returns HTTP 200 with the verification challenge identifier and expiry/resend timestamps in `data`. Authentication, policy, and rate-limit failures use an HTTP error with `detail`.
+
+  ## Security
+
+  Codes are delivered by the configured email worker and never returned by the API or stored in plaintext job/outbox context. Resend and attempt limits apply.

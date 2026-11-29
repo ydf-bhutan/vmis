@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.modules.auth.services.security import create_access_token
+from app.modules.onboarding.services.common import now
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.testimonials.models import Testimonial as StoryRecord
@@ -36,20 +37,27 @@ async def actors(db_session):
             role = Role(code=role_code, name=f"Testimonial {label}")
             db_session.add(role)
             await db_session.flush()
-        for right in rights:
-            code = f"testimonials.{right}"
+        group_codes = set()
+        if rights:
+            group_codes.add(
+                "testimonials.moderate"
+                if "read_all" in rights
+                else "testimonials.submit"
+            )
+        for code in group_codes:
             permission = await db_session.scalar(
                 select(Permission).where(Permission.code == code)
             )
-            if permission is None:
-                permission = Permission(code=code, name=code, module="testimonials")
-                db_session.add(permission)
-                await db_session.flush()
+            assert permission is not None, f"Seed the permission group {code}"
             if await db_session.get(RolePermission, (role.id, permission.id)) is None:
                 db_session.add(
                     RolePermission(role_id=role.id, permission_id=permission.id)
                 )
-        user = make_user(email=f"{label}@example.test", username=label)
+        user = make_user(
+            email=f"{label}@example.test",
+            username=label,
+            volunteer_enrolled_at=now() if role_code == "USER" else None,
+        )
         db_session.add(user)
         await db_session.flush()
         db_session.add_all(
@@ -67,7 +75,7 @@ async def actors(db_session):
     return SimpleNamespace(
         owner=await user_with_rights(
             "owner",
-            "VOLUNTEER",
+            "USER",
             ["create_own", "read_own", "withdraw_own", "delete_own"],
         ),
         other=await user_with_rights(
@@ -85,7 +93,7 @@ async def actors(db_session):
             "TESTIMONIAL_REVIEWER",
             ["read_all", "publish", "reject", "unpublish"],
         ),
-        viewer=await user_with_rights("viewer", "TESTIMONIAL_VIEWER", ["read_all"]),
+        viewer=await user_with_rights("viewer", "TESTIMONIAL_VIEWER", []),
         outsider=await user_with_rights("outsider", "TESTIMONIAL_OUTSIDER", []),
         ineligible=await user_with_rights(
             "ineligible", "TESTIMONIAL_INELIGIBLE", ["create_own"]
@@ -309,7 +317,10 @@ async def test_owner_delete_enforces_auth_permission_and_ownership(api_client, a
     row = await submit(api_client, actors.owner)
     path = f"{OWN}/{row['id']}"
     assert (await api_client.delete(path)).status_code == 401
-    for actor in (actors.admin, actors.viewer, actors.outsider):
+    assert (
+        await api_client.delete(path, headers=actors.admin.headers)
+    ).status_code == 404
+    for actor in (actors.viewer, actors.outsider):
         assert (await api_client.delete(path, headers=actor.headers)).status_code == 403
     for actor in (actors.other, actors.dzongkhag):
         assert (await api_client.delete(path, headers=actor.headers)).status_code == 404
@@ -622,7 +633,10 @@ async def test_withdrawal_enforces_auth_permission_and_current_ownership(
     row = await submit(api_client, actors.owner)
     path = f"{OWN}/{row['id']}/withdraw"
     assert (await api_client.post(path)).status_code == 401
-    for actor in (actors.admin, actors.viewer, actors.outsider):
+    assert (
+        await api_client.post(path, headers=actors.admin.headers)
+    ).status_code == 404
+    for actor in (actors.viewer, actors.outsider):
         assert (await api_client.post(path, headers=actor.headers)).status_code == 403
     for actor in (actors.other, actors.dzongkhag):
         assert (await api_client.post(path, headers=actor.headers)).status_code == 404

@@ -40,7 +40,7 @@ def test_onboarding_clients_cover_contract_and_use_empty_secrets():
                 actual.add((m, template))
         assert "pm." not in json.dumps(item)
     assert actual == expected
-    assert count == 104
+    assert count == 123
     env = yaml.safe_load(
         Path("vmis-api-docs/environments/onboarding local.yml").read_text()
     )

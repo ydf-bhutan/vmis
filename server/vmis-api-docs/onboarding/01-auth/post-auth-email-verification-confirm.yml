@@ -46,3 +46,15 @@ docs: |
   and is limited to five requests per account per hour. Codes are single-use and replaced on resend.
   Email delivery must be configured and the existing notification/email worker supervised.
   QUEUED does not mean delivered. No plaintext code is stored in job/outbox context.
+
+  ## Authorization
+
+  Requires the short-lived bearer from the password-proven verification session or the signed-in account's bearer. The code is bound to that account's active challenge.
+
+  ## Response
+
+  Success returns HTTP 200 with email-verification state in `data` and establishes the normal refresh session. Invalid, expired, exhausted, or already-used codes are rejected.
+
+  ## Security
+
+  Confirmation checks the request origin, consumes the code once, rotates credentials, and clears the verification cookie. The API never returns the code.

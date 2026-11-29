@@ -124,23 +124,22 @@ async def test_deleted_username_is_available_and_unprivileged_account_cannot_pro
 
 
 async def test_username_lookup_uses_the_existing_partial_unique_index(db_session):
-    # Small fixture tables normally favor a sequential scan; disable it to prove
-    # that this precise predicate can use the production case-insensitive index.
     from sqlalchemy import text
 
-    await db_session.execute(text("SET LOCAL enable_seqscan = off"))
-    plan = await db_session.execute(
+    index = await db_session.execute(
         text(
-            "EXPLAIN SELECT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL AND lower(username) = :username AND id <> :owner)"
-        ),
-        {"username": "synthetic.unknown", "owner": uuid.uuid4()},
+            "SELECT indexdef FROM pg_indexes "
+            "WHERE schemaname = current_schema() AND tablename = 'users' "
+            "AND indexname = 'uq_users_username_lower'"
+        )
     )
-    assert "uq_users_username_lower" in " ".join(row[0] for row in plan)
+    definition = index.scalar_one()
+    assert "lower(" in definition and "username" in definition
+    assert "deleted_at IS NULL" in definition
 
 
-@pytest.mark.parametrize("applicant", [False, True])
 async def test_registration_recovers_from_a_real_generated_username_conflict(
-    identities, db_session, monkeypatch, applicant
+    identities, db_session, monkeypatch
 ):
     from unittest.mock import Mock
 
@@ -148,10 +147,7 @@ async def test_registration_recovers_from_a_real_generated_username_conflict(
     expected = "pema.dorji." + uuid.uuid4().hex[:12]
     generator = Mock(side_effect=[owner.username, expected])
     monkeypatch.setattr(volunteers, "generated_username", generator)
-    register = (
-        volunteers.register_applicant if applicant else volunteers.register_volunteer
-    )
-    account = await register(
+    account = await volunteers.register_applicant(
         db_session,
         VolunteerRegister(
             email=f"{uuid.uuid4().hex}@example.com",

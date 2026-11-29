@@ -7,19 +7,21 @@ from pathlib import Path
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
+from app.modules.permissions.catalog import effective_permissions
 from app.seeders.seed_rbac import PERMISSIONS, ROLE_PERMISSIONS
 
 
 def test_delete_permission_is_not_granted_to_non_admin_roles():
-    assert "organizations.delete" in PERMISSIONS
-    assert "organizations.delete" in ROLE_PERMISSIONS["ADMIN"]
+    assert "organizations.delete" in effective_permissions(set(PERMISSIONS))
+    assert "organizations.delete" in effective_permissions(ROLE_PERMISSIONS["ADMIN"])
     assert all(
-        "organizations.delete" not in codes
+        "organizations.delete" not in effective_permissions(codes)
         for role, codes in ROLE_PERMISSIONS.items()
         if role != "ADMIN"
     )
     assert all(
-        "organizations.archive" not in codes for codes in ROLE_PERMISSIONS.values()
+        "organizations.archive" not in effective_permissions(codes)
+        for codes in ROLE_PERMISSIONS.values()
     )
 
 

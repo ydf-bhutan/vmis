@@ -18,10 +18,10 @@ from app.modules.locations.schemas.location import LocationCreate
 from app.modules.locations.services import (
     location_service,
 )
+from app.modules.permissions.catalog import GROUP_OPERATIONS, effective_permissions
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.modules.users.models import User
-from app.seeders.location_permissions import LOCATION_PERMISSIONS
 from app.seeders.seed_bhutan_locations import seed as seed_bhutan
 from app.seeders.seed_countries import seed as seed_countries
 from app.seeders.seed_rbac import seed as seed_rbac
@@ -687,17 +687,19 @@ async def test_rbac_seeder_grants_existing_admin_role(api, monkeypatch):
             await api[1].scalar(select(func.count()).select_from(RolePermission))
             == before
         )
-        codes = set(
+        grant_codes = set(
             (
                 await api[1].scalars(
                     select(Permission.code)
                     .join(RolePermission, RolePermission.permission_id == Permission.id)
                     .join(Role, Role.id == RolePermission.role_id)
-                    .where(Role.code == "ADMIN", Permission.module == "locations")
+                    .where(Role.code == "ADMIN")
                 )
             ).all()
         )
-        assert codes == set(LOCATION_PERMISSIONS)
+        active_geography_operations = GROUP_OPERATIONS["geography.manage"]
+        assert active_geography_operations <= effective_permissions(grant_codes)
+        assert "locations.areas.bulk_manage" not in effective_permissions(grant_codes)
     finally:
         get_settings.cache_clear()
 

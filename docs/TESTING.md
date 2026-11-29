@@ -56,7 +56,7 @@ uv run pytest tests/unit -q
 uv run pytest tests/unit --cov --cov-report=term-missing
 ```
 
-For database integration tests, root [compose.test.yml](../compose.test.yml) provides disposable PostgreSQL and optional Redis/Mailpit. Set a guarded `TEST_DATABASE_URL`, then explicitly run `uv run python -m tests.support.migrate` from `server/` before `uv run pytest tests/integration`. HTTP/lifespan tests using mocked persistence can run without PostgreSQL via `uv run pytest tests/integration -m "not database"`. See the backend test guide for the full setup. No DB/provider services start merely from running unit tests.
+For database integration tests, root [compose.test.yml](../compose.test.yml) provides disposable PostgreSQL and optional Redis/Mailpit. Set a guarded `TEST_DATABASE_URL`, then run `uv run python -m tests.support.migrate --seed-geography` from `server/` before `uv run pytest tests/integration`; the seed supplies the `BT` / `Thimphu` prerequisites used by shared integration fixtures. The guarded command targets only `TEST_DATABASE_URL`. HTTP/lifespan tests using mocked persistence can run without PostgreSQL via `uv run pytest tests/integration -m "not database"`. See the backend test guide for the full setup. No DB/provider services start merely from running unit tests.
 
 For focused auth workflows after migration, run `uv run pytest tests/integration/auth -q`. The suite verifies login/lockout, identity, cookie-origin checks, refresh rotation/replay, logout, one-time account links, all-device password invalidation, safe audit/outbox records and atomic rollback on an injected audit FK failure. It uses sequential requests in one isolated session per case; it does not establish concurrent races or browser cookie enforcement.
 

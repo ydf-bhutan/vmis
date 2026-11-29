@@ -33,4 +33,14 @@ settings:
 docs: |
   Permanently deletes the selected unused Organization type. Requires organizations.types.delete.
   Set organization_type_id deliberately to a disposable/approved entry; referenced entries return 409.
-  Authentication/permission/missing-record errors are 401/403/404. Deletion emits audit/outbox atomically.
+  ## Authorization
+
+  Requires an active account, bearer access token, and organizations.types.delete permission.
+
+  ## Response
+
+  Success returns HTTP 200 with `{success: true, data: null}`. Errors use `detail`; missing records return 404 and referenced entries return 409.
+
+  ## Security
+
+  Deletion is permanent and writes audit/outbox records atomically. Do not select an entry still referenced by Organizations / Institutions.

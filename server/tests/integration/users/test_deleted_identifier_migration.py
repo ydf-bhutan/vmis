@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import inspect, select
+from sqlalchemy import inspect, select, text
 
 from app.modules.onboarding.services.common import now
 from app.modules.users.models import User, UserStatus
@@ -69,6 +69,7 @@ async def test_existing_deleted_identities_are_released_and_unsafe_downgrade_is_
                 )
             )
             db.flush()
+            connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
             migration.upgrade()
             retained = db.get(User, original_id)
             assert retained.email == identity["email"]
@@ -87,6 +88,7 @@ async def test_existing_deleted_identities_are_released_and_unsafe_downgrade_is_
                 )
             )
             db.flush()
+            connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
             indexes = {
                 row["name"]: row for row in inspect(connection).get_indexes("users")
             }

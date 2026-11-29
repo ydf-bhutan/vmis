@@ -16,8 +16,6 @@ from app.modules.notifications.services.notifications import NotificationService
 from app.modules.notifications.services.publisher import publish_email_jobs
 from app.modules.onboarding.models import WorkflowEvent
 from app.modules.onboarding.services.common import now
-from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission
 from tests.support import email as emails
 from tests.support import onboarding as flows
 
@@ -33,17 +31,7 @@ pytestmark = flows.pytestmark
 
 @pytest_asyncio.fixture
 async def notifications(mail):
-    w = mail
-    role = await w["db"].scalar(
-        select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
-    )
-    for code in ("notifications.send", "notifications.manage"):
-        permission = await w["db"].scalar(
-            select(Permission).where(Permission.code == code)
-        )
-        w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
-    await w["db"].commit()
-    return w
+    return mail
 
 
 def payload(w, **values):

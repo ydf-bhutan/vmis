@@ -1,0 +1,32 @@
+info:
+  name: POST /api/v1/me/organization-memberships/{membership_id}/resubmit
+  type: http
+  seq: 122
+http:
+  method: POST
+  url: '{{base_url}}/me/organization-memberships/{{membership_id}}/resubmit'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{user_token}}'
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  forwardAuthorizationHeader: false
+docs: |
+  # POST /api/v1/me/organization-memberships/{membership_id}/resubmit
+
+  Resubmit.
+
+  ## Authorization
+
+  Requires a valid bearer token with the operation permission and record scope described by the API. Configure `user_token` for the intended test account.
+
+  ## Response
+
+  The response follows the operation schema in the generated API specification. Errors use the standard `detail` response.
+
+  ## Security
+
+  Use synthetic records and identifiers from the disposable test environment. Authorization and record scope are enforced by the server.

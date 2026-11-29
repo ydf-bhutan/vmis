@@ -18,8 +18,14 @@ from app.modules.testimonials.schemas import (
 from app.modules.testimonials.services import testimonials as service
 
 
-def actor(*, permissions=(), roles=()):
-    return WorkflowActor(uuid.uuid4(), frozenset(permissions), frozenset(roles), False)
+def actor(*, permissions=(), roles=(), volunteer_enrolled=False):
+    return WorkflowActor(
+        uuid.uuid4(),
+        frozenset(permissions),
+        frozenset(roles),
+        False,
+        volunteer_enrolled,
+    )
 
 
 @pytest.mark.parametrize(
@@ -37,7 +43,11 @@ def test_submission_requires_permission_and_eligible_role(permissions, roles):
 
 def test_volunteer_can_submit_and_input_is_trimmed():
     service.ensure_submitter(
-        actor(permissions={"testimonials.create_own"}, roles={"VOLUNTEER"})
+        actor(
+            permissions={"testimonials.create_own"},
+            roles={"USER"},
+            volunteer_enrolled=True,
+        )
     )
     data = CreateTestimonial(
         title="  Community work  ",

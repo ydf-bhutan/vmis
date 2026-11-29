@@ -13,8 +13,10 @@ from app.modules.emails.services.templates import SuppressedEmail, render
 from app.modules.locations.models import Location
 from app.modules.onboarding.services.common import now
 from app.modules.organizations.models import OrganizationMembership
+from app.modules.permissions.catalog import permission_groups_for
 from app.modules.permissions.models import Permission
-from app.modules.roles.models import Role, RolePermission, UserRole
+from app.modules.roles.models import Role, RolePermission
+from app.modules.roles.repositories.roles import assign_account_role
 from app.modules.users.models import UserProfile
 from app.modules.volunteers.models import VolunteerProfile
 from tests.support import onboarding as flows
@@ -26,25 +28,22 @@ async def management_headers(w):
     role = await w["db"].scalar(
         select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
     )
-    for permission in (
-        await w["db"].scalars(
-            select(Permission).where(
-                Permission.code.in_(
-                    [
-                        "users.read",
-                        "users.create",
-                        "users.update",
-                        "users.activate",
-                        "users.deactivate",
-                        "roles.assign",
-                        "roles.read",
-                        "permissions.read",
-                        "users.send_recovery_link",
-                    ]
-                )
-            )
-        )
-    ).all():
+    operations = (
+        "users.read",
+        "users.create",
+        "users.update",
+        "users.activate",
+        "users.deactivate",
+        "roles.assign",
+        "roles.read",
+        "permissions.read",
+        "users.send_recovery_link",
+    )
+    codes = set().union(*(permission_groups_for(code) for code in operations))
+    permissions = await w["db"].scalars(
+        select(Permission).where(Permission.code.in_(codes))
+    )
+    for permission in permissions:
         if await w["db"].get(RolePermission, (role.id, permission.id)) is None:
             w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
     await w["db"].flush()
@@ -52,7 +51,7 @@ async def management_headers(w):
 
 
 async def invitation(w, **overrides):
-    role = await w["db"].scalar(select(Role).where(Role.code == "VOLUNTEER"))
+    role = await w["db"].scalar(select(Role).where(Role.code == "USER"))
     return dict(
         email="invited-integration@example.com",
         first_name="Invited",
@@ -168,7 +167,7 @@ async def test_dzongkhag_dashboard_requires_live_scope_and_cannot_assign_admin(
     role = await w["db"].scalar(
         select(Role).where(Role.code == "DZONGKHAG_COORDINATOR")
     )
-    w["db"].add(UserRole(user_id=user_id, role_id=role.id))
+    await assign_account_role(w["db"], user_id, role)
     await w["db"].flush()
     headers = w["headers"]["applicant"]
     response = await w["client"].get("/api/v1/users", headers=headers)

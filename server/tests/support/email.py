@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.core.config import Settings
 from app.modules.emails.schemas import EmailEnqueue
 from app.modules.emails.services import EmailService
+from app.modules.permissions.catalog import permission_groups_for
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission
 from app.seeders.email_permissions import EMAIL_PERMISSIONS
@@ -52,12 +53,17 @@ async def mail(workflow):
         yield w["db"]
 
     w["sessions"] = sessions
-    for code in EMAIL_PERMISSIONS:
-        perm = await w["db"].scalar(select(Permission).where(Permission.code == code))
-        role = await w["db"].scalar(
-            select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
-        )
-        w["db"].add(RolePermission(role_id=role.id, permission_id=perm.id))
+    role = await w["db"].scalar(
+        select(Role).where(Role.code == "TEST_LOCATION_MANAGER")
+    )
+    codes = set().union(*(permission_groups_for(code) for code in EMAIL_PERMISSIONS))
+    permissions = await w["db"].scalars(
+        select(Permission).where(Permission.code.in_(codes))
+    )
+    for permission in permissions:
+        key = (role.id, permission.id)
+        if await w["db"].get(RolePermission, key) is None:
+            w["db"].add(RolePermission(role_id=role.id, permission_id=permission.id))
     await w["db"].commit()
     return w
 

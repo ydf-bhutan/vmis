@@ -1,0 +1,414 @@
+Name                                                                  Stmts   Miss Branch BrPart  Cover   Missing
+-----------------------------------------------------------------------------------------------------------------
+app/modules/announcements/models/__init__.py                              2      0      0      0   100%
+app/modules/announcements/models/announcement.py                         50      0      0      0   100%
+app/modules/announcements/repositories/__init__.py                        1      0      0      0   100%
+app/modules/announcements/repositories/announcements.py                  39     27     12      0    24%   19, 28-38, 46-77, 101-131
+app/modules/announcements/routers/__init__.py                             2      0      0      0   100%
+app/modules/announcements/routers/announcements.py                      129     80     20      0    33%   55-56, 60-117, 121-133, 150-189, 223-238, 254-258, 274-275, 289-290, 305-306, 320-321, 334-335, 353-354, 369-370, 390-397, 416-437
+app/modules/announcements/schemas/__init__.py                             1      0      0      0   100%
+app/modules/announcements/schemas/announcement.py                       111      5     10      2    93%   36, 49-51, 70
+app/modules/announcements/services/__init__.py                            1      0      0      0   100%
+app/modules/announcements/services/announcements.py                     226     59     74      6    70%   44-45, 85-132, 138-157, 176-188, 211, 218, 228-231, 259, 273, 280, 347, 407-435, 446-454, 460-461, 490-494
+app/modules/announcements/services/sanitizer.py                          98     22     50     11    70%   35-47, 63, 78-100, 103->110, 111->exit, 120, 121->exit, 122->exit, 125->122, 135, 153->exit, 157->exit
+app/modules/assistant/agent/chat_models.py                               38      0     16      0   100%
+app/modules/assistant/agent/events.py                                     5      0      0      0   100%
+app/modules/assistant/agent/model.py                                     37      2     12      1    94%   48, 66
+app/modules/assistant/agent/runner.py                                    46      0     18      1    98%   83->89
+app/modules/assistant/agent/tools.py                                     98     25     26      5    69%   42-43, 47-52, 73, 88, 91-98, 105, 149-150, 170-177
+app/modules/assistant/credentials.py                                     19      9      0      0    53%   15-26, 30-31, 35-42
+app/modules/assistant/guidance/catalog.py                                12      0      0      0   100%
+app/modules/assistant/guidance/embeddings.py                             28      2     10      2    89%   33, 51
+app/modules/assistant/guidance/index.py                                  38     17     14      3    50%   20, 26-45, 60-72, 76
+app/modules/assistant/guidance/qdrant.py                                 63     26     14      1    52%   46, 89-111, 119-144
+app/modules/assistant/guidance/search.py                                 51      5     16      2    87%   71, 82-85
+app/modules/assistant/models.py                                          64      0      0      0   100%
+app/modules/assistant/providers/__init__.py                               2      0      0      0   100%
+app/modules/assistant/providers/gateway.py                              167     21     96     15    85%   58-59, 87, 89->85, 92->85, 95, 97, 106, 125-126, 131, 212-220, 228, 230, 232-233, 241, 268->301, 282, 292->301, 308
+app/modules/assistant/router.py                                          57     10      2      0    83%   46, 55, 66, 80, 119-120, 137-138, 149-150
+app/modules/assistant/schemas.py                                        102     12     16      3    81%   43-59, 85, 98, 155
+app/modules/assistant/services/admission.py                              41     21      6      0    43%   56-83, 87-94, 98-106
+app/modules/assistant/services/conversations.py                         158    119     46      0    19%   55-61, 65, 69, 79-114, 127-148, 154-190, 200-203, 216-256, 262-271, 297-346, 354-360
+app/modules/assistant/services/evidence.py                               19     10      4      0    39%   14-22, 25-31
+app/modules/assistant/services/memory.py                                 72     45     18      0    30%   39-44, 57-70, 76-81, 100-147, 158-183
+app/modules/assistant/services/observability.py                         173     17     54      8    89%   44-45, 86, 96, 161-162, 174-175, 206-207, 209-210, 216->218, 218->220, 226->exit, 241-242, 268-270
+app/modules/assistant/services/provider_access.py                        27      4      4      2    81%   25, 37-38, 68
+app/modules/assistant/services/runtime.py                                24     11      0      0    54%   23-37, 46-57
+app/modules/assistant/services/settings.py                               73     56     14      0    20%   46-58, 86-90, 99-197
+app/modules/assistant/services/streaming.py                             197     54     58     15    71%   70-74, 118-137, 151, 152->154, 181-182, 190, 194-195, 208-214, 231, 233-234, 243-247, 254, 256-261, 267-271, 273-284, 290-291, 303-304, 306-308, 319->324, 325-331
+app/modules/assistant/services/user_tools.py                             72     51     24      0    22%   39-45, 49-50, 60-76, 88-123, 138-182
+app/modules/auth/models/__init__.py                                       3      0      0      0   100%
+app/modules/auth/models/account_action_token.py                          18      0      0      0   100%
+app/modules/auth/models/session.py                                       16      0      0      0   100%
+app/modules/auth/repositories/account_actions.py                          9      1      0      0    89%   26
+app/modules/auth/repositories/sessions.py                                 5      0      0      0   100%
+app/modules/auth/routers/auth.py                                         84      6     10      0    91%   114-132
+app/modules/auth/routers/turnstile.py                                    28      2     10      2    89%   19, 38
+app/modules/auth/schemas/__init__.py                                      3      0      0      0   100%
+app/modules/auth/schemas/auth.py                                         27      0      0      0   100%
+app/modules/auth/schemas/current_user.py                                 12      0      0      0   100%
+app/modules/auth/services/account_link_tokens.py                          6      0      0      0   100%
+app/modules/auth/services/auth.py                                       100      8     30      5    90%   39, 42-43, 85-86, 107, 191, 197
+app/modules/auth/services/passwords.py                                   34      0     10      1    98%   43->46
+app/modules/auth/services/security.py                                    34      1     10      1    95%   76
+app/modules/auth/services/verification_session.py                        38     21      8      0    37%   25-26, 46-50, 58-104
+app/modules/badge_rules/constants.py                                      4      0      0      0   100%
+app/modules/badge_rules/models/__init__.py                                3      0      0      0   100%
+app/modules/badge_rules/models/recognition_level.py                      15      0      0      0   100%
+app/modules/badge_rules/models/recognition_rule.py                       21      0      0      0   100%
+app/modules/badge_rules/repositories/__init__.py                          2      0      0      0   100%
+app/modules/badge_rules/repositories/badge_rules.py                      27     17     10      0    27%   13, 17-22, 36-70
+app/modules/badge_rules/routers/__init__.py                               2      0      0      0   100%
+app/modules/badge_rules/routers/badge_rules.py                           42     14      2      0    64%   44-50, 108-120, 133-134, 146, 158, 171, 183-184, 195
+app/modules/badge_rules/schemas/__init__.py                               2      0      0      0   100%
+app/modules/badge_rules/schemas/badge_rule.py                            71      0     14      0   100%
+app/modules/badge_rules/services/__init__.py                              2      0      0      0   100%
+app/modules/badge_rules/services/badge_rules.py                         119     92     24      0    19%   26-44, 48-49, 70-73, 77-88, 94-111, 115-129, 135-152, 158-168, 174-180, 184-192, 196-209
+app/modules/catalogs/routers/__init__.py                                  2      0      0      0   100%
+app/modules/catalogs/routers/public.py                                   11      0      0      0   100%
+app/modules/coordinators/models/__init__.py                               6      0      0      0   100%
+app/modules/coordinators/models/application.py                           19      0      0      0   100%
+app/modules/coordinators/models/application_action.py                    17      0      0      0   100%
+app/modules/coordinators/models/application_draft.py                     21      0      0      0   100%
+app/modules/coordinators/models/area_assignment.py                       17      0      0      0   100%
+app/modules/coordinators/models/organization_assignment.py               18      0      0      0   100%
+app/modules/coordinators/repositories/__init__.py                        22     13     10      0    28%   17-41, 57-62
+app/modules/coordinators/routers/__init__.py                              6      0      0      0   100%
+app/modules/coordinators/routers/applications.py                         72     16      4      1    78%   57, 103, 124, 144, 164, 193-206, 224-230, 250, 278, 305, 345
+app/modules/coordinators/routers/assignments.py                          84     39     12      1    48%   48-55, 77-123, 153-166, 204-212, 231-239, 260, 290, 311, 339, 358, 387-388
+app/modules/coordinators/routers/drafts.py                               27      6      0      0    78%   33-34, 41-46, 55, 66
+app/modules/coordinators/schemas/__init__.py                             78      3     10      3    93%   26, 31, 39
+app/modules/coordinators/schemas/drafts.py                               64      0      0      0   100%
+app/modules/coordinators/services/applications.py                       133      5     48      5    94%   194, 204, 218, 243, 310
+app/modules/coordinators/services/assignments.py                        120     25     42      2    77%   100, 241->243, 264-318
+app/modules/coordinators/services/drafts.py                              77     58     28      0    18%   35-44, 50, 61-81, 91-153, 159-176
+app/modules/coordinators/services/scope.py                               92     25     28      7    65%   84, 128, 138-175, 197, 199->exit, 212-214, 221, 242-261, 285, 299, 302->exit
+app/modules/emails/models/__init__.py                                     3      0      0      0   100%
+app/modules/emails/models/job.py                                         27      0      0      0   100%
+app/modules/emails/models/reservation.py                                 11      0      0      0   100%
+app/modules/emails/repositories/__init__.py                              60     48     18      0    15%   14-36, 40-73, 85-114, 125-155
+app/modules/emails/routers/__init__.py                                   47     26      8      0    38%   42-49, 63-86, 100-122, 136, 150
+app/modules/emails/schemas/__init__.py                                   49      0      2      0   100%
+app/modules/emails/services/__init__.py                                   2      0      0      0   100%
+app/modules/emails/services/dispatch.py                                 143    110     70      0    15%   61, 85-379, 389-390, 397-400, 404-406
+app/modules/emails/services/logging.py                                   18     18      6      0     0%   1-26
+app/modules/emails/services/queue.py                                     17      6      2      0    58%   31-36, 41-53
+app/modules/emails/services/quota.py                                     27     27      6      0     0%   1-55
+app/modules/emails/services/runtime.py                                    2      0      0      0   100%
+app/modules/emails/services/templates.py                                 91      9     36      9    86%   63, 65, 90, 114, 128, 133, 159, 167, 186
+app/modules/emails/services/worker.py                                   114    114     28      0     0%   1-206
+app/modules/emails/templates/__init__.py                                  3      0      0      0   100%
+app/modules/emails/templates/content.py                                  57      1     12      1    97%   85
+app/modules/emails/templates/layout.py                                   46      0     18      0   100%
+app/modules/event_types/models/__init__.py                                2      0      0      0   100%
+app/modules/event_types/models/event_type.py                             11      0      0      0   100%
+app/modules/event_types/routers/__init__.py                               2      0      0      0   100%
+app/modules/event_types/routers/event_types.py                           37     12      0      0    68%   38-41, 54-55, 69-70, 83-84, 97-100, 112-113
+app/modules/event_types/schemas/__init__.py                               2      0      0      0   100%
+app/modules/event_types/schemas/named_catalog.py                         41      0      2      0   100%
+app/modules/events/certificate_templates.py                             103    103     52      0     0%   3-262
+app/modules/events/models/__init__.py                                     3      0      0      0   100%
+app/modules/events/models/certificate.py                                 26      0      0      0   100%
+app/modules/events/models/event.py                                      280      0      0      0   100%
+app/modules/events/repositories/__init__.py                             298    241    138      1    13%   60, 67, 92-95, 99, 117-140, 146-152, 168-218, 224-227, 239-251, 259-355, 365-369, 375-398, 409-445, 518-528, 551-642, 654-670, 679-723, 737-754, 760-812, 830-863, 874-900, 915-972, 978-980, 995-1001, 1007, 1018-1020, 1043-1111, 1117-1160, 1173
+app/modules/events/repositories/options.py                               14      6      2      0    50%   14-30
+app/modules/events/routers/__init__.py                                    2      0      0      0   100%
+app/modules/events/routers/events.py                                    578    401    104      0    26%   115-117, 123-166, 177, 191-221, 241-269, 286-303, 326-338, 353, 369-370, 379-404, 414, 429-433, 449-450, 463-465, 482-483, 499-500, 520-530, 546-558, 583-584, 596, 618-629, 645-646, 663-664, 682-683, 700-701, 720-721, 736-745, 762-771, 785-787, 797-799, 814-815, 831-833, 854-877, 896-941, 955-968, 987-1001, 1019-1024, 1043-1056, 1074-1085, 1099-1134, 1152-1206, 1230-1236, 1253-1283, 1297-1299, 1321-1325, 1362-1398, 1423-1424, 1440-1441, 1455-1476, 1496-1516, 1545-1546, 1563-1564, 1576-1577, 1587-1599, 1622-1642, 1673-1705, 1720-1728, 1741-1742, 1759-1760, 1779-1794, 1809-1846, 1868-1872, 1886-1887, 1908-1921, 1933-1936, 1947-1949, 1970-1977, 1987-1988, 2002-2003, 2017-2018, 2031-2032, 2045-2047
+app/modules/events/routers/public.py                                     13      3      0      0    77%   22-26
+app/modules/events/schemas/__init__.py                                    2      0      0      0   100%
+app/modules/events/schemas/event.py                                     930    154    196     36    76%   43, 68-70, 75-89, 93-98, 107-110, 187-188, 195, 204, 206, 213, 231-234, 252, 254, 260, 262-297, 303-307, 345, 393, 618, 622, 636, 704-708, 949, 951, 953, 955, 1106-1108, 1113-1201, 1206, 1208, 1212, 1219, 1225-1226, 1228, 1230, 1232, 1239, 1241-1256, 1258, 1260, 1311-1312, 1314, 1319->1318, 1323, 1331, 1334, 1338
+app/modules/events/services/certificate_document.py                      29     19      8      0    27%   24-69
+app/modules/events/services/certificate_issuance.py                     115     89     32      0    18%   39-40, 56-59, 63, 67, 77-224, 230-247, 253-268, 289-297, 303-316
+app/modules/events/services/certificate_pdf.py                           20     14      2      0    27%   13-17, 21-22, 26-43
+app/modules/events/services/certificate_rendering.py                    111     26     34      7    72%   32-35, 70, 80-83, 89-135, 145, 252, 297, 325-330
+app/modules/events/services/certificate_signing.py                       71     19     18      3    69%   50-51, 56-66, 101-102, 117-127, 139-147
+app/modules/events/services/events.py                                  1850   1405    780     49    22%   215, 228-243, 282-305, 311-316, 331-378, 384-411, 417-421, 427-471, 498-502, 506->exit, 587-592, 601-616, 629-643, 657-786, 790, 794, 801-939, 950-1038, 1049-1053, 1059-1070, 1076-1080, 1086, 1089, 1090->1092, 1115-1153, 1173-1183, 1188-1207, 1213-1223, 1235-1311, 1317-1322, 1332-1346, 1353-1412, 1423-1511, 1515-1516, 1529-1584, 1593-1717, 1723-1748, 1758-1772, 1790-1823, 1832-1875, 1893-1908, 1915, 1918, 1935, 1938-1946, 1949, 1964->1966, 1993, 2002->2007, 2005, 2015, 2026, 2028, 2030-2036, 2040-2043, 2045-2049, 2053-2054, 2070-2075, 2081-2094, 2146-2155, 2161-2169, 2175-2225, 2231-2259, 2265-2288, 2296, 2300, 2345-2359, 2377-2386, 2392-2409, 2420-2466, 2472-2475, 2484-2491, 2495, 2502, 2523-2534, 2540-2548, 2556, 2564-2567, 2580-2584, 2595-2603, 2619-2710, 2716-2726, 2737, 2750, 2765-2783, 2792-2840, 2849-2964, 2970-2978, 2988-3006, 3032-3058, 3071-3080, 3089-3252, 3258-3276, 3285-3300, 3306-3342, 3355-3359, 3368-3373, 3385-3397, 3403, 3405, 3423-3437, 3558-3561, 3572-3576, 3606-3611, 3617-3621, 3627-3637, 3648-3881, 3893-3937, 3941, 3982-3983, 4000-4012, 4016-4017, 4039-4048, 4055, 4063, 4107-4314, 4320-4442, 4452-4486, 4501-4600, 4609, 4611, 4628->exit, 4634, 4641, 4651, 4653, 4687, 4694, 4734, 4752, 4770, 4786, 4823, 4831, 4838, 4855, 4861, 4870-4872
+app/modules/events/services/options.py                                    9      4      2      0    45%   9-14
+app/modules/events/services/report_export.py                            226    189     98      0    11%   37-100, 110-111, 114-115, 118, 121-122, 126-127, 131, 135-152, 156-161, 165-174, 178-206, 210-216, 220, 226-229, 242-425
+app/modules/feedback/models/__init__.py                                   2      0      0      0   100%
+app/modules/feedback/models/feedback.py                                  57      0      0      0   100%
+app/modules/feedback/repositories.py                                     88     64     30      0    20%   20, 28-35, 39-46, 52, 61, 71, 80, 92-97, 107-131, 145-175, 181-186, 190, 204-209, 218-221, 235-268
+app/modules/feedback/routers.py                                          97     54      8      0    41%   39-40, 49-51, 65-66, 82-84, 101-105, 114-115, 140-152, 169-174, 183-184, 204-206, 240-252, 276-298, 321-323, 337-338, 356-357
+app/modules/feedback/schemas.py                                         207     13     42     12    88%   83, 95, 170-171, 173, 175, 178->188, 187, 189-190, 200, 224, 226, 228
+app/modules/feedback/services.py                                        367    129    154     14    64%   58-68, 74, 98-104, 141, 144, 168, 193-250, 256-261, 266-267, 281-286, 290-305, 320, 329-335, 347, 376-432, 438-466, 554->559, 557->556, 566->568, 570, 573->575, 578->542, 595-596, 658-673, 677-678, 753, 807, 829->825
+app/modules/files/constants/__init__.py                                  31      0      0      0   100%
+app/modules/files/models/__init__.py                                      3      0      0      0   100%
+app/modules/files/models/file.py                                         37      0      0      0   100%
+app/modules/files/models/upload_session.py                               30      0      0      0   100%
+app/modules/files/policies/__init__.py                                   31      3      4      0    86%   144-146
+app/modules/files/policies/access.py                                     30     18     22      0    27%   22-46
+app/modules/files/repositories/__init__.py                               18      7      0      0    61%   16-19, 25, 35, 45, 57-88
+app/modules/files/routers/__init__.py                                     2      0      0      0   100%
+app/modules/files/routers/dependencies.py                                24      4      2      1    81%   16, 22, 30, 38
+app/modules/files/routers/files.py                                       64     30      0      0    53%   33-34, 43-46, 56-59, 69-70, 82-83, 95-96, 110-111, 128-129, 143-144, 154-155, 165-166, 176-177, 187-188
+app/modules/files/schemas/__init__.py                                    78      1      2      1    98%   98
+app/modules/files/services/__init__.py                                    2      0      0      0   100%
+app/modules/files/services/avatar_images.py                              22      2      6      2    86%   23, 25
+app/modules/files/services/badge_artwork.py                              64      3     40      5    92%   91, 95, 105->107, 131, 144->155
+app/modules/files/services/cleanup.py                                    84     84     24      0     0%   3-150
+app/modules/files/services/common.py                                     20     10      0      0    50%   14, 27-35
+app/modules/files/services/files.py                                     315    236     98      9    22%   79, 92, 103-111, 116-123, 128-139, 144-228, 245-279, 290-314, 325-421, 426-442, 445-449, 453, 455, 461-463, 471-472, 476->489, 508, 513, 515, 538-542, 553-558, 563-570, 576-583, 586-605, 608-625
+app/modules/files/services/logging.py                                    21      9      8      0    55%   31-40
+app/modules/files/services/scanning.py                                   62     15     10      2    76%   32, 42-56, 79, 103
+app/modules/files/services/uploads.py                                    36     22      4      0    35%   32-93
+app/modules/files/services/validation.py                                 72      7     22      5    85%   44-48, 92, 97, 101, 124
+app/modules/files/services/verification.py                               55     36     24      0    24%   34-115
+app/modules/focus_areas/models/__init__.py                                2      0      0      0   100%
+app/modules/focus_areas/models/focus_area.py                             16      0      0      0   100%
+app/modules/focus_areas/routers/__init__.py                               2      0      0      0   100%
+app/modules/focus_areas/routers/focus_area.py                             4      0      0      0   100%
+app/modules/focus_areas/schemas/__init__.py                               2      0      0      0   100%
+app/modules/focus_areas/schemas/focus_area.py                            24      0      0      0   100%
+app/modules/gnh_pillars/models/__init__.py                                2      0      0      0   100%
+app/modules/gnh_pillars/models/gnh_pillar.py                             13      0      0      0   100%
+app/modules/gnh_pillars/routers/__init__.py                               2      0      0      0   100%
+app/modules/gnh_pillars/routers/gnh_pillar.py                             4      0      0      0   100%
+app/modules/gnh_pillars/schemas/__init__.py                               2      0      0      0   100%
+app/modules/gnh_pillars/schemas/gnh_pillar.py                            21      0      0      0   100%
+app/modules/locations/models/__init__.py                                  5      0      0      0   100%
+app/modules/locations/models/country.py                                  23      0      0      0   100%
+app/modules/locations/models/location.py                                 28      0      0      0   100%
+app/modules/locations/models/location_type.py                            24      0      0      0   100%
+app/modules/locations/models/location_type_parent_rule.py                11      0      0      0   100%
+app/modules/locations/repositories/country_repository.py                 27     18     10      0    24%   13-20, 24, 30-35, 47-61
+app/modules/locations/repositories/location_repository.py                62     43     18      0    24%   14-25, 31, 51-73, 91-99, 109-117, 126-134, 142-143, 155-156, 162, 174-175, 190-198, 212-218
+app/modules/locations/repositories/location_type_repository.py           36     15     12      2    56%   17, 27, 46->48, 56->60, 86-89, 103-115, 127-134
+app/modules/locations/repositories/network_repository.py                111      0     48      5    97%   116->102, 163->160, 190->187, 215->212, 242->241
+app/modules/locations/routers/admin.py                                  129     55      2      0    56%   55-56, 74-83, 92, 101-103, 113, 122-123, 134, 145, 161-172, 183, 192-194, 204, 213-214, 225, 236, 246-248, 261, 273-274, 294-307, 316, 328-329, 346-348, 358, 367-368, 378, 387, 397, 416-427, 440-451
+app/modules/locations/routers/public.py                                  63     26      2      0    57%   34-35, 44-48, 58-61, 66, 74-75, 82-83, 98-102, 112-116, 128-136, 149-158, 163
+app/modules/locations/schemas/common.py                                  25      0      4      0   100%
+app/modules/locations/schemas/country.py                                 31      0      0      0   100%
+app/modules/locations/schemas/location.py                                51      0      0      0   100%
+app/modules/locations/schemas/location_type.py                           46      0      0      0   100%
+app/modules/locations/schemas/network.py                                 32      0      0      0   100%
+app/modules/locations/services/common.py                                 31     16      4      0    43%   15, 19-21, 27-37, 43, 47-48
+app/modules/locations/services/country_service.py                        36     25      8      0    25%   21-24, 28-34, 40-48, 54-60
+app/modules/locations/services/deletion.py                               39     25     10      0    29%   35-55, 68-85, 106-134
+app/modules/locations/services/location_service.py                      129    111     62      0     9%   30, 38-85, 91-97, 103-113, 119-128, 138-155, 161-170, 184-209, 215-226
+app/modules/locations/services/location_type_service.py                  90     75     38      0    12%   24, 34-44, 50-61, 67-95, 101-110, 116-148, 154-165
+app/modules/notifications/models/__init__.py                              4      0      0      0   100%
+app/modules/notifications/models/message.py                              22      0      0      0   100%
+app/modules/notifications/models/preference.py                           12      0      0      0   100%
+app/modules/notifications/models/receipt.py                              18      0      0      0   100%
+app/modules/notifications/repositories/__init__.py                       35     19      6      0    39%   18, 32, 52-84, 92
+app/modules/notifications/routers/__init__.py                           105     61     10      0    38%   55-56, 68, 75-87, 96-104, 125-136, 143-185, 202-212, 223-236, 247-250, 258-265
+app/modules/notifications/schemas/__init__.py                            69      1     12      2    96%   82
+app/modules/notifications/services/__init__.py                            2      0      0      0   100%
+app/modules/notifications/services/cleanup.py                            20     20      0      0     0%   3-84
+app/modules/notifications/services/dispatch.py                           63     63     18      0     0%   3-194
+app/modules/notifications/services/email_template.py                      3      0      0      0   100%
+app/modules/notifications/services/notifications.py                      55     39     18      0    22%   25, 30-142, 152-159
+app/modules/notifications/services/publisher.py                          49     49     12      0     0%   3-121
+app/modules/notifications/services/realtime.py                           69     48     24      1    24%   23-35, 38-41, 44-87, 91-95
+app/modules/notifications/services/runtime.py                            83     20     24      3    75%   39-62, 85, 92, 133->132, 140-142
+app/modules/notifications/tasks.py                                       84     84     16      0     0%   3-161
+app/modules/occupations/models/__init__.py                                2      0      0      0   100%
+app/modules/occupations/models/occupation.py                             11      0      0      0   100%
+app/modules/occupations/routers/__init__.py                               2      0      0      0   100%
+app/modules/occupations/routers/occupations.py                           37     12      0      0    68%   38-41, 54-55, 69-70, 83-84, 97-100, 112-113
+app/modules/occupations/schemas/__init__.py                               2      0      0      0   100%
+app/modules/occupations/schemas/named_catalog.py                         41      0      2      0   100%
+app/modules/onboarding/documentation.py                                  55      4     50      4    92%   32, 36, 38, 49
+app/modules/onboarding/models/__init__.py                                 5      0      0      0   100%
+app/modules/onboarding/models/audit_log.py                               17      0      0      0   100%
+app/modules/onboarding/models/email_verification.py                      16      0      0      0   100%
+app/modules/onboarding/models/review_policy.py                           17      0      0      0   100%
+app/modules/onboarding/models/workflow_event.py                          21      0      0      0   100%
+app/modules/onboarding/repositories/audit.py                             27     17      8      0    29%   20-61, 69, 73-87
+app/modules/onboarding/routers/__init__.py                               80     37      4      0    51%   58, 78, 98, 117-124, 141-148, 169-193, 211-213, 227-234
+app/modules/onboarding/routers/audit.py                                  16      3      0      0    81%   31-32, 37
+app/modules/onboarding/routers/review_policy.py                          15      2      0      0    87%   30, 42
+app/modules/onboarding/schemas/__init__.py                               20      0      0      0   100%
+app/modules/onboarding/schemas/audit.py                                  17      0      0      0   100%
+app/modules/onboarding/schemas/options.py                                 9      0      0      0   100%
+app/modules/onboarding/schemas/review_policy.py                          15      0      0      0   100%
+app/modules/onboarding/services/audit.py                                 18      8      0      0    56%   13-16, 65-66, 70-71
+app/modules/onboarding/services/common.py                                85      7     18      4    87%   34, 37-38, 57, 71, 79, 87->exit, 102
+app/modules/onboarding/services/email_verification.py                    79     52     20      0    27%   56-126, 135-136, 146, 156-208, 216-226
+app/modules/onboarding/services/review_policy.py                         41     26     10      0    29%   27-28, 41-47, 53, 59-113
+app/modules/organizations/models/__init__.py                              7      0      0      0   100%
+app/modules/organizations/models/details.py                              14      0      0      0   100%
+app/modules/organizations/models/membership.py                           22      0      0      0   100%
+app/modules/organizations/models/membership_action.py                    15      0      0      0   100%
+app/modules/organizations/models/organization.py                         25      0      0      0   100%
+app/modules/organizations/models/organization_type.py                    12      0      0      0   100%
+app/modules/organizations/models/registration_request.py                 20      0      0      0   100%
+app/modules/organizations/models/request_action.py                       17      0      0      0   100%
+app/modules/organizations/repositories/__init__.py                       66     51     34      0    15%   23-28, 40-49, 65-108, 114-121, 129-162
+app/modules/organizations/routers/__init__.py                             7      0      2      0   100%
+app/modules/organizations/routers/admin.py                               74     27      2      0    62%   59-65, 82, 101, 117-118, 136, 154, 158-160, 181-191, 207, 223-228, 246-247, 271, 287, 303, 316-317
+app/modules/organizations/routers/certificates.py                        34     10      4      1    66%   35-46, 64-67, 86, 97
+app/modules/organizations/routers/logos.py                               36     17      8      0    43%   41-47, 61-75, 81-92
+app/modules/organizations/routers/memberships.py                        114     59     16      0    42%   68-78, 91-172, 220-262, 289, 305, 321, 359-395, 410, 434, 458, 477, 493, 509, 532, 548-549
+app/modules/organizations/routers/public.py                              34     13      2      0    58%   36, 65-79, 90-94, 103-107
+app/modules/organizations/routers/requests.py                            76     32      8      0    52%   57, 78-86, 102, 122, 142, 162, 195-214, 235-245, 265, 293, 320, 346-363
+app/modules/organizations/schemas/__init__.py                           133      1      0      0    99%   210
+app/modules/organizations/schemas/details.py                             81      7     32      2    90%   60-61, 81-84, 131
+app/modules/organizations/schemas/membership_review.py                   48      0      0      0   100%
+app/modules/organizations/services/details.py                            19      1      6      1    92%   68
+app/modules/organizations/services/logos.py                              11      4      4      1    53%   16-26
+app/modules/organizations/services/membership_views.py                   51     30      8      0    36%   33-70, 76-81, 87-99, 110-111, 134-155
+app/modules/organizations/services/memberships.py                       150    125     44      0    13%   34-45, 51-53, 60-95, 105-106, 119-158, 168-179, 199-261, 271-312, 318-348, 354-387
+app/modules/organizations/services/organizations.py                     134     92     38      1    25%   49-63, 69-72, 78-109, 119-181, 190-220, 242, 249-255, 279-294, 300-325
+app/modules/organizations/services/registration.py                      135      2     38      2    98%   234, 240
+app/modules/permissions/catalog.py                                       19      2      0      0    89%   46, 50
+app/modules/permissions/groups.py                                         1      0      0      0   100%
+app/modules/permissions/models/__init__.py                                2      0      0      0   100%
+app/modules/permissions/models/permission.py                             18      0      0      0   100%
+app/modules/permissions/repositories/__init__.py                          2      0      0      0   100%
+app/modules/permissions/repositories/catalog.py                           7      0      0      0   100%
+app/modules/permissions/repositories/permissions.py                      14      0      0      0   100%
+app/modules/permissions/routers/__init__.py                               2      0      0      0   100%
+app/modules/permissions/routers/permissions.py                           25      8      2      0    63%   31-44, 55-56
+app/modules/permissions/schemas/__init__.py                               2      0      0      0   100%
+app/modules/permissions/schemas/permission.py                            37     11      2      0    67%   35-47
+app/modules/permissions/services/__init__.py                              3      0      0      0   100%
+app/modules/permissions/services/authorization.py                        34      0      6      0   100%
+app/modules/permissions/services/catalog.py                               6      1      0      0    83%   11
+app/modules/portfolio_records/models.py                                  51      0      0      0   100%
+app/modules/portfolio_records/policy.py                                  44     32     14      0    21%   28-36, 40, 50-59, 74-122
+app/modules/portfolio_records/repositories.py                            45     17     10      1    53%   81, 101-178
+app/modules/portfolio_records/routers.py                                120     57     10      0    48%   51-52, 63, 70-71, 84-93, 103-122, 141-150, 161, 172-173, 185, 197-198, 212, 218-230, 242-243, 254-259, 268-274, 288-289, 302-303, 315-316, 349-350, 364, 368-378
+app/modules/portfolio_records/schemas.py                                120     13     14      4    83%   41-45, 57-59, 81, 87, 93, 95, 117-119
+app/modules/portfolio_records/services.py                               132    106     40      0    15%   36-38, 42-43, 56-113, 126-160, 166-206, 212-213, 230-270, 276-285, 291-337, 346-386
+app/modules/portfolios/draft_schemas.py                                 116      8      6      2    90%   36-38, 74, 79, 83, 91, 107
+app/modules/portfolios/drafts.py                                        229    187     94      0    13%   66-68, 72-121, 135, 149-262, 266-271, 283-499, 513-572, 576-586
+app/modules/portfolios/event_experience.py                               51     25     12      0    41%   50-145
+app/modules/portfolios/models.py                                         35      3      0      0    91%   29, 39-40
+app/modules/portfolios/routers.py                                        82     29      0      0    65%   66-67, 77, 88, 101-102, 111-113, 124, 139, 149, 159-167, 183-187, 193-194, 218-219, 235-241, 257-260
+app/modules/portfolios/schemas.py                                        91      6      2      0    91%   116-118, 123, 141, 156
+app/modules/portfolios/services.py                                       65     38      8      0    37%   64-77, 83-285
+app/modules/public_coordinators/models.py                                41      0      0      0   100%
+app/modules/public_coordinators/policy.py                                19     14     16      0    14%   8-9, 19-30
+app/modules/public_coordinators/repositories.py                          95     67     32      0    22%   24-34, 38-57, 61, 72, 92-100, 107, 115-128, 135, 139-142, 146-182, 186-216, 220, 235-317
+app/modules/public_coordinators/routers.py                              116     68     16      0    36%   44-45, 59-79, 93-108, 127-136, 145-146, 157-158, 170-171, 182-183, 197-198, 211-212, 226-227, 252-253, 266-300, 313-314, 328-329, 333-350
+app/modules/public_coordinators/schemas.py                               60      1      0      0    98%   23
+app/modules/public_coordinators/services.py                             127    104     46      0    13%   25-30, 34-45, 49-70, 74-77, 81-107, 124-136, 140, 165-197, 201-206, 216-284, 288
+app/modules/qualifications/models/__init__.py                             2      0      0      0   100%
+app/modules/qualifications/models/qualification.py                       11      0      0      0   100%
+app/modules/qualifications/repositories/qualifications.py                18      3      4      2    77%   19->23, 23->25, 40-45, 49
+app/modules/qualifications/routers/__init__.py                            2      0      0      0   100%
+app/modules/qualifications/routers/qualifications.py                     34     10      0      0    71%   41-45, 54, 63-64, 74, 86, 95-96
+app/modules/qualifications/schemas/__init__.py                            3      0      0      0   100%
+app/modules/qualifications/schemas/qualification.py                      15      0      0      0   100%
+app/modules/qualifications/services/qualifications.py                    33     11      2      0    63%   21, 30-42
+app/modules/reports/consolidation.py                                    182    139     76      3    21%   26, 56, 58, 63, 69-80, 84-85, 91, 108-114, 120-220, 226-263, 278, 316, 344-361, 383-389, 402-493, 499-509, 519-550, 556-573
+app/modules/reports/models.py                                            42      0      0      0   100%
+app/modules/reports/repositories.py                                     155    122     36      0    18%   33, 46-64, 68, 72, 76-79, 90, 168-417, 484-721, 740-848
+app/modules/reports/routers.py                                          269    191     66      1    25%   106, 113-114, 118-120, 124-152, 165-171, 183-185, 195-196, 207-209, 218, 227-263, 279-371, 390-399, 409-412, 424-426, 439-442, 456-461, 470-471, 487-500, 520-542, 557-567, 590-640, 666-721, 749-788
+app/modules/reports/schemas.py                                          161      0      0      0   100%
+app/modules/reports/services.py                                          52     40     22      0    16%   17-46, 59-111
+app/modules/reports/system_reports.py                                    76     58     24      0    18%   23-24, 28, 41, 55-86, 99-103, 112-167, 173-181
+app/modules/resource_categories/models/__init__.py                        2      0      0      0   100%
+app/modules/resource_categories/models/resource_category.py              17      0      0      0   100%
+app/modules/resource_categories/repositories/__init__.py                  2      0      0      0   100%
+app/modules/resource_categories/repositories/resource_categories.py      26     18      8      0    24%   13-16, 22-27, 38-59
+app/modules/resource_categories/routers/__init__.py                       2      0      0      0   100%
+app/modules/resource_categories/routers/resource_categories.py           36     12      0      0    67%   44-47, 60-61, 77-78, 91-92, 105-106, 118-119
+app/modules/resource_categories/schemas/__init__.py                       3      0      0      0   100%
+app/modules/resource_categories/schemas/resource_category.py             31      1      4      1    94%   23
+app/modules/resource_categories/services/resource_categories.py          63     19     14      6    65%   30, 38-41, 48, 55-57, 69, 71, 76->78, 80-82, 94, 106, 110-112
+app/modules/resources/models/__init__.py                                  2      0      0      0   100%
+app/modules/resources/models/resource.py                                 44      0      0      0   100%
+app/modules/resources/repositories/__init__.py                            1      0      0      0   100%
+app/modules/resources/repositories/resources.py                          62     48     30      0    15%   22-49, 57-83, 89, 98-104, 108-113, 130-183
+app/modules/resources/routers/__init__.py                                 2      0      0      0   100%
+app/modules/resources/routers/public.py                                  26      6      0      0    77%   40-53, 63-70, 80, 92
+app/modules/resources/routers/resources.py                              109     65     14      0    36%   46-47, 51-55, 71-102, 137-151, 164-172, 187-191, 201-203, 216-218, 229-230, 240-242, 254-256, 273-281, 292-317, 329-330, 344-345
+app/modules/resources/schemas/__init__.py                                 1      0      0      0   100%
+app/modules/resources/schemas/resource.py                               122      4     18      4    94%   45, 68, 81, 84
+app/modules/resources/services/__init__.py                                1      0      0      0   100%
+app/modules/resources/services/resources.py                             179    122     48      1    28%   41-48, 52-55, 61-68, 72-92, 96-100, 113-129, 133-154, 160-195, 199-208, 230-242, 246-261, 275-276, 299-300, 316, 329-332, 348-368
+app/modules/resources/youtube.py                                         36     12     20      8    57%   13, 17, 19, 24, 29-40, 42, 44-45, 51
+app/modules/roles/defaults.py                                             6      0      0      0   100%
+app/modules/roles/models/__init__.py                                      4      0      0      0   100%
+app/modules/roles/models/role.py                                         19      0      0      0   100%
+app/modules/roles/models/role_permission.py                              14      0      0      0   100%
+app/modules/roles/models/user_role.py                                    18      0      0      0   100%
+app/modules/roles/repositories/__init__.py                                2      0      0      0   100%
+app/modules/roles/repositories/role_catalog.py                            8      1      0      0    88%   13
+app/modules/roles/repositories/roles.py                                  54     24     12      2    48%   16-21, 37-38, 50, 56-73, 79-86, 95-102, 109, 124, 132-141
+app/modules/roles/routers/__init__.py                                     2      0      0      0   100%
+app/modules/roles/routers/roles.py                                       39     14      0      0    64%   41-42, 53-54, 66-67, 78-79, 89-90, 100-101, 112-113
+app/modules/roles/schemas/__init__.py                                     2      0      0      0   100%
+app/modules/roles/schemas/role.py                                        66      8     12      5    81%   18, 26, 36, 50, 57, 84-86
+app/modules/roles/services/__init__.py                                    2      0      0      0   100%
+app/modules/roles/services/roles.py                                     139     43     46      8    65%   38->40, 40->42, 43, 50-52, 100-113, 122, 145-147, 172, 190-192, 208, 227-255, 263, 277-279
+app/modules/sdgs/models/__init__.py                                       2      0      0      0   100%
+app/modules/sdgs/models/sdg.py                                           13      0      0      0   100%
+app/modules/sdgs/routers/__init__.py                                      2      0      0      0   100%
+app/modules/sdgs/routers/sdg.py                                           4      0      0      0   100%
+app/modules/sdgs/schemas/__init__.py                                      2      0      0      0   100%
+app/modules/sdgs/schemas/sdg.py                                          21      0      0      0   100%
+app/modules/service_hours/contributions.py                              217    109     70      5    42%   46-57, 118, 134, 174-176, 182->185, 186, 196, 227-294, 300, 324-374, 384-448, 457, 470, 480-584
+app/modules/service_hours/models.py                                      60      0      0      0   100%
+app/modules/service_hours/routers.py                                    112     72     24      0    29%   39-43, 54-55, 71-73, 90-107, 125-135, 148-149, 159-220, 251-256, 269-285, 298-304, 318-323
+app/modules/service_hours/schemas.py                                     73      5      2      0    91%   23-24, 28-32
+app/modules/service_hours/services.py                                   192    161     54      0    13%   42, 53, 71-118, 128-197, 206-223, 235-240, 246-259, 270, 280, 307-344, 354-402, 408-427, 436-638
+app/modules/skills/models/__init__.py                                     2      0      0      0   100%
+app/modules/skills/models/skill.py                                       11      0      0      0   100%
+app/modules/skills/routers/__init__.py                                    2      0      0      0   100%
+app/modules/skills/routers/skills.py                                     37     12      0      0    68%   38-41, 54-55, 68-69, 81-82, 94-95, 106-107
+app/modules/skills/schemas/__init__.py                                    2      0      0      0   100%
+app/modules/skills/schemas/named_catalog.py                              41      0      2      0   100%
+app/modules/testimonials/models/__init__.py                               2      0      0      0   100%
+app/modules/testimonials/models/testimonial.py                           36      0      0      0   100%
+app/modules/testimonials/repositories/__init__.py                         2      0      0      0   100%
+app/modules/testimonials/repositories/testimonials.py                    71     50     20      0    23%   23-48, 52, 65-77, 81-91, 95-96, 106-135, 147-162, 177-212
+app/modules/testimonials/routers/__init__.py                              2      0      0      0   100%
+app/modules/testimonials/routers/testimonials.py                         75     39      4      0    46%   33-34, 38-39, 51-53, 70-80, 96-98, 110-111, 128-130, 139-140, 160-175, 192-194, 207-211, 224-228, 241-245
+app/modules/testimonials/schemas/__init__.py                              2      0      0      0   100%
+app/modules/testimonials/schemas/testimonial.py                          57      1      2      1    97%   37
+app/modules/testimonials/services/__init__.py                             2      0      0      0   100%
+app/modules/testimonials/services/testimonials.py                       140      0     46      0   100%
+app/modules/users/models/__init__.py                                      4      0      0      0   100%
+app/modules/users/models/enums.py                                        19      0      0      0   100%
+app/modules/users/models/user.py                                         30      0      0      0   100%
+app/modules/users/models/user_profile.py                                 33      0      0      0   100%
+app/modules/users/repositories/profile_lookups.py                        30      6     14      5    75%   10-13, 28, 71->73, 90, 94, 125
+app/modules/users/repositories/users.py                                  78     55     32      0    21%   30, 50-58, 67-74, 80, 92, 108-115, 119-128, 156-208, 220-237
+app/modules/users/routers/__init__.py                                     2      0      0      0   100%
+app/modules/users/routers/account.py                                     49     10      0      0    80%   45-46, 78, 91, 105, 118, 131-140
+app/modules/users/routers/lookups.py                                     49     14      4      0    70%   47-56, 79-82, 90-95, 99-113, 121, 134, 148
+app/modules/users/routers/management.py                                  75     29      0      0    61%   64-65, 81-94, 105-107, 138-140, 151-153, 164-166, 177-179, 191-193, 205-207, 224-226
+app/modules/users/schemas/__init__.py                                     3      0      0      0   100%
+app/modules/users/schemas/account.py                                     26      0      0      0   100%
+app/modules/users/schemas/avatar.py                                       7      0      0      0   100%
+app/modules/users/schemas/deletion.py                                     9      0      0      0   100%
+app/modules/users/schemas/identity.py                                    29      2      2      1    90%   15, 36
+app/modules/users/schemas/lookups.py                                     12      0      0      0   100%
+app/modules/users/schemas/management.py                                  59      1      2      1    97%   59
+app/modules/users/schemas/volunteer.py                                   51      3      4      0    91%   51-53
+app/modules/users/services/account.py                                    12      3      0      0    75%   17-34
+app/modules/users/services/avatars.py                                    52     40     18      0    17%   20-80, 87-104
+app/modules/users/services/deletion.py                                   74     51     24      0    23%   41-67, 73-127, 145-168
+app/modules/users/services/identity.py                                    6      0      0      0   100%
+app/modules/users/services/management.py                                178     53     56     15    65%   51, 55, 60, 68-74, 130-141, 157-169, 256-258, 272, 277, 280, 283, 292->301, 303, 310->317, 312, 329-331, 343, 346, 370, 382-384, 394-418
+app/modules/users/services/management_scope.py                           35      0     18      0   100%
+app/modules/users/services/usernames.py                                  23      4      2      0    76%   41, 45-46, 50
+app/modules/users/services/volunteers.py                                 32      2      8      3    88%   22, 28->60, 54
+app/modules/volunteer_shortlists/intent.py                              103     43     42      5    52%   69, 94->92, 97, 101, 107, 135-205
+app/modules/volunteer_shortlists/models.py                               22      0      0      0   100%
+app/modules/volunteer_shortlists/repositories.py                         88     68     32      0    17%   30-44, 48-67, 75-82, 86-96, 100, 115-146, 163-302
+app/modules/volunteer_shortlists/routers.py                              70     28     10      2    58%   62-67, 78-79, 90-91, 107-108, 122-132, 154-155, 187, 192-207, 222-223
+app/modules/volunteer_shortlists/schemas.py                              39      1      0      0    97%   33
+app/modules/volunteer_shortlists/services.py                             68     54     20      0    16%   13-19, 23-24, 28-32, 36-43, 47-55, 59-67, 71-110
+app/modules/volunteers/models/__init__.py                                 4      0      0      0   100%
+app/modules/volunteers/models/consent.py                                 17      0      0      0   100%
+app/modules/volunteers/models/consent_action.py                          19      0      0      0   100%
+app/modules/volunteers/models/profile.py                                  2      0      0      0   100%
+app/modules/volunteers/repositories/__init__.py                          20     12     10      0    27%   14, 33-60
+app/modules/volunteers/routers/__init__.py                                6      0      0      0   100%
+app/modules/volunteers/routers/directory.py                              61     27     16      1    45%   69-130, 172-182, 225-226
+app/modules/volunteers/routers/own.py                                    58     14      0      0    76%   50-51, 64-65, 79, 91-92, 115-116, 128, 144, 161, 175, 214
+app/modules/volunteers/routers/review.py                                 56     13      0      0    77%   67-82, 111, 139, 180, 221, 265-270, 296-297
+app/modules/volunteers/schemas/__init__.py                              146      2      2      1    98%   90, 97
+app/modules/volunteers/services/consents.py                             139     39     26      6    67%   47-52, 56-62, 74-106, 128-157, 194-208, 215, 241->245, 247, 276-284, 307, 311, 345-375, 381-393
+app/modules/volunteers/services/eligibility.py                           42      0     12      0   100%
+app/modules/volunteers/services/profiles.py                             102     16     44      2    85%   69, 85-94, 124-131
+app/modules/volunteers/services/registration.py                          17      3      4      0    86%   33-35
+app/modules/volunteers/services/review_profile.py                        19      8      2      0    52%   24-41
+-----------------------------------------------------------------------------------------------------------------
+TOTAL                                                                 22431   9123   5248    387    54%
+
+50 empty files skipped.

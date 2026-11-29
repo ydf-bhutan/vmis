@@ -1,0 +1,32 @@
+info:
+  name: GET /api/v1/coordinator/volunteer-consents/{consent_id}/avatar-url
+  type: http
+  seq: 112
+http:
+  method: GET
+  url: '{{base_url}}/coordinator/volunteer-consents/{{consent_id}}/avatar-url'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{coordinator_token}}'
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  forwardAuthorizationHeader: false
+docs: |
+  # GET /api/v1/coordinator/volunteer-consents/{consent_id}/avatar-url
+
+  Review Avatar.
+
+  ## Authorization
+
+  Requires a valid bearer token with the operation permission and record scope described by the API. Configure `coordinator_token` for the intended test account.
+
+  ## Response
+
+  The response follows the operation schema in the generated API specification. Errors use the standard `detail` response.
+
+  ## Security
+
+  Use synthetic records and identifiers from the disposable test environment. Authorization and record scope are enforced by the server.

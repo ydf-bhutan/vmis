@@ -25,3 +25,15 @@ docs: |
   The returned credential expires in 15 minutes and is accepted only by the email
   verification request/confirm endpoints. No refresh cookie or ordinary access token
   is issued. Enter the OTP from your email as verification_code, then log in normally.
+
+  ## Authorization
+
+  No bearer token is required. The request must include the account email and password; request-origin checks and the verification-session Turnstile policy still apply.
+
+  ## Response
+
+  Success returns HTTP 200 with `user_id`, `email`, `verification_token`, `email_verified`, and `registration_intent` inside `data`. Invalid credentials return 401.
+
+  ## Security
+
+  The verification bearer is short-lived and restricted to email verification. It grants no private API access and is also set in an HttpOnly resume cookie.

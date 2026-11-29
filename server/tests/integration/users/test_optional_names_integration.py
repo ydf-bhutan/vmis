@@ -143,19 +143,7 @@ async def test_single_name_coordinator_application_still_works(workflow):
         as_user="applicant",
     )
     org = await flows.organization(w)
-    result = await flows.call(
-        w,
-        "POST",
-        "/coordinator-applications",
-        {
-            "application_type": "ORGANIZATION",
-            "organization_id": org["id"],
-            "reason": "Single-name applicant",
-            "designation": "Teacher",
-        },
-        as_user="applicant",
-        expected=201,
-    )
+    result = await flows.application(w, org["id"], as_user="applicant")
     assert result["status"] == "PENDING"
 
 

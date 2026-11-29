@@ -1,0 +1,32 @@
+info:
+  name: POST /api/v1/coordinator/organization-memberships/{membership_id}/request-revision
+  type: http
+  seq: 121
+http:
+  method: POST
+  url: '{{base_url}}/coordinator/organization-memberships/{{membership_id}}/request-revision'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{coordinator_token}}'
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  forwardAuthorizationHeader: false
+docs: |
+  # POST /api/v1/coordinator/organization-memberships/{membership_id}/request-revision
+
+  Request Revision.
+
+  ## Authorization
+
+  Requires a valid bearer token with the operation permission and record scope described by the API. Configure `coordinator_token` for the intended test account.
+
+  ## Response
+
+  The response follows the operation schema in the generated API specification. Errors use the standard `detail` response.
+
+  ## Security
+
+  Use synthetic records and identifiers from the disposable test environment. Authorization and record scope are enforced by the server.

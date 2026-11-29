@@ -1,0 +1,32 @@
+info:
+  name: DELETE /api/v1/admin/organizations/{organization_id}
+  type: http
+  seq: 105
+http:
+  method: DELETE
+  url: '{{base_url}}/admin/organizations/{{organization_id}}'
+  headers: []
+  auth:
+    type: bearer
+    token: '{{admin_token}}'
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  forwardAuthorizationHeader: false
+docs: |
+  # DELETE /api/v1/admin/organizations/{organization_id}
+
+  Delete an unused Organization / Institution.
+
+  ## Authorization
+
+  Requires a valid bearer token with the operation permission and record scope described by the API. Configure `admin_token` for the intended test account.
+
+  ## Response
+
+  The response follows the operation schema in the generated API specification. Errors use the standard `detail` response.
+
+  ## Security
+
+  Use synthetic records and identifiers from the disposable test environment. Authorization and record scope are enforced by the server.

@@ -1,0 +1,29 @@
+info:
+  name: GET /api/v1/organizations/options
+  type: http
+  seq: 117
+http:
+  method: GET
+  url: '{{base_url}}/organizations/options'
+  headers: []
+settings:
+  encodeUrl: true
+  timeout: 60000
+  followRedirects: false
+  forwardAuthorizationHeader: false
+docs: |
+  # GET /api/v1/organizations/options
+
+  Public Organization Options.
+
+  ## Authorization
+
+  This route is public.
+
+  ## Response
+
+  The response follows the operation schema in the generated API specification. Errors use the standard `detail` response.
+
+  ## Security
+
+  Use synthetic records and identifiers from the disposable test environment. Authorization and record scope are enforced by the server.

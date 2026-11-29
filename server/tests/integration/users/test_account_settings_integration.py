@@ -13,7 +13,7 @@ from app.modules.auth.services.security import (
 )
 from app.modules.onboarding.models import AuditLog
 from app.modules.onboarding.services.common import now
-from app.modules.roles.models import Role, UserRole
+from app.modules.roles.models import UserRole
 from app.modules.users.models import User, UserProfile
 from tests.support import onboarding as flows
 
@@ -100,17 +100,15 @@ async def test_missing_profile_and_expired_roles_do_not_break_summary(workflow):
     user = await w["db"].get(User, w["users"]["applicant"])
     profile = await w["db"].get(UserProfile, user.id)
     await w["db"].delete(profile)
-    role = Role(code="EXPIRED_ACCOUNT_TEST", name="Expired account test")
-    w["db"].add(role)
-    await w["db"].flush()
-    w["db"].add(
-        UserRole(user_id=user.id, role_id=role.id, expires_at=now() - timedelta(days=1))
+    assignment = await w["db"].scalar(
+        select(UserRole).where(UserRole.user_id == user.id)
     )
+    assignment.expires_at = now() - timedelta(days=1)
     await w["db"].commit()
     result = await flows.call(w, "GET", "/me/account", as_user="applicant")
     assert "profile" not in result and "volunteer_profile" not in result
     assert result["account"]["full_name"] == user.username
-    assert "EXPIRED_ACCOUNT_TEST" not in {r["code"] for r in result["roles"]}
+    assert "USER" not in {r["code"] for r in result["roles"]}
 
 
 async def test_account_summary_does_not_bypass_profile_permissions(workflow):
