@@ -16,6 +16,7 @@ Read only the guide relevant to the task. [Current implementation status](PROJEC
 | Schema / migrations               | [Database](DATABASE.md)                                                                                                                                  |
 | API contracts                     | [API conventions](API.md), relevant domain guide and [runnable collection](../server/vmis-api-docs/README.md); mounted routers/OpenAPI are authoritative |
 | Tests                             | [Testing](TESTING.md), scoped test READMEs                                                                                                               |
+| Assignment report and local verification | [Wangchen Thinley's report](WANGCHEN_THINLEY_REPORT.md), [work handover](WORK_COMPLETED.md), [29 November 2026 evidence](verification/README.md) |
 | Deployment / workers / exports    | [Deployment](DEPLOYMENT.md)                                                                                                                              |
 | New architectural decision        | [Decision records](../decisions/README.md)                                                                                                               |
 | AI planning only                  | [Dated research summary](../VMIS_AI_FEATURE_RESEARCH_AND_RECOMMENDATIONS.md)                                                                             |

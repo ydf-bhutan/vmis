@@ -2,6 +2,10 @@ import { defineConfig, devices } from "@playwright/test"
 
 const externalBaseUrl = process.env.VMIS_E2E_BASE_URL
 const localBaseUrl = "http://127.0.0.1:3000"
+const chromiumChannel = process.env.VMIS_E2E_CHROMIUM_CHANNEL
+if (chromiumChannel && !["chrome", "msedge"].includes(chromiumChannel)) {
+  throw new Error("VMIS_E2E_CHROMIUM_CHANNEL must be chrome or msedge")
+}
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -18,10 +22,13 @@ export default defineConfig({
     baseURL: externalBaseUrl || localBaseUrl,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    video: "retain-on-failure",
+    video: process.env.VMIS_E2E_VIDEO === "off" ? "off" : "retain-on-failure",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], channel: chromiumChannel },
+    },
     { name: "firefox", use: { ...devices["Desktop Firefox"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
     { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },

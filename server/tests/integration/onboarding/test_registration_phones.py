@@ -18,6 +18,7 @@ pytestmark = pytest.mark.asyncio
 async def test_registration_rejects_invalid_country_numbers_before_creating_account(
     api_client, db_session, phone
 ):
+    users_before = await db_session.scalar(select(func.count()).select_from(User))
     response = await api_client.post(
         "/api/v1/auth/register",
         json={
@@ -30,7 +31,9 @@ async def test_registration_rejects_invalid_country_numbers_before_creating_acco
     )
     assert response.status_code == 422
     assert any(error["loc"] == ["body", "phone"] for error in response.json()["detail"])
-    assert await db_session.scalar(select(func.count()).select_from(User)) == 0
+    assert (
+        await db_session.scalar(select(func.count()).select_from(User)) == users_before
+    )
 
 
 @pytest_asyncio.fixture

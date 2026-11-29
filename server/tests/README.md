@@ -60,11 +60,11 @@ Set the test target in the current shell (PowerShell example), then run from `se
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql+asyncpg://vmis_test:vmis_test@127.0.0.1:55432/vmis_test"
-uv run python -m tests.support.migrate
+uv run python -m tests.support.migrate --seed-geography
 uv run pytest tests/integration -q
 ```
 
-The migration command validates the target and ignores application dotenv/settings before upgrading. It never falls back to `DATABASE_URL`, never downgrades, and does not seed data. Integration fixtures require an already migrated schema and explicit synthetic prerequisite records. `db_session` contains ordinary service commits in an outer rollback/savepoint; `api_client` runs lifespan and overrides the database only, preserving actual auth checks. Missing infrastructure is a failure when these fixtures are requested.
+The migration command validates the target and ignores application dotenv/settings before upgrading. It never falls back to `DATABASE_URL` or downgrades. `--seed-geography` loads the reference geography required by workflow fixtures; omit it for migration-only checks. Integration fixtures require an already migrated schema and explicit synthetic prerequisite records. `db_session` contains ordinary service commits in an outer rollback/savepoint; `api_client` runs lifespan and overrides the database only, preserving actual auth checks. Missing infrastructure is a failure when these fixtures are requested.
 
 Existing API/database suites now live in the integration domain folders. Shared fixture chains (`api`, `files_api`, `workflow`, `mail`, `deletion`) are registered in integration conftest; their implementations live in `support/`, and no test imports fixtures from another test module. These migrated database suites retain their explicit missing-database skips; inspect skip counts rather than treating them as passed. The newer `db_session`/`api_client` fixtures fail when requested without a target. [Auth database integration](integration/auth/README.md) covers real login, identity, refresh/logout, account links and password changes; run `uv run pytest tests/integration/auth -q` after migration. A separate CI job provisions PostgreSQL and runs that folder. The existing auth and catalog/RBAC HTTP smoke tests use mocked persistence and can run without PostgreSQL; `-m "not database"` selects them together with the mocked lifespan test.
 

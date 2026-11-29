@@ -1,0 +1,35 @@
+{
+  "timestamp_utc": "2026-11-29T16:05:48.749671+00:00",
+  "scope": "Loopback HTTP, one API process, disposable PostgreSQL; synthetic data",
+  "method": "Closed-loop thread pool; five warm-ups per path; nearest-rank percentiles",
+  "runs": [
+    {
+      "path": "/health/ready",
+      "requests": 200,
+      "concurrency": 25,
+      "elapsed_seconds": 0.718,
+      "requests_per_second": 278.6,
+      "p50_ms": 72.85,
+      "p95_ms": 217.04,
+      "p99_ms": 248.58,
+      "statuses": {
+        "200": 200
+      },
+      "errors": 0
+    },
+    {
+      "path": "/api/v1/public/events?page=1&page_size=20",
+      "requests": 200,
+      "concurrency": 25,
+      "elapsed_seconds": 0.82,
+      "requests_per_second": 243.98,
+      "p50_ms": 89.42,
+      "p95_ms": 198.44,
+      "p99_ms": 257.38,
+      "statuses": {
+        "200": 200
+      },
+      "errors": 0
+    }
+  ]
+}

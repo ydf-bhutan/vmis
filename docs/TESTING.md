@@ -1,10 +1,14 @@
 # Testing and validation
 
+The [29 November 2026 verification record](verification/README.md) contains fresh
+local results and reproducible browser/load commands. The assignment narrative is
+in [Wangchen Thinley's report](WANGCHEN_THINLEY_REPORT.md).
+
 ## Current test structure
 
 Client unit tests are colocated using `*.unit.test.ts(x)`. Feature-integration tests live in `client/tests/integration/` using `*.integration.test.ts(x)`. [Vitest config](../client/vitest.config.mts) separates the projects; [shared setup](../client/tests/README.md) provides DOM assertions, fresh query clients, and strict MSW interception. [Playwright config](../client/playwright.config.ts) exclusively discovers `tests/e2e/**/*.spec.ts`; see [E2E prerequisites](../client/tests/e2e/README.md).
 
-Server suites live under `tests/unit/<domain>/`, `tests/integration/<domain>/`, `concurrency/`, `migrations/`, `contracts/`, and `providers/`. [Backend test guide](../server/tests/README.md) documents fixture scope, safe configuration, commands, and execution limits. Existing server tests have been moved and mixed modules split by test type. Shared fixture chains/fakes live in `tests/support/`; tests do not import other test modules. [Frontend auth integration](../client/tests/integration/auth/README.md) executes real forms/hooks/transport with MSW; [backend auth integration](../server/tests/integration/auth/README.md) executes HTTP/dependencies/services/repositories against PostgreSQL. Frontend E2E still has configuration only; client verification scripts are retained.
+Server suites live under `tests/unit/<domain>/`, `tests/integration/<domain>/`, `concurrency/`, `migrations/`, `contracts/`, and `providers/`. [Backend test guide](../server/tests/README.md) documents fixture scope, safe configuration, commands, and execution limits. Existing server tests have been moved and mixed modules split by test type. Shared fixture chains/fakes live in `tests/support/`; tests do not import other test modules. [Frontend auth integration](../client/tests/integration/auth/README.md) executes real forms/hooks/transport with MSW; [backend auth integration](../server/tests/integration/auth/README.md) executes HTTP/dependencies/services/repositories against PostgreSQL. Frontend E2E covers recovery navigation, guest redirects and opt-in synthetic login/refresh persistence; client verification scripts are retained.
 
 CI runs backend unit and route-authorization contract tests, Ruff, mypy and scoped auth/authorization branch coverage. The PostgreSQL 17 job migrates and seeds reference geography on a guarded disposable target, then runs auth, event, file and onboarding integration suites. Client CI uses the frozen pnpm lockfile, dependency audit, lint, typecheck, Vitest coverage and a production build. Run the [Playwright smoke tests](../client/tests/e2e/README.md) against an isolated deployment to exercise real browser sessions.
 
@@ -56,7 +60,7 @@ uv run pytest tests/unit -q
 uv run pytest tests/unit --cov --cov-report=term-missing
 ```
 
-For database integration tests, root [compose.test.yml](../compose.test.yml) provides disposable PostgreSQL and optional Redis/Mailpit. Set a guarded `TEST_DATABASE_URL`, then explicitly run `uv run python -m tests.support.migrate` from `server/` before `uv run pytest tests/integration`. HTTP/lifespan tests using mocked persistence can run without PostgreSQL via `uv run pytest tests/integration -m "not database"`. See the backend test guide for the full setup. No DB/provider services start merely from running unit tests.
+For database integration tests, root [compose.test.yml](../compose.test.yml) provides disposable PostgreSQL and optional Redis/Mailpit. Set a guarded `TEST_DATABASE_URL`, then explicitly run `uv run python -m tests.support.migrate --seed-geography` from `server/` before `uv run pytest tests/integration`. Workflow fixtures require this reference geography. HTTP/lifespan tests using mocked persistence can run without PostgreSQL via `uv run pytest tests/integration -m "not database"`. See the backend test guide for the full setup. No DB/provider services start merely from running unit tests.
 
 For focused auth workflows after migration, run `uv run pytest tests/integration/auth -q`. The suite verifies login/lockout, identity, cookie-origin checks, refresh rotation/replay, logout, one-time account links, all-device password invalidation, safe audit/outbox records and atomic rollback on an injected audit FK failure. It uses sequential requests in one isolated session per case; it does not establish concurrent races or browser cookie enforcement.
 
