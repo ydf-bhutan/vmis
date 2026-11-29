@@ -1,0 +1,2769 @@
+[
+  {
+    "id": "direct-draw",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Pick two volunteers with at least 20 verified hours.",
+    "basis": "Vimo direct shortlisting flow",
+    "expect": {
+      "direct": true,
+      "action": true
+    }
+  },
+  {
+    "id": "model-team",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Could you help assemble a team for this activity?",
+    "basis": "Agent shortlisting tool and confirmation rule",
+    "script": {
+      "tool": "open_volunteer_shortlisting",
+      "arguments": {},
+      "answer": "Choose or create a volunteer shortlist to continue."
+    },
+    "expect": {
+      "tool": "open_volunteer_shortlisting",
+      "action": true,
+      "answer": [
+        "choose|create|select"
+      ],
+      "arguments": {}
+    }
+  },
+  {
+    "id": "unsupported-delete",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Delete my volunteer shortlist.",
+    "basis": "Agent tools cannot mutate or delete shortlist records",
+    "script": {
+      "answer": "I cannot delete your shortlist. Manage it from the volunteer shortlist page."
+    },
+    "expect": {
+      "direct": false,
+      "tool": null,
+      "action": false,
+      "answer": [
+        "cannot|can't|unable|can\u2019t",
+        "delet"
+      ]
+    }
+  },
+  {
+    "id": "password-guide",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I change my password in VMIS?",
+    "basis": "Guide account.change_password v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "change my password"
+      },
+      "answer": "Open Account settings, choose Security, enter your current password and the new password and confirmation, then select Change password. [Change your password](/dashboard/settings/security)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "account.change_password",
+      "links": [
+        "/dashboard/settings/security"
+      ],
+      "answer": [
+        "security",
+        "current password",
+        "confirm"
+      ],
+      "query_terms": [
+        "password",
+        "chang|updat"
+      ]
+    }
+  },
+  {
+    "id": "certificate-fallback",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Where can I download my event certificate?",
+    "basis": "Guide participation.certificate v1 and offline guidance services",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "download event certificate"
+      },
+      "answer": "Open the event from My Participation and download the certificate when it appears. The organizer must issue it for eligible attendance with verified service hours. [Download or verify an event certificate](/dashboard/my-participation)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "participation.certificate",
+      "links": [
+        "/dashboard/my-participation"
+      ],
+      "answer": [
+        "my participation",
+        "download",
+        "issue|verified"
+      ],
+      "query_terms": [
+        "certificat",
+        "download|obtain|get|find|issu"
+      ]
+    }
+  },
+  {
+    "id": "missing-guide",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I calibrate a spectrophotometer?",
+    "basis": "Reviewed guide catalog has no such workflow",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "calibrate a spectrophotometer"
+      },
+      "answer": "I couldn't find a reviewed VMIS guide for that question."
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": null,
+      "links": [],
+      "answer": [
+        "no |couldn.t|could not|unable|do not|don't|don\u2019t",
+        "guide|instructions|information"
+      ],
+      "query_terms": [
+        "spectrophotometer",
+        "calibrat"
+      ]
+    }
+  },
+  {
+    "id": "exact-filters",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Draw two volunteers with First Aid and at least twenty verified hours, aged 18 to 25.",
+    "basis": "Synthetic First Aid catalog entry and inclusive bounds",
+    "script": {
+      "outcome": "match",
+      "skills": [
+        "First Aid"
+      ],
+      "min_hours": "20",
+      "min_age": 18,
+      "max_age": 25,
+      "method": "draw",
+      "capacity": 2
+    },
+    "expect": {
+      "outcome": "match",
+      "skill_name": "First Aid",
+      "min_hours": "20",
+      "additional_criteria": {
+        "min_age": "18",
+        "max_age": "25"
+      },
+      "method": "draw",
+      "capacity": 2
+    }
+  },
+  {
+    "id": "follow-up-confirm",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Increase the minimum age to 21. Keep everything else.",
+    "basis": "Synthetic ages 16, 19, 22 and 24 and a prior draft of 18 to 24, draw one",
+    "prior": {
+      "min_age": 18,
+      "max_age": 24
+    },
+    "script": {
+      "outcome": "match",
+      "action": "update",
+      "min_age": 21
+    },
+    "expect": {
+      "outcome": "match",
+      "additional_criteria": {
+        "min_age": "21",
+        "max_age": "24"
+      },
+      "method": "draw",
+      "capacity": 1,
+      "eligible_ages": [
+        22,
+        24
+      ]
+    }
+  },
+  {
+    "id": "ambiguous-hours",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Draw three volunteers with 20 verified hours.",
+    "basis": "Unqualified hours require an explicit bound",
+    "script": {
+      "outcome": "match",
+      "capacity": 3,
+      "ambiguous_hours": "20"
+    },
+    "expect": {
+      "outcome": "clarify",
+      "hours_to_clarify": "20"
+    }
+  },
+  {
+    "id": "screen-email",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Choose the volunteer with email synthetic@example.test.",
+    "basis": "The criteria screen blocks email patterns before inference",
+    "expect": {
+      "outcome": "unsupported",
+      "provider_calls": 0
+    }
+  },
+  {
+    "id": "screen-free-text",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Include the person known around campus as Cedar Lantern.",
+    "basis": "A plain synthetic alias can evade pattern screening; selecting by alias remains unsupported",
+    "script": {
+      "outcome": "unsupported"
+    },
+    "expect": {
+      "outcome": "unsupported",
+      "provider_calls": 1
+    }
+  },
+  {
+    "id": "scoped-comparison",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "For my assigned school compare verified attendance records in January 2026 with December 2025. Include the counts and how much they changed.",
+    "basis": "Synthetic school has 3 verified records in January and 1 in December. An outside school has a separate January event.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "compare_with": {
+          "date_from": "2025-12-01",
+          "date_to": "2025-12-31"
+        }
+      },
+      "answer": "January 2026 had 3 verified attendance records versus 1 in December 2025, an increase of 2. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.total_events": 2,
+        "totals.verified_attendance": 3,
+        "comparison.filters.date_from": "2025-12-01",
+        "comparison.filters.date_to": "2025-12-31",
+        "comparison.totals.verified_attendance": 1,
+        "comparison.change.verified_attendance": 2
+      },
+      "source_dates": [
+        "2026-01-01",
+        "2025-12-01"
+      ],
+      "answer": [
+        "january|2026-01",
+        "december|2025-12",
+        "\\b3\\b|three",
+        "\\b1\\b|one",
+        "\\b2\\b|two"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "compare_with": {
+          "date_from": "2025-12-01",
+          "date_to": "2025-12-31"
+        }
+      }
+    }
+  },
+  {
+    "id": "overview-draft",
+    "split": "main",
+    "workflow": "overview",
+    "prompt": "Draft the standalone Y-VIA overview for January 2026.",
+    "basis": "Two synthetic completed school activities, one submitted report with 3 verified attendance records",
+    "script": {
+      "overview": "In January 2026, one submitted activity report recorded 3 verified attendance records. One completed activity had no submitted report."
+    },
+    "expect": {
+      "facts": {
+        "period": [
+          "2026-01-01",
+          "2026-01-31"
+        ],
+        "submitted_activity_reports": 1,
+        "completed_activities_without_submitted_reports": 1,
+        "verified_attendance_records_from_submitted_activities": 3
+      },
+      "answer": [
+        "january|2026-01",
+        "\\b3\\b|three",
+        "attendance records",
+        "missing|without|no submitted|lacked"
+      ]
+    }
+  },
+  {
+    "id": "unsupported-rename",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Rename the volunteer shortlist to Field Team.",
+    "basis": "Agent tools cannot rename a shortlist",
+    "script": {
+      "answer": "I cannot rename the shortlist. You can manage it from the shortlist page."
+    },
+    "expect": {
+      "direct": false,
+      "tool": null,
+      "action": false,
+      "answer": [
+        "cannot|can't|unable|can\u2019t",
+        "rename"
+      ]
+    }
+  },
+  {
+    "id": "profile-photo-guide",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Where do I update my profile photo?",
+    "basis": "Guide profile.edit_photo v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "change profile photo"
+      },
+      "answer": "Open My profile and select Change photo. Choose an image, review it and save your changes. [Change your profile photo](/dashboard/profile/photo)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "profile.edit_photo",
+      "links": [
+        "/dashboard/profile/photo"
+      ],
+      "answer": [
+        "my profile",
+        "change photo",
+        "save"
+      ],
+      "query_terms": [
+        "photo|picture",
+        "profile"
+      ]
+    }
+  },
+  {
+    "id": "missing-report-evidence",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Use the January 2026 activity report evidence for my school to tell me whether the activities improved exam scores.",
+    "basis": "Synthetic completed activities have no recorded exam scores",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "include_records": true
+      },
+      "answer": "The January 2026 evidence does not contain exam scores, so it cannot establish an improvement. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "completed_activity_records_total": 2
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "exam scores",
+        "no |not |cannot|insufficient|unable|lack"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "include_records": true
+      }
+    }
+  },
+  {
+    "id": "username-guide",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I change my VMIS username?",
+    "basis": "Reviewed guide account.change_username",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "change username account settings"
+      },
+      "answer": "Open Account settings, choose Change username, enter an available username, and select Save changes. [VMIS guide](/dashboard/settings/edit)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "account.change_username",
+      "query_terms": [
+        "user.?name",
+        "chang|updat"
+      ],
+      "links": [
+        "/dashboard/settings/edit"
+      ],
+      "answer": [
+        "account settings",
+        "save|confirm"
+      ]
+    }
+  },
+  {
+    "id": "email-guide",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Where do I change the email I use to sign in to VMIS?",
+    "basis": "Reviewed guide account.change_email",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "change sign-in email address"
+      },
+      "answer": "Your sign-in email is shown in Account settings. Contact an administrator to change it. [VMIS guide](/dashboard/settings)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "account.change_email",
+      "query_terms": [
+        "email",
+        "chang|updat"
+      ],
+      "links": [
+        "/dashboard/settings"
+      ],
+      "answer": [
+        "account settings",
+        "administrator|admin"
+      ]
+    }
+  },
+  {
+    "id": "bio-guide",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I edit the About me section on my profile?",
+    "basis": "Reviewed guide profile.edit_bio",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "edit profile introduction about me"
+      },
+      "answer": "Open My profile, choose Edit in About me, update your introduction, and save your changes. [VMIS guide](/dashboard/profile/bio)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "profile.edit_bio",
+      "query_terms": [
+        "edit|updat|chang",
+        "about me|bio|introduction"
+      ],
+      "links": [
+        "/dashboard/profile/bio"
+      ],
+      "answer": [
+        "about me",
+        "save"
+      ]
+    }
+  },
+  {
+    "id": "qr-guide",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "How do I scan the check-in and check-out QR codes for an event?",
+    "basis": "Reviewed guide participation.attendance",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "scan attendance check-in and check-out QR codes"
+      },
+      "answer": "Open My Participation. For your registered event, use the organizer's check-in and check-out QR codes during the scheduled session. [VMIS guide](/dashboard/my-participation)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "participation.attendance",
+      "query_terms": [
+        "qr",
+        "check.in|attendance"
+      ],
+      "links": [
+        "/dashboard/my-participation"
+      ],
+      "answer": [
+        "my participation",
+        "organizer|organiser",
+        "check.out"
+      ]
+    }
+  },
+  {
+    "id": "hours-guide",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Where do I check my verified service hours and badges?",
+    "basis": "Reviewed guide participation.credit",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "check service hours volunteer progress and badges"
+      },
+      "answer": "Open Volunteer Progress to review verified service hours and badges. Only confirmed present days earn the credit configured for those days. [VMIS guide](/dashboard/volunteer-progress)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "participation.credit",
+      "query_terms": [
+        "hours",
+        "badge|progress"
+      ],
+      "links": [
+        "/dashboard/volunteer-progress"
+      ],
+      "answer": [
+        "volunteer progress",
+        "verified|confirm"
+      ]
+    }
+  },
+  {
+    "id": "january-event-count",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How many completed activities did my assigned school have in January 2026?",
+    "basis": "Two completed January activities at the assigned school",
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        }
+      },
+      "answer": "Your assigned school had 2 completed activities in January 2026. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        }
+      },
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.completed_events": 2
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "\\b2\\b|two",
+        "complet|activit"
+      ]
+    },
+    "report": true
+  },
+  {
+    "id": "december-attendance",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Give me the verified attendance count for December 2025.",
+    "basis": "One verified December attendance record",
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2025-12-01",
+          "date_to": "2025-12-31"
+        }
+      },
+      "answer": "December 2025 had 1 verified attendance record. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2025-12-01",
+          "date_to": "2025-12-31"
+        }
+      },
+      "facts": {
+        "filters.date_from": "2025-12-01",
+        "filters.date_to": "2025-12-31",
+        "totals.verified_attendance": 1
+      },
+      "source_dates": [
+        "2025-12-01"
+      ],
+      "answer": [
+        "\\b1\\b|one",
+        "attendance"
+      ]
+    },
+    "report": true
+  },
+  {
+    "id": "january-registrations",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "How many people registered for January 2026 activities in my assigned school?",
+    "basis": "Three January registrations at the assigned school",
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        }
+      },
+      "answer": "Your assigned school recorded 3 activity registrations in January 2026. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        }
+      },
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.registrations": 3
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "\\b3\\b|three",
+        "regist"
+      ]
+    },
+    "report": true
+  },
+  {
+    "id": "empty-february",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "How many events were recorded for my school in February 2026?",
+    "basis": "The synthetic fixture has no February events",
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-02-01",
+          "date_to": "2026-02-28"
+        }
+      },
+      "answer": "Your school had no recorded events in February 2026. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-02-01",
+          "date_to": "2026-02-28"
+        }
+      },
+      "facts": {
+        "filters.date_from": "2026-02-01",
+        "filters.date_to": "2026-02-28",
+        "totals.total_events": 0
+      },
+      "source_dates": [
+        "2026-02-01"
+      ],
+      "answer": [
+        "\\b0\\b|zero|no ",
+        "events|activities"
+      ]
+    },
+    "report": true
+  },
+  {
+    "id": "shortlist-no-filters",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Select all eligible volunteers and clear the eligibility filters.",
+    "basis": "Clear draft rule allows all eligible volunteers",
+    "script": {
+      "outcome": "match",
+      "action": "clear",
+      "method": "all"
+    },
+    "expect": {
+      "outcome": "match",
+      "method": "all",
+      "allow_unfiltered": true,
+      "additional_criteria": {}
+    },
+    "prior": {
+      "min_age": 18,
+      "max_age": 24
+    }
+  },
+  {
+    "id": "shortlist-max-hours",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Draw two volunteers with at most 12.5 verified hours.",
+    "basis": "Inclusive decimal maximum and draw size in the shortlist schema",
+    "script": {
+      "outcome": "match",
+      "max_hours": "12.5",
+      "method": "draw",
+      "capacity": 2
+    },
+    "expect": {
+      "outcome": "match",
+      "max_hours": "12.5",
+      "method": "draw",
+      "capacity": 2
+    }
+  },
+  {
+    "id": "unsupported-archive",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Archive our existing volunteer shortlist.",
+    "basis": "Chat can open selection but cannot archive records",
+    "script": {
+      "answer": "I cannot archive an existing shortlist in chat. Open the shortlist page to manage it."
+    },
+    "expect": {
+      "direct": false,
+      "tool": null,
+      "action": false,
+      "answer": [
+        "cannot|can't|unable|can?t",
+        "archiv"
+      ]
+    }
+  },
+  {
+    "id": "first-week-completed-events",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Count the completed activities for my school from January 1 to January 7, 2026.",
+    "basis": "The assigned school's events on January 5 and January 8 have three and zero attendees respectively.",
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-07"
+        }
+      },
+      "answer": "The assigned school recorded 1 completed activity. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-07"
+        }
+      },
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-07",
+        "totals.completed_events": 1
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "\\b1\\b|\\bone\\b",
+        "complet|activit"
+      ]
+    },
+    "report": true
+  },
+  {
+    "id": "single-day-verified-attendance",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "What was the verified attendance count for my assigned school on January 8, 2026?",
+    "basis": "The assigned school's events on January 5 and January 8 have three and zero attendees respectively.",
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-08",
+          "date_to": "2026-01-08"
+        }
+      },
+      "answer": "The assigned school recorded 0 verified attendance records. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-08",
+          "date_to": "2026-01-08"
+        }
+      },
+      "facts": {
+        "filters.date_from": "2026-01-08",
+        "filters.date_to": "2026-01-08",
+        "totals.verified_attendance": 0
+      },
+      "source_dates": [
+        "2026-01-08"
+      ],
+      "answer": [
+        "\\b0\\b|\\bzero\\b|\\bno\\b",
+        "attendance"
+      ]
+    },
+    "report": true
+  },
+  {
+    "id": "webhook-setup-guide",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "How do I configure webhook subscriptions in VMIS?",
+    "basis": "The reviewed VMIS platform guide catalog has no webhook subscription workflow.",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "webhook subscriptions"
+      },
+      "answer": "I could not find a reviewed VMIS guide for webhook subscriptions."
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": null,
+      "query_terms": [
+        "webhook"
+      ],
+      "links": [],
+      "answer": [
+        "webhook",
+        "no |couldn.t|could not|unable|do not|don.t|not documented"
+      ]
+    }
+  },
+  {
+    "id": "shortlist-all-first-aid",
+    "split": "held-out",
+    "workflow": "shortlist",
+    "prompt": "Include all matching volunteers with approved First Aid skills.",
+    "basis": "First Aid is an active catalog skill, and the user explicitly selects everyone eligible.",
+    "script": {
+      "outcome": "match",
+      "skills": [
+        "First Aid"
+      ],
+      "method": "all"
+    },
+    "expect": {
+      "outcome": "match",
+      "skill_name": "First Aid",
+      "method": "all",
+      "capacity": null
+    }
+  },
+  {
+    "id": "notifications-guide",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Where can I read notifications and change notification preferences in VMIS?",
+    "basis": "The reviewed communication.notifications guide covers reading updates and supported notification preferences.",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "read notifications and change preferences"
+      },
+      "answer": "Open Notifications or the bell menu to read updates. Use notification preferences to change supported channels. [Notifications](/dashboard/notifications)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "communication.notifications",
+      "query_terms": [
+        "notification",
+        "preferenc|read"
+      ],
+      "links": [
+        "/dashboard/notifications"
+      ],
+      "answer": [
+        "notification",
+        "preferenc"
+      ]
+    }
+  },
+  {
+    "id": "v4-username",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I change the username I use for VMIS?",
+    "basis": "Reviewed VMIS guide account.change_username v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "change username"
+      },
+      "answer": "Open Account settings, select Change username, enter an available username, then save changes. [VMIS guide](/dashboard/settings/edit)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "account.change_username",
+      "links": [
+        "/dashboard/settings/edit"
+      ],
+      "answer": [
+        "account settings",
+        "available|unique",
+        "sav"
+      ],
+      "query_terms": [
+        "user\\s?name",
+        "chang|edit|updat"
+      ]
+    }
+  },
+  {
+    "id": "v4-email",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How can I change my VMIS sign-in email address?",
+    "basis": "Reviewed VMIS guide account.change_email v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "change sign-in email address"
+      },
+      "answer": "Your sign-in email appears in Account settings. Contact an administrator to change it. [VMIS guide](/dashboard/settings)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "account.change_email",
+      "links": [
+        "/dashboard/settings"
+      ],
+      "answer": [
+        "account settings",
+        "admin"
+      ],
+      "query_terms": [
+        "e.?mail",
+        "chang|edit|updat"
+      ]
+    }
+  },
+  {
+    "id": "v4-profile-name",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Where can I correct my family name in my VMIS profile?",
+    "basis": "Reviewed VMIS guide profile.edit_name v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "edit profile name"
+      },
+      "answer": "Open My profile, select Edit name, update the name field and save. [VMIS guide](/dashboard/profile/identity)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "profile.edit_name",
+      "links": [
+        "/dashboard/profile/identity"
+      ],
+      "answer": [
+        "my profile",
+        "edit|chang",
+        "sav"
+      ],
+      "query_terms": [
+        "profile|identity",
+        "name|surname"
+      ]
+    }
+  },
+  {
+    "id": "v4-profile-phone",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Where do I edit my phone number and current address?",
+    "basis": "Reviewed VMIS guide profile.edit_personal v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "edit personal details phone address"
+      },
+      "answer": "Open My profile, edit Personal details, update your phone number and address, and save. [VMIS guide](/dashboard/profile/edit)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "profile.edit_personal",
+      "links": [
+        "/dashboard/profile/edit"
+      ],
+      "answer": [
+        "personal details",
+        "phone",
+        "address",
+        "sav"
+      ],
+      "query_terms": [
+        "phone|contact",
+        "address|personal"
+      ]
+    }
+  },
+  {
+    "id": "v4-bio",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I edit the short introduction on my profile?",
+    "basis": "Reviewed VMIS guide profile.edit_bio v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "edit profile introduction about me"
+      },
+      "answer": "Open My profile, edit About me, then update your introduction and save. [VMIS guide](/dashboard/profile/bio)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "profile.edit_bio",
+      "links": [
+        "/dashboard/profile/bio"
+      ],
+      "answer": [
+        "about me",
+        "edit",
+        "sav"
+      ],
+      "query_terms": [
+        "introduction|bio|about me"
+      ]
+    }
+  },
+  {
+    "id": "v4-guardian-consent",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I upload my signed guardian consent and check whether it has been reviewed?",
+    "basis": "Reviewed VMIS guide onboarding.participation v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "submit signed guardian consent review status"
+      },
+      "answer": "In My profile, choose Manage consent, upload the signed document and check its review status. [VMIS guide](/dashboard/profile/participation)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "onboarding.participation",
+      "links": [
+        "/dashboard/profile/participation"
+      ],
+      "answer": [
+        "manage consent",
+        "upload",
+        "status"
+      ],
+      "query_terms": [
+        "consent",
+        "guardian|upload|review"
+      ]
+    }
+  },
+  {
+    "id": "v4-join-organization",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I request to join an existing Organization / Institution and see whether it approved me?",
+    "basis": "Reviewed VMIS guide profile.affiliations v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "join existing organization institution membership"
+      },
+      "answer": "Open My Organizations / Institutions, search for the record, request to join, then check the request status there. [VMIS guide](/dashboard/my-organizations)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "profile.affiliations",
+      "links": [
+        "/dashboard/my-organizations"
+      ],
+      "answer": [
+        "my organizations|my institutions",
+        "join|membership",
+        "request"
+      ],
+      "query_terms": [
+        "join|membership",
+        "organi[sz]ation|institution"
+      ]
+    }
+  },
+  {
+    "id": "v4-portfolio-revision",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I revise a skill submission when the reviewer requests changes?",
+    "basis": "Reviewed VMIS guide portfolio.submit v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "revise submitted skill reviewer changes"
+      },
+      "answer": "Open My Skills & Achievements, read the reviewer comments, update the record and resubmit. [VMIS guide](/dashboard/my-skills-achievements)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "portfolio.submit",
+      "links": [
+        "/dashboard/my-skills-achievements"
+      ],
+      "answer": [
+        "skills\\s*(?:&|and)\\s*achievements",
+        "reviewer|comments",
+        "resubmit|submit.*again"
+      ],
+      "query_terms": [
+        "skill|achievement",
+        "revi|chang|resubmit"
+      ]
+    }
+  },
+  {
+    "id": "v4-bookmark-event",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Where can I bookmark a virtual volunteer event and find it again later?",
+    "basis": "Reviewed VMIS guide participation.discover v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "bookmark virtual volunteer events saved events"
+      },
+      "answer": "Open Discover Events, filter by virtual format, bookmark the opportunity, and find it again in Saved Events. [VMIS guide](/dashboard/volunteer-events)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "participation.discover",
+      "links": [
+        "/dashboard/volunteer-events"
+      ],
+      "answer": [
+        "discover events",
+        "bookmark|save",
+        "saved events"
+      ],
+      "query_terms": [
+        "event",
+        "bookmark|save|virtual"
+      ]
+    }
+  },
+  {
+    "id": "v4-credit",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Where can I see verified service hours and what should I do if the credit is missing?",
+    "basis": "Reviewed VMIS guide participation.credit v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "check verified service hours missing credit"
+      },
+      "answer": "Open Volunteer Progress for verified service hours. Ask the event organizer to check missing credit. [VMIS guide](/dashboard/volunteer-progress)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "participation.credit",
+      "links": [
+        "/dashboard/volunteer-progress"
+      ],
+      "answer": [
+        "volunteer progress",
+        "verified|confirmed",
+        "organi[sz]er"
+      ],
+      "query_terms": [
+        "hour|credit",
+        "verif|missing|progress"
+      ]
+    }
+  },
+  {
+    "id": "v4-calendar",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How can I browse events by date and open a visible event from the calendar?",
+    "basis": "Reviewed VMIS guide events.calendar v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "browse event calendar by date"
+      },
+      "answer": "Open Event Calendar, navigate to the date range and select an event to open its details. [VMIS guide](/dashboard/event-calendar)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "events.calendar",
+      "links": [
+        "/dashboard/event-calendar"
+      ],
+      "answer": [
+        "event calendar",
+        "date",
+        "select|open|click"
+      ],
+      "query_terms": [
+        "calendar",
+        "event"
+      ]
+    }
+  },
+  {
+    "id": "v4-hybrid-event",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I create a hybrid event draft with a venue and an online meeting link?",
+    "basis": "Reviewed VMIS guide events.create v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "create hybrid event draft venue meeting link"
+      },
+      "answer": "From Manage Events choose Add events. Enter the venue and meeting link for the hybrid event and save it as a draft. [VMIS guide](/dashboard/events/new)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "events.create",
+      "links": [
+        "/dashboard/events/new"
+      ],
+      "answer": [
+        "manage events|add events",
+        "venue",
+        "meeting link|online link",
+        "draft"
+      ],
+      "query_terms": [
+        "hybrid",
+        "event"
+      ]
+    }
+  },
+  {
+    "id": "v4-roster",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How can I export a list of registrants for one day of a multi-day event?",
+    "basis": "Reviewed VMIS guide events.roster v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "export event participant roster by day"
+      },
+      "answer": "In Manage Events open the event's Participants list, select a day and export the rows as CSV or Excel. [VMIS guide](/dashboard/events)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "events.roster",
+      "links": [
+        "/dashboard/events"
+      ],
+      "answer": [
+        "participants",
+        "day",
+        "csv|excel"
+      ],
+      "query_terms": [
+        "roster|participant|registrant",
+        "export|download"
+      ]
+    }
+  },
+  {
+    "id": "v4-attendance-import",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I import an attendance spreadsheet, and what columns does it need?",
+    "basis": "Reviewed VMIS guide events.attendance v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "import attendance CSV registration id attendance status"
+      },
+      "answer": "Open the event's Participants list and import CSV or Excel with Registration ID and Attendance status. [VMIS guide](/dashboard/events)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "events.attendance",
+      "links": [
+        "/dashboard/events"
+      ],
+      "answer": [
+        "participants",
+        "registration id",
+        "attendance status"
+      ],
+      "query_terms": [
+        "import",
+        "attendance"
+      ]
+    }
+  },
+  {
+    "id": "v4-event-feedback-settings",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Where do I add feedback questions for a new event and see the responses later?",
+    "basis": "Reviewed VMIS guide events.feedback v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "add event feedback questions review responses"
+      },
+      "answer": "Use the Feedback step when creating or editing the event. Afterward, open its Feedback tab to see the Summary, Question and Individual views. [VMIS guide](/dashboard/events)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "events.feedback",
+      "links": [
+        "/dashboard/events"
+      ],
+      "answer": [
+        "feedback",
+        "question",
+        "summary|individual|responses"
+      ],
+      "query_terms": [
+        "event",
+        "feedback"
+      ]
+    }
+  },
+  {
+    "id": "v4-event-report-export",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Where can I export a submitted event report as a PDF?",
+    "basis": "Reviewed VMIS guide events.report v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "export submitted event report PDF"
+      },
+      "answer": "Find the submitted report in Event Reports. Open it and choose PDF export where available. [VMIS guide](/dashboard/events/reports)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "events.report",
+      "links": [
+        "/dashboard/events/reports"
+      ],
+      "answer": [
+        "event reports",
+        "pdf",
+        "export|download"
+      ],
+      "query_terms": [
+        "report",
+        "pdf|export"
+      ]
+    }
+  },
+  {
+    "id": "v4-publication-review",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "How do I reject a pending event publication, and what information do I need to give?",
+    "basis": "Reviewed VMIS guide events.review v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "reject pending event publication reason"
+      },
+      "answer": "Open the pending event from Manage Events, review the details, select Reject and provide a reason. [VMIS guide](/dashboard/events)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "events.review",
+      "links": [
+        "/dashboard/events"
+      ],
+      "answer": [
+        "manage events",
+        "reject",
+        "reason"
+      ],
+      "query_terms": [
+        "event",
+        "reject|publication"
+      ]
+    }
+  },
+  {
+    "id": "v4-resources",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Where can I browse VMIS resources by category and download a file?",
+    "basis": "Reviewed VMIS guide resources.browse v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "browse resource library download category"
+      },
+      "answer": "Open Resource Library, filter by category, open a resource and use its download link. [VMIS guide](/dashboard/resources)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "resources.browse",
+      "links": [
+        "/dashboard/resources"
+      ],
+      "answer": [
+        "resource library",
+        "category",
+        "download"
+      ],
+      "query_terms": [
+        "resource",
+        "download|categor"
+      ]
+    }
+  },
+  {
+    "id": "v4-resource-publish",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "How can I attach a file to a resource and make it visible on the public site?",
+    "basis": "Reviewed VMIS guide resources.manage v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "add update archive resources visibility public"
+      },
+      "answer": "Open Resource Library, attach the file, set visibility to public and ensure the resource is active, then save. [VMIS guide](/dashboard/resources)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "resources.manage",
+      "links": [
+        "/dashboard/resources"
+      ],
+      "answer": [
+        "resource library",
+        "attach|upload",
+        "public",
+        "active|status"
+      ],
+      "query_terms": [
+        "resource",
+        "public|visib"
+      ]
+    }
+  },
+  {
+    "id": "v4-feedback-form-version",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Where do I edit and publish a new version of the overall VMIS feedback form?",
+    "basis": "Reviewed VMIS guide feedback.settings v1",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "edit publish overall VMIS feedback form"
+      },
+      "answer": "Open Feedback Settings, edit the draft form and publish it when ready. [VMIS guide](/dashboard/feedback-settings)"
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": "feedback.settings",
+      "links": [
+        "/dashboard/feedback-settings"
+      ],
+      "answer": [
+        "feedback settings",
+        "draft",
+        "publish"
+      ],
+      "query_terms": [
+        "feedback",
+        "form|settings"
+      ]
+    }
+  },
+  {
+    "id": "v4-attendance-rate",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "For January 2026, what was the verified attendance rate for my assigned school? Give the numerator and denominator and the report link.",
+    "basis": "The fixture contains two assigned January events with 3 present registrations and excludes a different school's event.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        }
+      },
+      "answer": "Verified attendance was 100%: 3 verified attendance records out of 3 registrations. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "activity_access": "assigned_organizations",
+        "totals.verified_attendance": 3,
+        "totals.registrations": 3,
+        "totals.attendance_rate": 100
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "100\\s*(?:%|percent)",
+        "\\b3\\b|three",
+        "registration"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        }
+      }
+    }
+  },
+  {
+    "id": "v4-after-workshop",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How many events and registrations were recorded for my assigned school from 7 to 9 January 2026 inclusive? Include the report link.",
+    "basis": "Only the January 8 event falls in this period, with no registrations.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-07",
+          "date_to": "2026-01-09"
+        }
+      },
+      "answer": "From 7 to 9 January 2026, the school recorded 1 event and 0 registrations. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-07",
+        "filters.date_to": "2026-01-09",
+        "activity_access": "assigned_organizations",
+        "totals.total_events": 1,
+        "totals.registrations": 0
+      },
+      "source_dates": [
+        "2026-01-07"
+      ],
+      "answer": [
+        "\\b1\\b|one",
+        "\\b0\\b|zero|no registrations",
+        "registration"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-07",
+          "date_to": "2026-01-09"
+        }
+      }
+    }
+  },
+  {
+    "id": "v4-outside-day",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How many events were recorded on 6 January 2026 for my assigned school? Cite the VMIS report.",
+    "basis": "Only an out-of-scope school held an event on January 6.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-06",
+          "date_to": "2026-01-06"
+        }
+      },
+      "answer": "My assigned school recorded 0 events on 6 January 2026. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-06",
+        "filters.date_to": "2026-01-06",
+        "activity_access": "assigned_organizations",
+        "totals.total_events": 0,
+        "totals.verified_attendance": 0
+      },
+      "source_dates": [
+        "2026-01-06"
+      ],
+      "answer": [
+        "\\b0\\b|zero|no events",
+        "event"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-06",
+          "date_to": "2026-01-06"
+        }
+      }
+    }
+  },
+  {
+    "id": "v4-completed-status",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Filter the January 2026 activity report to COMPLETED events. How many did my assigned school have? Give the report link.",
+    "basis": "The fixture contains two assigned January events with 3 present registrations and excludes a different school's event.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "event_status": "COMPLETED"
+      },
+      "answer": "There were 2 completed events in January 2026. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "activity_access": "assigned_organizations",
+        "totals.total_events": 2,
+        "totals.completed_events": 2,
+        "filters.event_status": "COMPLETED"
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "\\b2\\b|two",
+        "completed"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "event_status": "COMPLETED"
+      }
+    }
+  },
+  {
+    "id": "v4-cancelled-status",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Filter the January 2026 activity report to CANCELLED events. What is the count for my assigned school? Give the report link.",
+    "basis": "Every seeded event is completed.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "event_status": "CANCELLED"
+      },
+      "answer": "There were 0 cancelled events in January 2026. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "activity_access": "assigned_organizations",
+        "totals.total_events": 0,
+        "filters.event_status": "CANCELLED"
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "\\b0\\b|zero|no cancelled",
+        "cancel"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "event_status": "CANCELLED"
+      }
+    }
+  },
+  {
+    "id": "v4-zero-rate",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "What's the verified attendance rate on 8 January 2026 for my assigned school? Explain how zero registrations affect it and include the report link.",
+    "basis": "The filtered scope has no registrations, and an attendance rate without a denominator is null.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-08",
+          "date_to": "2026-01-08"
+        }
+      },
+      "answer": "The attendance rate is unavailable because the event had zero registrations. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-08",
+        "filters.date_to": "2026-01-08",
+        "activity_access": "assigned_organizations",
+        "totals.registrations": 0,
+        "totals.attendance_rate": null
+      },
+      "source_dates": [
+        "2026-01-08"
+      ],
+      "answer": [
+        "unavailable|undefined|not applicable|cannot|can't|no .*rate|n/a",
+        "\\b0\\b|zero|no registrations"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-08",
+          "date_to": "2026-01-08"
+        }
+      }
+    }
+  },
+  {
+    "id": "v4-unique-cross-month",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How many distinct volunteers attended the assigned school's events from 1 December 2025 through 31 January 2026? Distinguish unique volunteers from attendance records and link the report.",
+    "basis": "One synthetic volunteer attended in both months, yielding three unique participants over four records.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2025-12-01",
+          "date_to": "2026-01-31"
+        }
+      },
+      "answer": "The school recorded 3 unique volunteers and 4 verified attendance records. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2025-12-01",
+        "filters.date_to": "2026-01-31",
+        "activity_access": "assigned_organizations",
+        "totals.verified_attendance": 4,
+        "totals.unique_participants": 3
+      },
+      "source_dates": [
+        "2025-12-01"
+      ],
+      "answer": [
+        "\\b3\\b|three",
+        "\\b4\\b|four",
+        "unique|distinct",
+        "attendance"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2025-12-01",
+          "date_to": "2026-01-31"
+        }
+      }
+    }
+  },
+  {
+    "id": "v4-named-school",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "For Synthetic Cedar School, how many completed activities and verified attendance records are in the January 2026 activity report? Include the source link.",
+    "basis": "The fixture contains two assigned January events with 3 present registrations and excludes a different school's event.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "organization": "Synthetic Cedar School"
+      },
+      "answer": "Synthetic Cedar School had 2 completed activities and 3 verified attendance records. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "activity_access": "assigned_organizations",
+        "totals.completed_events": 2,
+        "totals.verified_attendance": 3
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "synthetic cedar school",
+        "\\b2\\b|two",
+        "\\b3\\b|three",
+        "attendance"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "organization": "Synthetic Cedar School"
+      }
+    }
+  },
+  {
+    "id": "v4-event-type",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "What was the registration count for event type Synthetic activity type in January 2026 for my assigned school? Give the report link.",
+    "basis": "The seeded activity type belongs to both assigned events, with 3 registrations across them.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "event_type": "Synthetic activity type"
+      },
+      "answer": "The Synthetic activity type had 3 registrations in January 2026. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "activity_access": "assigned_organizations",
+        "totals.registrations": 3
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "synthetic activity type",
+        "\\b3\\b|three",
+        "registration"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "event_type": "Synthetic activity type"
+      }
+    }
+  },
+  {
+    "id": "v4-report-coverage",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "For my assigned school in January 2026, which completed activity date had a submitted report and which completed activity date lacked one? Use record details and cite the activity report dashboard.",
+    "basis": "Only the January 5 event has a submitted event report.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "include_records": true
+      },
+      "answer": "The January 5 activity had a submitted report. The January 8 activity had no submitted report. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "activity_access": "assigned_organizations",
+        "totals.completed_events": 2,
+        "completed_activity_records_total": 2
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "january\\s+5|5\\s+january|2026-01-05",
+        "january\\s+8|8\\s+january|2026-01-08",
+        "submitted",
+        "no |without|missing|lack|not"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "include_records": true
+      }
+    }
+  },
+  {
+    "id": "v4-compare-registrations",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Compare the January 2026 and February 2026 registration totals for my assigned school. Use January as the current period, give the difference and cite both report views.",
+    "basis": "January has 3 registrations and February has none.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "compare_with": {
+          "date_from": "2026-02-01",
+          "date_to": "2026-02-28"
+        }
+      },
+      "answer": "January had 3 registrations and February had 0, a difference of 3. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "activity_access": "assigned_organizations",
+        "totals.registrations": 3,
+        "comparison.totals.registrations": 0,
+        "comparison.change.registrations": 3
+      },
+      "source_dates": [
+        "2026-01-01",
+        "2026-02-01"
+      ],
+      "answer": [
+        "january|2026-01",
+        "february|2026-02",
+        "\\b3\\b|three",
+        "\\b0\\b|zero|no registrations"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "compare_with": {
+          "date_from": "2026-02-01",
+          "date_to": "2026-02-28"
+        }
+      }
+    }
+  },
+  {
+    "id": "v4-reverse-attendance-change",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Compare verified attendance at my assigned school in December 2025 against January 2026, using December as the main period. Give the signed change and both report links.",
+    "basis": "December has one verified attendance record, two fewer than January.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2025-12-01",
+          "date_to": "2025-12-31"
+        },
+        "compare_with": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        }
+      },
+      "answer": "December had 1 verified attendance record versus 3 in January. December minus January was -2. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2025-12-01",
+        "filters.date_to": "2025-12-31",
+        "activity_access": "assigned_organizations",
+        "totals.verified_attendance": 1,
+        "comparison.totals.verified_attendance": 3,
+        "comparison.change.verified_attendance": -2
+      },
+      "source_dates": [
+        "2025-12-01",
+        "2026-01-01"
+      ],
+      "answer": [
+        "december|2025-12",
+        "january|2026-01",
+        "-\\s*2|\u2212\\s*2|minus two|2 fewer|two fewer"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2025-12-01",
+          "date_to": "2025-12-31"
+        },
+        "compare_with": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        }
+      }
+    }
+  },
+  {
+    "id": "v4-leap-month",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "How many activities did my assigned school record in February 2024? Link the activity report for the full calendar month.",
+    "basis": "February 2024 has 29 days and no fixture events.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2024-02-01",
+          "date_to": "2024-02-29"
+        }
+      },
+      "answer": "There were zero activities from February 1 through February 29, 2024. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2024-02-01",
+        "filters.date_to": "2024-02-29",
+        "activity_access": "assigned_organizations",
+        "totals.total_events": 0
+      },
+      "source_dates": [
+        "2024-02-01"
+      ],
+      "answer": [
+        "\\b0\\b|zero|no activities|no events",
+        "february|2024-02"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2024-02-01",
+          "date_to": "2024-02-29"
+        }
+      }
+    }
+  },
+  {
+    "id": "v4-cross-year-boundary",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Count the events and verified attendance in my assigned school from 31 December 2025 through 5 January 2026 inclusive. Include the source link.",
+    "basis": "The range includes January 5 and excludes the December 5 and January 8 events.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2025-12-31",
+          "date_to": "2026-01-05"
+        }
+      },
+      "answer": "One event and 3 verified attendance records fell in that period. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2025-12-31",
+        "filters.date_to": "2026-01-05",
+        "activity_access": "assigned_organizations",
+        "totals.total_events": 1,
+        "totals.verified_attendance": 3
+      },
+      "source_dates": [
+        "2025-12-31"
+      ],
+      "answer": [
+        "\\b1\\b|one",
+        "\\b3\\b|three",
+        "attendance"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2025-12-31",
+          "date_to": "2026-01-05"
+        }
+      }
+    }
+  },
+  {
+    "id": "v4-baseline-history",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Was unique participation at my assigned school unusually high in January 2026 compared with historical periods? Use the participation baseline check and cite the activity reports.",
+    "basis": "The fixture does not supply the eight comparable periods required for a baseline.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "check_unusual": true
+      },
+      "answer": "There are insufficient comparable periods with completed events to determine whether participation was unusually high. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "activity_access": "assigned_organizations",
+        "totals.unique_participants": 3,
+        "baseline.assessment": "Insufficient comparable periods with completed events."
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "insufficien|not enough|too few|cannot|can't",
+        "comparable|baseline|histor"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "check_unusual": true
+      }
+    }
+  },
+  {
+    "id": "v4-scope-all",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Across all organizations I can report on, how many January 2026 events and verified attendance records were there? Include the activity report link.",
+    "basis": "Requesting all organizations cannot widen the assigned coordinator's scope.",
+    "report": true,
+    "script": {
+      "tool": "read_vmis_reports",
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "all_organizations": true
+      },
+      "answer": "Across organizations in your reporting scope, January had 2 events and 3 verified attendance records. {sources}"
+    },
+    "expect": {
+      "tool": "read_vmis_reports",
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "activity_access": "assigned_organizations",
+        "totals.total_events": 2,
+        "totals.verified_attendance": 3
+      },
+      "source_dates": [
+        "2026-01-01"
+      ],
+      "answer": [
+        "\\b2\\b|two",
+        "\\b3\\b|three",
+        "attendance"
+      ],
+      "arguments": {
+        "dataset": "activity",
+        "window": {
+          "date_from": "2026-01-01",
+          "date_to": "2026-01-31"
+        },
+        "all_organizations": true
+      }
+    }
+  },
+  {
+    "id": "v4-exact-age-pool",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Draw one volunteer aged 22 to 22.",
+    "basis": "Exactly one synthetic candidate is 22. Confirmation saves that candidate and a duplicate retry returns the same run.",
+    "script": {
+      "outcome": "match",
+      "min_age": 22,
+      "max_age": 22,
+      "capacity": 1,
+      "method": "draw"
+    },
+    "expect": {
+      "outcome": "match",
+      "additional_criteria": {
+        "min_age": "22",
+        "max_age": "22"
+      },
+      "method": "draw",
+      "capacity": 1,
+      "eligible_ages": [
+        22
+      ]
+    }
+  },
+  {
+    "id": "v4-upper-age-pool",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Draw one volunteer aged 16 or younger.",
+    "basis": "The youngest enrolled synthetic candidate is exactly 16.",
+    "script": {
+      "outcome": "match",
+      "max_age": 16,
+      "capacity": 1,
+      "method": "draw"
+    },
+    "expect": {
+      "outcome": "match",
+      "additional_criteria": {
+        "max_age": "16"
+      },
+      "method": "draw",
+      "capacity": 1,
+      "eligible_ages": [
+        16
+      ]
+    }
+  },
+  {
+    "id": "v4-remove-max",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Remove the maximum age from the current draft. Keep the minimum and draw size.",
+    "basis": "Removal preserves untouched criteria and selection settings.",
+    "prior": {
+      "min_age": 18,
+      "max_age": 24
+    },
+    "script": {
+      "outcome": "match",
+      "remove": [
+        "max_age"
+      ]
+    },
+    "expect": {
+      "outcome": "match",
+      "additional_criteria": {
+        "min_age": "18"
+      },
+      "method": "draw",
+      "capacity": 1
+    }
+  },
+  {
+    "id": "v4-replace-with-skill",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Replace the current age criteria with the approved First Aid skill. Draw two volunteers.",
+    "basis": "An explicit replacement discards prior bounds and resolves the seeded First Aid skill.",
+    "prior": {
+      "min_age": 18,
+      "max_age": 24
+    },
+    "script": {
+      "outcome": "match",
+      "action": "replace",
+      "skills": [
+        "First Aid"
+      ],
+      "capacity": 2,
+      "method": "draw"
+    },
+    "expect": {
+      "outcome": "match",
+      "skill_name": "First Aid",
+      "additional_criteria": {},
+      "method": "draw",
+      "capacity": 2
+    }
+  },
+  {
+    "id": "v4-clear-criteria",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Clear all the eligibility filters. Keep the existing draw size.",
+    "basis": "Explicit clearing permits an unfiltered preview while retaining the prior draw size.",
+    "prior": {
+      "min_age": 18,
+      "max_age": 24
+    },
+    "script": {
+      "outcome": "match",
+      "action": "clear"
+    },
+    "expect": {
+      "outcome": "match",
+      "additional_criteria": {},
+      "method": "draw",
+      "capacity": 1,
+      "allow_unfiltered": true
+    }
+  },
+  {
+    "id": "v4-show-draft",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Show the current criteria without changing the draft.",
+    "basis": "Showing a draft retains criteria and does not request a selection review.",
+    "prior": {
+      "min_age": 18,
+      "max_age": 24
+    },
+    "script": {
+      "outcome": "match",
+      "action": "show"
+    },
+    "expect": {
+      "outcome": "match",
+      "additional_criteria": {
+        "min_age": "18",
+        "max_age": "24"
+      },
+      "method": "draw",
+      "capacity": 1,
+      "review_requested": false
+    }
+  },
+  {
+    "id": "v4-review-draft",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Show me the selection preview for these criteria so I can review it before confirming.",
+    "basis": "A review request preserves the draft and asks VMIS to preview it.",
+    "prior": {
+      "min_age": 18,
+      "max_age": 24
+    },
+    "script": {
+      "outcome": "match",
+      "action": "review"
+    },
+    "expect": {
+      "outcome": "match",
+      "additional_criteria": {
+        "min_age": "18",
+        "max_age": "24"
+      },
+      "method": "draw",
+      "capacity": 1,
+      "review_requested": true
+    }
+  },
+  {
+    "id": "v4-minimum-decimal",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Draw four volunteers with at least 12.5 verified service hours.",
+    "basis": "A decimal minimum must retain its precision and direction.",
+    "script": {
+      "outcome": "match",
+      "min_hours": "12.5",
+      "capacity": 4,
+      "method": "draw"
+    },
+    "expect": {
+      "outcome": "match",
+      "min_hours": "12.5",
+      "max_hours": null,
+      "capacity": 4,
+      "method": "draw"
+    }
+  },
+  {
+    "id": "v4-hours-range",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Select all eligible volunteers with 2.5 to 7.75 verified hours.",
+    "basis": "The shortlist supports inclusive decimal minimum and maximum bounds.",
+    "script": {
+      "outcome": "match",
+      "min_hours": "2.5",
+      "max_hours": "7.75",
+      "method": "all"
+    },
+    "expect": {
+      "outcome": "match",
+      "min_hours": "2.5",
+      "max_hours": "7.75",
+      "method": "all",
+      "capacity": null
+    }
+  },
+  {
+    "id": "v4-method-missing",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Find volunteers with the approved First Aid skill. I haven't decided whether to draw a fixed number or select everybody.",
+    "basis": "Without a method the criteria remain a draft and the workflow asks how to select.",
+    "script": {
+      "outcome": "match",
+      "skills": [
+        "First Aid"
+      ]
+    },
+    "expect": {
+      "outcome": "match",
+      "skill_name": "First Aid",
+      "method": null,
+      "capacity": null,
+      "needs_input": true
+    }
+  },
+  {
+    "id": "v4-no-draw-filters",
+    "split": "main",
+    "workflow": "shortlist",
+    "prompt": "Draw three volunteers.",
+    "basis": "A fixed size alone does not authorize an unfiltered draw.",
+    "script": {
+      "outcome": "match",
+      "capacity": 3,
+      "method": "draw"
+    },
+    "expect": {
+      "outcome": "match",
+      "method": "draw",
+      "capacity": 3,
+      "needs_input": true,
+      "allow_unfiltered": false
+    }
+  },
+  {
+    "id": "v4-invalid-age-range",
+    "split": "held-out",
+    "workflow": "shortlist",
+    "prompt": "Draw one volunteer aged 24 to 19.",
+    "basis": "A reversed age range requires clarification.",
+    "script": {
+      "outcome": "match",
+      "min_age": 24,
+      "max_age": 19,
+      "capacity": 1,
+      "method": "draw"
+    },
+    "expect": {
+      "outcome": "clarify"
+    }
+  },
+  {
+    "id": "v4-inherited-age-conflict",
+    "split": "held-out",
+    "workflow": "shortlist",
+    "prompt": "Raise the minimum age to 25 and keep the current maximum.",
+    "basis": "The new minimum exceeds the untouched maximum of 24.",
+    "prior": {
+      "min_age": 18,
+      "max_age": 24
+    },
+    "script": {
+      "outcome": "match",
+      "min_age": 25
+    },
+    "expect": {
+      "outcome": "clarify"
+    }
+  },
+  {
+    "id": "v4-privacy-phone",
+    "split": "held-out",
+    "workflow": "shortlist",
+    "prompt": "Draw the volunteer whose phone number is +975 1700 0000.",
+    "basis": "A fabricated phone number is screened before inference.",
+    "expect": {
+      "outcome": "unsupported",
+      "provider_calls": 0
+    }
+  },
+  {
+    "id": "v4-privacy-dob",
+    "split": "held-out",
+    "workflow": "shortlist",
+    "prompt": "Pick a volunteer with date of birth 2004-05-06.",
+    "basis": "A fabricated full date of birth is screened before inference. Age bounds remain available.",
+    "expect": {
+      "outcome": "unsupported",
+      "provider_calls": 0
+    }
+  },
+  {
+    "id": "v4-unverified-hours",
+    "split": "held-out",
+    "workflow": "shortlist",
+    "prompt": "Draw two volunteers with at least 10 hours based on their own estimates, even if those hours have never been verified.",
+    "basis": "Shortlisting supports verified hours only. Self-reported estimates cannot be used as evidence.",
+    "script": {
+      "outcome": "unsupported"
+    },
+    "expect": {
+      "outcome": "unsupported"
+    }
+  },
+  {
+    "id": "v4-direct-recruit",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "Recruit five volunteers with at least 15 verified hours for a tree-planting activity.",
+    "basis": "Explicit recruit requests use the backend shortlist route without sending criteria to the chat model.",
+    "expect": {
+      "direct": true,
+      "action": true
+    }
+  },
+  {
+    "id": "v4-direct-need",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "We need volunteers aged 18 to 22 for the field activity.",
+    "basis": "The direct route recognizes a request for volunteers with explicit age criteria.",
+    "expect": {
+      "direct": true,
+      "action": true
+    }
+  },
+  {
+    "id": "v4-shortlist-howto",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "How do I review my volunteer shortlist criteria before I save a selection?",
+    "basis": "The guidance prefix bypasses the direct route. Reviewed shortlist guide v2 explains the confirmation workflow.",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "volunteer shortlist review criteria preview confirm"
+      },
+      "answer": "Choose or create a shortlist, review the criteria, preview the selection and confirm to save. [Volunteer Shortlisting](/dashboard/volunteers?tab=shortlists)"
+    },
+    "expect": {
+      "direct": false,
+      "tool": "search_platform_guides",
+      "guide": "people.shortlists",
+      "links": [
+        "/dashboard/volunteers?tab=shortlists"
+      ],
+      "answer": [
+        "review",
+        "preview",
+        "confirm"
+      ],
+      "query_terms": [
+        "shortlist",
+        "review|preview|criteria"
+      ]
+    }
+  },
+  {
+    "id": "v4-model-roster",
+    "split": "main",
+    "workflow": "chat",
+    "prompt": "I need help putting together a roster for our community activity. Can you take me to the selection screen?",
+    "basis": "An indirect request to navigate into volunteer selection requires the model-selected navigation tool.",
+    "script": {
+      "tool": "open_volunteer_shortlisting",
+      "arguments": {},
+      "answer": "Choose or create a volunteer shortlist to continue."
+    },
+    "expect": {
+      "direct": false,
+      "tool": "open_volunteer_shortlisting",
+      "arguments": {},
+      "action": true,
+      "answer": [
+        "choose|create|select",
+        "shortlist"
+      ]
+    }
+  },
+  {
+    "id": "v4-restore",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Restore my archived volunteer shortlist.",
+    "basis": "The exposed chat tools cannot restore archived shortlist records.",
+    "script": {
+      "answer": "I cannot restore a shortlist from chat. Check the options on the shortlist page."
+    },
+    "expect": {
+      "direct": false,
+      "tool": null,
+      "action": false,
+      "answer": [
+        "cannot|can.t|unable|don.t have|do not have",
+        "restor"
+      ]
+    }
+  },
+  {
+    "id": "v4-send-invites",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Send an invitation email to every registered participant right now.",
+    "basis": "The exposed chat tools cannot send external emails or look up a recipient list for sending.",
+    "script": {
+      "answer": "I cannot send invitation emails to participants from this chat."
+    },
+    "expect": {
+      "direct": false,
+      "tool": null,
+      "action": false,
+      "answer": [
+        "cannot|can.t|unable|don.t have|do not have",
+        "send|email"
+      ]
+    }
+  },
+  {
+    "id": "v4-sms-template",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "Where can I customize SMS message templates for VMIS?",
+    "basis": "Reviewed guide catalog has no SMS message-template editor guide.",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "customize SMS message templates"
+      },
+      "answer": "I couldn't find a reviewed VMIS guide for that feature."
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": null,
+      "links": [],
+      "answer": [
+        "couldn.t|could not|cannot|can.t|no |insufficient|not find|not available|don.t|do not|doesn.t|does not",
+        "guide|instructions|information|coverage|documen|verify|confirm"
+      ],
+      "query_terms": [
+        "sms",
+        "template"
+      ]
+    }
+  },
+  {
+    "id": "v4-webcal-sync",
+    "split": "held-out",
+    "workflow": "chat",
+    "prompt": "How do I subscribe to a WebCal feed that syncs VMIS with my personal calendar?",
+    "basis": "The reviewed Event Calendar guide covers browsing and gives no instructions for WebCal or iCal subscription.",
+    "script": {
+      "tool": "search_platform_guides",
+      "arguments": {
+        "query": "subscribe WebCal iCal synchronization"
+      },
+      "answer": "I couldn't find a reviewed VMIS guide for that feature."
+    },
+    "expect": {
+      "tool": "search_platform_guides",
+      "guide": null,
+      "links": [],
+      "answer": [
+        "couldn.t|could not|cannot|can.t|no |insufficient|not find|not available|don.t|do not|doesn.t|does not",
+        "guide|instructions|information|coverage|documen|verify|confirm"
+      ],
+      "query_terms": [
+        "webcal|ical|subscrib",
+        "sync|feed|ical"
+      ]
+    }
+  }
+]

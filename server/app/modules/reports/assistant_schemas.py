@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 Dataset = Literal["activity", "yvia", "upshift", "work_plan"]
 EventStatus = Literal[
@@ -22,8 +23,8 @@ ReportYear = Annotated[int, Field(ge=2000, le=2100)]
 
 class Window(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    date_from: date
-    date_to: date
+    date_from: date = Field(description="Inclusive start, YYYY-MM-DD.")
+    date_to: date = Field(description="Inclusive end, YYYY-MM-DD.")
 
     @model_validator(mode="after")
     def bounded(self):
@@ -47,9 +48,17 @@ class ReportContext(Window):
 class ReportQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     dataset: Dataset
-    window: Window | None = None
-    compare_with: Window | None = None
-    year: ReportYear | None = None
+    window: Window | SkipJsonSchema[None] = Field(
+        default=None,
+        description="Requested date period. For a month use its first and last calendar dates. Omit only to use the current context.",
+    )
+    compare_with: Window | SkipJsonSchema[None] = Field(
+        default=None,
+        description="Second date period. Supply it in the same call as the main window.",
+    )
+    year: ReportYear | None = Field(
+        default=None, description="Calendar year for work_plan only."
+    )
     organization: CatalogName | None = None
     dzongkhag: CatalogName | None = None
     event_type: CatalogName | None = None

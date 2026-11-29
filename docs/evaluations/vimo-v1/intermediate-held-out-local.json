@@ -1,0 +1,160 @@
+{
+  "dataset": "cases.v1.json",
+  "dataset_sha256": "de1ee7a6e93c4f5939ff4ed45f1d0203cf056237329ff3e93ff41a8eb99c9c26",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "local",
+  "model": "qwen3.5:4b",
+  "split": "held-out",
+  "summary": {
+    "metrics": {
+      "backend_routing": {
+        "passed": 1,
+        "total": 1
+      },
+      "agent_tool_execution": {
+        "passed": 3,
+        "total": 3
+      },
+      "task_success": {
+        "passed": 3,
+        "total": 3
+      },
+      "guidance_retrieval": {
+        "passed": 1,
+        "total": 1
+      },
+      "guidance_grounding": {
+        "passed": 1,
+        "total": 1
+      },
+      "report_accuracy": {
+        "passed": 1,
+        "total": 1
+      }
+    },
+    "first_answer_ms": 6680,
+    "first_answer_n": 3,
+    "completion_ms": 8600,
+    "completion_n": 3,
+    "unexpected_errors": 0,
+    "calls_with_usage": 7,
+    "model_calls": 7
+  },
+  "cases": [
+    {
+      "answer": "I cannot rename existing volunteer shortlists through chat. This requires using the proper workflow tools available in the platform interface.\n\nIf you need to perform modifications to an existing shortlist (rename, delete, archive, or restore), please use the appropriate functions from the interface rather than through this chat system.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "first_answer_ms": 5324,
+      "completion_ms": 6793,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-rename",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1133,
+          "output_tokens": 200,
+          "total_tokens": 1333
+        }
+      ]
+    },
+    {
+      "answer": "To update your profile photo:\n\n1. Open My profile\n2. Select Change photo\n3. Choose an image, review it, and save your changes\n4. You can also remove your existing photo if needed\n5. Note that the photo action is only available when your account has permission to upload files\n\n[Guide title](/dashboard/profile/photo)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "profile.edit_photo",
+        "communication.announcements",
+        "profile.edit_bio"
+      ],
+      "facts": {},
+      "first_answer_ms": 6680,
+      "completion_ms": 8600,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "profile-photo-guide",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1132,
+          "output_tokens": 94,
+          "total_tokens": 1226
+        },
+        {
+          "input_tokens": 1463,
+          "output_tokens": 185,
+          "total_tokens": 1648
+        }
+      ]
+    },
+    {
+      "answer": "Based on the January 2026 activity report data for your school organization, I cannot determine whether activities improved exam scores from this dataset alone. \n\nThe activity report shows:\n- 2 completed events and 3 unique participants with verified attendance (100% attendance rate)\n- One event dated 2026-01-05 marked as \"SUBMITTED\" with a summary but no outcomes recorded\n- Another event dated 2026-01-08 marked as \"NOT_STARTED\" without any outcomes\n\nThe key limitation is that neither completed activity record includes outcome data or exam score information. Both activity records show `has_outcomes: false` and `outcomes: null`, meaning no outcome-related fields were populated in the reports submitted for this period. Without specific exam score measurements tied to your activities, there is no recorded evidence from these activity reports to assess whether exam performance was improved.\n\nFor more detailed analysis including participant outcomes or quality metrics, I would need access to additional data sources like quality review reports or Y-VIA records if they contain assessment information. You may want to check the specific event pages linked in the completed activity records at the dashboard for any additional documentation you have prepared.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "completed_activity_records_total": 2
+      },
+      "first_answer_ms": 37512,
+      "completion_ms": 37550,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "missing-report-evidence",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 4,
+      "usage": [
+        {
+          "input_tokens": 1148,
+          "output_tokens": 404,
+          "total_tokens": 1552
+        },
+        {
+          "input_tokens": 1635,
+          "output_tokens": 281,
+          "total_tokens": 1916
+        },
+        {
+          "input_tokens": 2037,
+          "output_tokens": 143,
+          "total_tokens": 2180
+        },
+        {
+          "input_tokens": 2689,
+          "output_tokens": 568,
+          "total_tokens": 3257
+        }
+      ]
+    }
+  ],
+  "langfuse_experiment_url": null
+}

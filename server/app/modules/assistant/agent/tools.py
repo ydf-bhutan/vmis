@@ -234,6 +234,10 @@ def create_capability_tools(
                 dataset="work_plan", year=result["year"], date_from=today, date_to=today
             )
         evidence.report_sources.update(sources)
+        if question.dataset == "activity" and "comparison" in result:
+            evidence.required_report_sources.update(
+                href for href, _ in report_sources(result.get("sources", []))
+            )
         evidence.report_events.update(event_ids)
         result["narrative_mode"] = (
             "bounded_excerpts" if include_excerpt else "topic_mentions"

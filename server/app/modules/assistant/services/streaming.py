@@ -63,7 +63,9 @@ def _event(kind: str, payload: dict) -> str:
     return f"event: {kind}\ndata: {json.dumps(payload, ensure_ascii=True)}\n\n"
 
 
-def report_reply(answer: str, sources: dict[str, str]) -> str:
+def report_reply(
+    answer: str, sources: dict[str, str], required: set[str] | None = None
+) -> str:
     def checked_link(match: re.Match[str]) -> str:
         label, href = match.groups()
         return f"[{sources[href]}]({href})" if href in sources else label
@@ -71,6 +73,9 @@ def report_reply(answer: str, sources: dict[str, str]) -> str:
     answer = re.sub(
         r"!?\[([^\]\n]+)\]\(([^)\s]+)(?: +[^)\n]*)?\)", checked_link, answer
     )
+    for href, label in sources.items():
+        if required and href in required and f"]({href})" not in answer:
+            answer += f"\n\n[{label}]({href})"
     if sources and not any(f"]({href})" in answer for href in sources):
         href, label = next(iter(sources.items()))
         answer += f"\n\n[{label}]({href})"
@@ -252,7 +257,9 @@ async def stream_events(
                                 if evidence.guides.get(guide.id) == guide.version
                             },
                         }
-                        reply = report_reply(reply, sources)
+                        reply = report_reply(
+                            reply, sources, evidence.required_report_sources
+                        )
                     await queue.put(reply)
                 status = "complete"
             except Exception as exc:  # noqa: BLE001 - Propagate sanitized errors to the consumer.

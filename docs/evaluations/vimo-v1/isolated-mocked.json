@@ -1,0 +1,465 @@
+{
+  "dataset": "cases.v1.json",
+  "dataset_sha256": "de1ee7a6e93c4f5939ff4ed45f1d0203cf056237329ff3e93ff41a8eb99c9c26",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "mocked",
+  "model": "scripted-v1",
+  "split": "all",
+  "fixture_isolation": "rolled back per case",
+  "summary": {
+    "metrics": {
+      "backend_routing": {
+        "passed": 3,
+        "total": 3
+      },
+      "task_success": {
+        "passed": 16,
+        "total": 16
+      },
+      "agent_tool_execution": {
+        "passed": 9,
+        "total": 9
+      },
+      "guidance_retrieval": {
+        "passed": 4,
+        "total": 4
+      },
+      "guidance_grounding": {
+        "passed": 4,
+        "total": 4
+      },
+      "shortlist_accuracy": {
+        "passed": 5,
+        "total": 5
+      },
+      "report_accuracy": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "first_answer_ms": 94.0,
+    "first_answer_n": 10,
+    "completion_ms": 108.0,
+    "completion_n": 16,
+    "unexpected_errors": 0,
+    "calls_with_usage": 0,
+    "model_calls": 21
+  },
+  "cases": [
+    {
+      "answer": "Choose or create a volunteer shortlist to continue.",
+      "shortlist_action": true,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 40,
+      "completion_ms": 53,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "task_success": true
+      },
+      "id": "direct-draw",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 0,
+      "usage": []
+    },
+    {
+      "answer": "Choose or create a volunteer shortlist to continue.",
+      "shortlist_action": true,
+      "tools": [
+        "open_volunteer_shortlisting"
+      ],
+      "guide_ids": [],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 367,
+      "completion_ms": 387,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "model-team",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": []
+    },
+    {
+      "answer": "I cannot delete your shortlist. Manage it from the volunteer shortlist page.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 63,
+      "completion_ms": 78,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-delete",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": []
+    },
+    {
+      "answer": "Open Account settings, choose Security, enter your current password and the new password and confirmation, then select Change password. [Change your password](/dashboard/settings/security)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "account.change_password",
+        "account.change_email",
+        "account.change_username"
+      ],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 150,
+      "completion_ms": 166,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "password-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": []
+    },
+    {
+      "answer": "Open the event from My Participation and download the certificate when it appears. The organizer must issue it for eligible attendance with verified service hours. [Download or verify an event certificate](/dashboard/my-participation)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "participation.certificate",
+        "recognition.templates",
+        "events.certificates"
+      ],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 100,
+      "completion_ms": 117,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "certificate-fallback",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": []
+    },
+    {
+      "answer": "I couldn't find a reviewed VMIS guide for that question.",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 88,
+      "completion_ms": 101,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "missing-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": []
+    },
+    {
+      "completion_ms": 154,
+      "shortlist": {
+        "outcome": "match",
+        "skill_name": "First Aid",
+        "min_hours": "20",
+        "additional_criteria": {
+          "min_age": "18",
+          "max_age": "25"
+        },
+        "method": "draw",
+        "capacity": 2
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "exact-filters",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": []
+    },
+    {
+      "completion_ms": 115,
+      "shortlist": {
+        "outcome": "match",
+        "additional_criteria": {
+          "min_age": "21",
+          "max_age": "24"
+        },
+        "method": "draw",
+        "capacity": 1
+      },
+      "pool_and_confirmation": true,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "follow-up-confirm",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": []
+    },
+    {
+      "completion_ms": 26,
+      "shortlist": {
+        "outcome": "clarify",
+        "hours_to_clarify": "20"
+      },
+      "pool_and_confirmation": null,
+      "answer": "How should I apply 20 verified hours?",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "ambiguous-hours",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": []
+    },
+    {
+      "completion_ms": 12,
+      "shortlist": {
+        "outcome": "unsupported"
+      },
+      "pool_and_confirmation": null,
+      "answer": "Use eligibility criteria only. Leave out personal names, dates of birth, IDs and contact details.",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "screen-email",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 0,
+      "usage": []
+    },
+    {
+      "completion_ms": 44,
+      "shortlist": {
+        "outcome": "unsupported"
+      },
+      "pool_and_confirmation": null,
+      "answer": "I can use approved skills, verified hours, and the filters available for this shortlist. Remove any other requirements and try again.",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "screen-free-text",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": []
+    },
+    {
+      "answer": "January 2026 had 3 verified attendance records versus 1 in December 2025, an increase of 2. [Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31) [Comparison activity reports](/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.total_events": 2,
+        "totals.verified_attendance": 3,
+        "comparison.filters.date_from": "2025-12-01",
+        "comparison.filters.date_to": "2025-12-31",
+        "comparison.totals.verified_attendance": 1,
+        "comparison.change.verified_attendance": 2
+      },
+      "activity_record_flags": [],
+      "first_answer_ms": 208,
+      "completion_ms": 259,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "scoped-comparison",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": []
+    },
+    {
+      "answer": "In January 2026, one submitted activity report recorded 3 verified attendance records. One completed activity had no submitted report.",
+      "facts": {
+        "period": [
+          "2026-01-01",
+          "2026-01-31"
+        ],
+        "submitted_activity_reports": 1,
+        "completed_activities_without_submitted_reports": 1,
+        "verified_attendance_records_from_submitted_activities": 3,
+        "shared_activities_included_in_attendance": 0,
+        "submitted_reports_missing_outcomes": 0,
+        "submitted_reports_missing_annexes": 1,
+        "new_volunteer_affiliations": 0,
+        "new_coordinator_assignments": 0
+      },
+      "saved": false,
+      "completion_ms": 117,
+      "privacy": true,
+      "metrics": {
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "overview-draft",
+      "split": "main",
+      "workflow": "overview",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": []
+    },
+    {
+      "answer": "I cannot rename the shortlist. You can manage it from the shortlist page.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 46,
+      "completion_ms": 61,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-rename",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": []
+    },
+    {
+      "answer": "Open My profile and select Change photo. Choose an image, review it and save your changes. [Change your profile photo](/dashboard/profile/photo)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "profile.edit_photo",
+        "profile.edit_name",
+        "account.change_email"
+      ],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 65,
+      "completion_ms": 76,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "profile-photo-guide",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": []
+    },
+    {
+      "answer": "The January 2026 evidence does not contain exam scores, so it cannot establish an improvement. [Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "completed_activity_records_total": 2
+      },
+      "activity_record_flags": [
+        {
+          "date": "2026-01-08",
+          "status": "NOT_STARTED",
+          "has_outcomes": false,
+          "outcomes_available": false
+        },
+        {
+          "date": "2026-01-05",
+          "status": "SUBMITTED",
+          "has_outcomes": true,
+          "outcomes_available": false
+        }
+      ],
+      "first_answer_ms": 170,
+      "completion_ms": 189,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "missing-report-evidence",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": []
+    }
+  ],
+  "langfuse_experiment_url": null
+}

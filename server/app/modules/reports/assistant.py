@@ -173,16 +173,25 @@ async def filters_for(db, access, question: ReportQuestion, context, window):
         if context and context.dataset == question.dataset
         else {}
     )
-    if question.all_organizations:
+    organization = question.organization
+    use_assigned_scope = (
+        organization is not None
+        and organization.casefold()
+        in {"my assigned school", "my assigned organization", "my assigned institution"}
+        and access.scope.role == "CLUSTER_COORDINATOR"
+    )
+    if use_assigned_scope:
+        organization = None
+    if question.all_organizations and not use_assigned_scope:
         values["organization_id"] = None
     orgs, _ = _organizations(access.actor)
-    if question.organization:
+    if organization:
         values["organization_id"] = await resolve_option(
             db,
             orgs.with_only_columns(Organization.id, Organization.name),
             Organization.id,
             Organization.name,
-            question.organization,
+            organization,
             "Organization / Institution",
         )
     elif values.get("organization_id") and not await db.scalar(
@@ -318,6 +327,11 @@ async def activity(db, access, question, filters, include_excerpt):
     result = {
         "totals": totals,
         "filters": values,
+        "activity_access": {
+            "ADMIN": "deployment",
+            "CLUSTER_COORDINATOR": "assigned_organizations",
+            "DZONGKHAG_COORDINATOR": "assigned_dzongkhags",
+        }[access.scope.role],
         "sources": [source("Activity reports", "reports/events", values)],
     }
     if question.compare_with:

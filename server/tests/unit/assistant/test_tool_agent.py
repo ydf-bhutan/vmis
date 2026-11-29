@@ -16,7 +16,7 @@ from app.modules.assistant.providers import ProviderConfig
 from app.modules.assistant.schemas import ChatMessage
 from app.modules.assistant.services.evidence import Evidence
 from app.modules.assistant.services.streaming import report_reply
-from app.modules.reports.assistant_schemas import ReportContext
+from app.modules.reports.assistant_schemas import ReportContext, ReportQuestion
 
 CONFIG = ProviderConfig(
     "compatible", "fixture", "https://provider.example/v1", "synthetic"
@@ -36,6 +36,8 @@ CREDENTIALS = HTTPAuthorizationCredentials(scheme="Bearer", credentials="synthet
         ("Can you explain how to shortlist volunteers?", False),
         ("How do I create an event?", False),
         ("Change a volunteer's name.", False),
+        ("Archive our existing volunteer shortlist.", False),
+        ("Restore the shortlist, then pick two volunteers with first aid.", True),
     ],
 )
 def test_operation_and_guidance_routing(prompt, expected):
@@ -229,4 +231,41 @@ async def test_model_maps_reporting_question_to_scoped_tool(monkeypatch):
         result[0] + " [Invalid](/dashboard/users)", evidence.report_sources
     ) == (
         "Four unique participants. Invalid\n\n[Activity reports](/dashboard/reports/events)"
+    )
+
+
+def test_report_tool_exposes_calendar_date_objects_for_both_optional_windows():
+    schema = ReportQuestion.model_json_schema()
+    for field in ("window", "compare_with"):
+        assert schema["properties"][field]["$ref"] == "#/$defs/Window"
+        assert field not in schema["required"]
+    assert schema["$defs"]["Window"]["required"] == ["date_from", "date_to"]
+    assert ReportQuestion(dataset="activity", window=None).window is None
+
+
+def test_report_month_references_use_actual_leap_year_and_keep_mention_order():
+    assert runner.report_month_references(
+        "Compare February 2025 with FEBRUARY 2024. Ignore February 2025 duplicates."
+    ) == [
+        {"date_from": "2025-02-01", "date_to": "2025-02-28"},
+        {"date_from": "2024-02-01", "date_to": "2024-02-29"},
+    ]
+    assert runner.report_month_references("Count attendance on February 4, 2025.") == []
+
+
+def test_report_comparison_keeps_links_to_both_periods():
+    current = "/dashboard/reports/events?date_from=2026-01-01"
+    previous = "/dashboard/reports/events?date_from=2025-12-01"
+    unrelated = "/dashboard/events/other"
+    assert report_reply(
+        f"Attendance rose by two. [Current]({current})",
+        {
+            current: "Activity reports",
+            previous: "Comparison activity reports",
+            unrelated: "Other record",
+        },
+        {current, previous},
+    ) == (
+        f"Attendance rose by two. [Activity reports]({current})\n\n"
+        f"[Comparison activity reports]({previous})"
     )

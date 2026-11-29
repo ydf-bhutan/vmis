@@ -409,6 +409,16 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
         context,
     )
     assert totals["totals"]["registrations"] == 2
+    assert totals["activity_access"] == "assigned_organizations"
+    assigned_scope = await read_reporting_evidence(
+        db_session,
+        reporting,
+        ReportQuestion(
+            dataset="activity", window=context, organization="my assigned school"
+        ),
+        None,
+    )
+    assert assigned_scope["totals"] == totals["totals"]
     assert totals["totals"]["verified_attendance"] == 1
     assert totals["totals"]["pending_attendance"] == 1
     assert totals["comparison"]["change"]["unique_participants"] == 1

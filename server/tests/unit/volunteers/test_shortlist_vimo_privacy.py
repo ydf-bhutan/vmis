@@ -137,6 +137,7 @@ async def test_common_personal_identifiers_never_reach_provider(monkeypatch, tex
     ("proposal", "unresolved", "outcome", "skill", "review"),
     [
         ({"min_hours": "30"}, False, "match", FIRST_AID, False),
+        ({"min_hours": "30", "method": "draw"}, False, "match", FIRST_AID, False),
         ({"remove": ["skill_id"]}, False, "match", None, False),
         ({"action": "review"}, False, "match", FIRST_AID, True),
         ({"action": "review"}, True, "clarify", None, False),
@@ -195,6 +196,87 @@ async def test_follow_up_applies_only_proposed_changes(
             if proposal.get("action") == "clear"
             else proposal.get("min_hours", "20")
         )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_ages", "expected_hours"),
+    [
+        ("Select volunteers aged 23 to 35.", {"min_age": "23", "max_age": "35"}, None),
+        ("Select volunteers, excluding those aged 23 to 35.", {}, None),
+        ("Select volunteers who mentor students aged 23 to 35.", {}, None),
+        ("Draw volunteers with 12.5 verified hours.", {}, "12.5"),
+        ("Draw volunteers with 12.5 verified hours or more.", {}, None),
+    ],
+)
+async def test_explicit_numeric_criteria_are_checked_when_the_model_omits_them(
+    text, expected_ages, expected_hours
+):
+    result = await resolve_proposal(
+        catalog(),
+        IntentRequest(request=text),
+        ProposedIntent(outcome="match"),
+        "volunteer",
+        PERMISSIONS,
+        None,
+    )
+    assert result.additional_criteria == expected_ages
+    assert result.hours_to_clarify == expected_hours
+    assert result.outcome == ("clarify" if expected_hours else "match")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_hours"),
+    [
+        ("Choose tutors with no more than 8.5 verified hours.", "8.5"),
+        ("Do not require a maximum of 8.5 verified hours.", None),
+    ],
+)
+async def test_explicit_decimal_maximum_is_preserved(text, expected_hours):
+    result = await resolve_proposal(
+        catalog(),
+        IntentRequest(request=text),
+        ProposedIntent(outcome="match"),
+        "volunteer",
+        PERMISSIONS,
+        None,
+    )
+    assert result.max_hours == expected_hours
+
+
+async def test_unqualified_hours_clarify_even_if_model_assumes_a_bound():
+    intent = await resolve_proposal(
+        catalog(),
+        IntentRequest(request="Draw two volunteers with 18 verified hours."),
+        ProposedIntent(outcome="match", min_hours="18.0", method="draw", capacity=2),
+        "volunteer",
+        PERMISSIONS,
+        None,
+    )
+    assert (intent.outcome, intent.hours_to_clarify) == ("clarify", "18")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_outcome", "expected_method"),
+    [
+        ("Include all matching volunteers.", "match", "all"),
+        ("Select everyone using a random draw.", "clarify", None),
+        ("Do not select everyone.", "match", "draw"),
+    ],
+)
+async def test_select_all_uses_explicit_request_with_conflict_guard(
+    text, expected_outcome, expected_method
+):
+    result = await resolve_proposal(
+        catalog(),
+        IntentRequest(request=text),
+        ProposedIntent(outcome="match", method="draw", capacity=2),
+        "volunteer",
+        PERMISSIONS,
+        None,
+    )
+    assert (result.outcome, result.method) == (expected_outcome, expected_method)
+    if result.method == "all":
+        assert result.capacity is None
 
 
 async def test_ambiguous_skill_then_hours_keeps_other_criteria():

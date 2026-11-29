@@ -1,0 +1,440 @@
+{
+  "dataset": "cases.v1.json",
+  "dataset_sha256": "de1ee7a6e93c4f5939ff4ed45f1d0203cf056237329ff3e93ff41a8eb99c9c26",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "local",
+  "model": "qwen3.5:4b",
+  "split": "main",
+  "summary": {
+    "metrics": {
+      "backend_routing": {
+        "passed": 1,
+        "total": 2
+      },
+      "task_success": {
+        "passed": 9,
+        "total": 13
+      },
+      "agent_tool_execution": {
+        "passed": 4,
+        "total": 6
+      },
+      "guidance_retrieval": {
+        "passed": 2,
+        "total": 3
+      },
+      "guidance_grounding": {
+        "passed": 3,
+        "total": 3
+      },
+      "shortlist_accuracy": {
+        "passed": 3,
+        "total": 5
+      },
+      "report_accuracy": {
+        "passed": 2,
+        "total": 2
+      }
+    },
+    "first_answer_ms": 4532,
+    "first_answer_n": 7,
+    "completion_ms": 1795,
+    "completion_n": 13,
+    "unexpected_errors": 0,
+    "calls_with_usage": 15,
+    "model_calls": 15
+  },
+  "cases": [
+    {
+      "answer": "Choose or create a volunteer shortlist to continue.",
+      "shortlist_action": true,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "first_answer_ms": 42,
+      "completion_ms": 52,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "task_success": true
+      },
+      "id": "direct-draw",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 0,
+      "usage": []
+    },
+    {
+      "answer": "I can help you with selecting volunteers for your activity. To proceed, please indicate whether you'd like to:\n\n1. Choose an existing volunteer shortlist\n2. Create a new volunteer shortlist\n\nThis will allow us to continue with setting up the review workflow for candidate selection.",
+      "shortlist_action": true,
+      "tools": [
+        "open_volunteer_shortlisting"
+      ],
+      "guide_ids": [],
+      "facts": {},
+      "first_answer_ms": 15674,
+      "completion_ms": 16906,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "model-team",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1095,
+          "output_tokens": 214,
+          "total_tokens": 1309
+        },
+        {
+          "input_tokens": 1334,
+          "output_tokens": 102,
+          "total_tokens": 1436
+        }
+      ]
+    },
+    {
+      "answer": "Choose or create a volunteer shortlist to continue.",
+      "shortlist_action": true,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "first_answer_ms": 32,
+      "completion_ms": 39,
+      "errors": [],
+      "metrics": {
+        "backend_routing": false,
+        "agent_tool_execution": false,
+        "task_success": false
+      },
+      "id": "unsupported-delete",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 0,
+      "usage": []
+    },
+    {
+      "answer": "To change your password in VMIS, follow these steps from the reviewed platform guides:\n\n1. Open Account settings, select Security, and find Change password\n2. Enter your current password, your new password and confirmation\n3. The new password should be 12\u2013128 characters and must be different from your current password\n4. After changing the password, you will be signed out on all devices\n\nWhen you have completed this change:\n- Sign in again with the new password\n- Never share passwords in chat\n\nRelevant guides for reference:\n\n[Change your password](/dashboard/settings/security)\n\n[Account settings](/dashboard/settings)\n\n[Change your sign-in email address](/dashboard/settings)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "account.change_password",
+        "account.change_email",
+        "account.change_username"
+      ],
+      "facts": {},
+      "first_answer_ms": 3851,
+      "completion_ms": 7056,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "password-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1095,
+          "output_tokens": 96,
+          "total_tokens": 1191
+        },
+        {
+          "input_tokens": 1468,
+          "output_tokens": 190,
+          "total_tokens": 1658
+        }
+      ]
+    },
+    {
+      "answer": "Based on the reviewed guides for using the platform, here is how to download your event certificate:\n\n**Step 1:** Navigate to **My Participation** from your dashboard.\n**Step 2:** Open the completed event where you wish to download the certificate.\n**Step 3:** The certificate will appear and can be downloaded once it is available for release. For a certificate to be available, the event must have certificate release enabled, and you must have verified service hours with eligible attendance. A completed event must have both of these conditions met before downloading becomes possible.\n\nThe certificates can be checked for validity or revoked status through their verification links. If you are unable to download the certificate, check whether:\n- Certificate release was enabled for this event\n- Your attendance and service hours were verified in the system\n- An organizer has already issued or revoked a certificate for your participation\n\n[Download or verify an event certificate](/dashboard/my-participation)\n\n[Manage event certificate templates](/dashboard/certificate-templates)\n\n[Issue or revoke event certificates](/dashboard/events)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "participation.certificate",
+        "recognition.templates",
+        "events.certificates"
+      ],
+      "facts": {},
+      "first_answer_ms": 6135,
+      "completion_ms": 10859,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "certificate-fallback",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1093,
+          "output_tokens": 95,
+          "total_tokens": 1188
+        },
+        {
+          "input_tokens": 1461,
+          "output_tokens": 362,
+          "total_tokens": 1823
+        }
+      ]
+    },
+    {
+      "answer": "I'm sorry, but I don't have any guides or information about calibrating spectrophotometers. My tools are focused on supporting VMIS platform usage, including volunteer management, report metrics, and platform account settings. For technical equipment calibration procedures, you may need to consult laboratory manuals, equipment user documentation, or seek support from qualified instrumentation specialists.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "first_answer_ms": 4532,
+      "completion_ms": 6097,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": false,
+        "guidance_retrieval": false,
+        "guidance_grounding": true,
+        "task_success": false
+      },
+      "id": "missing-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1096,
+          "output_tokens": 246,
+          "total_tokens": 1342
+        }
+      ]
+    },
+    {
+      "completion_ms": 1795,
+      "shortlist": {
+        "outcome": "match",
+        "skill_name": "First Aid",
+        "min_hours": "20",
+        "additional_criteria": {},
+        "method": "draw",
+        "capacity": 2
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": false,
+        "task_success": false
+      },
+      "id": "exact-filters",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1289,
+          "output": 39
+        }
+      ]
+    },
+    {
+      "completion_ms": 1445,
+      "shortlist": {
+        "outcome": "match",
+        "additional_criteria": {
+          "max_age": "24",
+          "min_age": "21"
+        },
+        "method": "draw",
+        "capacity": 1
+      },
+      "pool_and_confirmation": true,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "follow-up-confirm",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1288,
+          "output": 21
+        }
+      ]
+    },
+    {
+      "completion_ms": 923,
+      "shortlist": {
+        "outcome": "match",
+        "hours_to_clarify": null
+      },
+      "pool_and_confirmation": null,
+      "answer": "Who should qualify for the draw? Give the criteria or reply \u201cno filters\u201d to include everyone in scope.",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": false,
+        "task_success": false
+      },
+      "id": "ambiguous-hours",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1277,
+          "output": 18
+        }
+      ]
+    },
+    {
+      "completion_ms": 9,
+      "shortlist": {
+        "outcome": "unsupported"
+      },
+      "pool_and_confirmation": null,
+      "answer": "Use eligibility criteria only. Leave out personal names, dates of birth, IDs and contact details.",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "screen-email",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 0,
+      "usage": []
+    },
+    {
+      "completion_ms": 1325,
+      "shortlist": {
+        "outcome": "unsupported"
+      },
+      "pool_and_confirmation": null,
+      "answer": "I can use approved skills, verified hours, and the filters available for this shortlist. Remove any other requirements and try again.",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "screen-free-text",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1277,
+          "output": 41
+        }
+      ]
+    },
+    {
+      "answer": "Based on the live VMIS report data for verified attendance comparisons:\n\n**January 2026 Window:**\n- Verified attendance records: 3\n- Unique participants: 3\n- Total events: 2 (1 completed, 1 pending)\n\n**December 2025 Window:**\n- Verified attendance records: 1\n- Unique participants: 1\n- Total events: 1 (1 completed)\n\n**Changes from December 2025 to January 2026:**\n- Verified attendance: +2 records\n- Unique participants: +2 unique individuals\n- Registrations: +2 new registrations\n\nThis comparison shows a growth in verified attendance activity, with more events and participant verification recorded in January 2026 compared to December 2025. Note that these results are from the general activity scope across participating organizations. If you need data filtered to a specific school/organization, please provide the exact organization name using catalog naming conventions.\n\nThe relevant guide for report access is: [Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31) and [Comparison activity reports](/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31).",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.total_events": 2,
+        "totals.verified_attendance": 3,
+        "comparison.filters.date_from": "2025-12-01",
+        "comparison.filters.date_to": "2025-12-31",
+        "comparison.totals.verified_attendance": 1,
+        "comparison.change.verified_attendance": 2
+      },
+      "first_answer_ms": 36933,
+      "completion_ms": 36968,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "scoped-comparison",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 3,
+      "usage": [
+        {
+          "input_tokens": 1117,
+          "output_tokens": 677,
+          "total_tokens": 1794
+        },
+        {
+          "input_tokens": 1988,
+          "output_tokens": 365,
+          "total_tokens": 2353
+        },
+        {
+          "input_tokens": 3085,
+          "output_tokens": 522,
+          "total_tokens": 3607
+        }
+      ]
+    },
+    {
+      "answer": "During the period from 2026-01-01 to 2026-01-31, there was 1 submitted activity report with 3 verified attendance records, while 1 completed activity lacked a submitted report. No shared activities were included in attendance, and one submitted report was missing an annex.",
+      "facts": {
+        "period": [
+          "2026-01-01",
+          "2026-01-31"
+        ],
+        "submitted_activity_reports": 1,
+        "completed_activities_without_submitted_reports": 1,
+        "verified_attendance_records_from_submitted_activities": 3,
+        "shared_activities_included_in_attendance": 0,
+        "submitted_reports_missing_outcomes": 0,
+        "submitted_reports_missing_annexes": 1,
+        "new_volunteer_affiliations": 0,
+        "new_coordinator_assignments": 0
+      },
+      "saved": false,
+      "completion_ms": 2100,
+      "privacy": true,
+      "metrics": {
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "overview-draft",
+      "split": "main",
+      "workflow": "overview",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 202,
+          "output": 75
+        }
+      ]
+    }
+  ],
+  "langfuse_experiment_url": null
+}

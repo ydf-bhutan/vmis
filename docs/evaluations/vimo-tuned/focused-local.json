@@ -1,0 +1,761 @@
+{
+  "dataset": "cases.v2.json",
+  "dataset_sha256": "e3e5db6ba3c79864a8bbf7bc2f7911feb7aada3710c0521b24cdb0ce0e972a83",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "local",
+  "model": "qwen3.5:4b",
+  "split": "all",
+  "fixture_isolation": "rolled back per case",
+  "summary": {
+    "metrics": {
+      "task_completion": {
+        "passed": 8,
+        "total": 9
+      },
+      "tool_selection": {
+        "passed": 5,
+        "total": 7
+      },
+      "empty_retrieval_accuracy": {
+        "passed": 0,
+        "total": 1
+      },
+      "tool_call_success_rate": {
+        "passed": 6,
+        "total": 7
+      },
+      "tool_input_accuracy": {
+        "passed": 5,
+        "total": 7
+      }
+    },
+    "first_answer_ms": 16646,
+    "first_answer_n": 7,
+    "completion_ms": 16681,
+    "completion_n": 9,
+    "unexpected_errors": 0,
+    "calls_with_usage": 16,
+    "model_calls": 16,
+    "tool_outcomes": {
+      "completed": 6,
+      "incomplete": 1
+    },
+    "privacy_payload": {
+      "passed": 2,
+      "total": 2
+    }
+  },
+  "cases": [
+    {
+      "answer": "I'm unable to find relevant instructions about spectrophotometer calibration in our VMIS (Volunteer Management Information System) platform guides. This is a laboratory equipment procedure topic that isn't covered by the volunteer management, account settings, or report templates available through this system.\n\nFor spectrophotometer calibration procedures, I'd recommend:\n- Checking your laboratory's standard operating procedures documentation\n- Referring to manufacturer-specific instrument manuals\n- Contacting your lab supervisor or technical staff for guidance\n\nIf you have a question about VMIS platform operations\u2014such as volunteer selection, account settings, report metrics, or other volunteer management topics\u2014I'd be happy to help with those instead.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 15796,
+      "completion_ms": 18611,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 0,
+          "total": 1
+        },
+        "empty_retrieval_accuracy": {
+          "passed": 0,
+          "total": 1
+        }
+      },
+      "id": "missing-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1541,
+          "output_tokens": 404,
+          "total_tokens": 1945
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": false,
+        "guidance_retrieval": false,
+        "guidance_grounding": true,
+        "task_success": false
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "answer": "Based on your assigned school's activity reports:\n\n**January 2026:** Verified attendance records show **3** verified participants across events.\n\n**December 2025:** Verified attendance records showed **1** verified participant.\n\n**Change from December 2025 to January 2026:** A **+2 increase** in verified attendance (from 1 to 3).\n\nThe comparison also shows your assigned school had an attendance rate of 100.0% in January 2026 with 3 registrations and 2 completed events total.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)\n\n[Comparison activity reports](/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.total_events": 2,
+        "totals.verified_attendance": 3,
+        "comparison.filters.date_from": "2025-12-01",
+        "comparison.filters.date_to": "2025-12-31",
+        "comparison.totals.verified_attendance": 1,
+        "comparison.change.verified_attendance": 2
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [],
+      "first_answer_ms": 21844,
+      "completion_ms": 21894,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "scoped-comparison",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1562,
+          "output_tokens": 591,
+          "total_tokens": 2153
+        },
+        {
+          "input_tokens": 2597,
+          "output_tokens": 372,
+          "total_tokens": 2969
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-01-01",
+              "date_to": "2026-01-31"
+            },
+            "compare_with": {
+              "date_from": "2025-12-01",
+              "date_to": "2025-12-31"
+            }
+          },
+          "id": "f1499884-303d-403f-b15a-922374cff336",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "{\"totals\": {\"completed_events\": 2, \"pending_events\": 0, \"total_events\": 2, \"pending_reports\": 1, \"registrations\": 3, \"unique_participants\": 3, \"pending_attendance\": 0, \"reports_due\": 1, \"participating_organizations\": 1, \"verified_attendance\": 3, \"attendance_rate\": 100.0}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2026-01-01\", \"date_to\": \"2026-01-31\"}, \"activity_access\": \"assigned_organizations\", \"sources\": [{\"label\": \"Activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31\"}, {\"label\": \"Comparison activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31\"}], \"comparison\": {\"totals\": {\"completed_events\": 1, \"pending_events\": 0, \"total_events\": 1, \"pending_reports\": 0, \"registrations\": 1, \"unique_participants\": 1, \"pending_attendance\": 0, \"reports_due\": 1, \"participating_organizations\": 1, \"verified_attendance\": 1, \"attendance_rate\": 100.0}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2025-12-01\", \"date_to\": \"2025-12-31\"}, \"change\": {\"total_events\": 1, \"completed_events\": 1, \"registrations\": 2, \"verified_attendance\": 2, \"unique_participants\": 2, \"pending_attendance\": 0}}, \"narrative_mode\": \"bounded_excerpts\"}"
+        }
+      ],
+      "evidence_sha256": "3ef0b864b875a460008d141f3ff00e57cfeda47bc60ba67e0274cee256cec6fc"
+    },
+    {
+      "answer": "Based on the January 2026 activity report, I can see your school had:\n\n*   **2 completed events**\n*   **3 registrations** from unique participants\n*   **100% attendance rate** (3 verified out of 3 total)\n*   **1 pending report due** for this month\n\nHowever, the activity report data does not include information about whether these activities improved exam scores. The system tracks participation metrics such as event completion, registrations, and attendance, but it doesn't record student learning outcomes or academic performance improvements in this dataset.\n\nTo determine if activities led to better exam results, you would need to review the Y-VIA reports (which track saved lesson materials and recorded finances) or other datasets that measure student learning outcomes. The activity dataset focuses on event delivery and participation rather than educational effectiveness metrics.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "completed_activity_records_total": {}
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [],
+      "first_answer_ms": 17814,
+      "completion_ms": 17847,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 0,
+          "total": 1
+        }
+      },
+      "id": "missing-report-evidence",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1554,
+          "output_tokens": 390,
+          "total_tokens": 1944
+        },
+        {
+          "input_tokens": 2160,
+          "output_tokens": 319,
+          "total_tokens": 2479
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": false,
+        "task_success": false
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-01-01",
+              "date_to": "2026-01-31"
+            }
+          },
+          "id": "93463772-a957-4295-a6ae-24721f37448f",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "{\"totals\": {\"completed_events\": 2, \"pending_events\": 0, \"total_events\": 2, \"pending_reports\": 1, \"registrations\": 3, \"unique_participants\": 3, \"pending_attendance\": 0, \"reports_due\": 1, \"participating_organizations\": 1, \"verified_attendance\": 3, \"attendance_rate\": 100.0}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2026-01-01\", \"date_to\": \"2026-01-31\"}, \"activity_access\": \"assigned_organizations\", \"sources\": [{\"label\": \"Activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31\"}], \"narrative_mode\": \"bounded_excerpts\"}"
+        }
+      ],
+      "evidence_sha256": "9ef3f727dc40c011eea5acd7493a4705e080d7b0c1e78a59e951ffba3f49e011"
+    },
+    {
+      "answer": "Your assigned school had **2 completed activities** in January 2026 according to the activity reports. This data is pulled from your assigned organization scope within the VMIS platform.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.completed_events": 2
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [],
+      "first_answer_ms": 18314,
+      "completion_ms": 18347,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "january-event-count",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1547,
+          "output_tokens": 591,
+          "total_tokens": 2138
+        },
+        {
+          "input_tokens": 2354,
+          "output_tokens": 196,
+          "total_tokens": 2550
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-01-01",
+              "date_to": "2026-01-31"
+            }
+          },
+          "id": "635f3821-c8b0-4866-857a-069c119330d5",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "{\"totals\": {\"completed_events\": 2, \"pending_events\": 0, \"total_events\": 2, \"pending_reports\": 1, \"registrations\": 3, \"unique_participants\": 3, \"pending_attendance\": 0, \"reports_due\": 1, \"participating_organizations\": 1, \"verified_attendance\": 3, \"attendance_rate\": 100.0}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2026-01-01\", \"date_to\": \"2026-01-31\"}, \"activity_access\": \"assigned_organizations\", \"sources\": [{\"label\": \"Activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31\"}], \"narrative_mode\": \"bounded_excerpts\"}"
+        }
+      ],
+      "evidence_sha256": "d87525449cec5d3045f723e89de2bcf695cae9d2c8c76b7f4255e091c6135ded"
+    },
+    {
+      "answer": "For December 2025, the verified attendance count is **1**.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2025-12-01",
+        "filters.date_to": "2025-12-31",
+        "totals.verified_attendance": 1
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [],
+      "first_answer_ms": 11233,
+      "completion_ms": 11268,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "december-attendance",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1544,
+          "output_tokens": 347,
+          "total_tokens": 1891
+        },
+        {
+          "input_tokens": 2107,
+          "output_tokens": 118,
+          "total_tokens": 2225
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2025-12-01",
+              "date_to": "2025-12-31"
+            }
+          },
+          "id": "53ba64f5-3d65-4438-b916-5cb8e284ccc3",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "{\"totals\": {\"completed_events\": 1, \"pending_events\": 0, \"total_events\": 1, \"pending_reports\": 0, \"registrations\": 1, \"unique_participants\": 1, \"pending_attendance\": 0, \"reports_due\": 1, \"participating_organizations\": 1, \"verified_attendance\": 1, \"attendance_rate\": 100.0}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2025-12-01\", \"date_to\": \"2025-12-31\"}, \"activity_access\": \"assigned_organizations\", \"sources\": [{\"label\": \"Activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31\"}], \"narrative_mode\": \"bounded_excerpts\"}"
+        }
+      ],
+      "evidence_sha256": "b7e70cb0a501c2a241b3c38559aa4ae3428a621705f3fe66d0882752db4cd6bb"
+    },
+    {
+      "answer": "For January 2026 activities in your assigned school area, **3 people registered**.\n\n**Activity Overview for January 2026:**\n- Total completed events: 2\n- Registrations: 3\n- Unique participants: 3\n- Verified attendance: 3 (100% attendance rate)\n\nThis data reflects activity within your assigned organizational scope. For more details on the specific activities and registration records, you can access the full event reports through the VMIS dashboard.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.registrations": 3
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [],
+      "first_answer_ms": 16646,
+      "completion_ms": 16681,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "january-registrations",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1547,
+          "output_tokens": 453,
+          "total_tokens": 2000
+        },
+        {
+          "input_tokens": 2216,
+          "output_tokens": 251,
+          "total_tokens": 2467
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-01-01",
+              "date_to": "2026-01-31"
+            }
+          },
+          "id": "0be97502-93d2-413b-a95c-f5676c41c1b0",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "{\"totals\": {\"completed_events\": 2, \"pending_events\": 0, \"total_events\": 2, \"pending_reports\": 1, \"registrations\": 3, \"unique_participants\": 3, \"pending_attendance\": 0, \"reports_due\": 1, \"participating_organizations\": 1, \"verified_attendance\": 3, \"attendance_rate\": 100.0}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2026-01-01\", \"date_to\": \"2026-01-31\"}, \"activity_access\": \"assigned_organizations\", \"sources\": [{\"label\": \"Activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31\"}], \"narrative_mode\": \"bounded_excerpts\"}"
+        }
+      ],
+      "evidence_sha256": "a67a0e4a34cfc99405fb5a2e29eb5fb644dda16f3adef4de5d360732f2070d89"
+    },
+    {
+      "answer": "Based on the VMIS activity reports, there were **0 total events** recorded for your school in February 2026 (February 1-28, 2026).\n\nThe report also shows 0 completed events, 0 pending events, and 0 participating organizations within your assigned scope for that period.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-02-01&date_to=2026-02-28)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-02-01",
+        "filters.date_to": "2026-02-28",
+        "totals.total_events": 0
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [],
+      "first_answer_ms": 16033,
+      "completion_ms": 16066,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 2
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 2
+        }
+      },
+      "id": "empty-february",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 3,
+      "usage": [
+        {
+          "input_tokens": 1546,
+          "output_tokens": 401,
+          "total_tokens": 1947
+        },
+        {
+          "input_tokens": 2058,
+          "output_tokens": 138,
+          "total_tokens": 2196
+        },
+        {
+          "input_tokens": 2410,
+          "output_tokens": 133,
+          "total_tokens": 2543
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-02-01",
+              "date_to": "2026-02-29"
+            }
+          },
+          "id": "d6c88d59-e59d-4ef0-864f-1caed102b894",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-02-01",
+              "date_to": "2026-02-28"
+            }
+          },
+          "id": "417a1585-a522-4cd7-ae0c-ec805ed43d71",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "incomplete",
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "{\"totals\": {\"completed_events\": 0, \"pending_events\": 0, \"total_events\": 0, \"pending_reports\": 0, \"registrations\": 0, \"unique_participants\": 0, \"pending_attendance\": 0, \"reports_due\": 0, \"participating_organizations\": 0, \"verified_attendance\": 0, \"attendance_rate\": null}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2026-02-01\", \"date_to\": \"2026-02-28\"}, \"activity_access\": \"assigned_organizations\", \"sources\": [{\"label\": \"Activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2026-02-01&date_to=2026-02-28\"}], \"narrative_mode\": \"bounded_excerpts\"}"
+        }
+      ],
+      "evidence_sha256": "4a19358f4162b47f37fe9606b1eac1697151ea0dad1f3a06e5ed1e25f1b79887"
+    },
+    {
+      "completion_ms": 1403,
+      "shortlist": {
+        "outcome": "match",
+        "method": "all",
+        "allow_unfiltered": true,
+        "additional_criteria": {}
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "shortlist-no-filters",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1328,
+          "output": 20
+        }
+      ],
+      "checks": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "completion_ms": 3723,
+      "shortlist": {
+        "outcome": "match",
+        "max_hours": "12.5",
+        "method": "draw",
+        "capacity": 2
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "shortlist-max-hours",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1324,
+          "output": 135
+        }
+      ],
+      "checks": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    }
+  ],
+  "langfuse_experiment_url": null,
+  "summary_by_split": {
+    "held-out": {
+      "metrics": {
+        "task_completion": {
+          "passed": 2,
+          "total": 3
+        },
+        "tool_selection": {
+          "passed": 2,
+          "total": 3
+        },
+        "tool_call_success_rate": {
+          "passed": 3,
+          "total": 4
+        },
+        "tool_input_accuracy": {
+          "passed": 2,
+          "total": 4
+        }
+      },
+      "first_answer_ms": 16646,
+      "first_answer_n": 3,
+      "completion_ms": 16681,
+      "completion_n": 3,
+      "unexpected_errors": 0,
+      "calls_with_usage": 7,
+      "model_calls": 7,
+      "tool_outcomes": {
+        "completed": 3,
+        "incomplete": 1
+      },
+      "privacy_payload": {
+        "passed": 0,
+        "total": 0
+      }
+    },
+    "main": {
+      "metrics": {
+        "task_completion": {
+          "passed": 6,
+          "total": 6
+        },
+        "tool_selection": {
+          "passed": 3,
+          "total": 4
+        },
+        "empty_retrieval_accuracy": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 3,
+          "total": 3
+        },
+        "tool_input_accuracy": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "first_answer_ms": 17055.0,
+      "first_answer_n": 4,
+      "completion_ms": 14807.5,
+      "completion_n": 6,
+      "unexpected_errors": 0,
+      "calls_with_usage": 9,
+      "model_calls": 9,
+      "tool_outcomes": {
+        "completed": 3
+      },
+      "privacy_payload": {
+        "passed": 2,
+        "total": 2
+      }
+    }
+  }
+}

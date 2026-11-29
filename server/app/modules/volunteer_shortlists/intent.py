@@ -134,6 +134,30 @@ _PERSONAL_DETAILS = re.compile(
     r"|\b(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b",
     re.IGNORECASE,
 )
+_AGE_RANGE = re.compile(
+    r"(?:\bvolunteers?\s+|[,;]\s*|\band\s+)aged\s+"
+    r"([0-9]{1,3})\s*(?:to|[-–])\s*([0-9]{1,3})(?=\s*(?:[,.;!?]|$))",
+    re.IGNORECASE,
+)
+_UNQUALIFIED_HOURS = re.compile(
+    r"\bvolunteers?\s+(?:with|having|who have)\s+([0-9]{1,7}(?:\.[0-9]{1,2})?)\s+"
+    r"(?:verified\s+)?(?:participation\s+)?hours(?=\s*(?:[,;!?]|\.(?:\s|$)|$))",
+    re.IGNORECASE,
+)
+_ALTERNATIVE_OR_EXCLUSION = re.compile(
+    r"\b(?:or|not|never|without|except|exclud\w*|unless|avoid|instead of)\b|n['’]t\b",
+    re.IGNORECASE,
+)
+_MAXIMUM_HOURS = re.compile(
+    r"\b(?:at most|no more than|up to|a maximum of)\s+([0-9]{1,7}(?:\.[0-9]{1,2})?)\s+"
+    r"(?:verified\s+)?(?:participation\s+)?hours\b",
+    re.IGNORECASE,
+)
+_SELECT_ALL = re.compile(
+    r"\b(?:select|include|choose|pick)\s+(?:all\s+(?:eligible\s+|matching\s+)?volunteers|everyone)\b",
+    re.IGNORECASE,
+)
+_DRAW_REQUEST = re.compile(r"\b(?:draw|lottery|random(?:ly)?)\b", re.IGNORECASE)
 
 
 def private_request(text: str) -> bool:
@@ -190,6 +214,56 @@ async def resolve_proposal(
         return clarify(
             "Which criteria and selection method should I use? Please clarify your request."
         )
+
+    # Preserve independently readable bounds on simple positive volunteer
+    # requests. Leave negations, alternatives and other phrasing to the model.
+    explicit_requirements = (
+        kind == "volunteer" and not _ALTERNATIVE_OR_EXCLUSION.search(request.request)
+    )
+    if (
+        explicit_requirements
+        and proposal.action in {"update", "replace", "clear"}
+        and _SELECT_ALL.search(request.request)
+    ):
+        if _DRAW_REQUEST.search(request.request):
+            return clarify(
+                "Should I select all eligible volunteers or use a random draw?"
+            )
+        proposal = proposal.model_copy(update={"method": "all", "capacity": None})
+    if explicit_requirements and proposal.action in {"update", "replace"}:
+        ages = _AGE_RANGE.findall(request.request)
+        if len(ages) == 1 and not {"min_age", "max_age"}.intersection(proposal.remove):
+            low, high = map(int, ages[0])
+            if not 0 <= low <= high <= 120 or (
+                proposal.min_age not in {None, low}
+                or proposal.max_age not in {None, high}
+            ):
+                return clarify("Which age range should I use?")
+            proposal = proposal.model_copy(update={"min_age": low, "max_age": high})
+        hours = _UNQUALIFIED_HOURS.findall(request.request)
+        if len(hours) == 1 and not {"min_hours", "max_hours"}.intersection(
+            proposal.remove
+        ):
+            updates: dict[str, str | None] = {"ambiguous_hours": hours[0]}
+            for field in ("min_hours", "max_hours"):
+                bound = getattr(proposal, field)
+                if bound is not None and Decimal(bound) == Decimal(hours[0]):
+                    updates[field] = None
+            proposal = proposal.model_copy(update=updates)
+        maximums = _MAXIMUM_HOURS.findall(request.request)
+        if len(maximums) == 1 and "max_hours" not in proposal.remove:
+            maximum = maximums[0]
+            if proposal.max_hours is not None and Decimal(
+                proposal.max_hours
+            ) != Decimal(maximum):
+                return clarify("Which maximum for verified hours should I use?")
+            if proposal.min_hours == maximum and proposal.max_hours is None:
+                return clarify(
+                    "Should that verified hours value be a minimum or a maximum?"
+                )
+            proposal = proposal.model_copy(
+                update={"max_hours": maximum, "ambiguous_hours": None}
+            )
 
     criteria = {
         key: str(value)
@@ -413,7 +487,8 @@ async def interpret(
         "For volunteers, hours mean verified participation hours. For coordinators, use verified coordinator hours and optional appointment type. "
         "Use inclusive age or decimal hour bounds. For an hours amount without a clear bound, use ambiguous_hours. "
         "Only convert strict integer age limits when equivalent; ask for clarification if an hours comparison cannot be represented exactly. "
-        "A stated number of places is a draw; draw waitlists all other eligible candidates. "
+        'A stated number of places is a draw. If the user says select all eligible volunteers, use method "all" and omit capacity. Clearing criteria is a separate action. '
+        'For "at most 8.5 verified hours" use max_hours "8.5". Retain inclusive decimal bounds. '
         "Use clarify for conflicting counts, incomplete instructions, relative changes without a stated new value, or uncertain meaning. "
         "Use unsupported if any required filter or selection rule cannot be represented, including arbitrary ranking, exclusions, "
         "personal identifiers, unverified hours, or disjunctions other than a choice of skill. Never silently omit a requirement. "

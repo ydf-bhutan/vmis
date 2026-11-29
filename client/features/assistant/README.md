@@ -26,6 +26,8 @@ Eligible chat turns are recorded as `vimo-chat`. Turns with reporting enabled sk
 
 To inspect a test, open your Langfuse project's Traces view and select `vimo-chat`, then expand the model and tool calls and `platform-guide-retrieval`. Use Sessions to group the turns in a conversation. To evaluate changes, add synthetic question/expected-answer examples to a Langfuse dataset and compare traces or experiments. The application does not currently create datasets, run dataset experiments, or submit automated quality scores. Langfuse model/token/cost data depends on what the chosen provider returns.
 
+The separate [Vimo evaluation](../../../docs/VIMO_EVALUATION.md) runs a versioned synthetic dataset through VMIS workflows and can record the results in an approved Langfuse project.
+
 ## Platform guidance
 
 Vimo searches a reviewed, version-controlled [VMIS platform guide catalog](../../../server/app/modules/assistant/guidance/catalog.py). The catalog covers accounts, onboarding and participation setup, profiles and portfolios, events and attendance, service hours and recognition, people and Organizations / Institutions, reporting, communication, resources, feedback, Categories & Frameworks and administration.

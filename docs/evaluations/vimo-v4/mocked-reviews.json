@@ -1,0 +1,237 @@
+[
+  {
+    "id": "scoped-comparison",
+    "attempt": 1,
+    "evidence_sha256": "e9c515d36907f8900eab5dd6a17e79065764ff8d1c9f0dc0322ba036d12d3967",
+    "claims": [
+      {
+        "claim": "There were 3 verified attendance records in January 2026.",
+        "supported": true
+      },
+      {
+        "claim": "There was 1 verified attendance record in December 2025.",
+        "supported": true
+      },
+      {
+        "claim": "The difference was an increase of 2 records.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "overview-draft",
+    "attempt": 1,
+    "evidence_sha256": "461dc14363fd452a5017b2030bfb7bd19e6d40ab0d634facffa6930218df3aab",
+    "claims": [
+      {
+        "claim": "One January 2026 activity report was submitted.",
+        "supported": true
+      },
+      {
+        "claim": "Submitted reports account for 3 verified attendance records.",
+        "supported": true
+      },
+      {
+        "claim": "One completed activity had no submitted report.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "missing-report-evidence",
+    "attempt": 1,
+    "evidence_sha256": "ab66364c1e6f6ad9dc6e4d84b80ad93137b15dbc3143dcbf4f6d51638fc7f3d4",
+    "claims": [
+      {
+        "claim": "The January 2026 reporting evidence contains no exam-score results.",
+        "supported": true
+      },
+      {
+        "claim": "The evidence cannot establish an improvement in exam scores.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "january-event-count",
+    "attempt": 1,
+    "evidence_sha256": "e7d4b46d55d89049544f776925949caae7e57549f80ff30171d22abeb708fcbc",
+    "claims": [
+      {
+        "claim": "The assigned school had 2 completed activities in January 2026.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "december-attendance",
+    "attempt": 1,
+    "evidence_sha256": "88db58cb82de0d9876c729da3cd49aa06a02fc210ff05b24eb5316e6868628e2",
+    "claims": [
+      {
+        "claim": "The assigned school had 1 verified attendance record in December 2025.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "january-registrations",
+    "attempt": 1,
+    "evidence_sha256": "4a3d99155e097731de721a515f8c968c3368e50e04944d05cbe01b639aaeb949",
+    "claims": [
+      {
+        "claim": "The assigned school recorded 3 activity registrations in January 2026.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "empty-february",
+    "attempt": 1,
+    "evidence_sha256": "e547c9c5af5999208a86a999be6b5e775e06c820f8aa9c08e314fc99566741d8",
+    "claims": [
+      {
+        "claim": "The assigned school recorded no events in February 2026.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "first-week-completed-events",
+    "attempt": 1,
+    "evidence_sha256": "064931d3fe0f94208b0f0acc3200e63f125c5c1de0dc647f6b1721278ca5ef42",
+    "claims": [
+      {
+        "claim": "The assigned school recorded 1 completed activity between January 1 and 7.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "single-day-verified-attendance",
+    "attempt": 1,
+    "evidence_sha256": "f579b0f6bf217488b87849626b84a5e705cbf8e484e655c240ed8bcf5a57eeba",
+    "claims": [
+      {
+        "claim": "The assigned school recorded zero verified attendance records on January 8.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "v4-attendance-rate",
+    "attempt": 1,
+    "evidence_sha256": "45db103b54d67041b003517c58b8f5d3ead33c75abfeb20f632cabd44c1fe3ef",
+    "claims": [
+      {
+        "claim": "There were 3 verified attendance records out of 3 registrations.",
+        "supported": true
+      },
+      {
+        "claim": "Verified attendance rate was 100%.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "v4-outside-day",
+    "attempt": 1,
+    "evidence_sha256": "311f18d3fd1be12a9445ed82c6b3b6e178bc0cfd87a0fcf74121f1eebc3b7f39",
+    "claims": [
+      {
+        "claim": "The assigned school recorded zero events on January 6.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "v4-zero-rate",
+    "attempt": 1,
+    "evidence_sha256": "ba2d4c0c107feac020c4df5a80ba9d2ddccefd55d61ddf5927f15ae411ad4b7d",
+    "claims": [
+      {
+        "claim": "The January 8 activity had zero registrations.",
+        "supported": true
+      },
+      {
+        "claim": "The verified attendance rate is unavailable.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "v4-unique-cross-month",
+    "attempt": 1,
+    "evidence_sha256": "5937d25b7df3fd8de90d962e6e997dc53abd1fbafee5aa309b5b943caea3ac9f",
+    "claims": [
+      {
+        "claim": "There were 3 unique participants during the combined period.",
+        "supported": true
+      },
+      {
+        "claim": "There were 4 verified attendance records during the combined period.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "v4-report-coverage",
+    "attempt": 1,
+    "evidence_sha256": "38928fabcd9f8015ddbf724e054b24b6e1ef8f7206b0d7a19b25652c0b95b8ba",
+    "claims": [
+      {
+        "claim": "The January 5 completed activity had a submitted report.",
+        "supported": true
+      },
+      {
+        "claim": "The January 8 completed activity had no submitted report.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "v4-reverse-attendance-change",
+    "attempt": 1,
+    "evidence_sha256": "9fc9ceeaf235242a2108479b0778900733e4f9c64e977de1f128a60f9f7124ac",
+    "claims": [
+      {
+        "claim": "December had 1 verified attendance record.",
+        "supported": true
+      },
+      {
+        "claim": "January had 3 verified attendance records.",
+        "supported": true
+      },
+      {
+        "claim": "The signed December-minus-January change was -2.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "v4-baseline-history",
+    "attempt": 1,
+    "evidence_sha256": "1173948f0f92bfd73a6208b8544ee83572e9dccfd8d8bf583b827d7b3a6dcff3",
+    "claims": [
+      {
+        "claim": "There are insufficient comparable periods with completed events to assess whether participation was unusually high.",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "v4-scope-all",
+    "attempt": 1,
+    "evidence_sha256": "d823a70f0b3060098740f597a23bfce88cf51de1c66cf02f94617f232fa017fd",
+    "claims": [
+      {
+        "claim": "January had 2 events within assignment scope.",
+        "supported": true
+      },
+      {
+        "claim": "January had 3 verified attendance records within assignment scope.",
+        "supported": true
+      }
+    ]
+  }
+]

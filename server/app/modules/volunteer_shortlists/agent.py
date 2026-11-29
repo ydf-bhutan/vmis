@@ -215,6 +215,13 @@ async def resolve(state: Turn, runtime: Runtime[Context]) -> Turn:
         observability.update(span, output={"filter_count": len(labels)})
     method = result.method or (prior.method if prior else None)
     capacity = result.capacity if result.method else (prior.capacity if prior else None)
+    if (
+        action == "update"
+        and prior is not None
+        and prior.method == method == "draw"
+        and capacity is None
+    ):
+        capacity = prior.capacity
     extra = {
         key: str(value)
         for key, value in values.items()

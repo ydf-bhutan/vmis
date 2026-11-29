@@ -69,6 +69,26 @@ async def test_keyword_search_omits_workflows_without_required_permissions():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "query",
+    [
+        "webhook subscription configuration",
+        "webhook notification integration",
+        "webhook external integration API",
+    ],
+)
+async def test_keyword_search_ignores_single_overlaps_on_uncatalogued_topics(query):
+    permissions = {
+        permission
+        for guide in GUIDES
+        for permission in (*guide.permissions, *guide.any_permissions)
+    }
+    assert (
+        await search.search_guides(None, get_settings(), query, permissions, None) == []
+    )
+
+
+@pytest.mark.asyncio
 async def test_embedding_uses_prefix_and_rejects_invalid_vectors():
     payloads = []
 

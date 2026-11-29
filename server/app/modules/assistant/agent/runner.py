@@ -1,6 +1,10 @@
 """Run an isolated LangGraph-backed LangChain agent for each chat request."""
 
+import json
+import re
+from calendar import monthrange
 from collections.abc import AsyncGenerator, AsyncIterator
+from datetime import date
 from typing import Any, cast
 
 import httpx
@@ -29,6 +33,48 @@ from app.modules.assistant.services.evidence import Evidence
 from app.modules.assistant.services.spending import budgeted
 from app.modules.reports.annual_work_plan import business_today
 from app.modules.reports.assistant_schemas import ReportContext
+
+_MONTHS = {
+    name: month
+    for month, name in enumerate(
+        [
+            "january",
+            "february",
+            "march",
+            "april",
+            "may",
+            "june",
+            "july",
+            "august",
+            "september",
+            "october",
+            "november",
+            "december",
+        ],
+        1,
+    )
+}
+_MONTH_YEAR = re.compile(
+    rf"\b({'|'.join(_MONTHS)})\s+(19[0-9]{{2}}|20[0-9]{{2}}|2100)\b",
+    re.IGNORECASE,
+)
+
+
+def report_month_references(prompt: str) -> list[dict[str, str]]:
+    """Supply calendar conversions for explicit named months, in request order."""
+    months = dict.fromkeys(_MONTH_YEAR.findall(prompt.casefold()))
+    if len(months) > 2:
+        return []
+    windows = []
+    for name, raw_year in months:
+        month, year = _MONTHS[name], int(raw_year)
+        windows.append(
+            {
+                "date_from": date(year, month, 1).isoformat(),
+                "date_to": date(year, month, monthrange(year, month)[1]).isoformat(),
+            }
+        )
+    return windows
 
 
 class SpendingMiddleware(AgentMiddleware):
@@ -84,8 +130,11 @@ async def stream_agent(
         "Markdown link in the form [Guide title](returned URL). Use the exact URL "
         "returned by the tool. The interface displays these links as navigation buttons. "
         "If no relevant guide is available, say so and do not invent steps or links. "
+        "For a how-to question with uncertain guide coverage, search once using short topic keywords without personal details, then explain any coverage gap. "
+        "Only say you checked the guide catalog after calling the guide tool. "
         "For requests to select volunteers by criteria, call open_volunteer_shortlisting. "
         "The review workflow handles candidates, confirmation and reports. Do not invent results. "
+        "For requests to rename, delete, archive, or restore an existing shortlist, explain that you cannot perform the change in chat. Only open the selection workflow for requests to find or select candidates. "
         "Never ask for passwords or other secrets and never infer user identity or permissions."
     )
     if evidence and evidence.reporting_enabled:
@@ -93,12 +142,19 @@ async def stream_agent(
             f" The reporting business date in Asia/Thimphu is {business_today()}. "
             "For live questions about report metrics, comparisons, Annual Work Plan, Y-VIA, "
             "UPSHIFT, support needs, report quality or report drafts, always call read_vmis_reports "
-            "before answering. Use include_records for activity report themes and quality. "
+            "before answering. A request for live VMIS data uses read_vmis_reports. The guide tool is only for instructions about how to use the application. Use one lookup for the requested facts. For a count or comparison omit include_records. Set include_records to true only for record details, outcomes, evidence gaps or quality. "
+            "If asked whether activities changed an outcome, request include_records even if the outcome might be missing. Explain evidence limits using the returned records. "
+            'Report windows are JSON objects with date_from and date_to in YYYY-MM-DD. For April 2024, call with {"dataset":"activity","window":{"date_from":"2024-04-01","date_to":"2024-04-30"}}. '
+            "For comparisons, add compare_with using the same object format in that call. Include the requested window even when no school name is given. Only set year for work_plan. "
+            "Phrases like my school or my assigned area use the caller's existing scope. Omit organization, dzongkhag and all_organizations unless the user names a catalog entry or explicitly requests all available organizations. Never send a placeholder name. "
             "For participation changes, compare windows and distinguish events, registrations, "
             "verified attendance records, unique participants and pending verification. "
-            "Describe measured changes and recorded context. Never infer causes from a correlation. "
+            "Use compare_with to request both activity windows together. The activity_access field describes the access scope already applied to both windows. Assigned scope still applies when filters omit an Organization / Institution or Dzongkhag. "
+            "Answer with the requested figures, period, scope and links. Omit unrelated totals. If the tool supplied the needed evidence, answer immediately without another lookup. If a date lookup fails, correct the argument or explain the limitation. Never silently switch to a different period. "
+            "Report record status describes report submission, and completed activity totals describe event completion. Use the tool's recorded differences for comparisons and never infer causes from a correlation. "
             "Keep different-length periods and unlike scopes distinct. Never sum cumulative counts "
-            "across months or present combined counts as unique people. Treat null as unrecorded. "
+            "across months or present combined counts as unique people. Distinguish zero, missing, and unavailable values. "
+            "Activity record flags describe whether fields exist. If has_outcomes is true and outcomes is null, outcomes are recorded but their text is unavailable. "
             "Qualify limited samples and partial periods. Keep requested support distinct from "
             "recorded technical/material support and from money received. Topic mentions are "
             "keyword indicators, so never turn one into a specific lesson, event or recommendation. "
@@ -115,6 +171,12 @@ async def stream_agent(
                 " These are the default filters for the current report question or follow-up, "
                 "unless the user requests a different scope: "
                 + selected_context.model_dump_json(exclude_none=True)
+            )
+        month_references = report_month_references(messages[-1].content)
+        if month_references:
+            prompt += (
+                " These are exact calendar bounds for explicit named months in the latest request, in mention order. Use them when the user asks for the full month: "
+                + json.dumps(month_references)
             )
     else:
         prompt += " You support platform guidance and volunteer shortlisting."

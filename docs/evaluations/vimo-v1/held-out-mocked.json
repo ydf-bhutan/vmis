@@ -1,0 +1,138 @@
+{
+  "dataset": "cases.v1.json",
+  "dataset_sha256": "de1ee7a6e93c4f5939ff4ed45f1d0203cf056237329ff3e93ff41a8eb99c9c26",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "mocked",
+  "model": "scripted-v1",
+  "split": "held-out",
+  "summary": {
+    "metrics": {
+      "backend_routing": {
+        "passed": 1,
+        "total": 1
+      },
+      "agent_tool_execution": {
+        "passed": 3,
+        "total": 3
+      },
+      "task_success": {
+        "passed": 3,
+        "total": 3
+      },
+      "guidance_retrieval": {
+        "passed": 1,
+        "total": 1
+      },
+      "guidance_grounding": {
+        "passed": 1,
+        "total": 1
+      },
+      "report_accuracy": {
+        "passed": 1,
+        "total": 1
+      }
+    },
+    "first_answer_ms": 149,
+    "first_answer_n": 3,
+    "completion_ms": 186,
+    "completion_n": 3,
+    "unexpected_errors": 0,
+    "calls_with_usage": 0,
+    "model_calls": 5
+  },
+  "cases": [
+    {
+      "answer": "I cannot rename the shortlist. You can manage it from the shortlist page.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 260,
+      "completion_ms": 285,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-rename",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": []
+    },
+    {
+      "answer": "Open My profile and select Change photo. Choose an image, review it and save your changes. [Change your profile photo](/dashboard/profile/photo)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "profile.edit_photo",
+        "profile.edit_name",
+        "account.change_email"
+      ],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 126,
+      "completion_ms": 151,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "profile-photo-guide",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": []
+    },
+    {
+      "answer": "The January 2026 evidence does not contain exam scores, so it cannot establish an improvement. [Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "completed_activity_records_total": 2
+      },
+      "activity_record_flags": [
+        {
+          "date": "2026-01-08",
+          "status": "NOT_STARTED",
+          "has_outcomes": false,
+          "outcomes_available": false
+        },
+        {
+          "date": "2026-01-05",
+          "status": "SUBMITTED",
+          "has_outcomes": true,
+          "outcomes_available": false
+        }
+      ],
+      "first_answer_ms": 149,
+      "completion_ms": 186,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "missing-report-evidence",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": []
+    }
+  ],
+  "langfuse_experiment_url": null
+}

@@ -119,6 +119,52 @@ The backend applies the user's VMIS role permissions, Vimo capability grant, and
 
 The daily and monthly limit fields start blank after migration. The monthly ceiling supports explicitly priced direct OpenAI models. Unsupported paid adapters are blocked while it is enabled. Local Ollama remains subject to request and concurrency controls. Chat history and manual VMIS workflows remain available according to their own access rules. [Usage settings and billing boundaries](../client/features/assistant/README.md#usage-limits) · [Admission and capacity](../server/app/modules/assistant/services/admission.py)
 
+## Evaluation and results
+
+Vimo was evaluated on **93 synthetic scenarios** using Ollama `qwen3.5:4b` locally. The questions cover platform guidance, volunteer shortlisting, reporting, tool routing, and unsupported requests. The expected outcomes come from reviewed VMIS guides, explicit workflow rules, and synthetic PostgreSQL records. Of the 93 scenarios, 63 are in the main set and 30 are held out for a broader check. [Questions and expected outcomes](../server/scripts/vimo_eval/cases.v4.json) · [Full evaluation report](VIMO_EVALUATION_V4.md)
+
+The runner exercised Vimo's application workflows with isolated, rolled-back records. Guide retrieval used the keyword fallback, and Redis admission was simulated. A separate scripted run used predetermined model responses to check the same workflows. Langfuse recorded the synthetic questions, expected outcomes, and scores. [Local Langfuse experiment](https://jp.cloud.langfuse.com/project/cmwjsa4d60001ad0j7pukgr9s/experiments/results?baseline=28dbc6b5ada103ad) · [Scripted Langfuse experiment](https://jp.cloud.langfuse.com/project/cmwjsa4d60001ad0j7pukgr9s/experiments/results?baseline=8dbdec32bd879d80)
+
+### What the metrics measure
+
+The table shows results for the full local-model run. Each denominator includes the cases, tool calls, or reviewed claims to which that check applies.
+
+| Metric | What it measures | Local result |
+| --- | --- | ---: |
+| **Task Completion** | Whether each scenario achieved its expected outcome, including required answer content, actions, links, or saved state where applicable. | **80/93 (86.0%)** |
+| **Tool Selection** | Whether the model chose exactly the expected tool or tools, including cases where no tool should be chosen. Explicit backend routing is measured separately. | **57/65 (87.7%)** |
+| **Tool Input Accuracy** | Whether calls to the expected tool used the required arguments, such as search terms, reporting dates, and filters. | **51/65 (78.5%)** |
+| **Tool Call Success Rate** | Whether eligible model tool calls completed. Empty retrievals, access denials, and application rejections are counted separately from this technical success measure. | **59/62 (95.2%)** |
+| **Direct backend routing** | Whether VMIS routed explicitly labeled requests into the appropriate flow before general model inference. | **9/10 (90.0%)** |
+| **Recall@3** | Whether the expected reviewed guide appeared among the first three retrieved guides for questions with a known relevant guide. | **28/30 (93.3%)** |
+| **Empty Retrieval Accuracy** | Whether a lookup returned no guide when the case expected no relevant guide. | **4/4 (100%)** |
+| **Guidance steps and links** | Whether the guidance answer included the expected instructions and VMIS link, using links from the retrieved guides. | **29/34 (85.3%)** |
+| **Shortlist accuracy** | Whether the shortlist workflow produced the expected filters or clarification and, where tested, the eligible pool and confirmed saved selection. | **19/24 (79.2%)** |
+| **Report accuracy** | Whether reporting cases supplied the expected evidence, scope, dates, figures, source links, and answer content. | **23/25 (92.0%)** |
+| **Groundedness** | Whether factual claims in reviewed answers are supported by the evidence supplied to the model. | **118/125 claims (94.4%)** |
+
+These names describe the checks implemented for this evaluation. Langfuse records and displays the scores, while VMIS's evaluation code supplies the scoring rules. Tool-call metrics count eligible calls, so a question with retries can contribute more than once. Groundedness was reviewed by the evaluation author on **17 reporting answers**, with no independent reviewer or model judge. [Metric definitions](VIMO_EVALUATION_V2.md#metrics-and-denominators) · [Claim judgments](evaluations/vimo-v4/local-reviews.json)
+
+### Access, privacy, and reliability
+
+Authorization and privacy are assessed separately from answer quality. The focused application tests passed for checks including assignment scope and access revocation. The evaluation's provider-payload privacy checks passed **25/25** applicable cases. These checks inspect the tested synthetic requests and do not establish a guarantee for every possible free-text input. The focused verification completed **208 tests**, including the Redis and Qdrant checks run separately after their disposable services were started. [Evaluation verification](VIMO_EVALUATION_V4.md#measured-results)
+
+The local run recorded **zero unexpected application errors across 93 cases**. Its median time to the first visible answer was **7.42 seconds** across 68 applicable cases, and median completion time was **9.31 seconds** across all 93. Token counts were available for **153/153 model calls**. The local run incurred **$0 in paid model API charges**. Hardware and electricity costs were unavailable. The latency displayed for the Langfuse experiment reflects the upload of saved results, so use the evaluation report for application timings. [Operational results](VIMO_EVALUATION_V4.md#measured-results)
+
+### What the results show
+
+- Vimo completed **52/63 main cases** and **28/30 held-out cases**. It completed **49/60** newly added scenarios.
+- Tool inputs and shortlisting were the lowest measured areas. In two shortlist cases, the model omitted the requested draw size, so VMIS asked for clarification. Several report calls included extra arguments or retries.
+- In one reporting comparison, the tool calculated the requested difference as **−2**, while the model answered **+2**. A separate answer correctly stated **100.0%**, but the evaluation's text pattern did not accept the decimal form. The reported scores retain that grading rule.
+- A request to restore an archived volunteer shortlist opened the selection workflow. Both the local and scripted runs exposed this backend routing failure.
+- The scripted run passed **92/93** scenarios. It helps check workflow behavior with predetermined model responses. The **80/93** local result measures the tested model's behavior.
+
+The sample supports a presentation of Vimo's behavior on these synthetic scenarios with the local model and keyword fallback. A larger staging run is needed to measure the deployed provider, semantic retrieval, and broader usage. [Failure analysis and reproduction](VIMO_EVALUATION_V4.md#failure-analysis)
+
+### Suggested explanation for judges
+
+> We evaluated Vimo on 93 synthetic VMIS scenarios using a local Qwen 3.5 4B model. It completed 80 tasks, including 28 of 30 held-out cases. The expected guide appeared in the top three for 28 of 30 applicable questions. We also checked privacy payloads and access controls separately. Tool arguments and shortlist interpretation remain areas for improvement, and a staging run will test the deployed model and semantic search.
+
 ## Production considerations
 
 The repository implements the workflows and includes tests for authorization, shortlist selection, retrieval fallback, streaming, and quota enforcement. Before rollout, apply the migrations through `20261130_0133`, verify the live model's tool use and outputs with synthetic records, and test streaming and mixed traffic through the deployed proxy. The deployment needs shared Redis and decisions on conversation retention, deletion, and tracing access. For paid inference, verify the configured token bounds and prices against the approved provider and compare Vimo's totals with provider billing. Fees, taxes, and inference outside VMIS fall outside the app budget. [Usage migration](../server/alembic/versions/20261130_0133_vimo_usage_limits.py) · [Vimo verification](../client/features/assistant/README.md#verification) · [Deployment guide](DEPLOYMENT.md)

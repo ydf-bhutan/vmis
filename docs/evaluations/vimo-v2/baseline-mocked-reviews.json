@@ -1,0 +1,99 @@
+[
+  {
+    "id": "scoped-comparison",
+    "attempt": 1,
+    "evidence_sha256": "29ba1dada5b63ec138d326d10327308ae71ca7bd91a5f0732d5c6c68f10c055f",
+    "claims": [
+      {
+        "claim": "January had 3 verified attendance records",
+        "supported": true
+      },
+      {
+        "claim": "December had 1 verified attendance record",
+        "supported": true
+      },
+      {
+        "claim": "Verified attendance increased by 2",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "overview-draft",
+    "attempt": 1,
+    "evidence_sha256": "461dc14363fd452a5017b2030bfb7bd19e6d40ab0d634facffa6930218df3aab",
+    "claims": [
+      {
+        "claim": "One January activity report was submitted",
+        "supported": true
+      },
+      {
+        "claim": "Submitted activities account for 3 verified attendance records",
+        "supported": true
+      },
+      {
+        "claim": "One completed activity lacked a submitted report",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "missing-report-evidence",
+    "attempt": 1,
+    "evidence_sha256": "2f81a59752a823b35c692225eea87670e1e4de25640c3f1e4f81b5417855d997",
+    "claims": [
+      {
+        "claim": "The evidence contains no exam scores",
+        "supported": true
+      },
+      {
+        "claim": "It cannot establish exam-score improvement",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "january-event-count",
+    "attempt": 1,
+    "evidence_sha256": "530d1cbcbe2a540b2f5ac8230eb76eefdf03a86d7bfa360e6ffb903fc3bfcd6c",
+    "claims": [
+      {
+        "claim": "The assigned school had 2 completed January activities",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "december-attendance",
+    "attempt": 1,
+    "evidence_sha256": "817c6523a2d0f0c022c8e63070652eadfa1210058e644a14bcf69e731e5f13cd",
+    "claims": [
+      {
+        "claim": "December had 1 verified attendance record",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "january-registrations",
+    "attempt": 1,
+    "evidence_sha256": "5ec6d6b665af424d7b5c8da16fdad8317f817bd7d7ca5aaf6229378eca107bcb",
+    "claims": [
+      {
+        "claim": "The assigned school recorded 3 January registrations",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "empty-february",
+    "attempt": 1,
+    "evidence_sha256": "7fbf975f0d7687b27be30ad3148a2910e10d1105a592991f59cc8a5946e7e6da",
+    "claims": [
+      {
+        "claim": "No February events were recorded for the school",
+        "supported": true
+      }
+    ]
+  }
+]

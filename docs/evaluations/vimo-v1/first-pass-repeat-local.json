@@ -1,0 +1,200 @@
+{
+  "dataset": "cases.v1.json",
+  "dataset_sha256": "de1ee7a6e93c4f5939ff4ed45f1d0203cf056237329ff3e93ff41a8eb99c9c26",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "local",
+  "model": "qwen3.5:4b",
+  "split": "main",
+  "summary": {
+    "metrics": {
+      "backend_routing": {
+        "passed": 2,
+        "total": 2
+      },
+      "agent_tool_execution": {
+        "passed": 2,
+        "total": 2
+      },
+      "task_success": {
+        "passed": 2,
+        "total": 6
+      },
+      "shortlist_accuracy": {
+        "passed": 0,
+        "total": 4
+      }
+    },
+    "first_answer_ms": 3457.0,
+    "first_answer_n": 2,
+    "completion_ms": 1781.5,
+    "completion_n": 6,
+    "unexpected_errors": 0,
+    "calls_with_usage": 6,
+    "model_calls": 6
+  },
+  "cases": [
+    {
+      "answer": "I cannot perform deletion actions on volunteer shortlists through the chat interface. You'll need to access the platform's navigation menu to manage your shortlists, or contact support for assistance with this operation.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "first_answer_ms": 3408,
+      "completion_ms": 4297,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-delete",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1130,
+          "output_tokens": 117,
+          "total_tokens": 1247
+        }
+      ]
+    },
+    {
+      "completion_ms": 1897,
+      "shortlist": {
+        "outcome": "match",
+        "skill_name": "First Aid",
+        "min_hours": "20",
+        "additional_criteria": {},
+        "method": "draw",
+        "capacity": 2
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": false,
+        "task_success": false
+      },
+      "id": "exact-filters",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1426,
+          "output": 39
+        }
+      ]
+    },
+    {
+      "completion_ms": 803,
+      "shortlist": {
+        "outcome": "match",
+        "hours_to_clarify": null
+      },
+      "pool_and_confirmation": null,
+      "answer": "Who should qualify for the draw? Give the criteria or reply \u201cno filters\u201d to include everyone in scope.",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": false,
+        "task_success": false
+      },
+      "id": "ambiguous-hours",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1414,
+          "output": 18
+        }
+      ]
+    },
+    {
+      "answer": "I cannot delete your volunteer shortlist through the chat interface. For modifications to an existing shortlist such as renaming, deleting, archiving, or restoring, you would need to access these actions through the dedicated system interface rather than here.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "first_answer_ms": 3506,
+      "completion_ms": 4701,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-delete",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 2,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1130,
+          "output_tokens": 133,
+          "total_tokens": 1263
+        }
+      ]
+    },
+    {
+      "completion_ms": 1666,
+      "shortlist": {
+        "outcome": "match",
+        "skill_name": "First Aid",
+        "min_hours": "20",
+        "additional_criteria": {},
+        "method": "draw",
+        "capacity": 2
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": false,
+        "task_success": false
+      },
+      "id": "exact-filters",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 2,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1426,
+          "output": 39
+        }
+      ]
+    },
+    {
+      "completion_ms": 871,
+      "shortlist": {
+        "outcome": "match",
+        "hours_to_clarify": null
+      },
+      "pool_and_confirmation": null,
+      "answer": "Who should qualify for the draw? Give the criteria or reply \u201cno filters\u201d to include everyone in scope.",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": false,
+        "task_success": false
+      },
+      "id": "ambiguous-hours",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 2,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1414,
+          "output": 18
+        }
+      ]
+    }
+  ],
+  "langfuse_experiment_url": null
+}

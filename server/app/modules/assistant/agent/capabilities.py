@@ -31,6 +31,11 @@ _REPORTING = re.compile(
 _EXPLICIT_SELECTION = re.compile(
     r"\b(?:shortlist(?:ing)?|pick|select|choose|draw|recruit)\b", re.IGNORECASE
 )
+_MANAGE_SHORTLIST = re.compile(
+    r"\b(?:delete|rename|archive|restore)\s+"
+    r"(?:(?:my|our|the|this|that|an?|existing|volunteer)\s+)*shortlist\b",
+    re.IGNORECASE,
+)
 SHORTLIST_READY = "Choose or create a volunteer shortlist to continue."
 SHORTLIST_FORBIDDEN = "You don't have access to volunteer shortlisting."
 SHORTLIST_PERMISSIONS = frozenset({"volunteers.read_all", "volunteers.read_scoped"})
@@ -38,10 +43,14 @@ SHORTLIST_PERMISSIONS = frozenset({"volunteers.read_all", "volunteers.read_scope
 
 def is_shortlisting_request(prompt: str) -> bool:
     """Keep explicit selection criteria on the VMIS side before model routing."""
+    selection_prompt = _MANAGE_SHORTLIST.sub("", prompt)
     return (
         not _GUIDANCE.search(prompt)
-        and bool(_SHORTLIST.search(prompt))
-        and (not _REPORTING.search(prompt) or bool(_EXPLICIT_SELECTION.search(prompt)))
+        and bool(_SHORTLIST.search(selection_prompt))
+        and (
+            not _REPORTING.search(prompt)
+            or bool(_EXPLICIT_SELECTION.search(selection_prompt))
+        )
     )
 
 

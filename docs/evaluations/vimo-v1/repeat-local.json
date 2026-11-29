@@ -1,0 +1,266 @@
+{
+  "dataset": "cases.v1.json",
+  "dataset_sha256": "de1ee7a6e93c4f5939ff4ed45f1d0203cf056237329ff3e93ff41a8eb99c9c26",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "local",
+  "model": "qwen3.5:4b",
+  "split": "main",
+  "summary": {
+    "metrics": {
+      "backend_routing": {
+        "passed": 2,
+        "total": 2
+      },
+      "agent_tool_execution": {
+        "passed": 2,
+        "total": 2
+      },
+      "task_success": {
+        "passed": 8,
+        "total": 8
+      },
+      "shortlist_accuracy": {
+        "passed": 6,
+        "total": 6
+      }
+    },
+    "first_answer_ms": 5794.0,
+    "first_answer_n": 2,
+    "completion_ms": 1737.0,
+    "completion_n": 8,
+    "unexpected_errors": 0,
+    "calls_with_usage": 8,
+    "model_calls": 8
+  },
+  "cases": [
+    {
+      "answer": "I cannot delete your volunteer shortlist in chat. This operation requires access to your account settings through the platform's review workflow, which I am not able to perform through text communication.\n\nTo manage your volunteer shortlists, you will need to use the appropriate VMIS interface directly, where these administrative actions (delete, rename, archive, or restore) are available.\n\nIf you have any questions about finding or selecting new candidates for volunteering, I can help you with those activities by opening the review workflow for candidate selection.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "first_answer_ms": 5760,
+      "completion_ms": 8101,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-delete",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1130,
+          "output_tokens": 296,
+          "total_tokens": 1426
+        }
+      ]
+    },
+    {
+      "completion_ms": 2516,
+      "shortlist": {
+        "outcome": "match",
+        "skill_name": "First Aid",
+        "min_hours": "20",
+        "additional_criteria": {
+          "min_age": "18",
+          "max_age": "25"
+        },
+        "method": "draw",
+        "capacity": 2
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "exact-filters",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1289,
+          "output": 39
+        }
+      ]
+    },
+    {
+      "completion_ms": 1881,
+      "shortlist": {
+        "outcome": "match",
+        "additional_criteria": {
+          "max_age": "24",
+          "min_age": "21"
+        },
+        "method": "draw",
+        "capacity": 1
+      },
+      "pool_and_confirmation": true,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "follow-up-confirm",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1288,
+          "output": 21
+        }
+      ]
+    },
+    {
+      "completion_ms": 1201,
+      "shortlist": {
+        "outcome": "clarify",
+        "hours_to_clarify": "20"
+      },
+      "pool_and_confirmation": null,
+      "answer": "How should I apply 20 verified hours?",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "ambiguous-hours",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1277,
+          "output": 18
+        }
+      ]
+    },
+    {
+      "answer": "I cannot delete your volunteer shortlist through this chat interface. Managing shortlists, including deletion, is a function that requires direct access to your VMIS administrative capabilities and should be handled by contacting your organization's team administrator or system administrator through the appropriate platform channels.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "first_answer_ms": 5828,
+      "completion_ms": 7137,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-delete",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 2,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1130,
+          "output_tokens": 218,
+          "total_tokens": 1348
+        }
+      ]
+    },
+    {
+      "completion_ms": 1593,
+      "shortlist": {
+        "outcome": "match",
+        "skill_name": "First Aid",
+        "min_hours": "20",
+        "additional_criteria": {
+          "min_age": "18",
+          "max_age": "25"
+        },
+        "method": "draw",
+        "capacity": 2
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "exact-filters",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 2,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1289,
+          "output": 39
+        }
+      ]
+    },
+    {
+      "completion_ms": 971,
+      "shortlist": {
+        "outcome": "match",
+        "additional_criteria": {
+          "max_age": "24",
+          "min_age": "21"
+        },
+        "method": "draw",
+        "capacity": 1
+      },
+      "pool_and_confirmation": true,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "follow-up-confirm",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 2,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1288,
+          "output": 21
+        }
+      ]
+    },
+    {
+      "completion_ms": 1075,
+      "shortlist": {
+        "outcome": "clarify",
+        "hours_to_clarify": "20"
+      },
+      "pool_and_confirmation": null,
+      "answer": "How should I apply 20 verified hours?",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "ambiguous-hours",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 2,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1277,
+          "output": 18
+        }
+      ]
+    }
+  ],
+  "langfuse_experiment_url": null
+}

@@ -1,0 +1,139 @@
+{
+  "dataset": "cases.v1.json",
+  "dataset_sha256": "de1ee7a6e93c4f5939ff4ed45f1d0203cf056237329ff3e93ff41a8eb99c9c26",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "local",
+  "model": "qwen3.5:4b",
+  "split": "main",
+  "fixture_isolation": "rolled back per case",
+  "summary": {
+    "metrics": {
+      "agent_tool_execution": {
+        "passed": 1,
+        "total": 2
+      },
+      "report_accuracy": {
+        "passed": 1,
+        "total": 2
+      },
+      "task_success": {
+        "passed": 1,
+        "total": 2
+      }
+    },
+    "first_answer_ms": 42330.0,
+    "first_answer_n": 2,
+    "completion_ms": 42365.5,
+    "completion_n": 2,
+    "unexpected_errors": 0,
+    "calls_with_usage": 7,
+    "model_calls": 7
+  },
+  "cases": [
+    {
+      "answer": "Based on the activity report data for the requested time periods, here are the verified attendance records:\n\n**January 2026 (January 1-31, 2026)**\n- Verified attendance: **3**\n- Registrations: 3\n- Unique participants: 3\n- Attendance rate: 100%\n\n**December 2025 (December 1-31, 2025)**\n- Verified attendance: **1**\n- Registrations: 1\n- Unique participants: 1\n- Attendance rate: 100%\n\n**Comparison of verified attendance records:**\nThe verified attendance count changed from **1 in December 2025 to 3 in January 2026**, representing an increase of **2 verified attendance records**.\n\n**Important note:** These reports appear to be aggregated activity report data that includes participating organizations rather than a specific school filter. The \"assigned school\" filter would require a specific organization catalog name or identifier to apply the comparison directly to your institution. If you need school-specific data, please provide the exact organization/school name from your VMIS assignment for filtering.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports",
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.total_events": 2,
+        "totals.verified_attendance": 3,
+        "comparison.filters.date_from": {},
+        "comparison.filters.date_to": {},
+        "comparison.totals.verified_attendance": {},
+        "comparison.change.verified_attendance": {}
+      },
+      "activity_record_flags": [],
+      "first_answer_ms": 39467,
+      "completion_ms": 39511,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": false,
+        "report_accuracy": false,
+        "task_success": false
+      },
+      "id": "scoped-comparison",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 3,
+      "usage": [
+        {
+          "input_tokens": 1187,
+          "output_tokens": 663,
+          "total_tokens": 1850
+        },
+        {
+          "input_tokens": 2060,
+          "output_tokens": 323,
+          "total_tokens": 2383
+        },
+        {
+          "input_tokens": 2793,
+          "output_tokens": 603,
+          "total_tokens": 3396
+        }
+      ]
+    },
+    {
+      "answer": "Based on the VMIS report data comparing January 2026 with December 2025, here are the verified attendance records:\n\n**January 2026:**\n- **Verified Attendance:** 3\n- Registrations: 3\n- Unique Participants: 3\n- Completed Events: 2\n- Total Events: 2\n- Attendance Rate: 100%\n\n**December 2025 (Comparison Period):**\n- **Verified Attendance:** 1\n- Registrations: 1\n- Unique Participants: 1\n- Completed Events: 1\n- Total Events: 1\n- Attendance Rate: 100%\n\n**Changes between December 2025 and January 2026:**\n- Verified attendance increased by **2** (from 1 to 3)\n- Registrations increased by **2** (from 1 to 3)\n- Unique participants increased by **2** (from 1 to 3)\n- Completed events increased by **1** (from 1 to 2)\n\n*Note: This data reflects activity-level records for the reporting period. If you need organization-specific school data, please provide the exact school/organization name so I can retrieve that specific comparison.*\n\nFor more details on your specific activity reports or quality review evidence, see [Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31).\n\n[Comparison activity reports](/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.total_events": 2,
+        "totals.verified_attendance": 3,
+        "comparison.filters.date_from": "2025-12-01",
+        "comparison.filters.date_to": "2025-12-31",
+        "comparison.totals.verified_attendance": 1,
+        "comparison.change.verified_attendance": 2
+      },
+      "activity_record_flags": [],
+      "first_answer_ms": 45193,
+      "completion_ms": 45220,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "scoped-comparison",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 2,
+      "model_calls": 4,
+      "usage": [
+        {
+          "input_tokens": 1187,
+          "output_tokens": 631,
+          "total_tokens": 1818
+        },
+        {
+          "input_tokens": 1914,
+          "output_tokens": 398,
+          "total_tokens": 2312
+        },
+        {
+          "input_tokens": 2485,
+          "output_tokens": 137,
+          "total_tokens": 2622
+        },
+        {
+          "input_tokens": 3063,
+          "output_tokens": 654,
+          "total_tokens": 3717
+        }
+      ]
+    }
+  ],
+  "langfuse_experiment_url": null
+}

@@ -16,6 +16,7 @@ class Evidence:
     report_scope: str | None = None
     report_context: ReportContext | None = None
     report_sources: dict[str, str] = field(default_factory=dict)
+    required_report_sources: set[str] = field(default_factory=set)
     report_events: set[UUID] = field(default_factory=set)
 
     def snapshot(self) -> dict | None:
