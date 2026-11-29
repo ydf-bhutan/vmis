@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 import unicodedata
 import uuid
@@ -34,6 +35,7 @@ HoursBound = Literal["minimum", "exact", "maximum"]
 HourValue = Annotated[str, Field(pattern=r"^\d{1,7}(\.\d{1,2})?$")]
 MAX_HOURS = Decimal(1000000)
 _model_slots = asyncio.Semaphore(2)
+logger = logging.getLogger("uvicorn.error")
 
 
 class CriteriaDraft(BaseModel):
@@ -46,6 +48,7 @@ class CriteriaDraft(BaseModel):
 
 class IntentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    request_id: uuid.UUID | None = None
     request: str = Field(min_length=1, max_length=300)
     hours_bound: HoursBound | None = None
     skill_choice: uuid.UUID | None = None
@@ -386,6 +389,7 @@ async def interpret(
     on_usage: Callable[[dict[str, int]], None] | None = None,
 ) -> ProposedIntent:
     if _model_slots.locked():
+        logger.info("vimo_provider_worker_busy operation=shortlist_interpretation")
         raise HTTPException(503, "Vimo is busy. Try again shortly.")
     schema = ProposedIntent.model_json_schema()
     context = {
@@ -445,7 +449,11 @@ async def interpret(
             if raw.startswith("```") and raw.endswith("```"):
                 raw = raw.split("\n", 1)[-1].removesuffix("```").strip()
             return ProposedIntent.model_validate_json(raw)
-    except (ProviderError, TimeoutError, ValueError):
+    except (ProviderError, TimeoutError, ValueError) as exc:
+        logger.info(
+            "vimo_provider_error operation=shortlist_interpretation reason=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(
             503,
             "Vimo could not interpret the request. Try again or use the shortlist filters.",

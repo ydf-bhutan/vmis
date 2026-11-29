@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from urllib.parse import quote, urlsplit
 
@@ -9,6 +10,7 @@ import httpx
 
 from app.core.config import Settings
 from app.modules.assistant.schemas import ChatMessage, Provider
+from app.modules.assistant.services.spending import KnownUnsent, budgeted
 
 SYSTEM = (
     "You are Vimo, a helpful assistant for the Volunteer Management Information System. "
@@ -139,6 +141,41 @@ async def stream_text(
     system: str = SYSTEM,
     json_schema: dict[str, object] | None = None,
     on_usage: Callable[[dict[str, int]], None] | None = None,
+) -> AsyncGenerator[str, None]:
+    try:
+        async with budgeted(config) as billed:
+
+            def record_usage(counts: dict[str, int]) -> None:
+                billed.update(counts)
+                if on_usage:
+                    on_usage(counts)
+
+            async with aclosing(
+                _stream_text(
+                    config,
+                    messages,
+                    client,
+                    system=system,
+                    json_schema=json_schema,
+                    on_usage=record_usage if config.provider == "openai" else on_usage,
+                )
+            ) as stream:
+                async for chunk in stream:
+                    yield chunk
+    except KnownUnsent:
+        raise ProviderError(
+            "The provider connection is busy. Please try again."
+        ) from None
+
+
+async def _stream_text(
+    config: ProviderConfig,
+    messages: list[ChatMessage],
+    client: httpx.AsyncClient,
+    *,
+    system: str,
+    json_schema: dict[str, object] | None,
+    on_usage: Callable[[dict[str, int]], None] | None,
 ) -> AsyncGenerator[str, None]:
     """Yield text deltas; require a provider completion marker before success."""
     provider, base, key = config.provider, config.url, config.key
@@ -345,6 +382,8 @@ async def stream_text(
                     yield text
                 if complete:
                     break
+    except httpx.PoolTimeout as exc:
+        raise KnownUnsent from exc
     except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise ProviderError(
             "The provider connection failed. Please try again."

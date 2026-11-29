@@ -2,8 +2,16 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    SecretStr,
+    StrictBool,
+    field_validator,
+    model_validator,
+)
 
+from app.modules.assistant.services.capability_access import Capability
 from app.modules.reports.assistant_schemas import ReportContext
 from app.shared.workflow_schemas import Input
 
@@ -28,6 +36,11 @@ class AssistantSettingsBase(Input):
 
 
 class AssistantSettingsUpdate(AssistantSettingsBase):
+    daily_request_limit: int | None = Field(default=None, ge=1, le=10000, strict=True)
+    monthly_budget_cents: int | None = Field(
+        default=None, ge=0, le=100_000_000, strict=True
+    )
+    capabilities: dict[Capability, StrictBool] = Field(default_factory=dict)
     api_key: SecretStr | None = Field(default=None, min_length=1, max_length=2048)
     clear_api_key: bool = False
     edit_provider: Provider | None = None
@@ -68,6 +81,13 @@ class ProviderSettingsRead(Input):
 
 
 class AssistantSettingsRead(AssistantSettingsBase):
+    daily_request_limit: int | None = None
+    monthly_budget_cents: int | None = None
+    monthly_committed_micros: int = 0
+    monthly_resets_at: datetime
+    daily_requests_used: int
+    daily_resets_at: datetime
+    capabilities: dict[Capability, bool]
     configured: bool
     api_key_configured: bool = False
     api_key_saved: bool = False
@@ -90,6 +110,7 @@ class ChatMessage(Input):
 class ChatRequest(Input):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
     session_id: UUID | None = None
+    request_id: UUID | None = None
 
     @model_validator(mode="after")
     def validate_conversation(self):

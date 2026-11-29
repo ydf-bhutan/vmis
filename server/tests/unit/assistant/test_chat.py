@@ -1,6 +1,7 @@
 import asyncio
 import json
 import uuid
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -20,6 +21,9 @@ from app.modules.assistant.services import streaming
 
 @pytest.fixture(autouse=True)
 def admission_mock(monkeypatch):
+    monkeypatch.setattr(streaming, "get_session_factory", lambda: lambda: FakeSession())
+    monkeypatch.setattr(streaming, "accept_operation", AsyncMock(return_value=None))
+    monkeypatch.setattr(streaming, "budget_scope", lambda *_: nullcontext())
     monkeypatch.setattr(
         streaming.admission, "acquire", AsyncMock(return_value=(object(), None))
     )

@@ -110,7 +110,12 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "X-Turnstile-Token"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Idempotency-Key",
+        "X-Turnstile-Token",
+    ],
     max_age=3600,
 )
 
@@ -160,17 +165,15 @@ app.include_router(admin_locations_router)
 
 @app.exception_handler(RequestValidationError)
 async def credential_validation_error(request: Request, exc: RequestValidationError):
-    if (
-        request.url.path.startswith(
-            (
-                "/api/v1/auth",
-                "/api/v1/assistant",
-                "/api/v1/admin/assistant-settings",
-                "/api/v1/admin/notifications",
-                "/api/v1/announcements",
-                "/api/v1/resources",
-                "/api/v1/testimonials",
-            )
+    if request.url.path.startswith(
+        (
+            "/api/v1/auth",
+            "/api/v1/assistant",
+            "/api/v1/admin/assistant-settings",
+            "/api/v1/admin/notifications",
+            "/api/v1/announcements",
+            "/api/v1/resources",
+            "/api/v1/testimonials",
         )
     ):
         # FastAPI's default includes rejected input, which may contain passwords.

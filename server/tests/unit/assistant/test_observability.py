@@ -1,5 +1,6 @@
 import json
 import uuid
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -114,6 +115,9 @@ async def test_shortlist_followup_preserves_draft_and_exports_only_safe_spans(
         shortlist_agent, "active_provider", AsyncMock(return_value=(provider, None))
     )
     monkeypatch.setattr(
+        shortlist_agent.admission, "provider_slot", lambda *_: nullcontext()
+    )
+    monkeypatch.setattr(
         shortlist_agent.selection,
         "criteria_labels",
         AsyncMock(
@@ -154,7 +158,7 @@ async def test_shortlist_followup_preserves_draft_and_exports_only_safe_spans(
                     actor,
                     "volunteer",
                     config,
-                    SimpleNamespace(observability=tracer, http=client),
+                    SimpleNamespace(observability=tracer, http=client, redis=None),
                 ),
                 uuid.uuid4(),
                 IntentRequest(
@@ -289,6 +293,7 @@ async def test_guide_retrieval_is_nested_under_actual_agent_tool(monkeypatch):
     monkeypatch.setattr(
         tools, "get_user_permission_codes", AsyncMock(return_value=set())
     )
+    monkeypatch.setattr(tools, "require_capability", AsyncMock())
     monkeypatch.setattr(
         tools.embeddings, "embed", AsyncMock(return_value=[[1.0] * 768])
     )
@@ -396,6 +401,11 @@ async def test_chat_stream_creates_session_trace_and_preserves_stream(monkeypatc
     monkeypatch.setattr(streaming.admission, "release", AsyncMock())
     monkeypatch.setattr(runner, "build_model", model.VimoChatModel)
     monkeypatch.setattr(runner, "create_capability_tools", lambda *_args: [])
+    monkeypatch.setattr(
+        streaming, "get_session_factory", lambda: lambda: nullcontext(AsyncMock())
+    )
+    monkeypatch.setattr(streaming, "accept_operation", AsyncMock(return_value=None))
+    monkeypatch.setattr(streaming, "budget_scope", lambda *_: nullcontext())
 
     async def fake_provider(*_args):
         yield ThinkingDelta("Checking the guide.")

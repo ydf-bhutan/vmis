@@ -1,5 +1,6 @@
 import json
 import uuid
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -25,6 +26,11 @@ PROVIDER = ProviderConfig("compatible", "test-model", "https://model.example/v1"
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+def stub_provider_admission(monkeypatch):
+    monkeypatch.setattr(agent.admission, "provider_slot", lambda *_: nullcontext())
+
+
 def catalog(*skills):
     db = AsyncMock()
     db.execute.return_value = Mock(all=Mock(return_value=skills))
@@ -37,7 +43,7 @@ def context(db, client):
         SimpleNamespace(user_id=uuid.uuid4(), permissions=PERMISSIONS),
         "volunteer",
         None,
-        SimpleNamespace(http=client),
+        SimpleNamespace(http=client, redis=None),
     )
 
 

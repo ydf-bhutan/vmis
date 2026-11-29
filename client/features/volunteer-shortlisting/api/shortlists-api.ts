@@ -70,7 +70,12 @@ export async function interpretShortlistRequest(
     }>
   >(scoped(`${path(id)}/interpret`, kind), {
     method: "POST",
-    body: JSON.stringify({ request: input, ...answers, ...context }),
+    body: JSON.stringify({
+      request: input,
+      request_id: context?.history?.turn_id ?? crypto.randomUUID(),
+      ...answers,
+      ...context,
+    }),
     signal,
     cache: "no-store",
   })

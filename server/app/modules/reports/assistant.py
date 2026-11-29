@@ -16,6 +16,10 @@ from fastapi import HTTPException
 from sqlalchemy import String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.assistant.services.capability_access import (
+    Capability,
+    capability_available,
+)
 from app.modules.coordinators.services.scope import area_scope
 from app.modules.events.models.event import Event, EventReport
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
@@ -106,10 +110,19 @@ async def get_report_access(db: AsyncSession, user: User) -> ReportAccess | None
         return None
 
 
+async def get_vimo_report_access(db: AsyncSession, user: User) -> ReportAccess | None:
+    access = await get_report_access(db, user)
+    if access and await capability_available(
+        db, Capability.REPORTING, access.actor.permissions
+    ):
+        return access
+    return None
+
+
 async def report_access_is_current(
     db: AsyncSession, user: User, digest: str, event_ids: set[UUID]
 ) -> bool:
-    access = await get_report_access(db, user)
+    access = await get_vimo_report_access(db, user)
     if access is None or await access.digest(db) != digest:
         return False
     visible = await repo.visible_activity_ids(db, access.scope, event_ids)

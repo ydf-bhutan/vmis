@@ -43,7 +43,7 @@ async def read_settings(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    return await settings_service.read_settings(db, settings)
+    return await settings_service.read_settings(db, settings, actor)
 
 
 @router.put(

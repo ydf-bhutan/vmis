@@ -6,6 +6,7 @@ from typing import Any, cast
 import httpx
 from fastapi.security import HTTPAuthorizationCredentials
 from langchain.agents import create_agent
+from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langsmith import tracing_context
@@ -25,8 +26,26 @@ from app.modules.assistant.providers import ProviderConfig, ThinkingDelta
 from app.modules.assistant.schemas import ChatMessage
 from app.modules.assistant.services import observability
 from app.modules.assistant.services.evidence import Evidence
+from app.modules.assistant.services.spending import budgeted
 from app.modules.reports.annual_work_plan import business_today
 from app.modules.reports.assistant_schemas import ReportContext
+
+
+class SpendingMiddleware(AgentMiddleware):
+    def __init__(self, config: ProviderConfig):
+        self.config = config
+
+    async def awrap_model_call(self, request, handler):
+        async with budgeted(self.config) as usage:
+            response = await handler(request)
+            if len(response.result) == 1:
+                message = response.result[0]
+                if isinstance(message, AIMessage) and message.usage_metadata:
+                    usage.update(
+                        input=message.usage_metadata["input_tokens"],
+                        output=message.usage_metadata["output_tokens"],
+                    )
+            return response
 
 
 async def stream_agent(
@@ -115,6 +134,9 @@ async def stream_agent(
                 if credentials and settings
                 else [],
                 system_prompt=prompt if credentials else None,
+                middleware=[SpendingMiddleware(config)]
+                if credentials and settings
+                else [],
             )
             callback = (
                 None

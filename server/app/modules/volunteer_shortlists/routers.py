@@ -9,6 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.modules.assistant.services import observability
+from app.modules.assistant.services.capability_access import (
+    Capability,
+    require_capability,
+)
 from app.modules.assistant.services.conversations import append_shortlist_turn
 from app.modules.assistant.services.provider_access import (
     consume_request,
@@ -146,9 +150,12 @@ async def interpret_request(
 ):
     private(response)
     await service.retrieve(db, actor, identifier, kind=kind)
+    await require_capability(db, Capability.SHORTLISTING, actor.permissions)
     await consume_request(db, settings, actor.user_id)
     result = await run_turn(
-        Context(db, actor, kind, settings, request.app.state.assistant_runtime),
+        Context(
+            db, actor, kind, settings, request.app.state.assistant_runtime, identifier
+        ),
         identifier,
         data,
     )
@@ -169,6 +176,8 @@ async def preview_selection(
     db: AsyncSession = Depends(get_db),
 ):
     private(response)
+    if data.history is not None:
+        await require_capability(db, Capability.SHORTLISTING, actor.permissions)
     tracer = request.app.state.assistant_runtime.observability
     with tracer.turn(
         actor.user_id,
@@ -210,6 +219,8 @@ async def apply_selection(
     db: AsyncSession = Depends(get_db),
 ):
     private(response)
+    if data.history is not None:
+        await require_capability(db, Capability.SHORTLISTING, actor.permissions)
     tracer = request.app.state.assistant_runtime.observability
     with tracer.turn(
         actor.user_id,

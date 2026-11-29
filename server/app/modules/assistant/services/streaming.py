@@ -16,7 +16,11 @@ from fastapi.security import HTTPAuthorizationCredentials
 
 from app.core.config import Settings
 from app.db.session import get_session_factory
-from app.modules.assistant.agent.capabilities import is_shortlisting_request
+from app.modules.assistant.agent import runner
+from app.modules.assistant.agent.capabilities import (
+    SHORTLIST_FORBIDDEN,
+    is_shortlisting_request,
+)
 from app.modules.assistant.agent.events import VolunteerShortlistingEvent
 from app.modules.assistant.agent.runner import stream_agent as stream_text
 from app.modules.assistant.guidance.catalog import GUIDES, ROUTES
@@ -37,9 +41,18 @@ from app.modules.assistant.services import (
     memory,
     observability,
 )
+from app.modules.assistant.services.capability_access import (
+    Capability,
+    capability_available,
+)
 from app.modules.assistant.services.evidence import Evidence
+from app.modules.assistant.services.spending import budget_scope
+from app.modules.assistant.services.usage import accept_operation, finish_operation
 from app.modules.permissions.services.authorization import get_current_user
-from app.modules.reports.assistant import get_report_access, report_access_is_current
+from app.modules.reports.assistant import (
+    get_report_access,
+    report_access_is_current,
+)
 
 # Use the application's Uvicorn logger so aggregate outcomes are emitted with
 # the existing server log configuration, without chat content or credentials.
@@ -100,18 +113,22 @@ async def stream_events(
     outcome = "interrupted"
     started_at = perf_counter()
     first_chunk_ms: int | None = None
+    first_answer_ms: int | None = None
     last_auth_check = time.monotonic()
     persistent = data if isinstance(data, PersistentChatRequest) else None
     conversation = None
     evidence = Evidence()
+    has_reporting_scope = False
     compacted = None
+    compaction_failed = False
+    operation_key = None
     saved_answer: list[str] = []
     queue: asyncio.Queue[str | VolunteerShortlistingEvent | Exception | None] = (
         asyncio.Queue(maxsize=1)
     )
 
     async def produce() -> None:
-        nonlocal compacted
+        nonlocal compacted, compaction_failed
         tracer = getattr(runtime, "observability", None)
         prompt = (
             data.content
@@ -130,10 +147,10 @@ async def stream_events(
                 config.provider,
                 config.model,
             )
-            if tracer and not evidence.reporting_enabled and report_context is None
+            if tracer and not has_reporting_scope and report_context is None
             else nullcontext(None)
         )
-        with context as trace:
+        with context as trace, budget_scope(settings, get_session_factory()):
             span = trace[0] if trace else None
             answer = []
             thinking = []
@@ -151,9 +168,11 @@ async def stream_events(
                 elif persistent and conversation is not None:
                     async with get_session_factory()() as db:
                         batch = await memory.load_compaction_batch(db, conversation)
-                    compacted = await memory.compact(
-                        config, runtime.http, conversation.summary, batch
-                    )
+                    if batch:
+                        compacted = await memory.compact(
+                            config, runtime.http, conversation.summary, batch
+                        )
+                        compaction_failed = compacted is None
                     through = (
                         compacted.through
                         if compacted
@@ -199,6 +218,7 @@ async def stream_events(
                         if (
                             (report_context and not direct_shortlisting)
                             or evidence.reporting_attempted
+                            or evidence.report_scope
                         ) and isinstance(chunk, str):
                             if not isinstance(chunk, ThinkingDelta):
                                 report_chars += len(chunk)
@@ -258,18 +278,45 @@ async def stream_events(
         asyncio.Task[str | VolunteerShortlistingEvent | Exception | None] | None
     ) = None
     try:
-        if persistent:
-            async with get_session_factory()() as db:
-                if not is_shortlisting_request(persistent.content):
+        prompt = persistent.content if persistent else data.messages[-1].content
+        if is_shortlisting_request(prompt) and not await runner.can_shortlist(
+            credentials, settings
+        ):
+            raise HTTPException(403, SHORTLIST_FORBIDDEN)
+        async with get_session_factory()() as db:
+            if persistent:
+                if not is_shortlisting_request(prompt):
                     actor = await get_current_user(credentials, db, settings)
-                    evidence.reporting_enabled = (
-                        await get_report_access(db, actor) is not None
-                    )
+                    report_access = await get_report_access(db, actor)
+                    has_reporting_scope = report_access is not None
+                    if report_access:
+                        evidence.reporting_enabled = await capability_available(
+                            db, Capability.REPORTING, report_access.actor.permissions
+                        )
                     if persistent.report_context and not evidence.reporting_enabled:
                         raise HTTPException(
-                            403, "This account does not have reporting access."
+                            403, "Vimo reporting is unavailable for this account."
                         )
+                key = await accept_operation(
+                    db,
+                    settings,
+                    user_id,
+                    "chat",
+                    persistent.turn_id,
+                    persistent.model_dump(mode="json", exclude={"turn_id", "create"}),
+                )
                 conversation = await conversations.begin_turn(db, user_id, persistent)
+            else:
+                key = await accept_operation(
+                    db,
+                    settings,
+                    user_id,
+                    "chat",
+                    data.request_id,
+                    data.model_dump(mode="json", exclude={"request_id"}),
+                )
+                await db.commit()
+            operation_key = key
         yield _event("start", {})
         async with asyncio.timeout(180):
             producer = asyncio.create_task(produce())
@@ -338,6 +385,8 @@ async def stream_events(
                     first_chunk_ms = round((perf_counter() - started_at) * 1000)
                 output_size += len(chunk)
                 if not isinstance(chunk, ThinkingDelta):
+                    if first_answer_ms is None:
+                        first_answer_ms = round((perf_counter() - started_at) * 1000)
                     answer_size += len(chunk)
                     if persistent:
                         saved_answer.append(chunk)
@@ -379,6 +428,7 @@ async def stream_events(
                     if shortlisting
                     else evidence.snapshot(),
                     compaction=compacted,
+                    compaction_failed=compaction_failed,
                 ):
                     raise HTTPException(
                         409, "The conversation changed. Reopen it to continue."
@@ -387,9 +437,12 @@ async def stream_events(
         yield _event("done", {})
     except HTTPException as exc:
         outcome = "conversation_error"
+        detail = exc.detail
         yield _event(
             "error",
-            {
+            detail
+            if isinstance(detail, dict)
+            else {
                 "message": exc.detail
                 if isinstance(exc.detail, str)
                 else "Could not open this conversation."
@@ -424,16 +477,23 @@ async def stream_events(
                 try:
                     async with asyncio.timeout(5), get_session_factory()() as db:
                         await conversations.finish_turn(
-                            db, user_id, persistent, compaction=compacted
+                            db,
+                            user_id,
+                            persistent,
+                            compaction=compacted,
+                            compaction_failed=compaction_failed,
                         )
                 except Exception:  # noqa: BLE001 - The database lease can expire after a crash or outage.
                     logger.warning("vimo_conversation_release_failed")
+            if operation_key:
+                await finish_operation(operation_key, get_session_factory())
             await admission.release(runtime.redis, lease)
             logger.info(
-                "vimo_stream_finished provider=%s outcome=%s duration_ms=%d first_chunk_ms=%s output_chars=%d",
+                "vimo_stream_finished provider=%s outcome=%s duration_ms=%d first_chunk_ms=%s output_chars=%d first_answer_ms=%s",
                 config.provider,
                 outcome,
                 round((perf_counter() - started_at) * 1000),
                 first_chunk_ms,
                 output_size,
+                first_answer_ms,
             )

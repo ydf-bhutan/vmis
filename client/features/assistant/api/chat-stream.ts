@@ -3,7 +3,7 @@ import {
   clearAccessToken,
   getAccessToken,
 } from "@/features/auth/lib/access-token"
-import { getApiBaseUrl } from "@/lib/api/http"
+import { ApiError, getApiBaseUrl } from "@/lib/api/http"
 
 export type ChatTurn = { role: "user" | "assistant"; content: string }
 export type ReportContext = {
@@ -34,6 +34,7 @@ export async function streamChat(
   sessionId?: string,
   onStart?: () => void
 ): Promise<void> {
+  const requestId = Array.isArray(input) ? crypto.randomUUID() : undefined
   async function send(token: string) {
     return fetch(`${getApiBaseUrl()}/api/v1/assistant/chat/stream`, {
       method: "POST",
@@ -44,7 +45,7 @@ export async function streamChat(
       },
       body: JSON.stringify(
         Array.isArray(input)
-          ? { messages: input, session_id: sessionId }
+          ? { messages: input, session_id: sessionId, request_id: requestId }
           : input
       ),
       credentials: "omit",
@@ -110,6 +111,7 @@ export async function streamChat(
           text?: unknown
           message?: unknown
           name?: unknown
+          code?: unknown
         }
         try {
           payload = JSON.parse(data) as typeof payload
@@ -123,6 +125,14 @@ export async function streamChat(
           onThinking?.(payload.text)
         if (kind === "capability" && payload.name === "volunteer_shortlisting")
           onCapability?.(payload.name)
+        if (
+          kind === "error" &&
+          (payload.code === "vimo_daily_quota" ||
+            payload.code === "vimo_monthly_budget") &&
+          typeof payload.message === "string"
+        ) {
+          throw new ApiError(payload.message, 429, payload.code)
+        }
         if (kind === "error")
           throw new Error(
             typeof payload.message === "string"

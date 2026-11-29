@@ -373,7 +373,7 @@ function PeriodEditor({
       (
         await authenticatedApiRequest<ApiResponse<{ overview: string }>>(
           `${endpoint}/draft-overview?${params}`,
-          { method: "POST" }
+          { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } }
         )
       ).data.overview,
     onSuccess: setSuggestion,

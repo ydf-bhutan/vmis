@@ -52,6 +52,11 @@ GROUPS = {
         "geography.manage": "Manage countries and locations|locations.*",
         "system.configure": "Manage programme and assistant settings|onboarding.settings.* portfolio_records.settings.* assistant.settings.*",
     },
+    "Vimo": {
+        "assistant.guidance.use": "Use Vimo platform guidance|assistant.guidance.use",
+        "assistant.shortlisting.use": "Use Vimo volunteer shortlisting|assistant.shortlisting.use",
+        "assistant.reporting.use": "Use Vimo reporting|assistant.reporting.use",
+    },
     "Communication": {
         "announcements.view": "View managed announcements|announcements.read",
         "announcements.manage": "Create and publish announcements|announcements.*",

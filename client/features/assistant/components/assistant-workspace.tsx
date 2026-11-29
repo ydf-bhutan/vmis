@@ -151,7 +151,10 @@ export function AssistantWorkspace({
   const olderAnchor = useRef<{ height: number; top: number } | null>(null)
   const lastContent = assistant.messages.at(-1)?.content
   const lastMessage = assistant.messages.at(-1)
-  const replayStep = lastMessage?.shortlist
+  const replayStep =
+    lastMessage?.capability === "volunteer_shortlisting"
+      ? lastMessage.shortlist
+      : undefined
   const replaySteps = replayStep
     ? assistant.messages.flatMap((message) =>
         message.shortlist?.id === replayStep.id ? [message.shortlist] : []

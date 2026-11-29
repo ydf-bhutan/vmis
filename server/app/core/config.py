@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 from cryptography.fernet import Fernet
 from pydantic import (
     AliasChoices,
+    BaseModel,
+    ConfigDict,
     EmailStr,
     Field,
     SecretStr,
@@ -14,6 +16,16 @@ from pydantic import (
     model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class VimoModelPrice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_input_tokens: int = Field(ge=1, le=10_000_000, strict=True)
+    max_output_tokens: int = Field(ge=2048, le=10_000_000, strict=True)
+    # USD micros per million tokens, rounded up to a whole micro per call.
+    input_micros_per_million: int = Field(gt=0, le=1_000_000_000, strict=True)
+    output_micros_per_million: int = Field(gt=0, le=1_000_000_000, strict=True)
 
 
 def is_production_origin(value: str) -> bool:
@@ -119,6 +131,7 @@ class Settings(BaseSettings):
     langfuse_secret_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_base_url: str = "https://cloud.langfuse.com"
     vimo_chat_requests_per_minute: int = Field(default=20, ge=1, le=500)
+    vimo_openai_model_prices: dict[str, VimoModelPrice] = Field(default_factory=dict)
     vimo_max_active_streams: int = Field(default=50, ge=1, le=10000)
     vimo_redis_max_connections: int = Field(default=50, ge=1, le=10000)
     vimo_stream_namespace: str = Field(default="vmis", pattern=r"^[a-zA-Z0-9_-]{1,40}$")

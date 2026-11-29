@@ -21,6 +21,7 @@ from app.modules.assistant.guidance import search
 from app.modules.assistant.models import (
     AssistantConversation,
     AssistantConversationTurn,
+    AssistantSettings,
 )
 from app.modules.assistant.providers import ProviderConfig, ProviderError, ThinkingDelta
 from app.modules.assistant.schemas import PersistentChatRequest
@@ -51,6 +52,15 @@ async def test_reporting_chat_uses_live_sources_and_rechecks_history(
         db.add(owner)
         await db.flush()
         db.add(UserRole(user_id=owner.id, role_id=role_id))
+        db.add(
+            AssistantSettings(
+                id=1,
+                provider="ollama",
+                model="fixture",
+                enabled=True,
+                disabled_capabilities=["reporting"],
+            )
+        )
         await db.commit()
 
     async def request_db():
@@ -122,20 +132,29 @@ async def test_reporting_chat_uses_live_sources_and_rechecks_history(
                 provider_patch.setattr(
                     app.state.assistant_runtime, "http", provider_http
                 )
-                response = await api_client.post(
-                    "/api/v1/assistant/chat/stream",
-                    headers=headers,
-                    json={
-                        "conversation_id": str(conversation_id),
-                        "turn_id": str(uuid.uuid4()),
-                        "create": True,
-                        "content": "How many events are in this period?",
-                        "report_context": {
-                            "dataset": "activity",
-                            "date_from": "2090-01-01",
-                            "date_to": "2090-01-31",
-                        },
+                payload = {
+                    "conversation_id": str(conversation_id),
+                    "turn_id": str(uuid.uuid4()),
+                    "create": True,
+                    "content": "How many events are in this period?",
+                    "report_context": {
+                        "dataset": "activity",
+                        "date_from": "2090-01-01",
+                        "date_to": "2090-01-31",
                     },
+                }
+                paused = await api_client.post(
+                    "/api/v1/assistant/chat/stream", headers=headers, json=payload
+                )
+                assert "Vimo reporting is unavailable" in paused.text
+                assert not calls
+                async with factory() as db:
+                    settings_row = await db.get(AssistantSettings, 1)
+                    assert settings_row is not None
+                    settings_row.disabled_capabilities = []
+                    await db.commit()
+                response = await api_client.post(
+                    "/api/v1/assistant/chat/stream", headers=headers, json=payload
                 )
         assert "event: done" in response.text, response.text
         assert (
@@ -159,6 +178,7 @@ async def test_reporting_chat_uses_live_sources_and_rechecks_history(
         assert len(calls) == 2
     finally:
         async with factory() as db:
+            await db.execute(delete(AssistantSettings).where(AssistantSettings.id == 1))
             await db.execute(delete(User).where(User.id == owner.id))
             await db.commit()
 
@@ -171,6 +191,15 @@ async def test_shortlisting_capability_is_saved_and_rechecked(
     factory = async_sessionmaker(integration_engine, expire_on_commit=False)
     async with factory() as db:
         db.add(owner)
+        db.add(
+            AssistantSettings(
+                id=1,
+                provider="ollama",
+                model="fixture",
+                enabled=True,
+                daily_request_limit=1,
+            )
+        )
         await db.commit()
 
     async def request_db():
@@ -195,7 +224,9 @@ async def test_shortlisting_capability_is_saved_and_rechecked(
     )
     monkeypatch.setattr(streaming.admission, "release", AsyncMock())
     monkeypatch.setattr(runner, "can_shortlist", AsyncMock(return_value=True))
-    permission_codes = AsyncMock(return_value={"volunteers.read_scoped"})
+    permission_codes = AsyncMock(
+        return_value={"volunteers.read_scoped", "assistant.shortlisting.use"}
+    )
     monkeypatch.setattr(conversations, "get_user_permission_codes", permission_codes)
 
     conversation_id = uuid.uuid4()
@@ -217,28 +248,54 @@ async def test_shortlisting_capability_is_saved_and_rechecked(
             'event: capability\ndata: {"name": "volunteer_shortlisting"}' in result.text
         )
         assert "event: done" in result.text
+        exhausted = await api_client.post(
+            "/api/v1/assistant/chat/stream",
+            headers=headers,
+            json={
+                "conversation_id": str(conversation_id),
+                "turn_id": str(uuid.uuid4()),
+                "create": False,
+                "content": "Follow up",
+            },
+        )
+        assert '"code": "vimo_daily_quota"' in exhausted.text
+        assert '"resets_at"' in exhausted.text
+        assert "event: start" not in exhausted.text
         url = f"/api/v1/assistant/conversations/{conversation_id}/turns"
         saved = await api_client.get(url, headers=headers)
         assert (
             saved.json()["data"]["items"][0]["capability"] == "volunteer_shortlisting"
         )
-        permission_codes.return_value = set()
+        permission_codes.return_value = {"volunteers.read_scoped"}
         restricted = await api_client.get(url, headers=headers)
         assert restricted.json()["data"]["items"][0]["capability"] is None
+        assert restricted.json()["data"]["items"][0]["answer"]
+        permission_codes.return_value.add("assistant.shortlisting.use")
+        async with factory() as db:
+            row = await db.get(AssistantSettings, 1)
+            assert row is not None
+            row.disabled_capabilities = ["shortlisting"]
+            await db.commit()
+        paused = await api_client.get(url, headers=headers)
+        assert paused.json()["data"]["items"][0]["capability"] is None
     finally:
         async with factory() as db:
+            await db.execute(delete(AssistantSettings).where(AssistantSettings.id == 1))
             await db.execute(delete(User).where(User.id == owner.id))
             await db.commit()
 
 
 @pytest.mark.asyncio
 async def test_saved_stream_reopens_compacts_and_revokes_evidence(
-    api_client, integration_engine, accounts, monkeypatch
+    api_client, integration_engine, accounts, monkeypatch, caplog
 ):
     owner, outsider = accounts
     factory = async_sessionmaker(integration_engine, expire_on_commit=False)
     async with factory() as db:
         db.add_all(accounts)
+        db.add(
+            AssistantSettings(id=1, provider="ollama", model="fixture", enabled=True)
+        )
         await db.commit()
 
     async def request_db():
@@ -258,17 +315,17 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
     guide = next(guide for guide in search.GUIDES if guide.permissions)
 
     async def permissions(*_):
-        return set(guide.permissions) if granted else set()
+        return {*guide.permissions, "assistant.guidance.use"} if granted else set()
 
     monkeypatch.setattr(conversations, "get_user_permission_codes", permissions)
-    summary_model = SimpleNamespace(
-        ainvoke=AsyncMock(
-            side_effect=[
-                ProviderError("summary unavailable"),
-                AIMessage(content="The activity is called Cedar."),
-            ]
-        )
-    )
+
+    async def summarize(*_):
+        if summary_model.ainvoke.await_count == 1:
+            await asyncio.sleep(0.15)
+            raise ProviderError("summary unavailable")
+        return AIMessage(content="The activity is called Cedar.")
+
+    summary_model = SimpleNamespace(ainvoke=AsyncMock(side_effect=summarize))
     monkeypatch.setattr(memory, "build_model", lambda *_: summary_model)
     captured = []
 
@@ -308,6 +365,7 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
     conversation_id, turn_id = uuid.uuid4(), uuid.uuid4()
     transcript = f"{base}/{conversation_id}/turns"
     try:
+        caplog.set_level("INFO", logger="uvicorn.error")
         first = await send(
             "The activity is called Cedar.",
             conversation_id=conversation_id,
@@ -318,7 +376,7 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
         duplicate = await send(
             "Duplicate", conversation_id=conversation_id, turn_id=turn_id
         )
-        assert "already received" in duplicate.text
+        assert "vimo_request_conflict" in duplicate.text
         assert len(captured) == 1
         assert (await api_client.get(base, headers=headers(outsider))).json()["data"][
             "items"
@@ -367,6 +425,32 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
             )
         assert "Restricted guide content" not in captured[3]
         assert "Partial reply" not in captured[-1]
+        assert summary_model.ainvoke.await_count == 1
+        completions = [
+            record.args
+            for record in caplog.records
+            if record.msg.startswith("vimo_stream_finished provider=")
+        ]
+        no_compaction_ms, failed_compaction_ms, cooldown_ms = [
+            completions[index][5] for index in (0, -2, -1)
+        ]
+        print(
+            f"Synthetic first answer in ms: normal={no_compaction_ms}, "
+            f"failed compaction={failed_compaction_ms}, cooldown={cooldown_ms}"
+        )
+        assert failed_compaction_ms >= 150
+        async with factory() as db:
+            conversation = await db.get(AssistantConversation, conversation_id)
+            assert conversation.summary is None
+            assert conversation.summarized_through == 0
+            assert conversation.compaction_retry_after > datetime.now(UTC)
+            conversation.compaction_retry_after = datetime.now(UTC) - timedelta(
+                seconds=1
+            )
+            await db.commit()
+        assert (
+            "event: done" in (await send("Nine", conversation_id=conversation_id)).text
+        )
         assert (
             captured[-1][0]
             == "Conversation summary (background only):\nThe activity is called Cedar."
@@ -376,14 +460,15 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
         async with factory() as db:
             conversation = await db.get(AssistantConversation, conversation_id)
             assert conversation.summary == "The activity is called Cedar."
-            assert conversation.summarized_through == 4
+            assert conversation.summarized_through == 5
+            assert conversation.compaction_retry_after is None
 
         latest = await api_client.get(
-            transcript, headers=headers(owner), params={"limit": 6}
+            transcript, headers=headers(owner), params={"limit": 7}
         )
         assert latest.headers["cache-control"] == "no-store"
         page = latest.json()["data"]
-        assert len(page["items"]) == 6
+        assert len(page["items"]) == 7
         assert page["items"][0]["status"] == "interrupted"
         assert page["items"][0]["answer"] is None
         assert "Do not persist thinking" not in latest.text
@@ -429,6 +514,7 @@ async def test_saved_stream_reopens_compacts_and_revokes_evidence(
             )
     finally:
         async with factory() as db:
+            await db.execute(delete(AssistantSettings).where(AssistantSettings.id == 1))
             await db.execute(delete(User).where(User.id.in_([owner.id, outsider.id])))
             await db.commit()
 

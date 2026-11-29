@@ -1,5 +1,6 @@
 import json
 import uuid
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -8,7 +9,10 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.core.config import get_settings
+from app.modules.assistant.models import AssistantSettings
 from app.modules.assistant.services.conversations import ReplayAccess
+from app.modules.auth.services.security import create_access_token
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment,
     OrganizationCoordinatorAssignment,
@@ -33,6 +37,8 @@ from app.modules.reports.assistant_schemas import ReportContext, ReportQuestion
 from app.modules.reports.scope import report_scope
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserStatus
+from app.modules.volunteer_shortlists import services as shortlist_service
+from app.modules.volunteer_shortlists.schemas import ShortlistCreate
 
 
 def actor_for(user, role):
@@ -55,6 +61,7 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
             email=f"{label}_{token}@example.com",
             password_hash="fixture",
             status=UserStatus.ACTIVE,
+            email_verified_at=before,
             volunteer_enrolled_at=enrolled,
         )
 
@@ -202,7 +209,19 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     )
     await db_session.flush()
 
-    actor = actor_for(school_coordinator, "CLUSTER_COORDINATOR")
+    actor = WorkflowActor(
+        school_coordinator.id,
+        frozenset(
+            {
+                "reports.read",
+                "assistant.reporting.use",
+                "volunteers.read_all",
+                "assistant.shortlisting.use",
+            }
+        ),
+        frozenset({"CLUSTER_COORDINATOR"}),
+        True,
+    )
     reporting = ReportAccess(actor, report_scope(actor))
     school_name = school.name
     reviewer = actor_for(district_coordinator, "DZONGKHAG_COORDINATOR")
@@ -239,9 +258,52 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
         yield '{"overview":"One reported activity recorded one verified attendance."}'
 
     monkeypatch.setattr(vimo, "stream_text", fake_provider)
-    draft = await api_client.post(f"{root}/yvia-period/draft-overview", params=period)
+    monkeypatch.setattr(vimo.admission, "provider_slot", lambda *_: nullcontext())
+    db_session.add(
+        AssistantSettings(
+            id=1,
+            provider="ollama",
+            model="fixture",
+            enabled=True,
+            daily_request_limit=1,
+        )
+    )
+    await db_session.flush()
+    token = create_access_token(school_coordinator.id, get_settings(), auth_version=0)
+    draft = await api_client.post(
+        f"{root}/yvia-period/draft-overview",
+        params=period,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Idempotency-Key": str(uuid.uuid4()),
+        },
+    )
     assert draft.status_code == 200, draft.text
     assert draft.json()["data"]["overview"].startswith("One reported activity")
+    rejected = await api_client.post(
+        f"{root}/yvia-period/draft-overview",
+        params=period,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Idempotency-Key": str(uuid.uuid4()),
+        },
+    )
+    assert rejected.status_code == 429
+    assert rejected.json()["detail"]["code"] == "vimo_daily_quota"
+    await db_session.rollback()
+    shortlist = await shortlist_service.create(
+        db_session, actor, ShortlistCreate(name="Shared quota test")
+    )
+    rejected = await api_client.post(
+        f"/api/v1/volunteer-shortlists/{shortlist.id}/interpret",
+        json={
+            "request": "Find volunteers with first aid",
+            "request_id": str(uuid.uuid4()),
+        },
+    )
+    assert rejected.status_code == 429, rejected.text
+    assert rejected.json()["detail"]["code"] == "vimo_daily_quota"
+    await db_session.rollback()
     source = await api_client.post(
         f"{root}/upshift-month/session-evidence",
         params=month,

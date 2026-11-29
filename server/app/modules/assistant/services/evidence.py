@@ -5,6 +5,8 @@ from uuid import UUID
 
 from app.modules.reports.assistant_schemas import ReportContext
 
+REPORT_EVIDENCE_KEYS = frozenset({"report_scope", "report_context", "report_events"})
+
 
 @dataclass
 class Evidence:

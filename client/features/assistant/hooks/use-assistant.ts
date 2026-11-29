@@ -226,6 +226,14 @@ export function useAssistant(
               ? error.message
               : "Could not get a response. Please try again."
         )
+        if (
+          !stopped &&
+          error instanceof ApiError &&
+          error.code === "vimo_daily_quota"
+        ) {
+          setFailed({ content, id, reportContext })
+          return
+        }
         try {
           // A lost connection can occur after PostgreSQL commits the answer.
           const page = await readTurns(

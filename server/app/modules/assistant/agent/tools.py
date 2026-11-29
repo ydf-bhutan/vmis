@@ -22,13 +22,17 @@ from app.modules.assistant.agent.capabilities import (
 from app.modules.assistant.guidance import embeddings, search
 from app.modules.assistant.providers import ProviderConfig
 from app.modules.assistant.services import observability
+from app.modules.assistant.services.capability_access import (
+    Capability,
+    require_capability,
+)
 from app.modules.assistant.services.evidence import Evidence
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
 from app.modules.reports.annual_work_plan import business_today
 from app.modules.reports.assistant import (
     CatalogMatchError,
-    get_report_access,
+    get_vimo_report_access,
     read_reporting_evidence,
     report_access_is_current,
 )
@@ -82,6 +86,7 @@ def create_capability_tools(
             async with get_session_factory()() as db:
                 actor = await get_current_user(credentials, db, settings)
                 permissions = await get_user_permission_codes(db, actor.id)
+                await require_capability(db, Capability.GUIDANCE, permissions)
             with observability.retrieval(
                 query,
                 semantic_requested=client is not None,
@@ -109,6 +114,9 @@ def create_capability_tools(
                 async with get_session_factory()() as db:
                     actor = await get_current_user(credentials, db, settings)
                     current_permissions = await get_user_permission_codes(db, actor.id)
+                    await require_capability(
+                        db, Capability.GUIDANCE, current_permissions
+                    )
                 allowed_ids = {
                     guide.id
                     for guide in search.GUIDES
@@ -180,7 +188,7 @@ def create_capability_tools(
             question = ReportQuestion.model_validate(arguments)
             async with asyncio.timeout(18), get_session_factory()() as db:
                 user = await get_current_user(credentials, db, settings)
-                access = await get_report_access(db, user)
+                access = await get_vimo_report_access(db, user)
                 if access is None:
                     return "Report access is unavailable for this account."
                 digest = await access.digest(db)

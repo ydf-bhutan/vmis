@@ -1822,6 +1822,36 @@
       "risk": "sensitive"
     },
     {
+      "code": "assistant.guidance.use",
+      "name": "Use Vimo platform guidance",
+      "description": "Search reviewed guides for workflows the user can access.",
+      "module": "assistant",
+      "module_name": "Vimo",
+      "category": "Organization & Administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "assistant.shortlisting.use",
+      "name": "Use Vimo volunteer shortlisting",
+      "description": "Interpret shortlist criteria in Vimo within the user's existing volunteer access scope.",
+      "module": "assistant",
+      "module_name": "Vimo",
+      "category": "Organization & Administration",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "assistant.reporting.use",
+      "name": "Use Vimo reporting",
+      "description": "Ask Vimo for report evidence or draft an overview within the user's existing reporting scope.",
+      "module": "assistant",
+      "module_name": "Vimo",
+      "category": "Organization & Administration",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "assistant.settings.read",
       "name": "View Vimo settings",
       "description": "View the configured Vimo provider and model.",

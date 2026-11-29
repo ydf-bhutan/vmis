@@ -1,9 +1,11 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -32,6 +34,9 @@ class AssistantConversation(Base):
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     summary: Mapped[str | None] = mapped_column(Text)
     summarized_through: Mapped[int] = mapped_column(default=0)
+    compaction_retry_after: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
 
     __table_args__ = (
         Index(
@@ -70,6 +75,11 @@ class AssistantSettings(Base):
     provider: Mapped[str] = mapped_column(String(32))
     model: Mapped[str] = mapped_column(String(120))
     enabled: Mapped[bool] = mapped_column(default=False)
+    daily_request_limit: Mapped[int | None]
+    monthly_budget_cents: Mapped[int | None]
+    disabled_capabilities: Mapped[list[str]] = mapped_column(
+        JSON, default=list, server_default="[]"
+    )
     updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
@@ -99,6 +109,48 @@ class AssistantChatRateLimit(Base):
     __table_args__ = (
         CheckConstraint("request_count > 0", name="ck_assistant_chat_rate_count"),
     )
+
+
+class AssistantDailyUsage(Base):
+    __tablename__ = "assistant_daily_usage"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    requests: Mapped[int]
+
+
+class AssistantOperation(Base):
+    __tablename__ = "assistant_operations"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    operation: Mapped[str] = mapped_column(String(24), primary_key=True)
+    request_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished: Mapped[bool] = mapped_column(default=False)
+
+
+class AssistantMonthlySpend(Base):
+    __tablename__ = "assistant_monthly_spend"
+
+    month: Mapped[date] = mapped_column(Date, primary_key=True)
+    committed_micros: Mapped[int] = mapped_column(BigInteger)
+
+
+class AssistantSpendReservation(Base):
+    __tablename__ = "assistant_spend_reservations"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    month: Mapped[date] = mapped_column(
+        ForeignKey("assistant_monthly_spend.month"), index=True
+    )
+    reserved_micros: Mapped[int] = mapped_column(BigInteger)
+    settled_micros: Mapped[int | None] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class AssistantCredential(Base):

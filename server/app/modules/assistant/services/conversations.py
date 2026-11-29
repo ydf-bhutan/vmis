@@ -3,7 +3,7 @@
 import base64
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
@@ -28,6 +28,11 @@ from app.modules.assistant.schemas import (
     SavedTurnStatus,
     TurnPage,
 )
+from app.modules.assistant.services.capability_access import (
+    Capability,
+    available_capabilities,
+)
+from app.modules.assistant.services.evidence import REPORT_EVIDENCE_KEYS
 from app.modules.coordinators.services.scope import managed_organization_scope
 from app.modules.organizations.models import Organization
 from app.modules.permissions.repositories import get_user_permission_codes
@@ -37,6 +42,7 @@ from app.modules.volunteer_shortlists.models import VolunteerShortlist
 from app.modules.volunteer_shortlists.schemas import ShortlistChatRef
 
 LEASE_DURATION = timedelta(seconds=240)
+COMPACTION_RETRY_COOLDOWN = timedelta(minutes=1)
 
 
 @dataclass(frozen=True)
@@ -177,6 +183,7 @@ async def finish_turn(
     answer: str | None = None,
     evidence: dict | None = None,
     compaction: Compaction | None = None,
+    compaction_failed: bool = False,
 ) -> bool:
     conversation = await owned_conversation(
         db, owner_id, data.conversation_id, lock=True
@@ -195,6 +202,9 @@ async def finish_turn(
     if compaction and compaction.through > conversation.summarized_through:
         conversation.summary = compaction.summary
         conversation.summarized_through = compaction.through
+        conversation.compaction_retry_after = None
+    elif compaction_failed:
+        conversation.compaction_retry_after = now + COMPACTION_RETRY_COOLDOWN
     conversation.active_turn_id = None
     conversation.lease_expires_at = None
     await db.commit()
@@ -254,13 +264,15 @@ class ReplayAccess:
     organizations: set[str] = field(default_factory=set)
     report_scope: str | None = None
     report_events: set[str] = field(default_factory=set)
+    capabilities: frozenset[Capability] = frozenset()
 
     def allows(self, evidence: dict | None) -> bool:
         if not evidence:
             return True
-        if evidence.get("report_scope") and (
-            evidence["report_scope"] != self.report_scope
-            or not self.report_events.issuperset(evidence.get("report_events", []))
+        if REPORT_EVIDENCE_KEYS.intersection(evidence) and (
+            not evidence.get("report_scope")
+            or evidence["report_scope"] != self.report_scope
+            or not self.report_events.issuperset(evidence.get("report_events") or [])
         ):
             return False
         shortlist = evidence.get("shortlist")
@@ -288,9 +300,11 @@ class ReplayAccess:
 async def replay_access(
     db: AsyncSession, actor: User, turns: list[Turn]
 ) -> ReplayAccess:
+    evidence = [turn.evidence or {} for turn in turns]
+    report_access = None
     report_scope = None
     report_events: set[str] = set()
-    if any((turn.evidence or {}).get("report_scope") for turn in turns):
+    if any(recorded.get("report_scope") for recorded in evidence):
         from app.modules.reports.assistant import get_report_access
         from app.modules.reports.repositories import visible_activity_ids
 
@@ -301,7 +315,7 @@ async def replay_access(
                 uuid.UUID(event_id)
                 for turn in turns
                 if (turn.evidence or {}).get("report_scope") == report_scope
-                for event_id in (turn.evidence or {}).get("report_events", [])
+                for event_id in ((turn.evidence or {}).get("report_events") or [])
             }
             report_events = await visible_activity_ids(
                 db, report_access.scope, event_ids
@@ -319,17 +333,24 @@ async def replay_access(
     uses_users = referenced or any(
         (turn.evidence or {}).get("user_lookup") for turn in turns
     )
-    granted = (
-        await get_user_permission_codes(db, actor.id)
-        if referenced_guides
-        or uses_users
-        or any(
-            (turn.evidence or {}).get("action") == "volunteer_shortlisting"
-            for turn in turns
-        )
-        else set()
+    uses_shortlists = any(
+        recorded.get("shortlist") or recorded.get("action") == "volunteer_shortlisting"
+        for recorded in evidence
     )
+    granted = set()
+    if report_access:
+        granted = set(report_access.actor.permissions)
+    elif referenced_guides or uses_users or uses_shortlists:
+        granted = await get_user_permission_codes(db, actor.id)
     may_shortlist = bool(SHORTLIST_PERMISSIONS.intersection(granted))
+    requested = set()
+    if referenced_guides:
+        requested.add(Capability.GUIDANCE)
+    if report_access:
+        requested.add(Capability.REPORTING)
+    if uses_shortlists and may_shortlist:
+        requested.add(Capability.SHORTLISTING)
+    capabilities = await available_capabilities(db, requested, granted)
     organization_ids = {
         uuid.UUID(turn.evidence["organization_id"])
         for turn in turns
@@ -371,34 +392,26 @@ async def replay_access(
         for guide in search.GUIDES
         if guide.id in referenced_guides and search.allowed(guide, granted)
     }
+    access = ReplayAccess(
+        may_read_users=False,
+        users=set(),
+        guides=guides,
+        may_shortlist=may_shortlist,
+        shortlists=shortlists,
+        permissions=granted,
+        organizations=organizations,
+        report_scope=report_scope,
+        report_events=report_events,
+        capabilities=capabilities,
+    )
     if not uses_users or "users.read" not in granted:
-        return ReplayAccess(
-            False,
-            set(),
-            guides,
-            may_shortlist,
-            shortlists,
-            set(granted),
-            organizations,
-            report_scope,
-            report_events,
-        )
+        return access
     try:
         scope = await allowed_user_ids(db, actor)
     except HTTPException as exc:
         if exc.status_code != 403:
             raise
-        return ReplayAccess(
-            False,
-            set(),
-            guides,
-            may_shortlist,
-            shortlists,
-            set(granted),
-            organizations,
-            report_scope,
-            report_events,
-        )
+        return access
     if scope is not None:
         referenced.intersection_update(scope)
     users: Iterable[uuid.UUID] = (
@@ -408,16 +421,8 @@ async def replay_access(
         if referenced
         else []
     )
-    return ReplayAccess(
-        True,
-        {str(user_id) for user_id in users},
-        guides,
-        may_shortlist,
-        shortlists,
-        set(granted),
-        organizations,
-        report_scope,
-        report_events,
+    return replace(
+        access, may_read_users=True, users={str(user_id) for user_id in users}
     )
 
 
@@ -467,7 +472,7 @@ async def read_turns(
                 capability=(
                     "volunteer_shortlisting"
                     if not restricted
-                    and access.may_shortlist
+                    and Capability.SHORTLISTING in access.capabilities
                     and (turn.evidence or {}).get("action") == "volunteer_shortlisting"
                     else None
                 ),

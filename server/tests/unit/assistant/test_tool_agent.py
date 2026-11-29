@@ -139,7 +139,7 @@ async def test_model_maps_reporting_question_to_scoped_tool(monkeypatch):
     monkeypatch.setattr(tools, "get_session_factory", lambda: lambda: nullcontext("db"))
     monkeypatch.setattr(tools, "get_current_user", AsyncMock(return_value="actor"))
     monkeypatch.setattr(
-        tools, "get_report_access", AsyncMock(return_value=current_access)
+        tools, "get_vimo_report_access", AsyncMock(return_value=current_access)
     )
     monkeypatch.setattr(tools, "report_access_is_current", AsyncMock(return_value=True))
     read = AsyncMock(

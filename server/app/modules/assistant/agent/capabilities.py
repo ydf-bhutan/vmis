@@ -6,6 +6,10 @@ from fastapi.security import HTTPAuthorizationCredentials
 
 from app.core.config import Settings
 from app.db.session import get_session_factory
+from app.modules.assistant.services.capability_access import (
+    Capability,
+    capability_available,
+)
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
 
@@ -47,4 +51,6 @@ async def can_shortlist(
     async with get_session_factory()() as db:
         actor = await get_current_user(credentials, db, settings)
         permissions = await get_user_permission_codes(db, actor.id)
-    return bool(SHORTLIST_PERMISSIONS.intersection(permissions))
+        return bool(SHORTLIST_PERMISSIONS.intersection(permissions)) and (
+            await capability_available(db, Capability.SHORTLISTING, permissions)
+        )

@@ -1,6 +1,7 @@
 """Orchestrate a shortlist turn without exposing draft or roster data to tracing."""
 
 import uuid
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import TypedDict
 
@@ -11,9 +12,11 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.assistant.services import observability
+from app.modules.assistant.services import admission, observability
 from app.modules.assistant.services.provider_access import active_provider
 from app.modules.assistant.services.runtime import AssistantRuntime
+from app.modules.assistant.services.spending import budget_scope
+from app.modules.assistant.services.usage import admitted_operation
 from app.modules.onboarding.services.common import WorkflowActor
 
 from . import selection
@@ -45,6 +48,7 @@ class Context:
     kind: ShortlistKind
     settings: Settings
     assistant: AssistantRuntime
+    shortlist_id: uuid.UUID | None = None
 
 
 async def propose(state: Turn, runtime: Runtime[Context]) -> Turn:
@@ -65,14 +69,38 @@ async def propose(state: Turn, runtime: Runtime[Context]) -> Turn:
         metadata={"provider": config.provider},
     ) as span:
         usage: dict[str, int] = {}
-        proposal = await interpret(
-            config,
-            ctx.assistant.http,
-            request.request,
-            ctx.kind,
-            state.get("prior"),
-            on_usage=usage.update,
-        )
+        async with AsyncExitStack() as stack:
+            await stack.enter_async_context(
+                admission.provider_slot(
+                    ctx.assistant.redis,
+                    ctx.settings,
+                    ctx.actor.user_id,
+                    "shortlist_interpretation",
+                )
+            )
+            if ctx.shortlist_id is not None:
+                payload = request.model_dump(mode="json", exclude={"request_id"})
+                payload.update(shortlist_id=str(ctx.shortlist_id), kind=ctx.kind)
+                await stack.enter_async_context(
+                    admitted_operation(
+                        ctx.db,
+                        ctx.settings,
+                        ctx.actor.user_id,
+                        "shortlist_interpretation",
+                        request.request_id
+                        or (request.history.turn_id if request.history else None),
+                        payload,
+                    )
+                )
+                stack.enter_context(budget_scope(ctx.settings))
+            proposal = await interpret(
+                config,
+                ctx.assistant.http,
+                request.request,
+                ctx.kind,
+                state.get("prior"),
+                on_usage=usage.update,
+            )
         observability.update(
             span, output={"outcome": proposal.outcome}, usage_details=usage or None
         )

@@ -8,8 +8,18 @@ from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from xml.sax.saxutils import escape
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Font
@@ -26,6 +36,7 @@ from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_actor_permission,
 )
+from app.modules.permissions.services.authorization import bearer
 from app.modules.reports import repositories as repo
 from app.modules.reports.annual_work_plan import (
     PlanInput,
@@ -539,11 +550,19 @@ async def draft_yvia_overview(
     key: Annotated[PeriodKey, Query()],
     actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
     db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    request_id: Annotated[uuid.UUID | None, Header(alias="Idempotency-Key")] = None,
 ):
     private(response)
     return ApiResponse(
         data=await draft_overview(
-            db, actor, key, get_settings(), request.app.state.assistant_runtime.http
+            db,
+            actor,
+            key,
+            get_settings(),
+            request.app.state.assistant_runtime,
+            credentials,
+            request_id,
         )
     )
 

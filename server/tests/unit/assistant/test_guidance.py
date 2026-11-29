@@ -203,6 +203,7 @@ async def test_guide_tool_rechecks_auth_and_falls_back_to_keyword_search(monkeyp
     )
     monkeypatch.setattr(tools, "get_session_factory", lambda: lambda: Session())
     monkeypatch.setattr(tools, "get_current_user", authenticate)
+    monkeypatch.setattr(tools, "require_capability", AsyncMock())
     monkeypatch.setattr(
         tools, "get_user_permission_codes", AsyncMock(return_value=set())
     )
@@ -283,6 +284,7 @@ async def test_revoked_permissions_are_rechecked_after_search(monkeypatch):
     monkeypatch.setattr(tools, "get_session_factory", lambda: lambda: Session())
     monkeypatch.setattr(tools, "get_current_user", authenticate)
     monkeypatch.setattr(tools, "get_user_permission_codes", permission)
+    monkeypatch.setattr(tools, "require_capability", AsyncMock())
     monkeypatch.setattr(
         tools.search,
         "search_guides",
