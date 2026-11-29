@@ -44,7 +44,11 @@ function Harness() {
 beforeEach(() => {
   requests = []
   failures = 0
+  setAccessToken("synthetic-organization-picker-token")
   server.use(
+    http.get("https://api.vmis.test/api/v1/auth/me", () =>
+      HttpResponse.json({ data: { id: "picker-user" } })
+    ),
     http.get(
       "https://api.vmis.test/api/v1/organizations",
       async ({ request }) => {

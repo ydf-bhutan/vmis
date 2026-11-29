@@ -57,7 +57,15 @@ beforeEach(() => {
   setAccessToken("synthetic-feedback-token")
   server.use(
     http.get(`${origin}/auth/me`, () => HttpResponse.json({ data: user })),
-    http.get(`${origin}/feedback/form`, () => HttpResponse.json({ data: form }))
+    http.get(`${origin}/feedback/form`, () =>
+      HttpResponse.json({ data: form })
+    ),
+    http.get(`${origin}/feedback/submissions/me`, () =>
+      HttpResponse.json({
+        data: [],
+        meta: { page: 1, page_size: 10, total_items: 0, total_pages: 0 },
+      })
+    )
   )
 })
 

@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:unit": "vitest run --project unit",
-    "test:integration": "vitest run --project integration",
+    "test:integration": "vitest run --project integration --maxWorkers 2",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test"
   },

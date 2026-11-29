@@ -272,7 +272,9 @@ it("shows summary, question and individual views while keeping the questionnaire
     .mockImplementation(() => {})
   try {
     await user.click(screen.getByRole("button", { name: "Export" }))
-    await user.click(screen.getByRole("menuitem", { name: "Export as XLSX" }))
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Export as XLSX" })
+    )
     await waitFor(() => expect(exported?.get("format")).toBe("xlsx"))
     expect(exported?.get("view")).toBe("question")
     expect(exported?.get("question_id")).toBe("suggestion")

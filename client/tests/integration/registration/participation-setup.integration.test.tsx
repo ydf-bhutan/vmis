@@ -164,7 +164,7 @@ describe("dashboard participation setup", () => {
       { target: { value: "2005-10-30" } }
     )
     await user.click(screen.getByRole("combobox", { name: /Gender/ }))
-    await user.click(screen.getByRole("option", { name: "Other" }))
+    await user.click(await screen.findByRole("option", { name: "Other" }))
     await user.type(
       screen.getByLabelText("Phone number", {
         exact: false,

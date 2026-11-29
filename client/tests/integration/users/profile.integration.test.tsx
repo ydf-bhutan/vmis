@@ -95,6 +95,18 @@ beforeEach(() => {
     ),
     http.get(`${origin}/api/v1/locations/countries`, () =>
       HttpResponse.json({ data: [], meta: { has_next: false } })
+    ),
+    http.get(`${origin}/api/v1/public/qualifications`, () =>
+      HttpResponse.json({
+        data: [],
+        meta: {
+          page: 1,
+          page_size: 100,
+          total_items: 0,
+          total_pages: 0,
+          has_next: false,
+        },
+      })
     )
   )
 })

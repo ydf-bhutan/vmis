@@ -39,6 +39,13 @@ function identity() {
           permissions: ["activities.read", "registrations.create"],
         },
       })
+    ),
+    http.get(`${origin}/api/v1/me/onboarding-status`, () =>
+      HttpResponse.json({
+        data: {
+          volunteer: { eligible_for_participation: true, blocking_reasons: [] },
+        },
+      })
     )
   )
 }
