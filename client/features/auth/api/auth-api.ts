@@ -25,6 +25,11 @@ export type VerificationSession = {
   registration_intent?: RegistrationOption
 }
 
+export type AuthenticatorChallenge = {
+  verificationRequired?: false
+  challengeToken: string
+}
+
 let verificationResume: Promise<VerificationSession | null> | null = null
 export function resumeVerification(): Promise<VerificationSession | null> {
   if (!verificationResume) {
@@ -51,19 +56,23 @@ export async function login(
   credentials: LoginCredentials,
   registrationIntent: RegistrationOption = "volunteer",
   getTurnstileToken?: GetTurnstileToken
-): Promise<void | VerificationSession> {
+): Promise<void | VerificationSession | AuthenticatorChallenge> {
   clearAccessToken()
   const revision = getSessionRevision()
   sessionChanges += 1
   try {
     const token = await getTurnstileToken?.("login")
-    const response = await apiRequest<TokenResponse>("/api/v1/auth/login", {
+    const response = await apiRequest<
+      TokenResponse | ApiResponse<{ challenge_token: string }>
+    >("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify(credentials),
       ...(token ? { headers: { "X-Turnstile-Token": token } } : {}),
     })
     if (getSessionRevision() !== revision)
       throw new ApiError("Your session changed. Sign in again.", 401)
+    if ("challenge_token" in response.data)
+      return { challengeToken: response.data.challenge_token }
     setAccessToken(response.data.access_token)
   } catch (error) {
     if (
@@ -127,6 +136,25 @@ export async function logout(): Promise<void> {
     await apiRequest<ApiResponse<null>>("/api/v1/auth/logout", {
       method: "POST",
     })
+  } finally {
+    sessionChanges -= 1
+  }
+}
+
+export async function completeAuthenticatorLogin(
+  challengeToken: string,
+  code: string
+) {
+  const revision = getSessionRevision()
+  sessionChanges += 1
+  try {
+    const response = await apiRequest<TokenResponse>("/api/v1/auth/mfa/login", {
+      method: "POST",
+      body: JSON.stringify({ challenge_token: challengeToken, code }),
+    })
+    if (getSessionRevision() !== revision)
+      throw new ApiError("Your session changed. Sign in again.", 401)
+    setAccessToken(response.data.access_token)
   } finally {
     sessionChanges -= 1
   }

@@ -13,7 +13,7 @@ export function accountDraft(details: Portfolio): Partial<RegistrationDraft> {
     username: details.account.username,
     address: details.profile?.address_text ?? "",
     country: details.country?.id ?? "",
-    countryCode: details.country?.iso2 ?? "",
+    countryCode: details.country?.is_bhutan ? "BT" : "",
     dzongkhag: location("DZONGKHAG"),
     gewog: location("GEWOG"),
     chiwog: location("CHIWOG"),

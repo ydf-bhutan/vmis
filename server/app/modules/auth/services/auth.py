@@ -12,6 +12,7 @@ from app.modules.auth.repositories.account_actions import (
     get_account_action_token_for_update,
 )
 from app.modules.auth.repositories.sessions import get_refresh_session_for_update
+from app.modules.auth.services.mfa import enabled, issue_challenge
 from app.modules.auth.services.security import (
     DUMMY_PASSWORD_HASH,
     create_access_token,
@@ -79,7 +80,7 @@ async def login(
     password: str,
     request: Request,
     settings: Settings,
-) -> tuple[str, str]:
+) -> tuple[str, str] | str:
     user = await authenticate_password(session, email, password, request, settings)
     if user.email_verified_at is None:
         await session.commit()
@@ -90,17 +91,27 @@ async def login(
                 "message": "Verify your email address before signing in.",
             },
         )
+    if enabled(user):
+        challenge = issue_challenge(user, settings)
+        await session.commit()
+        return challenge
     tokens = create_login_session(session, user, request, settings)
     await session.commit()
     return tokens
 
 
 def create_login_session(
-    session: AsyncSession, user: User, request: Request, settings: Settings
+    session: AsyncSession,
+    user: User,
+    request: Request,
+    settings: Settings,
+    *,
+    factor_verified: bool = False,
 ) -> tuple[str, str]:
     """Stage a verified login in the caller's locked user transaction."""
     if (
-        user.email_verified_at is None
+        (enabled(user) and not factor_verified)
+        or user.email_verified_at is None
         or user.deleted_at is not None
         or user.status != UserStatus.ACTIVE
     ):

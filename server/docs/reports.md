@@ -1,5 +1,13 @@
 # Role-based reports
 
+## Ask Vimo
+
+Reporting staff can ask Vimo about activity and participation metrics, changes between periods, recurring topics in saved reports, evidence gaps and draft briefings. The header opens the same chat with the current report page filters and selected Y-VIA or UPSHIFT tab. Vimo links to its report sources. It distinguishes recorded support requests, received support and funding, and can check saved UPSHIFT session figures against linked finalized attendance.
+
+A reporting query covers up to 366 days and samples up to 12 activity or programme records per period for qualitative and evidence review. A historical participation check needs at least eight recent equal-length periods with completed events and enough variation to establish a baseline. Report excerpts are available only to loopback Ollama. Other providers receive figures, field presence and limited theme labels.
+
+## Reporting pages
+
 The Reports module is protected by `reports.read` and uses existing
 VMIS event reports, registrations, attendance, coordinator assignments,
 Organizations / Institutions and geography. It does not introduce a second event,
@@ -72,3 +80,50 @@ row. PDF export uses the same complete CSV result in the client and paginates al
 rows rather than exporting only the visible table page. Administrators can save,
 edit and delete System Reports; each stores its generated data snapshot and
 editable conclusions, and can be exported as DOCX, XLSX or PDF.
+
+## YDF programme reporting
+
+The Reports pages keep the existing operational tables and add three reporting
+workflows that use the supplied YDF templates.
+
+- **Y-VIA progress** is available in Cluster My Reports, Dzongkhag Cluster
+  Reports, and Administrator Cluster & Dzongkhag Reports. Open a saved period
+  from the scoped queue or select an Organization / Institution and date range.
+  Completed events are grouped by their Bhutan start date. The report uses
+  submitted or approved event reports and flags activities still missing one.
+  Submission requires at least one source report. Shared activities show
+  event-wide verified attendance and are marked as shared. New and cumulative
+  registrations count distinct people by first recorded qualifying volunteer
+  affiliation or coordinator assignment. Deleted accounts and records without
+  the necessary enrollment or affiliation dates are excluded. Financial totals
+  are entered for the period to avoid counting shared or recurring funding more
+  than once. Drafts are editable within the assigned Organization / Institution.
+  Submission snapshots the source activities and counts, then goes to Dzongkhag
+  review and Administrator approval. Returning a report reopens it for editing.
+  Draft and reviewed exports use the existing Y-VIA DOCX template. PDF conversion
+  uses the same LibreOffice configuration as event report exports.
+- **UPSHIFT** uses one record per Organization / Institution and month for the
+  progress DOCX and monthly check-in PPTX. The assigned Cluster Coordinator records
+  the monthly indicators and the programme-to-date figures in separate sections.
+  Linked completed events are checked against the Organization / Institution
+  and month. Coordinators can import recorded hours and attendance places from
+  linked sessions with finalized attendance. Shared activities and sessions
+  outside the reporting month cannot supply figures for an institution.
+  Programme reach, training completion, and budgets can be entered using
+  supporting evidence.
+  Missing figures stay blank in the editor and appear as “Not reported” in
+  exports. The progress report calculates utilization from the entered budget.
+- **Annual Work Plan** is available to Administrators under System Reports.
+  The year selects a saved plan with strategic actions, owners, month ranges,
+  amounts, funding, outcomes, comments, notes and recorded endorsement details.
+  Status uses each action's due date and recorded completion date. Completed
+  VMIS activities in the plan year can be linked to actions. The XLSX uses the
+  supplied Y-VIA workbook layout.
+
+The optional **Draft overview with Vimo** action uses the configured provider
+and the existing Vimo rate limit. It sends only the period and aggregate
+figures, then displays a proposed overview. The user chooses whether to insert
+it into the editable report. The workflow does not send participant identities,
+event titles, attachments or other report text to the provider.
+
+Migrations `20261129_0128` through `20261129_0130` add the three report tables.

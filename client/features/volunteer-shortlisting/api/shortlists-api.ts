@@ -1,6 +1,17 @@
-import { authenticatedApiRequest as request } from "@/lib/api/authenticated-request"
+import {
+  authenticatedApiBlobRequest,
+  authenticatedApiRequest as request,
+} from "@/lib/api/authenticated-request"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
-import type { Candidate, Shortlist, ShortlistInput } from "../types"
+import type {
+  Candidate,
+  SelectionPolicy,
+  SelectionPreview,
+  SelectionRun,
+  Shortlist,
+  ShortlistChatRef,
+  ShortlistInput,
+} from "../types"
 import type { ShortlistKind } from "../lib/routes"
 
 const base = "/api/v1/volunteer-shortlists"
@@ -11,23 +22,55 @@ function scoped(url: string, kind?: ShortlistKind, params?: URLSearchParams) {
   return query.size ? `${url}?${query}` : url
 }
 
+export type HoursBound = "minimum" | "exact" | "maximum"
+export type ClarificationAnswers = {
+  hours_bound?: HoursBound
+  skill_choice?: string
+}
+
 export async function interpretShortlistRequest(
   id: string,
   kind: ShortlistKind,
   input: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  answers?: ClarificationAnswers,
+  context?: {
+    conversational: boolean
+    unresolved_followup?: boolean
+    history?: ShortlistChatRef
+    reply_text?: string
+    hide_history_prompt?: boolean
+    draft?: {
+      criteria: Record<string, string>
+      method?: SelectionRun["method"]
+      capacity?: number | null
+      allow_unfiltered?: boolean
+    }
+  }
 ) {
   const result = await request<
     ApiResponse<{
       outcome: "match" | "clarify" | "unsupported"
       assignment_type: "ORGANIZATION" | "ADMINISTRATIVE_AREA" | null
+      skill_id: string | null
       skill_name: string | null
       min_hours: string | null
       max_hours: string | null
+      method: SelectionRun["method"] | null
+      capacity: number | null
+      question: string | null
+      hours_to_clarify: string | null
+      skill_options: { id: string; name: string }[]
+      choose_catalog_skill?: boolean
+      additional_criteria?: Record<string, string>
+      additional_labels?: Record<string, string>
+      needs_input?: boolean
+      review_requested?: boolean
+      allow_unfiltered?: boolean
     }>
   >(scoped(`${path(id)}/interpret`, kind), {
     method: "POST",
-    body: JSON.stringify({ request: input }),
+    body: JSON.stringify({ request: input, ...answers, ...context }),
     signal,
     cache: "no-store",
   })
@@ -89,6 +132,15 @@ export const setShortlistStatus = async (
       }
     )
   ).data
+export const deleteShortlist = (
+  id: string,
+  version: number,
+  kind?: ShortlistKind
+) =>
+  request<void>(scoped(path(id), kind), {
+    method: "DELETE",
+    body: JSON.stringify({ version }),
+  })
 export const listCandidates = (
   id: string,
   params: URLSearchParams,
@@ -118,3 +170,58 @@ export const changeMembers = async (
       }
     )
   ).data
+
+export async function previewSelection(id: string, policy: SelectionPolicy, history?: ShortlistChatRef) {
+  return (
+    await request<ApiResponse<SelectionPreview>>(
+      `${path(id)}/selection/preview`,
+      {
+        method: "POST",
+        body: JSON.stringify({ ...policy, history }),
+      }
+    )
+  ).data
+}
+
+export async function applySelection(
+  id: string,
+  policy: SelectionPolicy,
+  runId: string,
+  digest: string,
+  history?: ShortlistChatRef
+) {
+  return (
+    await request<ApiResponse<SelectionRun>>(`${path(id)}/selection/apply`, {
+      method: "POST",
+      body: JSON.stringify({
+        ...policy,
+        run_id: runId,
+        preview_digest: digest,
+        history,
+      }),
+    })
+  ).data
+}
+
+export const downloadSelectionReport = (id: string, runId?: string) =>
+  authenticatedApiBlobRequest(`${path(id)}/selection/report${runId ? `?${new URLSearchParams({ run_id: runId })}` : ""}`, {
+    cache: "no-store",
+  })
+
+export function listSelectionResults(
+  id: string,
+  group: "selected" | "waitlist",
+  page: number,
+  signal: AbortSignal,
+  runId?: string
+) {
+  const query = new URLSearchParams({
+    group,
+    page: String(page),
+    page_size: "10",
+  })
+  if (runId) query.set("run_id", runId)
+  return request<
+    PaginatedApiResponse<{ position: number; name: string; username: string }>
+  >(`${path(id)}/selection/results?${query}`, { signal, cache: "no-store" })
+}

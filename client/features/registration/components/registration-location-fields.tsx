@@ -28,7 +28,7 @@ export function RegistrationLocationFields({
   disabled?: boolean
 }) {
   const bhutan =
-    countries.find((row) => row.id === draft.country)?.iso2 === "BT"
+    countries.find((row) => row.id === draft.country)?.is_bhutan
   const children = (parent: string, code: string) => ({
     queryKey: [
       "registration",

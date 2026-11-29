@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -115,4 +116,66 @@ class SystemReport(IdentityTimestamps, Base):
             name="ck_system_reports_period_type",
         ),
         Index("ix_system_reports_updated_at", "updated_at"),
+    )
+
+
+class YviaPeriodReport(IdentityTimestamps, Base):
+    __tablename__ = "yvia_period_reports"
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT")
+    )
+
+    date_from: Mapped[date] = mapped_column(Date)
+    date_to: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(
+        String(24), default="DRAFT", server_default="DRAFT"
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    narrative: Mapped[dict] = mapped_column(JSONB)
+    snapshot: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    review_comment: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "date_from", "date_to", name="uq_yvia_report_period"
+        ),
+        CheckConstraint("date_from <= date_to", name="ck_yvia_report_dates"),
+        CheckConstraint(
+            "status IN ('DRAFT','DZONGKHAG_REVIEW','ADMIN_REVIEW','RETURNED','APPROVED')",
+            name="ck_yvia_report_status",
+        ),
+    )
+
+
+class AnnualWorkPlan(IdentityTimestamps, Base):
+    __tablename__ = "annual_work_plans"
+
+    year: Mapped[int] = mapped_column(Integer, unique=True)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    content: Mapped[dict] = mapped_column(JSONB)
+
+
+class UpshiftMonthlyReport(IdentityTimestamps, Base):
+    __tablename__ = "upshift_monthly_reports"
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT")
+    )
+    month: Mapped[date] = mapped_column(Date)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    content: Mapped[dict] = mapped_column(JSONB)
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "month", name="uq_upshift_report_month"),
+        CheckConstraint("extract(day FROM month) = 1", name="ck_upshift_report_month"),
     )

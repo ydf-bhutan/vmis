@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 
+from app.modules.reports.assistant_schemas import ReportContext
 from app.shared.workflow_schemas import Input
 
 Provider = Literal[
@@ -104,6 +105,7 @@ class PersistentChatRequest(Input):
     turn_id: UUID
     create: bool = False
     content: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]*$")
+    report_context: ReportContext | None = None
 
 
 class ConversationRead(BaseModel):
@@ -117,17 +119,7 @@ class ConversationPage(BaseModel):
     next_cursor: str | None = None
 
 
-SavedProposalStatus = Literal["pending", "applied", "rejected", "expired"]
 SavedTurnStatus = Literal["complete", "interrupted", "responding", "restricted"]
-
-
-class SavedProposal(BaseModel):
-    proposal_id: UUID
-    username: str
-    current_name: str
-    proposed_name: str
-    expires_at: datetime
-    status: SavedProposalStatus
 
 
 class SavedTurn(BaseModel):
@@ -135,27 +127,11 @@ class SavedTurn(BaseModel):
     prompt: str
     answer: str | None
     status: SavedTurnStatus
-    proposal: SavedProposal | None = None
+    capability: Literal["volunteer_shortlisting"] | None = None
+    shortlist: dict | None = None
+    hide_prompt: bool = False
 
 
 class TurnPage(BaseModel):
     items: list[SavedTurn]
     next_before: int | None = None
-
-
-class ProposedName(Input):
-    first_name: str = Field(min_length=1, max_length=100)
-    middle_name: str | None = Field(default=None, max_length=100)
-    last_name: str | None = Field(default=None, max_length=100)
-
-    @field_validator("first_name")
-    @classmethod
-    def first_not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("First name is required")
-        return value.strip()
-
-    @field_validator("middle_name", "last_name", mode="before")
-    @classmethod
-    def optional_names(cls, value):
-        return value.strip() or None if isinstance(value, str) else value

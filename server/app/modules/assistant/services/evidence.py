@@ -1,31 +1,31 @@
 """Record the VMIS data that an answer may depend on."""
 
-import uuid
 from dataclasses import dataclass, field
+from uuid import UUID
+
+from app.modules.reports.assistant_schemas import ReportContext
 
 
 @dataclass
 class Evidence:
-    user_lookup: bool = False
-    users: set[uuid.UUID] = field(default_factory=set)
     guides: dict[str, int] = field(default_factory=dict)
-
-    def inherit(self, recorded: dict) -> bool:
-        users = self.users | {
-            uuid.UUID(user_id) for user_id in recorded.get("users", [])
-        }
-        if len(users) > 80:
-            return False
-        self.users = users
-        self.user_lookup |= bool(recorded.get("user_lookup"))
-        self.guides.update(recorded.get("guides", {}))
-        return True
+    reporting_enabled: bool = False
+    reporting_attempted: bool = False
+    report_scope: str | None = None
+    report_context: ReportContext | None = None
+    report_sources: dict[str, str] = field(default_factory=dict)
+    report_events: set[UUID] = field(default_factory=set)
 
     def snapshot(self) -> dict | None:
-        if self.user_lookup or self.users or self.guides:
-            return {
-                "user_lookup": self.user_lookup,
-                "users": sorted(str(user_id) for user_id in self.users),
-                "guides": self.guides,
-            }
-        return None
+        snapshot = {}
+        if self.guides:
+            snapshot["guides"] = self.guides
+        if self.report_scope:
+            snapshot["report_scope"] = self.report_scope
+            if self.report_events:
+                snapshot["report_events"] = sorted(
+                    str(event_id) for event_id in self.report_events
+                )
+            if self.report_context:
+                snapshot["report_context"] = self.report_context.model_dump(mode="json")
+        return snapshot or None

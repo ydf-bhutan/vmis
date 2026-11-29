@@ -60,7 +60,7 @@ CATALOGS = [
     (BadgeRuleUpdate, payload()),
 ]
 GEOGRAPHY = [
-    (CountryCreate, {"iso2": "BT", "iso3": "BTN"}),
+    (CountryCreate, {}),
     (CountryUpdate, {}),
     (
         LocationTypeCreate,

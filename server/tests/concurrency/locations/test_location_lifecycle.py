@@ -29,7 +29,7 @@ async def test_concurrent_creation_and_deactivation_cannot_leave_active_child():
         async with AsyncSession(engine, expire_on_commit=False) as session:
             c = await country_service.create(
                 session,
-                CountryCreate(iso2="ZV", iso3="ZVV", name="Concurrent validation"),
+                CountryCreate(name="Concurrent validation"),
             )
             country_id = c.id
             rt = await location_type_service.create(

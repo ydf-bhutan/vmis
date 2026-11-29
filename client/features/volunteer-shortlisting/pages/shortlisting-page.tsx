@@ -6,6 +6,7 @@ import { Plus, ClipboardList } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { useManagementQuery as useQuery } from "@/features/management/hooks/use-management-mutation"
+import { useManagementMutation as useMutation } from "@/features/management/hooks/use-management-mutation"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import {
   FilterBar,
@@ -17,8 +18,10 @@ import {
   TableCell,
   ManagementPagination,
   ActionMenu,
+  ReviewConfirmation,
 } from "@/features/management/components/workflow-ui"
-import { listShortlists } from "../api/shortlists-api"
+import { deleteShortlist, listShortlists } from "../api/shortlists-api"
+import type { Shortlist } from "../types"
 import { formatDate } from "@/features/management/lib/workflow"
 import { shortlistWorkspace, type ShortlistKind } from "../lib/routes"
 
@@ -32,6 +35,11 @@ export function VolunteerShortlists({
   const [search, setSearch] = useState(""),
     [status, setStatus] = useState("ACTIVE"),
     [page, setPage] = useState(1)
+  const [deleting, setDeleting] = useState<Shortlist | null>(null)
+  const deletion = useMutation(
+    async (row: Shortlist) => deleteShortlist(row.id, row.version, kind),
+    [["management", "volunteer-shortlists"]]
+  )
   const term = useDebouncedValue(search.trim())
   const params = new URLSearchParams({
     search: term,
@@ -177,6 +185,11 @@ export function VolunteerShortlists({
                           },
                         ]
                       : []),
+                    {
+                      label: "Delete shortlist",
+                      destructive: true,
+                      run: () => setDeleting(row),
+                    },
                   ]}
                 />
               </TableCell>
@@ -184,6 +197,18 @@ export function VolunteerShortlists({
           ))}
         </RecordsTable>
       </QueryState>
+      {deleting && (
+        <ReviewConfirmation
+          title="Delete shortlist"
+          description={`Permanently delete “${deleting.name}” and its saved selections? This cannot be undone.`}
+          confirmLabel="Delete shortlist"
+          withComment={false}
+          destructive
+          pending={deletion.isPending}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => deletion.mutateAsync(deleting)}
+        />
+      )}
     </>
   )
 }

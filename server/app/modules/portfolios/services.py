@@ -21,7 +21,6 @@ from app.modules.organizations.models import (
 )
 from app.modules.portfolio_records.models import AchievementCategory, PortfolioRecord
 from app.modules.portfolio_records.schemas import ApprovedRecord
-from app.modules.portfolios.models import UserPortfolio as VolunteerProfile
 from app.modules.portfolios.schemas import (
     PortfolioAssignmentRead,
     PortfolioCompleteInput,
@@ -35,7 +34,7 @@ from app.modules.service_hours.contributions import (
     has_coordinator_contributions,
 )
 from app.modules.service_hours.models import ServiceHourRecord
-from app.modules.users.models import User, UserProfile
+from app.modules.users.models import User
 from app.modules.users.schemas.account import (
     AccountCountry,
     AccountLocation,
@@ -43,6 +42,7 @@ from app.modules.users.schemas.account import (
 )
 from app.modules.users.schemas.management import UserRoleRead
 from app.modules.users.services.identity import current_identity
+from app.modules.volunteers.repositories import profile_with_programme
 from app.modules.volunteers.schemas import (
     OwnPersonalProfileResponse,
     PersonalProfileUpdate,
@@ -129,8 +129,7 @@ async def portfolio_view(
             verified=Decimal(totals[0]),
             pending=Decimal(totals[1]) + Decimal(pending_attendance or 0),
         )
-    identity_profile = await db.get(UserProfile, user.id)
-    profile = identity_profile
+    profile = await profile_with_programme(db, user.id)
     roles = (
         (
             await db.execute(
@@ -146,9 +145,6 @@ async def portfolio_view(
         )
         .mappings()
         .all()
-    )
-    volunteer = await db.scalar(
-        select(VolunteerProfile).where(VolunteerProfile.user_id == user.id)
     )
     country = (
         await db.get(Country, profile.country_id)
@@ -293,13 +289,13 @@ async def portfolio_view(
         profile_records=visible_records,
         account=current_identity(
             user,
-            identity_profile,
+            profile,
             set(actor.permissions) if actor.user_id == user.id else set(),
         ),
         roles=[UserRoleRead.model_validate(role) for role in roles],
         profile=OwnPersonalProfileResponse.model_validate(profile) if profile else None,
-        participation=VolunteerProfileResponse.model_validate(volunteer)
-        if volunteer
+        participation=VolunteerProfileResponse.model_validate(profile)
+        if profile and profile.programme_id is not None
         else None,
         country=AccountCountry.model_validate(country) if country else None,
         location_path=[AccountLocation.model_validate(node) for node in path],

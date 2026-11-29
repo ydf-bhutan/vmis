@@ -1135,6 +1135,39 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/annual-work-plan/{year}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.get_annual_work_plan",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/reports/annual-work-plan/{year}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.put_annual_work_plan",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/annual-work-plan/{year}/export.xlsx",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.export_annual_work_plan",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/admin/reports/consolidated",
     "authenticated": true,
@@ -1319,6 +1352,105 @@
     ],
     "any": [],
     "endpoint": "app.modules.reports.routers.export_system_report_workbook",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/upshift-month",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.get_upshift_month",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/reports/upshift-month",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.put_upshift_month",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/upshift-month/export.{form}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.export_upshift_month",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/reports/upshift-month/session-evidence",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.get_upshift_session_evidence",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/yvia-period",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.get_yvia_period",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/reports/yvia-period",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.put_yvia_period",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/reports/yvia-period/draft-overview",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.draft_yvia_overview",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/yvia-period/export.{form}",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.export_yvia_period",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/yvia-period/list",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.list_yvia_periods",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1728,27 +1860,6 @@
   },
   {
     "method": "POST",
-    "path": "/api/v1/assistant/name-proposals/{proposal_id}/approve",
-    "authenticated": true,
-    "all": [
-      "roles.assign",
-      "users.update"
-    ],
-    "any": [],
-    "endpoint": "app.modules.assistant.router.approve_name_proposal",
-    "policy": "permission-and-domain-scope"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/assistant/name-proposals/{proposal_id}/reject",
-    "authenticated": true,
-    "all": [],
-    "any": [],
-    "endpoint": "app.modules.assistant.router.reject_name_proposal",
-    "policy": "authenticated-owner-or-role-workflow"
-  },
-  {
-    "method": "POST",
     "path": "/api/v1/auth/change-password",
     "authenticated": true,
     "all": [],
@@ -1826,6 +1937,51 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.auth.routers.auth.me_endpoint",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/mfa",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.mfa_state",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/confirm",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.mfa_confirm",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/disable",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.mfa_disable",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/login",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.mfa_login",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/mfa/setup",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.mfa_setup",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {
@@ -5211,6 +5367,21 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/volunteer-shortlists/{identifier}",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.delete_shortlist",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/volunteer-shortlists/{identifier}",
     "authenticated": true,
@@ -5253,6 +5424,66 @@
       ]
     ],
     "endpoint": "app.modules.volunteer_shortlists.routers.interpret_request",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/selection/apply",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.apply_selection",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/selection/preview",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.preview_selection",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/selection/report",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.selection_report",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/volunteer-shortlists/{identifier}/selection/results",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "coordinators.assignments.read",
+        "volunteers.read_all",
+        "volunteers.read_scoped"
+      ]
+    ],
+    "endpoint": "app.modules.volunteer_shortlists.routers.selection_results",
     "policy": "permission-and-domain-scope"
   },
   {

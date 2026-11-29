@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -31,6 +32,7 @@ export function EmailVerification({
   const [sending, setSending] = useState(ready && !initialChallenge)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [signInRequired, setSignInRequired] = useState(false)
   const [verified, setVerified] = useState(false)
   const [clock, setClock] = useState(() => Date.now())
   useEffect(() => {
@@ -146,11 +148,17 @@ export function EmailVerification({
     setBusy(true)
     setError(null)
     try {
-      if (!verified)
-        await send("/auth/email-verification/confirm", {
-          verification_id: challenge!.verification_id,
-          code: token,
-        })
+      const result = !verified
+        ? await send("/auth/email-verification/confirm", {
+            verification_id: challenge!.verification_id,
+            code: token,
+          })
+        : undefined
+      if (result?.sign_in_required) {
+        setToken("")
+        setSignInRequired(true)
+        return
+      }
       setVerified(true)
       setToken("")
       setNotice("Your email is verified. Completing sign-in...")
@@ -165,6 +173,19 @@ export function EmailVerification({
     }
   }
   const invalidCode = Boolean(error && challenge && !verified)
+  if (signInRequired)
+    return (
+      <div className="space-y-3">
+        <p>
+          Your email is verified. Sign in with your authenticator app to
+          continue.
+        </p>
+        <Button nativeButton={false} render={<Link href="/login" />}>
+          Go to sign in
+        </Button>
+      </div>
+    )
+
   return (
     <section
       aria-labelledby="email-verification-heading"

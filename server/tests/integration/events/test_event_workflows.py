@@ -4,7 +4,7 @@ import base64
 import io
 import uuid
 import zipfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
@@ -1037,6 +1037,21 @@ async def test_shortlist_owner_scope_and_membership(events):
     assert any(
         item["id"] == row["id"] and item["volunteer_count"] == 1 for item in listed
     )
+    stale = await w["client"].request(
+        "DELETE",
+        f"/api/v1{path}",
+        json={"version": row["version"]},
+        headers=w["headers"]["admin"],
+    )
+    assert stale.status_code == 409
+    removed = await w["client"].request(
+        "DELETE",
+        f"/api/v1{path}",
+        json={"version": added["version"]},
+        headers=w["headers"]["admin"],
+    )
+    assert removed.status_code == 204
+    await flows.call(w, "GET", path, expected=404)
 
 
 async def test_coordinator_shortlist_requires_live_appointment_and_merges_hours(events):
@@ -1177,6 +1192,12 @@ async def test_shortlist_filters_use_approved_skills_and_verified_hours(events):
     )
     assert [row["user_id"] for row in rows] == [str(w["users"]["volunteer"])]
     assert float(rows[0]["verified_participation_hours"]) == 5
+    directory_rows = await flows.call(
+        w,
+        "GET",
+        f"/admin/volunteers?skill_id={skill.id}&min_hours=4&max_hours=6&page_size=1",
+    )
+    assert [row["user_id"] for row in directory_rows] == [str(w["users"]["volunteer"])]
     assert not await flows.call(w, "GET", f"{path}?skill_id={skill.id}&min_hours=6")
     zero = await flows.call(w, "GET", f"{path}?max_hours=0")
     assert str(w["users"]["other_volunteer"]) in [row["user_id"] for row in zero]
@@ -1186,6 +1207,107 @@ async def test_shortlist_filters_use_approved_skills_and_verified_hours(events):
     volunteer.status = UserStatus.SUSPENDED
     await db.commit()
     assert not await flows.call(w, "GET", f"{path}?skill_id={skill.id}")
+
+
+async def test_shortlist_filters_current_location_and_active_membership(events):
+    from app.modules.organizations.models import OrganizationMembership
+
+    w = events
+    db = w["db"]
+    area_id = uuid.UUID(w["area"])
+    child = await db.scalar(
+        select(Location).where(Location.parent_id == area_id).limit(1)
+    )
+    assert child is not None
+    profile = await db.get(UserProfile, w["users"]["volunteer"])
+    profile.country_id = child.country_id
+    profile.location_id = child.id
+    org = await flows.organization(w)
+    db.add(
+        OrganizationMembership(
+            user_id=w["users"]["volunteer"],
+            organization_id=uuid.UUID(org["id"]),
+            status="ACTIVE",
+            is_primary=False,
+        )
+    )
+    db.add(
+        OrganizationMembership(
+            user_id=w["users"]["other_volunteer"],
+            organization_id=uuid.UUID(org["id"]),
+            status="PENDING",
+            is_primary=False,
+        )
+    )
+    await db.commit()
+    shortlist = await flows.call(
+        w, "POST", "/volunteer-shortlists", {"name": "Location filters"}, expected=201
+    )
+    path = f"/volunteer-shortlists/{shortlist['id']}/volunteers"
+    rows = await flows.call(
+        w,
+        "GET",
+        f"{path}?country_id={child.country_id}&location_id={area_id}&organization_id={org['id']}&page_size=1",
+    )
+    assert [row["user_id"] for row in rows] == [str(w["users"]["volunteer"])]
+    rows = await flows.call(w, "GET", f"{path}?organization_id={org['id']}")
+    assert str(w["users"]["other_volunteer"]) not in [row["user_id"] for row in rows]
+    assert not await flows.call(w, "GET", f"{path}?country_id={uuid.uuid4()}")
+
+
+async def test_shortlist_age_and_qualification_filters(events, monkeypatch):
+    from app.modules.qualifications.models import Qualification
+
+    w = events
+    db = w["db"]
+    monkeypatch.setattr(
+        "app.modules.volunteer_shortlists.repositories.business_today",
+        lambda: date(2025, 2, 28),
+    )
+    monkeypatch.setattr(
+        "app.modules.volunteers.routers.directory.business_today",
+        lambda: date(2025, 2, 28),
+    )
+    qualification = Qualification(name=f"Qualification {uuid.uuid4()}")
+    db.add(qualification)
+    await db.flush()
+    profile = await db.get(UserProfile, w["users"]["volunteer"])
+    profile.date_of_birth = date(2000, 2, 29)
+    profile.programme_id = uuid.uuid4()
+    profile.programme_created_at = profile.programme_updated_at = datetime.now(UTC)
+    profile.qualification_id = qualification.id
+    await db.commit()
+    shortlist = await flows.call(
+        w,
+        "POST",
+        "/volunteer-shortlists",
+        {"name": "Age and qualification"},
+        expected=201,
+    )
+    path = f"/volunteer-shortlists/{shortlist['id']}/volunteers"
+    rows = await flows.call(
+        w, "GET", f"{path}?min_age=24&max_age=24&qualification_id={qualification.id}"
+    )
+    assert [row["user_id"] for row in rows] == [str(profile.user_id)]
+    directory_rows = await flows.call(
+        w,
+        "GET",
+        f"/admin/volunteers?min_age=24&max_age=24&qualification_id={qualification.id}",
+    )
+    assert [row["user_id"] for row in directory_rows] == [str(profile.user_id)]
+    assert not await flows.call(
+        w, "GET", f"{path}?min_age=25&qualification_id={qualification.id}"
+    )
+    await flows.call(w, "GET", f"{path}?min_age=25&max_age=24", expected=422)
+    await flows.call(w, "GET", f"{path}?max_age=121", expected=422)
+    monkeypatch.setattr(
+        "app.modules.volunteer_shortlists.repositories.business_today",
+        lambda: date(2025, 3, 1),
+    )
+    rows = await flows.call(
+        w, "GET", f"{path}?min_age=25&max_age=25&qualification_id={qualification.id}"
+    )
+    assert [row["user_id"] for row in rows] == [str(profile.user_id)]
 
 
 async def test_cluster_dzongkhag_admin_report_handoff(events):

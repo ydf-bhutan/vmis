@@ -79,7 +79,7 @@ const baseMember = {
 const country = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   name: "India",
-  iso2: "IN",
+  is_bhutan: false,
   structured_locations_enabled: false,
   is_active: true,
 }

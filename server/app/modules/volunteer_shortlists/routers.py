@@ -1,20 +1,25 @@
 import uuid
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.modules.assistant.services import observability
+from app.modules.assistant.services.conversations import append_shortlist_turn
 from app.modules.assistant.services.provider_access import (
-    active_provider,
     consume_request,
 )
+from app.modules.coordinators.services.scope import managed_organization_scope
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_any_actor_permission,
 )
+from app.modules.organizations.models import Organization
+from app.modules.volunteers.repositories.person_filters import validate_person_filters
 from app.shared import (
     ApiResponse,
     PaginatedApiResponse,
@@ -22,13 +27,20 @@ from app.shared import (
     pagination_params,
 )
 
+from . import history, report, selection
 from . import repositories as repo
 from . import services as service
-from .intent import IntentRequest, ShortlistIntent, interpret, provider_criteria
+from .agent import Context, run_turn
+from .intent import IntentRequest, ShortlistIntent
 from .schemas import (
     AssignmentType,
     CandidateRead,
+    ChatSelectionApply,
+    ChatSelectionPreview,
     MembershipInput,
+    SelectionPreview,
+    SelectionResultRead,
+    SelectionSummary,
     ShortlistCreate,
     ShortlistKind,
     ShortlistRead,
@@ -108,6 +120,19 @@ async def update(
     return {"data": await service.update(db, actor, identifier, data, kind=kind)}
 
 
+@router.delete("/{identifier}", status_code=204)
+async def delete_shortlist(
+    identifier: uuid.UUID,
+    data: VersionInput,
+    response: Response,
+    kind: ShortlistKind = "volunteer",
+    actor: WorkflowActor = Depends(access),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    await service.delete_shortlist(db, actor, identifier, data.version, kind=kind)
+
+
 @router.post("/{identifier}/interpret", response_model=ApiResponse[ShortlistIntent])
 async def interpret_request(
     identifier: uuid.UUID,
@@ -121,24 +146,146 @@ async def interpret_request(
 ):
     private(response)
     await service.retrieve(db, actor, identifier, kind=kind)
-    config, _ = await active_provider(db, settings)
-    if config.provider == "ollama" or not config.url.startswith("https://"):
-        raise HTTPException(
-            503, "Select an online provider in Vimo settings to search shortlists."
-        )
-    criteria, skill = await provider_criteria(db, data.request, actor.permissions)
     await consume_request(db, settings, actor.user_id)
-    await db.commit()
-    return {
-        "data": await interpret(
-            config,
-            request.app.state.assistant_runtime.http,
-            criteria,
-            skill,
-            kind,
-            actor.permissions,
+    result = await run_turn(
+        Context(db, actor, kind, settings, request.app.state.assistant_runtime),
+        identifier,
+        data,
+    )
+    if kind == "volunteer":
+        await history.save_interpretation(db, actor, identifier, data, result)
+    return {"data": result}
+
+
+@router.post(
+    "/{identifier}/selection/preview", response_model=ApiResponse[SelectionPreview]
+)
+async def preview_selection(
+    identifier: uuid.UUID,
+    data: ChatSelectionPreview,
+    response: Response,
+    request: Request,
+    actor: WorkflowActor = Depends(access),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    tracer = request.app.state.assistant_runtime.observability
+    with tracer.turn(
+        actor.user_id,
+        identifier,
+        "[selection preview]",
+        "",
+        "",
+        name="vimo-shortlist-preview",
+    ) as trace:
+        result = await selection.preview(db, actor, identifier, data)
+        if data.history:
+            await append_shortlist_turn(
+                db,
+                actor.user_id,
+                data.history,
+                identifier,
+                prompt="Preview selection",
+                answer=f"{result.eligible_count} eligible, {result.selected_count} selected, "
+                f"{result.eligible_count - result.selected_count} waitlisted.",
+                details={"kind": "preview", "labels": result.criteria_labels},
+                permissions=history.required_permissions(data.criteria),
+                organization_id=data.criteria.organization_id,
+            )
+            await db.commit()
+        if trace:
+            observability.update(trace[0], output={"outcome": "previewed"})
+    return {"data": result}
+
+
+@router.post(
+    "/{identifier}/selection/apply", response_model=ApiResponse[SelectionSummary]
+)
+async def apply_selection(
+    identifier: uuid.UUID,
+    data: ChatSelectionApply,
+    response: Response,
+    request: Request,
+    actor: WorkflowActor = Depends(access),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    tracer = request.app.state.assistant_runtime.observability
+    with tracer.turn(
+        actor.user_id,
+        identifier,
+        "[selection confirmation]",
+        "",
+        "",
+        name="vimo-shortlist-confirm",
+    ) as trace:
+        result = await selection.apply(
+            db, actor, identifier, data, chat_ref=data.history
         )
-    }
+        if trace:
+            observability.update(
+                trace[0],
+                output={
+                    "outcome": "saved",
+                    "revision": data.previous_run_id is not None,
+                },
+            )
+    return {"data": result}
+
+
+@router.get(
+    "/{identifier}/selection/report",
+    responses={200: {"content": {"application/pdf": {}}}},
+    response_class=Response,
+)
+async def selection_report(
+    identifier: uuid.UUID,
+    request: Request,
+    run_id: uuid.UUID | None = None,
+    actor: WorkflowActor = Depends(access),
+    db: AsyncSession = Depends(get_db),
+):
+    tracer = request.app.state.assistant_runtime.observability
+    with tracer.turn(
+        actor.user_id,
+        identifier,
+        "[selection PDF]",
+        "",
+        "",
+        name="vimo-shortlist-report",
+    ) as trace:
+        run_id, pdf = await report.download(db, actor, identifier, run_id)
+        if trace:
+            observability.update(trace[0], output={"outcome": "rendered"})
+    response = Response(
+        pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="volunteer-selection-{run_id}.pdf"'
+        },
+    )
+    private(response)
+    return response
+
+
+@router.get(
+    "/{identifier}/selection/results",
+    response_model=PaginatedApiResponse[SelectionResultRead],
+)
+async def selection_results(
+    identifier: uuid.UUID,
+    response: Response,
+    group: Literal["selected", "waitlist"] = "selected",
+    run_id: uuid.UUID | None = None,
+    pagination: PaginationParams = Depends(pagination_params),
+    actor: WorkflowActor = Depends(access),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    rows, meta = await selection.list_results(
+        db, actor, identifier, group, pagination, run_id
+    )
+    return {"data": rows, "meta": meta}
 
 
 @router.post("/{identifier}/{action}", response_model=ApiResponse[ShortlistRead])
@@ -174,6 +321,12 @@ async def candidates(
     view: Literal["all", "shortlisted", "available"] = "all",
     kind: ShortlistKind = "volunteer",
     assignment_type: AssignmentType | None = None,
+    country_id: uuid.UUID | None = None,
+    location_id: uuid.UUID | None = None,
+    organization_id: uuid.UUID | None = None,
+    qualification_id: uuid.UUID | None = None,
+    min_age: Annotated[int | None, Query(ge=0, le=120)] = None,
+    max_age: Annotated[int | None, Query(ge=0, le=120)] = None,
     skill_id: uuid.UUID | None = None,
     min_hours: Decimal | None = Query(None, ge=0, le=1000000, decimal_places=2),
     max_hours: Decimal | None = Query(None, ge=0, le=1000000, decimal_places=2),
@@ -185,12 +338,29 @@ async def candidates(
     await service.retrieve(db, actor, identifier, kind=kind)
     if assignment_type is not None and kind != "coordinator":
         raise HTTPException(422, "Assignment type applies to coordinator shortlists")
-    if skill_id is not None:
-        actor.require("skills.read")
-    if min_hours is not None or max_hours is not None:
-        actor.require("hours.read")
-    if min_hours is not None and max_hours is not None and min_hours > max_hours:
-        raise HTTPException(422, "Minimum hours cannot exceed maximum hours")
+    if organization_id is not None:
+        if kind != "volunteer":
+            raise HTTPException(
+                422, "Organization filter applies to volunteer shortlists"
+            )
+        if "volunteers.read_all" not in actor.permissions and (
+            await db.scalar(
+                select(Organization.id).where(
+                    Organization.id == organization_id,
+                    managed_organization_scope(actor.user_id),
+                )
+            )
+            is None
+        ):
+            raise HTTPException(404, "Organization / Institution not found")
+    validate_person_filters(
+        actor,
+        skill_id=skill_id,
+        min_age=min_age,
+        max_age=max_age,
+        min_hours=min_hours,
+        max_hours=max_hours,
+    )
     rows, meta = await repo.list_candidates(
         db,
         actor,
@@ -203,6 +373,12 @@ async def candidates(
         max_hours=max_hours,
         kind=kind,
         assignment_type=assignment_type,
+        country_id=country_id,
+        location_id=location_id,
+        organization_id=organization_id,
+        qualification_id=qualification_id,
+        min_age=min_age,
+        max_age=max_age,
     )
     return {"data": rows, "meta": meta}
 

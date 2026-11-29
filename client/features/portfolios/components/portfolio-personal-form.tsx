@@ -144,7 +144,7 @@ export function PortfolioPersonalForm({
   const selectedCountry =
     countries.data?.find((country) => country.id === draft.country_id) ??
     (data.country?.id === draft.country_id ? data.country : null)
-  const bhutan = selectedCountry?.iso2 === "BT"
+  const bhutan = selectedCountry?.is_bhutan
   const change = (field: keyof typeof draft, value: string) =>
     setDraft((current) => ({ ...current, [field]: value }))
   function close() {
@@ -163,7 +163,7 @@ export function PortfolioPersonalForm({
     if (
       !coordinatorApplication &&
       countries.data?.find((c) => c.id === draft.nationality_country_id)
-        ?.iso2 === "BT"
+        ?.is_bhutan
     ) {
       if (!draft.cid_status)
         nextErrors.cidStatus = "Select whether you have a CID."

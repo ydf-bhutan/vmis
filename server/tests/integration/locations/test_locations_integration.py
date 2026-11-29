@@ -139,7 +139,9 @@ async def test_delete_missing_or_disabled_permission(api, resource):
 
 
 async def test_bhutan_rejects_extra_types_root_gewogs_and_skipped_levels(api):
-    country_id = await api[1].scalar(select(Country.id).where(Country.iso2 == "BT"))
+    country_id = await api[1].scalar(
+        select(Country.id).where(Country.is_bhutan.is_(True))
+    )
     type_ids = dict(
         (
             await api[1].execute(
@@ -205,7 +207,7 @@ async def test_normalization_refuses_to_drop_referenced_village_and_rolls_back(a
 
     from app.modules.users.models import UserProfile
 
-    bt = await api[1].scalar(select(Country).where(Country.iso2 == "BT"))
+    bt = await api[1].scalar(select(Country).where(Country.is_bhutan.is_(True)))
     gewog_type = await api[1].scalar(
         select(LocationType).where(
             LocationType.country_id == bt.id, LocationType.code == "GEWOG"
@@ -244,21 +246,10 @@ async def test_normalization_refuses_to_drop_referenced_village_and_rolls_back(a
     assert await api[1].get(LocationType, type_id) is not None
 
 
-async def test_country_crud_and_duplicate_iso(api):
-    c = await country(api, iso2=" zz ", iso3=" zzz ")
-    assert c["iso2"] == "ZZ"
-    response = await api[0].post(
-        ADMIN + "/countries",
-        headers=api[2],
-        json={"iso2": "ZZ", "iso3": "ZYX", "name": "Duplicate"},
-    )
-    assert response.status_code == 409
-    response = await api[0].post(
-        ADMIN + "/countries",
-        headers=api[2],
-        json={"iso2": "ZX", "iso3": "ZZZ", "name": "Duplicate"},
-    )
-    assert response.status_code == 409
+async def test_country_crud_without_codes(api):
+    c = await country(api)
+    assert c["is_bhutan"] is False
+    assert not {"iso2", "iso3", "numeric_code"} & c.keys()
     c = await request_ok(
         api,
         "PATCH",
@@ -292,28 +283,32 @@ async def test_type_crud_duplicate_and_same_level_allowed(api):
     assert t["name"] == "Updated"
     await request_ok(api, "POST", ADMIN + "/types/" + t["id"] + "/deactivate")
     await request_ok(api, "POST", ADMIN + "/types/" + t["id"] + "/activate")
-    other = await country(api, "ZY", "ZYY")
+    other = await country(api, name="Other Country")
     await location_type(api, other["id"], "STATE", 10)
 
 
 @pytest.mark.parametrize(
-    "case", ["cross_country", "same_type", "reversed", "duplicate"]
+    "case", ["cross_country", "same_type", "reversed", "duplicate", "inactive"]
 )
 async def test_invalid_parent_rules(api, case):
-    _c, rt, ct, _lt, _root, _child, _leaf = await graph(api)
+    c, rt, ct, _lt, _root, _child, _leaf = await graph(api)
     if case == "cross_country":
-        other = await country(api, "ZY", "ZYY")
+        other = await country(api, name="Other Country")
         ct = await location_type(api, other["id"], "OTHER", 20)
     if case == "same_type":
         ct = rt
     if case == "reversed":
         rt, ct = ct, rt
+    if case == "inactive":
+        ct = await location_type(api, c["id"], "INACTIVE", 60, is_active=False)
     r = await api[0].post(
         ADMIN + "/parent-rules",
         headers=api[2],
         json={"parent_type_id": rt["id"], "child_type_id": ct["id"]},
     )
     assert r.status_code == 409
+    if case == "inactive":
+        assert "active location types" in r.json()["detail"]
 
 
 async def test_rules_cannot_invalidate_existing_data(api):
@@ -361,7 +356,7 @@ async def test_invalid_area_creation(api, case):
         "name": "Another child",
     }
     if case.startswith("cross_country"):
-        other = await country(api, "ZY", "ZYY")
+        other = await country(api, name="Other Country")
         other_type = await location_type(api, other["id"], "OTHER", 10)
         if case == "cross_country_parent":
             other_root = await area(api, other["id"], other_type["id"], "Other root")
@@ -378,7 +373,7 @@ async def test_invalid_area_creation(api, case):
         inactive = await location_type(api, c["id"], "INACTIVE", 40, is_active=False)
         body.update(location_type_id=inactive["id"], parent_id=None)
     if case == "inactive_country":
-        other = await country(api, "ZY", "ZYY")
+        other = await country(api, name="Other Country")
         other_type = await location_type(api, other["id"], "STATE", 10)
         await request_ok(
             api, "POST", ADMIN + "/countries/" + other["id"] + "/deactivate"
@@ -547,7 +542,7 @@ async def test_tree_node_limit(api):
 @pytest.mark.parametrize(
     "method,path,body",
     [
-        ("POST", "/countries", {"iso2": "ZZ", "iso3": "ZZZ", "name": "Forbidden"}),
+        ("POST", "/countries", {"name": "Forbidden"}),
         ("POST", "/types", {}),
         ("POST", "", {}),
         ("GET", "", None),
@@ -577,7 +572,7 @@ async def test_disabled_permission_revoked_and_inactive_read_separate(api):
         await api[0].post(
             ADMIN + "/countries",
             headers=api[2],
-            json={"iso2": "ZY", "iso3": "ZYY", "name": "Forbidden"},
+            json={"name": "Forbidden"},
         )
     ).status_code == 403
 
@@ -600,7 +595,7 @@ async def test_real_login_preserves_token_and_cookie_contract(api):
 
 async def test_seeders_idempotent_and_preserve_admin_edits(api):
     await seed_countries(api[1])
-    bt = await api[1].scalar(select(Country).where(Country.iso2 == "BT"))
+    bt = await api[1].scalar(select(Country).where(Country.is_bhutan.is_(True)))
     bt.official_name = "Administrator edited official name"
     await api[1].commit()
     await seed_bhutan(api[1])
@@ -714,7 +709,7 @@ async def test_rbac_seeder_grants_existing_admin_role(api, monkeypatch):
 )
 async def test_database_constraints_without_service(api, case):
     c, _rt, ct, _lt, root, _child, _leaf = await graph(api)
-    other = await country(api, "ZY", "ZYY")
+    other = await country(api, name="Other Country")
     other_type = await location_type(api, other["id"], "OTHER", 10)
     from sqlalchemy.exc import IntegrityError
 
@@ -966,7 +961,7 @@ async def test_postman_collection_requests_against_real_api(api):
                 variables["access_token"] = result["data"]["access_token"]
             if item["name"] == "List Countries and discover Bhutan":
                 variables["bt_country_id"] = next(
-                    row["id"] for row in result["data"] if row["iso2"] == "BT"
+                    row["id"] for row in result["data"] if row["is_bhutan"] is True
                 )
             if item["name"] == "Root Locations and discover Thimphu":
                 assert len(result["data"]) == 20

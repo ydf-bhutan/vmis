@@ -1,5 +1,6 @@
+import uuid
+
 from fastapi import HTTPException
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +15,7 @@ from app.modules.onboarding.services.common import (
     found,
     lock_users,
     mutation,
+    now,
 )
 from app.modules.qualifications.repositories import qualifications
 from app.modules.users.models import User, UserProfile
@@ -23,7 +25,7 @@ from app.modules.users.services.usernames import (
     is_username_conflict,
     username_conflict,
 )
-from app.modules.volunteers.models import VolunteerProfile
+from app.modules.volunteers.repositories import profile_with_programme
 from app.modules.volunteers.schemas import PersonalProfileUpdate, VolunteerProfileUpdate
 
 
@@ -69,7 +71,7 @@ async def apply_personal_update(
             raise HTTPException(422, "Select your nationality country.")
         status = values.get("cid_status", getattr(row, "cid_status", None))
         cid = values.get("cid", getattr(row, "cid", None))
-        if nationality.iso2 != "BT":
+        if not nationality.is_bhutan:
             values.update(cid=None, cid_status=None)
         elif status == "NO_CID":
             values["cid"] = None
@@ -149,24 +151,22 @@ async def apply_personal_update(
 
 async def update_volunteer(
     db: AsyncSession, actor: WorkflowActor, data: VolunteerProfileUpdate
-) -> VolunteerProfile:
+) -> UserProfile:
     async with mutation(db):
         return await apply_programme_update(db, actor, data)
 
 
 async def apply_programme_update(
     db: AsyncSession, actor: WorkflowActor, data: VolunteerProfileUpdate
-) -> VolunteerProfile:
+) -> UserProfile:
     """Apply an update within the caller-owned transaction; never commit here."""
     actor.require("profile.update")
     await lock_users(db, actor.user_id)
-    row = await db.scalar(
-        select(VolunteerProfile).where(VolunteerProfile.user_id == actor.user_id)
-    )
+    row = await profile_with_programme(db, actor.user_id)
+    creating_profile = row is None
     if row is None:
-        row = VolunteerProfile(user_id=actor.user_id)
+        row = UserProfile(user_id=actor.user_id)
         db.add(row)
-        await db.flush()
     if "qualification_id" in data.model_fields_set:
         qualification = (
             await qualifications.get(db, data.qualification_id)
@@ -187,13 +187,22 @@ async def apply_programme_update(
             if key != "qualification_id"
         },
     )
+    timestamp = now()
+    if row.programme_id is None:
+        row.programme_id = uuid.uuid4()
+        row.programme_created_at = timestamp
+        row.programme_updated_at = timestamp
+    elif db.is_modified(row, include_collections=False):
+        row.programme_updated_at = timestamp
     await emit(
         db,
         actor,
         "volunteer_profile",
-        row.id,
+        row.programme_id,
         "UPDATED",
         recipient=actor.user_id,
         data={"fields": sorted(data.model_fields_set)},
     )
+    if creating_profile:
+        return found(await profile_with_programme(db, actor.user_id), "User profile")
     return row

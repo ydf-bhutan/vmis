@@ -49,7 +49,7 @@ async def validate_edge(
 async def create(session: AsyncSession, data: LocationTypeCreate) -> LocationType:
     async with mutation(session):
         country = await lock_country(session, data.country_id)
-        if country.iso2 == "BT" and data.code not in {"DZONGKHAG", "GEWOG", "CHIWOG"}:
+        if country.is_bhutan and data.code not in {"DZONGKHAG", "GEWOG", "CHIWOG"}:
             conflict("Bhutan supports only Dzongkhag, Gewog and Chiwog location types")
         if data.is_active and not country.is_active:
             conflict("Cannot create an active type in an inactive country")
@@ -68,7 +68,7 @@ async def update(
         country_id = (await get(session, type_id)).country_id
         country = await lock_country(session, country_id)
         row = await get(session, type_id)
-        if country.iso2 == "BT" and (data.code or row.code) not in {
+        if country.is_bhutan and (data.code or row.code) not in {
             "DZONGKHAG",
             "GEWOG",
             "CHIWOG",
@@ -119,7 +119,9 @@ async def create_rule(
         )
         parent = await get(session, data.parent_type_id)
         child = await get(session, data.child_type_id)
-        if country.iso2 == "BT" and (parent.code, child.code) not in {
+        if not country.is_active or not parent.is_active or not child.is_active:
+            conflict("Parent rules require an active country and active location types")
+        if country.is_bhutan and (parent.code, child.code) not in {
             ("DZONGKHAG", "GEWOG"),
             ("GEWOG", "CHIWOG"),
         }:

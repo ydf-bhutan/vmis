@@ -40,3 +40,39 @@ class ChangePasswordRequest(BaseModel):
     model_config = {"extra": "forbid"}
     current_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=12, max_length=128)
+
+
+class MfaPassword(BaseModel):
+    model_config = {"extra": "forbid"}
+    current_password: str = Field(min_length=1, max_length=128)
+
+
+class MfaCode(BaseModel):
+    model_config = {"extra": "forbid"}
+    code: str = Field(min_length=6, max_length=64)
+
+
+class MfaDisable(MfaPassword, MfaCode):
+    pass
+
+
+class MfaLogin(MfaCode):
+    challenge_token: str = Field(min_length=50, max_length=128)
+
+
+class MfaChallenge(BaseModel):
+    challenge_token: str
+
+
+class MfaState(BaseModel):
+    enabled: bool
+    available: bool
+
+
+class MfaSetup(BaseModel):
+    secret: str
+    qr_png: str
+
+
+class MfaRecovery(TokenData):
+    recovery_codes: list[str]

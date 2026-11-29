@@ -29,6 +29,7 @@ def db_stub():
     db = AsyncMock()
     added = []
     db.add = Mock(side_effect=added.append)
+    db.is_modified = Mock(return_value=True)
     db.added = added
     return db
 
@@ -63,15 +64,15 @@ def test_cid_is_only_in_owner_profile_response():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "iso2,status,cid,expected",
-    [("BT", "NO_CID", None, "NO_CID"), ("IN", None, "12345678901", None)],
+    "is_bhutan,status,cid,expected",
+    [(True, "NO_CID", None, "NO_CID"), (False, None, "12345678901", None)],
 )
 async def test_nationality_controls_cid_storage(
-    monkeypatch, iso2, status, cid, expected
+    monkeypatch, is_bhutan, status, cid, expected
 ):
     db = db_stub()
     row = personal_row()
-    db.get.side_effect = [row, SimpleNamespace(iso2=iso2, is_active=True)]
+    db.get.side_effect = [row, SimpleNamespace(is_bhutan=is_bhutan, is_active=True)]
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
     monkeypatch.setattr(profiles, "emit", AsyncMock())
     result = await profiles.update_personal(
@@ -88,7 +89,10 @@ async def test_nationality_controls_cid_storage(
 @pytest.mark.asyncio
 async def test_bhutanese_profile_requires_cid_decision(monkeypatch):
     db = db_stub()
-    db.get.side_effect = [personal_row(), SimpleNamespace(iso2="BT", is_active=True)]
+    db.get.side_effect = [
+        personal_row(),
+        SimpleNamespace(is_bhutan=True, is_active=True),
+    ]
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
     with pytest.raises(HTTPException) as error:
         await profiles.update_personal(
@@ -102,7 +106,10 @@ async def test_bhutanese_profile_requires_cid_decision(monkeypatch):
 @pytest.mark.asyncio
 async def test_personal_cid_rejects_duplicate(monkeypatch):
     db = db_stub()
-    db.get.side_effect = [personal_row(), SimpleNamespace(iso2="BT", is_active=True)]
+    db.get.side_effect = [
+        personal_row(),
+        SimpleNamespace(is_bhutan=True, is_active=True),
+    ]
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
     monkeypatch.setattr(profiles, "find_user_by_cid", AsyncMock(return_value=object()))
     with pytest.raises(HTTPException) as error:
@@ -240,8 +247,8 @@ def test_personal_profile_rejects_programme_fields():
 @pytest.mark.asyncio
 async def test_programme_profile_assigns_matching_qualification_id(monkeypatch):
     db = db_stub()
-    row = SimpleNamespace(id=uuid.uuid4())
-    db.scalar.return_value = row
+    row = SimpleNamespace(programme_id=uuid.uuid4())
+    db.get.return_value = row
     qualification = SimpleNamespace(id=uuid.uuid4(), name="High school", is_active=True)
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
     monkeypatch.setattr(profiles, "emit", AsyncMock())
@@ -261,7 +268,7 @@ async def test_programme_profile_assigns_matching_qualification_id(monkeypatch):
 async def test_programme_profile_rejects_missing_or_inactive_qualification(monkeypatch):
     for record in (None, SimpleNamespace(is_active=False)):
         db = db_stub()
-        db.scalar.return_value = SimpleNamespace(id=uuid.uuid4())
+        db.get.return_value = SimpleNamespace(programme_id=uuid.uuid4())
         monkeypatch.setattr(profiles, "lock_users", AsyncMock())
         monkeypatch.setattr(
             profiles.qualifications, "get", AsyncMock(return_value=record)
@@ -304,7 +311,7 @@ async def test_programme_profile_requires_profile_update_permission():
 @pytest.mark.asyncio
 async def test_volunteer_profile_creation_updates_fields_and_audits(monkeypatch):
     db = db_stub()
-    db.scalar.return_value = None
+    db.get.side_effect = lambda *args, **kwargs: db.added[0] if db.added else None
     monkeypatch.setattr(profiles, "lock_users", AsyncMock())
     monkeypatch.setattr(profiles, "emit", AsyncMock())
 
@@ -315,6 +322,8 @@ async def test_volunteer_profile_creation_updates_fields_and_audits(monkeypatch)
     )
 
     assert result.education_details == "Outdoors"
+    assert result.programme_id is not None
+    assert result.programme_created_at == result.programme_updated_at
     profiles.emit.assert_awaited_once()
     db.commit.assert_awaited_once()
 

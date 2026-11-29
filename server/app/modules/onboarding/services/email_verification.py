@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.modules.auth.models import AuthSession
 from app.modules.auth.services.auth import create_login_session
+from app.modules.auth.services.mfa import enabled
 from app.modules.onboarding.models import EmailVerification, WorkflowEvent
 from app.modules.onboarding.schemas import (
     EmailVerificationConfirm,
@@ -199,7 +200,7 @@ async def _confirm(
                 .values(revoked_at=now())
             )
             await emit(db, actor, "user", user.id, "EMAIL_VERIFIED", recipient=user.id)
-            if request is not None:
+            if request is not None and not enabled(user):
                 tokens = create_login_session(db, user, request, settings)
     # Failed-attempt counters must commit before returning an error; raising
     # inside mutation() would roll them back and permit unlimited guesses.

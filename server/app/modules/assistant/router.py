@@ -15,7 +15,7 @@ from app.modules.assistant.schemas import (
     PersistentChatRequest,
     TurnPage,
 )
-from app.modules.assistant.services import conversations, user_tools
+from app.modules.assistant.services import conversations
 from app.modules.assistant.services import settings as settings_service
 from app.modules.assistant.services.provider_access import (
     active_provider,
@@ -28,31 +28,11 @@ from app.modules.onboarding.services.common import (
 )
 from app.modules.permissions.services.authorization import (
     get_current_user,
-    require_permission,
 )
 from app.modules.users.models import User
 from app.shared import ApiResponse
 
 router = APIRouter(prefix="/api/v1", tags=["Vimo assistant"])
-
-
-@router.post("/assistant/name-proposals/{proposal_id}/approve")
-async def approve_name_proposal(
-    proposal_id: uuid.UUID,
-    actor: User = Depends(require_permission("users.update")),
-    _: User = Depends(require_permission("roles.assign")),
-    db: AsyncSession = Depends(get_db),
-):
-    return ApiResponse(data=await user_tools.decide_name(db, actor, proposal_id, True))
-
-
-@router.post("/assistant/name-proposals/{proposal_id}/reject")
-async def reject_name_proposal(
-    proposal_id: uuid.UUID,
-    actor: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    return ApiResponse(data=await user_tools.decide_name(db, actor, proposal_id, False))
 
 
 @router.get(

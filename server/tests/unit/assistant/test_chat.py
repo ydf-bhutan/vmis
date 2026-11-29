@@ -113,7 +113,7 @@ async def test_real_agent_graph_streams_through_sse(monkeypatch):
 
     monkeypatch.setattr(agent_model, "stream_text", fake_provider)
     monkeypatch.setattr(agent_runner, "build_model", agent_model.VimoChatModel)
-    monkeypatch.setattr(agent_runner, "create_user_tools", lambda *_: [])
+    monkeypatch.setattr(agent_runner, "create_capability_tools", lambda *_: [])
     request = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(
@@ -159,7 +159,7 @@ async def test_real_agent_graph_failure_surfaces_without_done(monkeypatch):
 
     monkeypatch.setattr(agent_model, "stream_text", fake_provider)
     monkeypatch.setattr(agent_runner, "build_model", agent_model.VimoChatModel)
-    monkeypatch.setattr(agent_runner, "create_user_tools", lambda *_: [])
+    monkeypatch.setattr(agent_runner, "create_capability_tools", lambda *_: [])
     request = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(

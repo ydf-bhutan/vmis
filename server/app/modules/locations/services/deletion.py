@@ -68,8 +68,6 @@ def audit_delete(
     fields = (
         "name",
         "code",
-        "iso2",
-        "iso3",
         "country_id",
         "location_type_id",
         "parent_id",

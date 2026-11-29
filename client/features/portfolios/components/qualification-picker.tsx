@@ -23,11 +23,13 @@ export function QualificationPicker({
   valueName,
   onChange,
   disabled = false,
+  filter = false,
 }: {
   value: string
   valueName: string
   onChange: (id: string, name: string) => void
   disabled?: boolean
+  filter?: boolean
 }) {
   const id = useId()
   const searchRef = useRef<HTMLInputElement>(null)
@@ -54,7 +56,10 @@ export function QualificationPicker({
   const ready = !loading && results.isSuccess
   const rows = ready ? results.data.data : []
   const meta = ready ? results.data.meta : null
-  const options = [{ id: noneValue, name: "Not specified" }, ...rows]
+  const options = [
+    { id: noneValue, name: filter ? "Any qualification" : "Not specified" },
+    ...rows,
+  ]
   const lastPage = Math.max(1, meta?.total_pages ?? 1)
   if (ready && page > lastPage) setPage(lastPage)
 
@@ -131,7 +136,11 @@ export function QualificationPicker({
             className={`min-w-0 flex-1 truncate text-left ${value ? "" : "text-muted-foreground"}`}
             title={value ? valueName : undefined}
           >
-            {value ? valueName || "Selected qualification" : "Not specified"}
+            {value
+              ? valueName || "Selected qualification"
+              : filter
+                ? "Any qualification"
+                : "Not specified"}
           </span>
         </ComboboxTrigger>
         <ComboboxContent
@@ -242,9 +251,11 @@ export function QualificationPicker({
           )}
         </ComboboxContent>
       </Combobox>
-      <FieldDescription>
-        Search and select an active qualification. This field is optional.
-      </FieldDescription>
+      {!filter && (
+        <FieldDescription>
+          Search and select an active qualification. This field is optional.
+        </FieldDescription>
+      )}
     </Field>
   )
 }

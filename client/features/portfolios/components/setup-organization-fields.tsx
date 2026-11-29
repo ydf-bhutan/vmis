@@ -76,7 +76,7 @@ export function SetupOrganizationFields({
       const location = { ...organizationRequestDraft(current), [name]: next }
       if (name === "country") {
         location.countryCode =
-          countries.data?.find((item) => item.id === next)?.iso2 ?? ""
+          countries.data?.find((item) => item.id === next)?.is_bhutan ? "BT" : ""
         location.dzongkhag = location.gewog = location.chiwog = ""
       } else if (name === "dzongkhag") location.gewog = location.chiwog = ""
       else if (name === "gewog") location.chiwog = ""

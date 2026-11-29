@@ -389,7 +389,7 @@ function RevisionLoader({
     organizationPhoneCountry: countryForPhone(row.phone ?? ""),
     requestLocation: {
       country: countryId,
-      countryCode: country.data?.iso2 ?? path.data?.country.iso2 ?? "",
+      countryCode: (country.data ?? path.data?.country)?.is_bhutan ? "BT" : "",
       dzongkhag: location("DZONGKHAG"),
       gewog: location("GEWOG"),
       chiwog: location("CHIWOG"),

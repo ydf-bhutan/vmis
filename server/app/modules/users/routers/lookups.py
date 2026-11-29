@@ -104,7 +104,7 @@ async def _areas(session, code, parent=None):
             Location.is_active.is_(True),
             LocationType.is_active.is_(True),
             Country.is_active.is_(True),
-            Country.iso2 == "BT",
+            Country.is_bhutan.is_(True),
             LocationType.code == code,
         )
     )

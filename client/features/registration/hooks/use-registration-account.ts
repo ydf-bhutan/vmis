@@ -89,6 +89,10 @@ export function useRegistrationAccount(getTurnstileToken?: GetTurnstileToken) {
     )
     await queryClient.cancelQueries()
     queryClient.removeQueries()
+    if (loginResult && "challengeToken" in loginResult)
+      throw new Error(
+        "Sign in from the login page to use your authenticator app."
+      )
     if (loginResult?.verificationRequired) {
       setVerification(loginResult)
       const active = { id: loginResult.user_id, email, verified: false }

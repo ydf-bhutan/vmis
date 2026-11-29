@@ -1,5 +1,17 @@
 import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
-import type { NameProposal } from "./chat-stream"
+import type { AssistantCapability } from "./chat-stream"
+import type { interpretShortlistRequest } from "@/features/volunteer-shortlisting/api/shortlists-api"
+import type { SelectionRun } from "@/features/volunteer-shortlisting/types"
+import type { ShortlistClarification } from "@/features/volunteer-shortlisting/components/find-with-vimo"
+
+export type SavedShortlistStep = {
+  id: string
+  kind: "criteria" | "preview" | "selection"
+  intent?: Awaited<ReturnType<typeof interpretShortlistRequest>>
+  run?: SelectionRun
+  clarification?: ShortlistClarification
+  labels?: Record<string, string>
+}
 
 export type Conversation = { id: string; title: string; updated_at: string }
 export type SavedTurn = {
@@ -7,11 +19,9 @@ export type SavedTurn = {
   prompt: string
   answer: string | null
   status: "complete" | "interrupted" | "responding" | "restricted"
-  proposal:
-    | (NameProposal & {
-        status: "pending" | "applied" | "rejected" | "expired"
-      })
-    | null
+  capability?: AssistantCapability | null
+  shortlist?: SavedShortlistStep | null
+  hide_prompt?: boolean
 }
 export type TurnPage = { items: SavedTurn[]; next_before: number | null }
 type ConversationPage = { items: Conversation[]; next_cursor: string | null }

@@ -159,7 +159,7 @@ async function main() {
             volunteer_profile: null,
             membership,
             country: profile.country_id
-              ? { id: ids.country, iso2: "BT", name: "Bhutan" }
+              ? { id: ids.country, is_bhutan: true, name: "Bhutan" }
               : null,
             location_path: profile.location_id
               ? [{ id: ids.district, name: "Thimphu", type_code: "DZONGKHAG" }]
@@ -209,7 +209,7 @@ async function main() {
           data = [
             {
               id: ids.country,
-              iso2: "BT",
+              is_bhutan: true,
               name: "Bhutan",
               structured_locations_enabled: true,
             },

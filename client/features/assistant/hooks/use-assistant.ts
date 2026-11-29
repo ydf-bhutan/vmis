@@ -1,25 +1,29 @@
 ﻿"use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError } from "@/lib/api/http"
 import {
   streamChat,
   type ChatTurn,
-  type NameProposal,
+  type AssistantCapability,
+  type ReportContext,
 } from "../api/chat-stream"
 import {
   conversationKeys,
   readTurns,
   type SavedTurn,
+  type SavedShortlistStep,
 } from "../api/conversations"
+import type { ShortlistChatRef } from "@/features/volunteer-shortlisting/types"
 
 export type ChatMessage = ChatTurn & {
   id: string
   status: "complete" | "streaming" | "failed" | "stopped"
   thinking?: string
-  proposal?: NameProposal
-  proposalStatus?: "applied" | "rejected" | "expired"
+  capability?: AssistantCapability
+  shortlist?: SavedShortlistStep
+  hidden?: boolean
 }
 
 function toMessages(turn: SavedTurn): [ChatMessage, ChatMessage] {
@@ -32,31 +36,47 @@ function toMessages(turn: SavedTurn): [ChatMessage, ChatMessage] {
     responding: "Vimo is responding in another window.",
   }
   return [
-    { id: turn.id, role: "user", content: turn.prompt, status },
+    {
+      id: turn.id,
+      role: "user",
+      content: turn.prompt,
+      status,
+      hidden: turn.hide_prompt,
+    },
     {
       id: `${turn.id}-reply`,
       role: "assistant",
       content: turn.answer ?? feedback[turn.status],
       status,
-      proposal: turn.proposal ?? undefined,
-      proposalStatus:
-        turn.proposal?.status === "pending" ? undefined : turn.proposal?.status,
+      capability: turn.capability ?? undefined,
+      shortlist: turn.shortlist ?? undefined,
     },
   ]
 }
 
-export function useAssistant(ownerId?: string) {
+export function useAssistant(
+  ownerId?: string,
+  onCapability?: (capability: AssistantCapability) => void
+) {
   const client = useQueryClient()
   const [conversationId, setConversationId] = useState(() =>
     crypto.randomUUID()
   )
   const [saved, setSaved] = useState(false)
+  const [localShortlistTurns, setLocalShortlistTurns] = useState<string[]>([])
+  const clearShortlistOverlay = useCallback(
+    () => setLocalShortlistTurns([]),
+    []
+  )
+  const currentConversation = useRef(conversationId)
   const [overlay, setOverlay] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState("")
-  const [failed, setFailed] = useState<{ content: string; id?: string } | null>(
-    null
-  )
+  const [failed, setFailed] = useState<{
+    content: string
+    id?: string
+    reportContext?: ReportContext
+  } | null>(null)
   const active = useRef<AbortController | null>(null)
   const generation = useRef(0)
   const turnsKey = conversationKeys.turns(ownerId, conversationId)
@@ -89,6 +109,7 @@ export function useAssistant(ownerId?: string) {
         savedOverlay.status !== "restricted"))
   const messages = records
     .filter((turn) => !showOverlay || turn.id !== overlayId)
+    .filter((turn) => !localShortlistTurns.includes(turn.id))
     .flatMap((turn) => {
       const [prompt, reply] = toMessages(turn)
       return [
@@ -115,7 +136,11 @@ export function useAssistant(ownerId?: string) {
     []
   )
 
-  function send(text: string, retryId?: string): boolean {
+  function send(
+    text: string,
+    retryId?: string,
+    reportContext?: ReportContext
+  ): boolean {
     const content = text.trim()
     if (
       !ownerId ||
@@ -157,15 +182,19 @@ export function useAssistant(ownerId?: string) {
             turn_id: id,
             content,
             create: !saved,
+            ...(reportContext && { report_context: reportContext }),
           },
           controller.signal,
           (delta) => append("content", delta),
           (delta) => append("thinking", delta),
-          (proposal) => {
+          (capability) => {
             if (generation.current !== current) return
+            onCapability?.(capability)
             setOverlay((previous) =>
               previous.map((message) =>
-                message.id === assistantId ? { ...message, proposal } : message
+                message.id === assistantId
+                  ? { ...message, capability }
+                  : message
               )
             )
           },
@@ -187,7 +216,7 @@ export function useAssistant(ownerId?: string) {
           previous.map((message) => ({
             ...message,
             status: stopped ? "stopped" : "failed",
-            proposal: undefined,
+            capability: undefined,
           }))
         )
         setNotice(
@@ -217,12 +246,12 @@ export function useAssistant(ownerId?: string) {
             setOverlay([])
             setNotice("")
           } else if (!stopped) {
-            setFailed({ content, id: stored ? undefined : id })
+            setFailed({ content, id: stored ? undefined : id, reportContext })
           }
         } catch (cause) {
           if (generation.current !== current) return
           if (!saved && cause instanceof ApiError && cause.status === 404) {
-            if (!stopped) setFailed({ content, id })
+            if (!stopped) setFailed({ content, id, reportContext })
           } else if (!stopped) {
             setNotice(
               "The response was interrupted. Reopen this conversation to check whether it was saved."
@@ -249,40 +278,30 @@ export function useAssistant(ownerId?: string) {
     })
     if (id === conversationId && exists)
       void client.resetQueries({ queryKey: turnsKey, exact: true })
+    currentConversation.current = id
     setConversationId(id)
     setSaved(exists)
+    setLocalShortlistTurns([])
     setOverlay([])
     setNotice("")
     setFailed(null)
   }
 
-  function recordProposalDecision(
-    messageId: string,
-    status: "applied" | "rejected"
-  ) {
-    setOverlay((previous) =>
-      previous.map((message) =>
-        message.id === messageId
-          ? { ...message, proposalStatus: status }
-          : message
-      )
+  function shortlistReference(
+    id: string = crypto.randomUUID()
+  ): ShortlistChatRef {
+    setLocalShortlistTurns((current) =>
+      current.includes(id) ? current : [...current, id]
     )
-    client.setQueryData<typeof turns.data>(
-      turnsKey,
-      (previous) =>
-        previous && {
-          ...previous,
-          pages: previous.pages.map((page) => ({
-            ...page,
-            items: page.items.map((turn) =>
-              `${turn.id}-reply` === messageId && turn.proposal
-                ? { ...turn, proposal: { ...turn.proposal, status } }
-                : turn
-            ),
-          })),
-        }
-    )
-    void client.invalidateQueries({ queryKey: turnsKey })
+    return { conversation_id: conversationId, turn_id: id, create: !saved }
+  }
+
+  function shortlistSaved(ref: ShortlistChatRef) {
+    if (ref.conversation_id === currentConversation.current) {
+      setSaved(true)
+      void client.invalidateQueries({ queryKey: turnsKey })
+    }
+    void client.invalidateQueries({ queryKey: historyKey })
   }
 
   return {
@@ -307,12 +326,15 @@ export function useAssistant(ownerId?: string) {
       savedOverlay?.status !== "complete" &&
       savedOverlay?.status !== "restricted"
     ),
-    retry: () => failed && send(failed.content, failed.id),
+    retry: () =>
+      failed && send(failed.content, failed.id, failed.reportContext),
     send,
     stop: () => active.current?.abort(),
     reset: () => switchConversation(crypto.randomUUID(), false),
-    recordProposalDecision,
     conversationId,
+    shortlistReference,
+    shortlistSaved,
+    clearShortlistOverlay,
     selectConversation: (id: string) => switchConversation(id, true),
   }
 }

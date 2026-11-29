@@ -75,8 +75,7 @@ async function setup(browser, permissions = grants) {
     countries: [0, 1].map((i) => ({
       id: uid(400 + i),
       name: i ? "Nepal" : "Bhutan",
-      iso2: i ? "NP" : "BT",
-      iso3: i ? "NPL" : "BTN",
+      is_bhutan: i === 0,
       is_active: true,
       structured_locations_enabled: true,
     })),

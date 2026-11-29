@@ -47,7 +47,7 @@ beforeEach(() => {
   server.use(
     http.get(`${origin}/locations/countries`, () =>
       HttpResponse.json({
-        data: [{ id: "bhutan", name: "Bhutan", iso2: "BT" }],
+        data: [{ id: "bhutan", name: "Bhutan", is_bhutan: true }],
         meta: { ...paged.meta, total_items: 1, has_next: false },
       })
     ),
@@ -94,6 +94,128 @@ beforeEach(() => {
 })
 
 describe("directory filters", () => {
+  it("combines qualification, verified skill, age and verified hours and clears them", async () => {
+    navigation.pathname = "/dashboard/volunteers"
+    permissions.push("skills.read", "hours.read")
+    server.use(
+      http.get(`${origin}/public/qualifications`, () =>
+        HttpResponse.json({
+          data: [{ id: "qual", name: "Diploma" }],
+          meta: {
+            ...paged.meta,
+            total_items: 1,
+            total_pages: 1,
+            has_next: false,
+          },
+        })
+      ),
+      http.get(`${origin}/skills`, () =>
+        HttpResponse.json({
+          data: [{ id: "skill", name: "First aid" }],
+          meta: {
+            ...paged.meta,
+            total_items: 1,
+            total_pages: 1,
+            has_next: false,
+          },
+        })
+      )
+    )
+    renderWithProviders(<VolunteersPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText("Pema Dorji")
+    await user.click(screen.getByRole("button", { name: "Filters" }))
+    await user.click(
+      screen.getByRole("combobox", { name: "Highest qualification" })
+    )
+    await user.click(await screen.findByRole("option", { name: "Diploma" }))
+    await user.click(screen.getByRole("combobox", { name: "Verified skill" }))
+    await user.click(await screen.findByRole("option", { name: "First aid" }))
+    await user.type(
+      screen.getByRole("spinbutton", { name: "Minimum age" }),
+      "18"
+    )
+    await user.type(
+      screen.getByRole("spinbutton", { name: "Maximum age" }),
+      "30"
+    )
+    await user.type(
+      screen.getByRole("spinbutton", { name: "Minimum hours" }),
+      "5"
+    )
+    await user.type(
+      screen.getByRole("spinbutton", { name: "Maximum hours" }),
+      "20"
+    )
+    await waitFor(() => {
+      const params = requests.at(-1)?.searchParams
+      expect(params?.get("qualification_id")).toBe("qual")
+      expect(params?.get("skill_id")).toBe("skill")
+      expect(params?.get("min_age")).toBe("18")
+      expect(params?.get("max_age")).toBe("30")
+      expect(params?.get("min_hours")).toBe("5")
+      expect(params?.get("max_hours")).toBe("20")
+      expect(params?.get("country_id")).toBe("bhutan")
+      expect(params?.get("page")).toBe("1")
+    })
+    await user.click(screen.getByRole("button", { name: "Clear filters" }))
+    await waitFor(() => {
+      const params = requests.at(-1)?.searchParams
+      for (const key of [
+        "qualification_id",
+        "skill_id",
+        "min_age",
+        "max_age",
+        "min_hours",
+        "max_hours",
+        "country_id",
+      ])
+        expect(params?.has(key)).toBe(false)
+    })
+  })
+
+  it("does not show sensitive filters without the matching permissions", async () => {
+    navigation.pathname = "/dashboard/volunteers"
+    renderWithProviders(<VolunteersPage />)
+    await screen.findAllByText("Pema Dorji")
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Filters" }))
+    expect(
+      screen.getByRole("combobox", { name: "Highest qualification" })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("combobox", { name: "Verified skill" })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("spinbutton", { name: "Minimum hours" })
+    ).not.toBeInTheDocument()
+  })
+  it("does not request an invalid age range", async () => {
+    navigation.pathname = "/dashboard/volunteers"
+    renderWithProviders(<VolunteersPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText("Pema Dorji")
+    await user.click(screen.getByRole("button", { name: "Filters" }))
+    await user.type(
+      screen.getByRole("spinbutton", { name: "Minimum age" }),
+      "40"
+    )
+    await user.type(
+      screen.getByRole("spinbutton", { name: "Maximum age" }),
+      "20"
+    )
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Minimum age cannot exceed maximum age"
+    )
+    expect(
+      requests.some(
+        (request) =>
+          request.searchParams.get("min_age") === "40" &&
+          request.searchParams.get("max_age") === "20"
+      )
+    ).toBe(false)
+  })
   it("waits for the Bhutan default before loading volunteer results", async () => {
     navigation.pathname = "/dashboard/volunteers"
     let resolveCountries!: () => void
@@ -104,7 +226,7 @@ describe("directory filters", () => {
       http.get(`${origin}/locations/countries`, async () => {
         await pending
         return HttpResponse.json({
-          data: [{ id: "bhutan", name: "Bhutan", iso2: "BT" }],
+          data: [{ id: "bhutan", name: "Bhutan", is_bhutan: true }],
           meta: { ...paged.meta, total_items: 1, has_next: false },
         })
       })
@@ -200,8 +322,8 @@ describe("directory filters", () => {
       http.get(`${origin}/locations/countries`, () =>
         HttpResponse.json({
           data: [
-            { id: "bhutan", name: "Bhutan", iso2: "BT" },
-            { id: "india", name: "India", iso2: "IN" },
+            { id: "bhutan", name: "Bhutan", is_bhutan: true },
+            { id: "india", name: "India", is_bhutan: false },
           ],
           meta: { ...paged.meta, total_items: 1, has_next: false },
         })

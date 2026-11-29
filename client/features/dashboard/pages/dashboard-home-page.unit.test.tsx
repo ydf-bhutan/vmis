@@ -83,10 +83,10 @@ vi.mock("@/features/users/hooks/use-current-user", () => ({
     refetch: state.accessRefetch,
   }),
 }))
-vi.mock("@/features/registration/hooks/use-registration-directory", () => ({
-  useRegistrationDirectory: () => ({
+vi.mock("@/features/registration/hooks/use-registration-options", () => ({
+  useRegistrationOptions: () => ({
     data: {
-      policies: { membership_requires_verification: state.membershipReview },
+      membership_requires_verification: state.membershipReview,
     },
   }),
 }))

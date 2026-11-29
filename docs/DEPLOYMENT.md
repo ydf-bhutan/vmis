@@ -197,3 +197,26 @@ After `uv sync --locked`, install the matching browser runtime for event certifi
 Event report DOCX exports use the checked-in Y-VIA template. Report PDF exports additionally require LibreOffice on the API host. Set `LIBREOFFICE_PATH` to the `soffice` executable or make `soffice`/`libreoffice` available on PATH. Standard Windows LibreOffice installations are also discovered automatically. A missing converter produces an explicit 503 response; DOCX downloads continue to work. No conversion service is started by migrations or application startup.
 
 From `server/`, verify the target, take a restorable backup, and run `uv run alembic upgrade head`. Rehearse the upgrade against a restored copy and compare record counts and existing role grants, especially across the role consolidation and catalog removals. Bootstrap an empty installation using the [database seeding instructions](DATABASE.md). Verify event management and certificate-template access for intended roles before enabling issuance.
+
+### Authenticator app sign-in
+
+Apply revision `20261128_0123` before deploying the updated API. Set
+`MFA_ENCRYPTION_KEYS` on every API replica to the same independent Fernet key
+from the deployment secret store. Generate it in a trusted environment with
+`uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+from `server/`. Store the output directly in the secret store. Back up the keys
+separately from the database and maintain accurate time synchronization on API hosts.
+
+Enrollment remains unavailable until keys are configured. Existing enrolled
+accounts fail closed if their secret cannot be decrypted. To rotate a key,
+deploy the new key alongside the old keys on all replicas, then make the new key
+first in the comma-separated list on all replicas. Successful factor verification
+rewraps the secret with the first key. Keep earlier keys available while any
+stored secret or usable backup still requires them. The migration rejects
+downgrade while authenticator state exists.
+
+Users enroll under **Account settings → Security** and save the recovery codes
+outside VMIS. A recovery code plus the password can restore sign-in or disable
+the old factor so a replacement can be enrolled. Support operators must verify
+identity using an approved account recovery process when both factors and all
+recovery codes are lost. There is no application-level support reset.

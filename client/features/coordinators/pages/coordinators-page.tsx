@@ -177,7 +177,7 @@ function CoordinatorList({
   const countries = useCountryOptions(true, type === "ADMINISTRATIVE_AREA")
   const areaCountry =
     areaCountryChoice ??
-    countries.data?.find((item) => item.iso2 === "BT")?.id ??
+    countries.data?.find((item) => item.is_bhutan)?.id ??
     ""
   const term = useDebouncedValue(search.trim()),
     query = useCoordinators({

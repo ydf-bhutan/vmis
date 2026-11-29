@@ -4,6 +4,7 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
+from cryptography.fernet import Fernet
 from pydantic import (
     AliasChoices,
     EmailStr,
@@ -67,6 +68,7 @@ class Settings(BaseSettings):
     database_url: str
     app_env: Literal["development", "test", "production"] = "development"
     jwt_secret_key: str = Field(min_length=32)
+    mfa_encryption_keys: SecretStr | None = Field(default=None, repr=False)
     jwt_issuer: str = "vmis-api"
     access_token_minutes: int = Field(default=15, ge=1, le=60)
     refresh_token_days: int = Field(default=7, ge=1, le=30)
@@ -112,6 +114,7 @@ class Settings(BaseSettings):
     vimo_qdrant_url: str = "http://127.0.0.1:6333"
     vimo_qdrant_api_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_enabled: bool = False
+    langfuse_shortlist_enabled: bool = False
     langfuse_public_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_secret_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_base_url: str = "https://cloud.langfuse.com"
@@ -192,6 +195,20 @@ class Settings(BaseSettings):
         if any(ord(c) < 32 or ord(c) == 127 for c in value):
             raise ValueError("Email settings cannot contain control characters")
         return value.strip()
+
+    @field_validator("mfa_encryption_keys")
+    @classmethod
+    def validate_mfa_encryption_keys(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value().strip():
+            return None
+        try:
+            for key in value.get_secret_value().split(","):
+                Fernet(key.strip())
+        except (ValueError, TypeError):
+            raise ValueError(
+                "MFA_ENCRYPTION_KEYS must contain valid Fernet keys"
+            ) from None
+        return value
 
     @model_validator(mode="after")
     def email_configuration(self) -> "Settings":

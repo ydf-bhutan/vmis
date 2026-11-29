@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Maximize2, X } from "lucide-react"
@@ -18,28 +18,35 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { VimoAvatar } from "./vimo-companion"
 import { AssistantWorkspace } from "./assistant-workspace"
 import { useAssistantSession } from "./assistant-session"
-import { VimoShortlistSearch } from "@/features/volunteer-shortlisting/components/find-with-vimo"
 
 export function AssistantLauncher() {
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
   const mobile = useIsMobile()
-  const { shortlistSearch, setShortlistSearch, motionEnabled } =
-    useAssistantSession()
-  const shortlist =
-    shortlistSearch?.pathname === pathname ? shortlistSearch : null
-  useEffect(
-    () => () => setShortlistSearch(null),
-    [pathname, setShortlistSearch]
-  )
+  const {
+    openAssistant,
+    setOpenAssistant,
+    setShortlistContext,
+    setReportContext,
+    pageReportContext,
+  } = useAssistantSession()
   if (pathname.replace(/\/+$/, "") === "/dashboard/assistant") return null
 
   return (
     <Sheet
-      open={open || Boolean(shortlist)}
+      open={open || openAssistant}
       onOpenChange={(next) => {
         setOpen(next)
-        if (!next) setShortlistSearch(null)
+        if (!next) {
+          setOpenAssistant(false)
+          setShortlistContext(null)
+          setReportContext(null)
+        } else if (!openAssistant) {
+          setShortlistContext(null)
+          setReportContext(
+            pageReportContext?.pathname === pathname ? pageReportContext : null
+          )
+        }
       }}
       modal={mobile}
       disablePointerDismissal={!mobile}
@@ -64,48 +71,36 @@ export function AssistantLauncher() {
             conversation continues on the full Vimo page.
           </SheetDescription>
         </SheetHeader>
-        {shortlist ? (
-          <VimoShortlistSearch
-            key={shortlist.id}
-            {...shortlist}
-            motionEnabled={motionEnabled}
-            onChat={() => {
-              setOpen(true)
-              setShortlistSearch(null)
-            }}
-            onClose={() => {
-              setOpen(false)
-              setShortlistSearch(null)
-            }}
-          />
-        ) : (
-          <AssistantWorkspace
-            compact
-            actions={
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  nativeButton={false}
-                  role="link"
-                  render={<Link href="/dashboard/assistant" />}
-                  onClick={() => setOpen(false)}
-                  aria-label="Open full Vimo page"
-                  title="Open full Vimo page"
-                >
-                  <Maximize2 />
-                </Button>
-                <SheetClose
-                  render={<Button variant="ghost" size="icon-sm" />}
-                  aria-label="Close Vimo"
-                  title="Close Vimo"
-                >
-                  <X />
-                </SheetClose>
-              </>
-            }
-          />
-        )}
+        <AssistantWorkspace
+          compact
+          actions={
+            <>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                nativeButton={false}
+                role="link"
+                render={<Link href="/dashboard/assistant" />}
+                onClick={() => {
+                  setOpen(false)
+                  setOpenAssistant(false)
+                  setReportContext(null)
+                }}
+                aria-label="Open full Vimo page"
+                title="Open full Vimo page"
+              >
+                <Maximize2 />
+              </Button>
+              <SheetClose
+                render={<Button variant="ghost" size="icon-sm" />}
+                aria-label="Close Vimo"
+                title="Close Vimo"
+              >
+                <X />
+              </SheetClose>
+            </>
+          }
+        />
       </SheetContent>
     </Sheet>
   )

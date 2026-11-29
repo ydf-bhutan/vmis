@@ -52,6 +52,9 @@ def build_model(config: ProviderConfig, client: httpx.AsyncClient) -> BaseChatMo
             model=config.model,
             base_url=config.url,
             num_predict=2048,
+            reasoning=True
+            if config.model.lower().split(":", 1)[0] == "qwen3.5"
+            else None,
             client_kwargs={
                 "timeout": 90,
                 "follow_redirects": False,

@@ -33,7 +33,7 @@ function Management() {
     requested = params.get("country"),
     country =
       countries.find((row) => row.id === requested) ??
-      countries.find((row) => row.iso2 === "BT" && row.is_active) ??
+      countries.find((row) => row.is_bhutan && row.is_active) ??
       countries.find(
         (row) => row.structured_locations_enabled && row.is_active
       ) ??
@@ -127,6 +127,7 @@ function Management() {
                     key={country.id}
                     country={country}
                     countryControl={countryControl}
+                    onConfigure={() => navigate("types", "tab")}
                   />
                 </TabsContent>
               </>

@@ -121,7 +121,7 @@ async def workflow(files_api, monkeypatch):
         .join(Country, Country.id == Location.country_id)
         .join(LocationType, LocationType.id == Location.location_type_id)
         .where(
-            Country.iso2 == "BT",
+            Country.is_bhutan.is_(True),
             LocationType.code == "DZONGKHAG",
             Location.name == "Thimphu",
         )

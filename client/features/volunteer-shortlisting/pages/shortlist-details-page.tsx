@@ -1,11 +1,14 @@
 "use client"
 import { useState } from "react"
+import {
+  useMutation as useDirectMutation,
+  useQueryClient,
+} from "@tanstack/react-query"
+import { ApiError } from "@/lib/api/http"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { useRouter } from "next/navigation"
 import {
   ArrowLeft,
-  Plus,
-  Minus,
   ClipboardList,
   ChevronDown,
   UsersRound,
@@ -16,6 +19,13 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
   DropdownMenu,
@@ -26,6 +36,15 @@ import {
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { SkillPicker } from "@/features/portfolio-records/components/skill-picker"
+import { QualificationPicker } from "@/features/portfolios/components/qualification-picker"
+import { OrganizationChoice } from "@/features/management/components/management-selectors"
+import { VolunteerLocationChoice } from "@/features/volunteers/components/volunteer-location-choice"
+import {
+  ageRangeError,
+  hoursRangeError,
+} from "@/features/volunteers/lib/person-filter-ranges"
+import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
+import type { LocationSummary } from "@/features/locations/types"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import {
   useManagementQuery as useQuery,
@@ -45,14 +64,15 @@ import {
 } from "@/features/management/components/workflow-ui"
 import {
   changeMembers,
+  deleteShortlist,
   getShortlist,
   listCandidates,
   setShortlistStatus,
 } from "../api/shortlists-api"
-import { selectedMembers, toggleSelection } from "../lib/selection"
 import { shortlistWorkspace, type ShortlistKind } from "../lib/routes"
 import { useAssistantSession } from "@/features/assistant/components/assistant-session"
-import type { VimoProposal } from "../components/find-with-vimo"
+import { AutoSelection, SelectionReport } from "../components/auto-selection"
+import type { SelectionRun } from "../types"
 
 export function ShortlistDetailsPage({
   id,
@@ -71,8 +91,7 @@ export function ShortlistDetailsPage({
   )
 }
 function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
-  const pathname = usePathname()
-  const { setShortlistSearch } = useAssistantSession()
+  const { setOpenAssistant, setShortlistContext } = useAssistantSession()
   const {
     detailBase: shortlistDetailBase,
     listRoute: shortlistListRoute,
@@ -85,35 +104,51 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
       : "Verified participation hours"
   const [assignmentType, setAssignmentType] = useState("all")
   const router = useRouter()
+  const queryClient = useQueryClient()
+  const [completedSelection, setCompletedSelection] =
+    useState<SelectionRun | null>(null)
   const access = usePermissions()
   const canHours = access.can("hours.read")
   const canSkills = access.can("skills.read")
+  const canFilterOrganization =
+    kind === "volunteer" &&
+    access.can(["organizations.read", "organizations.read_scoped"], "any")
+  const [countryChoice, setCountryChoice] = useState<string | null>(null)
+  const countries = useCountryOptions(false)
+  const country =
+    countryChoice ?? countries.data?.find((item) => item.is_bhutan)?.id ?? ""
+  const [location, setLocation] = useState<LocationSummary | null>(null)
+  const [organization, setOrganization] = useState<{
+    id: string
+    name: string
+  } | null>(null)
   const [skill, setSkill] = useState({ id: "", name: "" })
+  const [qualification, setQualification] = useState({ id: "", name: "" })
+  const [minAge, setMinAge] = useState("")
+  const [maxAge, setMaxAge] = useState("")
   const [minHours, setMinHours] = useState("")
   const [maxHours, setMaxHours] = useState("")
   const [search, setSearch] = useState(""),
     [view, setView] = useState("all"),
-    [page, setPage] = useState(1),
-    [selected, setSelected] = useState<Set<string>>(new Set())
+    [page, setPage] = useState(1)
   const [confirmation, setConfirmation] = useState<{
-    action: "remove" | "archive" | "restore"
+    action: "remove" | "archive" | "restore" | "delete"
     ids?: string[]
   } | null>(null)
   const term = useDebouncedValue(search.trim())
   const minTerm = useDebouncedValue(minHours)
   const maxTerm = useDebouncedValue(maxHours)
-  const validHours = (value: string) =>
-    !value || (/^\d{1,7}(\.\d{1,2})?$/.test(value) && Number(value) <= 1000000)
-  const hoursError =
-    !validHours(minHours) || !validHours(maxHours)
-      ? "Enter a number from 0 to 1,000,000 with up to two decimal places."
-      : minHours && maxHours && Number(minHours) > Number(maxHours)
-        ? "Minimum hours cannot exceed maximum hours."
-        : ""
+  const minAgeTerm = useDebouncedValue(minAge)
+  const maxAgeTerm = useDebouncedValue(maxAge)
+  const ageError = ageRangeError(minAge, maxAge)
+  const hoursError = hoursRangeError(minHours, maxHours)
   const filtersSettling =
     search.trim() !== term ||
     minHours !== minTerm ||
     maxHours !== maxTerm ||
+    minAge !== minAgeTerm ||
+    maxAge !== maxAgeTerm ||
+    !!ageError ||
     !!hoursError
   const detail = useQuery({
     queryKey: ["management", "volunteer-shortlists", kind, "detail", id],
@@ -126,16 +161,17 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
     page_size: "20",
   })
   if (canSkills && skill.id) params.set("skill_id", skill.id)
+  if (qualification.id) params.set("qualification_id", qualification.id)
+  if (minAgeTerm && !ageError) params.set("min_age", minAgeTerm)
+  if (maxAgeTerm && !ageError) params.set("max_age", maxAgeTerm)
+  if (country) params.set("country_id", country)
+  if (location) params.set("location_id", location.id)
+  if (canFilterOrganization && organization)
+    params.set("organization_id", organization.id)
   if (kind === "coordinator" && assignmentType !== "all")
     params.set("assignment_type", assignmentType)
   if (canHours && minTerm && !hoursError) params.set("min_hours", minTerm)
   if (canHours && maxTerm && !hoursError) params.set("max_hours", maxTerm)
-  const candidateKey = params.toString()
-  const [selectionKey, setSelectionKey] = useState(candidateKey)
-  if (selectionKey !== candidateKey) {
-    setSelectionKey(candidateKey)
-    setSelected(new Set())
-  }
   const candidates = useQuery({
     queryKey: [
       "management",
@@ -146,9 +182,13 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
       params.toString(),
     ],
     queryFn: ({ signal }) => listCandidates(id, params, signal, kind),
-    enabled: !!detail.data && !detail.error && !filtersSettling,
+    enabled:
+      !!detail.data &&
+      !detail.error &&
+      !filtersSettling &&
+      (countryChoice !== null || !countries.isPending),
   })
-  const affected = [["management", "volunteer-shortlists", kind]] as const
+  const affected = [["management", "volunteer-shortlists"]] as const
   const membership = useMutation(
     async ({ ids, action }: { ids: string[]; action: "add" | "remove" }) =>
       changeMembers(id, detail.data!.version, ids, action, kind),
@@ -159,15 +199,69 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
       setShortlistStatus(id, detail.data!.version, action, kind),
     affected
   )
-  const pending = membership.isPending || status.isPending
+  const deletion = useDirectMutation({
+    mutationFn: async () => deleteShortlist(id, detail.data!.version, kind),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: affected[0],
+        refetchType: "none",
+      }),
+    onError: (error) => {
+      if (error instanceof ApiError && [403, 404, 409].includes(error.status))
+        void queryClient.invalidateQueries({ queryKey: affected[0] })
+    },
+  })
+  const pending = membership.isPending || status.isPending || deletion.isPending
   const rows = candidates.data?.data ?? []
-  const added = selectedMembers(rows, selected, true),
-    available = selectedMembers(rows, selected, false)
+  const added = rows.filter((row) => row.shortlisted).map((row) => row.user_id)
+  const available = rows
+    .filter((row) => !row.shortlisted)
+    .map((row) => row.user_id)
   const archived = detail.data?.status === "ARCHIVED"
+  const selection = detail.data?.selection ?? completedSelection
+  const membershipLocked = archived || !!selection
+  const canAutoSelect =
+    kind === "volunteer" &&
+    !membershipLocked &&
+    detail.data?.volunteer_count === 0
+  const selectionCriteria = Object.fromEntries(
+    Array.from(params).filter(([key]) =>
+      [
+        "skill_id",
+        "country_id",
+        "location_id",
+        "organization_id",
+        "qualification_id",
+        "min_age",
+        "max_age",
+        "min_hours",
+        "max_hours",
+      ].includes(key)
+    )
+  )
+  const catalogLabels: Record<string, string | undefined> = {
+    country_id: countries.data?.find((item) => item.id === country)?.name,
+    location_id: location?.name,
+    organization_id: organization?.name,
+    qualification_id: qualification.name,
+    skill_id: skill.name,
+  }
+  const selectionLabels = Object.fromEntries(
+    Object.entries(selectionCriteria).map(([key, value]) => [
+      key,
+      catalogLabels[key] || value,
+    ])
+  )
   const hasFilters = Boolean(
     search.trim() ||
     view !== "all" ||
     assignmentType !== "all" ||
+    country ||
+    location ||
+    organization ||
+    qualification.id ||
+    minAge ||
+    maxAge ||
     skill.id ||
     minHours ||
     maxHours
@@ -180,26 +274,25 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
   }
   function clear() {
     setAssignmentType("all")
+    setCountryChoice("")
+    setLocation(null)
+    setOrganization(null)
+    setQualification({ id: "", name: "" })
+    setMinAge("")
+    setMaxAge("")
     setSearch("")
     setView("all")
     setSkill({ id: "", name: "" })
     setMinHours("")
     setMaxHours("")
     setPage(1)
-    setSelected(new Set())
   }
-  function applyVimoFilters(proposal: VimoProposal) {
-    clear()
-    setAssignmentType(proposal.assignmentType ?? "all")
-    if (canSkills && proposal.skill) setSkill(proposal.skill)
-    if (canHours) {
-      setMinHours(proposal.minHours ?? "")
-      setMaxHours(proposal.maxHours ?? "")
-    }
+  function applySelectionResult(result: SelectionRun) {
+    setCompletedSelection(result)
+    void queryClient.invalidateQueries({ queryKey: affected[0] })
   }
   async function add(ids: string[]) {
     await membership.mutateAsync({ ids, action: "add" })
-    setSelected(new Set())
   }
   return (
     <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
@@ -249,7 +342,8 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                       {detail.data.purpose}
                     </p>
                   )}
-                  {archived && (
+                  {selection && <SelectionReport id={id} run={selection} />}
+                  {archived && !selection && (
                     <p role="status" className="text-sm text-muted-foreground">
                       This shortlist is read-only. Restore it to add or remove
                       {people}.
@@ -268,7 +362,7 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                       Edit details
                     </Button>
                   )}
-                  {archived ? (
+                  {archived && (
                     <Button
                       variant="outline"
                       disabled={pending}
@@ -276,22 +370,29 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                     >
                       Restore shortlist
                     </Button>
-                  ) : (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={<Button variant="outline" disabled={pending} />}
-                      >
-                        Other actions <ChevronDown />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                  )}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={<Button variant="outline" disabled={pending} />}
+                    >
+                      Other actions <ChevronDown />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {!archived && (
                         <DropdownMenuItem
                           onClick={() => setConfirmation({ action: "archive" })}
                         >
                           Archive shortlist
                         </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
+                      )}
+                      <DropdownMenuItem
+                        className="text-destructive"
+                        onClick={() => setConfirmation({ action: "delete" })}
+                      >
+                        Delete shortlist
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </div>
             </section>
@@ -303,23 +404,39 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                   their profiles.
                 </p>
               </div>
-              {(kind === "coordinator" || canHours || canSkills) && (
-                <Button
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() =>
-                    setShortlistSearch({
-                      pathname,
-                      id,
-                      kind,
-                      onApply: applyVimoFilters,
-                    })
-                  }
-                >
-                  <Sparkles aria-hidden="true" />
-                  Find with Vimo
-                </Button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {(kind === "coordinator" ||
+                  canHours ||
+                  canSkills ||
+                  canAutoSelect ||
+                  selection) && (
+                  <Button
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => {
+                      setShortlistContext(kind === "volunteer" ? id : null)
+                      setOpenAssistant(true)
+                    }}
+                  >
+                    <Sparkles aria-hidden="true" />
+                    Find with Vimo
+                  </Button>
+                )}
+                {canAutoSelect && (
+                  <AutoSelection
+                    id={id}
+                    version={detail.data.version}
+                    criteria={selectionCriteria}
+                    criteriaLabels={selectionLabels}
+                    disabled={
+                      pending ||
+                      filtersSettling ||
+                      (countryChoice === null && countries.isPending)
+                    }
+                    onApplied={applySelectionResult}
+                  />
+                )}
+              </div>
             </div>
             {(skill.name ||
               minHours ||
@@ -350,88 +467,200 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                   search.trim(),
                   view !== "all",
                   assignmentType !== "all",
+                  country,
+                  location?.id,
+                  organization?.id,
+                  qualification.id,
+                  minAge,
+                  maxAge,
                   skill.id,
                   minHours,
                   maxHours,
                 ].filter(Boolean).length
               }
               advanced={
-                (canSkills || canHours) && (
-                  <>
-                    {canSkills && (
-                      <SkillPicker
-                        catalog
-                        optional
-                        value={skill.id}
-                        name={skill.name}
-                        onChange={(id, name) => {
-                          setSkill({ id, name })
+                <>
+                  <div className="min-w-0 space-y-2">
+                    <Label htmlFor="shortlist-country">Current country</Label>
+                    <Select
+                      value={country || "__all__"}
+                      onValueChange={(value) => {
+                        setCountryChoice(
+                          value === "__all__" ? "" : (value ?? "")
+                        )
+                        setLocation(null)
+                        setPage(1)
+                      }}
+                    >
+                      <SelectTrigger
+                        id="shortlist-country"
+                        className="w-full min-w-0 bg-card"
+                        disabled={countries.isPending || countries.isError}
+                      >
+                        <SelectValue>
+                          {country
+                            ? (countries.data?.find(
+                                (item) => item.id === country
+                              )?.name ?? "Select a country")
+                            : "All countries"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent
+                        searchable
+                        className="max-w-[calc(100vw-2rem)]"
+                      >
+                        {[
+                          { id: "__all__", name: "All countries" },
+                          ...(countries.data ?? []),
+                        ].map((item) => (
+                          <SelectItem key={item.id} value={item.id}>
+                            {item.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <QueryState
+                      error={countries.error}
+                      retry={() => void countries.refetch()}
+                    />
+                  </div>
+                  <VolunteerLocationChoice
+                    countryId={country}
+                    value={location}
+                    onChange={(value) => {
+                      setLocation(value)
+                      setPage(1)
+                    }}
+                  />
+                  {canFilterOrganization && (
+                    <div className="min-w-0 lg:col-span-2">
+                      <OrganizationChoice
+                        searchInDropdown
+                        value={organization}
+                        onChange={(value) => {
+                          setOrganization(value)
                           setPage(1)
-                          setSelected(new Set())
                         }}
                       />
-                    )}
-                    {canHours && (
-                      <fieldset className="min-w-0 space-y-2">
-                        <legend className="mb-2 text-sm font-medium">
-                          {hoursLabel}
-                        </legend>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-2">
-                            <Label htmlFor="min-hours" className="sr-only">
-                              Minimum
-                            </Label>
-                            <Input
-                              id="min-hours"
-                              type="number"
-                              min="0"
-                              max="1000000"
-                              step="0.01"
-                              placeholder="Minimum hours"
-                              value={minHours}
-                              aria-invalid={!!hoursError}
-                              aria-describedby={
-                                hoursError ? "hours-filter-error" : undefined
-                              }
-                              onChange={(e) => {
-                                setMinHours(e.target.value)
-                                setPage(1)
-                                setSelected(new Set())
-                              }}
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <Label htmlFor="max-hours" className="sr-only">
-                              Maximum
-                            </Label>
-                            <Input
-                              id="max-hours"
-                              type="number"
-                              min="0"
-                              max="1000000"
-                              step="0.01"
-                              placeholder="Maximum hours"
-                              value={maxHours}
-                              aria-invalid={!!hoursError}
-                              aria-describedby={
-                                hoursError ? "hours-filter-error" : undefined
-                              }
-                              onChange={(e) => {
-                                setMaxHours(e.target.value)
-                                setPage(1)
-                                setSelected(new Set())
-                              }}
-                            />
-                          </div>
+                    </div>
+                  )}
+                  <QualificationPicker
+                    filter
+                    value={qualification.id}
+                    valueName={qualification.name}
+                    onChange={(id, name) => {
+                      setQualification({ id, name })
+                      setPage(1)
+                    }}
+                  />
+                  {canSkills && (
+                    <SkillPicker
+                      catalog
+                      optional
+                      value={skill.id}
+                      name={skill.name}
+                      onChange={(id, name) => {
+                        setSkill({ id, name })
+                        setPage(1)
+                      }}
+                    />
+                  )}
+                  <fieldset className="min-w-0 space-y-2">
+                    <legend className="mb-2 text-sm font-medium">Age</legend>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Input
+                        aria-label="Minimum age"
+                        type="number"
+                        min="0"
+                        max="120"
+                        step="1"
+                        placeholder="Minimum age"
+                        value={minAge}
+                        aria-invalid={!!ageError}
+                        aria-describedby={
+                          ageError ? "age-filter-error" : undefined
+                        }
+                        onChange={(event) => {
+                          setMinAge(event.target.value)
+                          setPage(1)
+                        }}
+                      />
+                      <Input
+                        aria-label="Maximum age"
+                        type="number"
+                        min="0"
+                        max="120"
+                        step="1"
+                        placeholder="Maximum age"
+                        value={maxAge}
+                        aria-invalid={!!ageError}
+                        aria-describedby={
+                          ageError ? "age-filter-error" : undefined
+                        }
+                        onChange={(event) => {
+                          setMaxAge(event.target.value)
+                          setPage(1)
+                        }}
+                      />
+                    </div>
+                  </fieldset>
+                  {canHours && (
+                    <fieldset className="min-w-0 space-y-2">
+                      <legend className="mb-2 text-sm font-medium">
+                        {hoursLabel}
+                      </legend>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-2">
+                          <Label htmlFor="min-hours" className="sr-only">
+                            Minimum
+                          </Label>
+                          <Input
+                            id="min-hours"
+                            type="number"
+                            min="0"
+                            max="1000000"
+                            step="0.01"
+                            placeholder="Minimum hours"
+                            value={minHours}
+                            aria-invalid={!!hoursError}
+                            aria-describedby={
+                              hoursError ? "hours-filter-error" : undefined
+                            }
+                            onChange={(e) => {
+                              setMinHours(e.target.value)
+                              setPage(1)
+                            }}
+                          />
                         </div>
-                      </fieldset>
-                    )}
-                  </>
-                )
+                        <div className="space-y-2">
+                          <Label htmlFor="max-hours" className="sr-only">
+                            Maximum
+                          </Label>
+                          <Input
+                            id="max-hours"
+                            type="number"
+                            min="0"
+                            max="1000000"
+                            step="0.01"
+                            placeholder="Maximum hours"
+                            value={maxHours}
+                            aria-invalid={!!hoursError}
+                            aria-describedby={
+                              hoursError ? "hours-filter-error" : undefined
+                            }
+                            onChange={(e) => {
+                              setMaxHours(e.target.value)
+                              setPage(1)
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </fieldset>
+                  )}
+                </>
               }
               onClear={clear}
               onRefresh={() => {
-                setSelected(new Set())
                 void detail.refetch()
                 void candidates.refetch()
               }}
@@ -443,7 +672,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                 onChange={(v) => {
                   setSearch(v)
                   setPage(1)
-                  setSelected(new Set())
                 }}
               />
               <Choice
@@ -452,7 +680,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                 onChange={(v) => {
                   setView(v)
                   setPage(1)
-                  setSelected(new Set())
                 }}
                 options={[
                   { value: "all", label: `All ${people}` },
@@ -467,7 +694,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                   onChange={(value) => {
                     setAssignmentType(value)
                     setPage(1)
-                    setSelected(new Set())
                   }}
                   options={[
                     { value: "all", label: "All appointment types" },
@@ -489,44 +715,16 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                 {hoursError} Open Filters to update the hours range.
               </p>
             )}
-            {!archived && selected.size > 0 && (
-              <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
-                <p
-                  className="mr-auto text-sm text-muted-foreground"
-                  aria-live="polite"
-                >
-                  {selected.size} selected on this page
-                </p>
-                <Button
-                  disabled={
-                    !available.length ||
-                    pending ||
-                    candidates.isFetching ||
-                    filtersSettling
-                  }
-                  onClick={() => void add(available).catch(() => undefined)}
-                >
-                  <Plus />
-                  Add selected{available.length ? ` (${available.length})` : ""}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={
-                    !added.length ||
-                    pending ||
-                    candidates.isFetching ||
-                    filtersSettling
-                  }
-                  onClick={() =>
-                    setConfirmation({ action: "remove", ids: added })
-                  }
-                >
-                  <Minus />
-                  Remove selected{added.length ? ` (${added.length})` : ""}
-                </Button>
-              </div>
+            {ageError && (
+              <p
+                id="age-filter-error"
+                role="alert"
+                className="mb-4 text-sm text-destructive"
+              >
+                {ageError} Open Filters to update the age range.
+              </p>
             )}
-            {!hoursError && (
+            {!hoursError && !ageError && (
               <QueryState
                 loading={candidates.isPending || filtersSettling}
                 error={candidates.error}
@@ -556,7 +754,6 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                         totalItems={candidates.data.meta.total_items}
                         onPageChange={(next) => {
                           setPage(next)
-                          setSelected(new Set())
                         }}
                       />
                     )
@@ -569,54 +766,49 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                     "Actions",
                   ]}
                   selection={
-                    !archived ? (
-                      <Checkbox
-                        aria-label={`Select ${people} on this page`}
-                        disabled={
-                          pending ||
-                          !rows.length ||
-                          candidates.isFetching ||
-                          filtersSettling
-                        }
-                        checked={
-                          rows.length > 0 &&
-                          rows.every((row) => selected.has(row.user_id))
-                        }
-                        indeterminate={
-                          selected.size > 0 &&
-                          !rows.every((row) => selected.has(row.user_id))
-                        }
-                        onCheckedChange={(checked) =>
-                          setSelected(
-                            checked
-                              ? new Set(rows.map((row) => row.user_id))
-                              : new Set()
-                          )
-                        }
-                      />
-                    ) : undefined
+                    <Checkbox
+                      aria-label={`Shortlist ${people} on this page`}
+                      disabled={
+                        membershipLocked ||
+                        pending ||
+                        !rows.length ||
+                        candidates.isFetching ||
+                        filtersSettling
+                      }
+                      checked={rows.length > 0 && added.length === rows.length}
+                      indeterminate={added.length > 0 && available.length > 0}
+                      onCheckedChange={(checked) => {
+                        if (checked && available.length)
+                          void add(available).catch(() => undefined)
+                        else if (!checked && added.length)
+                          setConfirmation({ action: "remove", ids: added })
+                      }}
+                    />
                   }
                 >
                   {rows.map((row) => (
                     <TableRow key={row.user_id}>
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          {!archived && (
-                            <Checkbox
-                              aria-label={`Select ${row.name}`}
-                              checked={selected.has(row.user_id)}
-                              disabled={
-                                pending ||
-                                candidates.isFetching ||
-                                filtersSettling
-                              }
-                              onCheckedChange={(checked) =>
-                                setSelected((current) =>
-                                  toggleSelection(current, row.user_id, checked)
-                                )
-                              }
-                            />
-                          )}
+                          <Checkbox
+                            aria-label={`Shortlist ${row.name}`}
+                            checked={row.shortlisted}
+                            disabled={
+                              membershipLocked ||
+                              pending ||
+                              candidates.isFetching ||
+                              filtersSettling
+                            }
+                            onCheckedChange={(checked) => {
+                              if (checked && !row.shortlisted)
+                                void add([row.user_id]).catch(() => undefined)
+                              else if (!checked && row.shortlisted)
+                                setConfirmation({
+                                  action: "remove",
+                                  ids: [row.user_id],
+                                })
+                            }}
+                          />
                           <Link
                             className="min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             href={`/dashboard/${people}/${encodeURIComponent(row.user_id)}`}
@@ -660,14 +852,14 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                         </StatusBadge>
                       </TableCell>
                       <TableCell>
-                        {archived ? (
+                        {membershipLocked ? (
                           <span className="text-muted-foreground">—</span>
                         ) : (
                           <Button
                             variant="outline"
                             size="sm"
                             disabled={
-                              archived ||
+                              membershipLocked ||
                               pending ||
                               candidates.isFetching ||
                               filtersSettling
@@ -704,26 +896,35 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
           title={
             confirmation.action === "remove"
               ? "Remove from shortlist"
-              : confirmation.action === "archive"
-                ? "Archive shortlist"
-                : "Restore shortlist"
+              : confirmation.action === "delete"
+                ? "Delete shortlist"
+                : confirmation.action === "archive"
+                  ? "Archive shortlist"
+                  : "Restore shortlist"
           }
           description={
             confirmation.action === "remove"
               ? `Remove ${confirmation.ids?.length ?? 0} ${confirmation.ids?.length === 1 ? person : people} from this shortlist?`
-              : confirmation.action === "archive"
-                ? "Archive this shortlist? It will be read-only and can be restored later."
-                : "Restore this shortlist so you can make changes?"
+              : confirmation.action === "delete"
+                ? "Permanently delete this shortlist and its saved selections? This cannot be undone."
+                : confirmation.action === "archive"
+                  ? "Archive this shortlist? It will be read-only and can be restored later."
+                  : "Restore this shortlist so you can make changes?"
           }
           withComment={false}
           confirmLabel={
             confirmation.action === "remove"
               ? "Remove"
-              : confirmation.action === "archive"
-                ? "Archive"
-                : "Restore"
+              : confirmation.action === "delete"
+                ? "Delete shortlist"
+                : confirmation.action === "archive"
+                  ? "Archive"
+                  : "Restore"
           }
           pending={pending}
+          destructive={
+            confirmation.action === "delete" || confirmation.action === "remove"
+          }
           onCancel={() => setConfirmation(null)}
           onConfirm={async () => {
             if (confirmation.action === "remove") {
@@ -731,7 +932,9 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                 ids: confirmation.ids!,
                 action: "remove",
               })
-              setSelected(new Set())
+            } else if (confirmation.action === "delete") {
+              await deletion.mutateAsync()
+              router.push(shortlistListRoute)
             } else await status.mutateAsync(confirmation.action)
           }}
         />

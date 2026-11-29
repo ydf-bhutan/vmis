@@ -4,9 +4,7 @@ export type Country = {
   id: string
   name: string
   official_name: string | null
-  iso2: string
-  iso3: string
-  numeric_code: string | null
+  is_bhutan: boolean
   structured_locations_enabled: boolean
   is_active: boolean
   created_at: string
@@ -67,9 +65,6 @@ export type CountryInput = Pick<
   Country,
   | "name"
   | "official_name"
-  | "iso2"
-  | "iso3"
-  | "numeric_code"
   | "structured_locations_enabled"
 > & { is_active?: boolean }
 export type CountryUpdate = Omit<CountryInput, "is_active">
@@ -107,7 +102,7 @@ export type CountryFilters = PaginationParams & {
   structured_locations_enabled?: boolean
   is_active?: boolean
   include_inactive?: boolean
-  sort?: "name" | "-name" | "iso2" | "-iso2" | "created_at" | "-created_at"
+  sort?: "name" | "-name" | "created_at" | "-created_at"
 }
 export type TypeFilters = PaginationParams & {
   sort?: "name" | "-name"

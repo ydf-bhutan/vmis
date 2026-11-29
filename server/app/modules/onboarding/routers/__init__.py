@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.auth.routers.auth import (
+    clear_refresh_cookie,
     clear_verification_cookie,
     set_refresh_cookie,
     set_verification_cookie,
@@ -118,8 +119,11 @@ async def confirm_email(
     result, tokens = await email_verification.confirm_and_login(
         db, actor, data, settings, request
     )
-    assert tokens is not None
-    set_refresh_cookie(response, tokens[1], settings)
+    if tokens is None:
+        clear_refresh_cookie(response, settings)
+        result.sign_in_required = True
+    else:
+        set_refresh_cookie(response, tokens[1], settings)
     clear_verification_cookie(response, settings)
     return {"data": result}
 

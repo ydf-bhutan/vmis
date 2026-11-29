@@ -11,8 +11,21 @@ from app.modules.auth.schemas import (
     SetPasswordRequest,
     TokenData,
 )
-from app.modules.auth.schemas.auth import ChangePasswordRequest
+from app.modules.auth.schemas.auth import (
+    ChangePasswordRequest,
+    MfaChallenge,
+    MfaCode,
+    MfaDisable,
+    MfaLogin,
+    MfaPassword,
+    MfaRecovery,
+    MfaSetup,
+    MfaState,
+)
+from app.modules.auth.services import mfa
 from app.modules.auth.services.auth import (
+    authenticate_password,
+    create_login_session,
     login,
     revoke_refresh,
     rotate_refresh,
@@ -96,7 +109,7 @@ def verify_cookie_request_origin(request: Request, settings: Settings) -> None:
 
 @router.post(
     "/login",
-    response_model=ApiResponse[TokenData],
+    response_model=ApiResponse[TokenData | MfaChallenge],
     dependencies=[Depends(require_turnstile("login"))],
 )
 async def login_endpoint(
@@ -105,12 +118,10 @@ async def login_endpoint(
     request: Request,
     session: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
-) -> ApiResponse[TokenData] | Response:
+) -> ApiResponse[TokenData | MfaChallenge] | Response:
     verify_cookie_request_origin(request, settings)
     try:
-        access, refresh = await login(
-            session, str(data.email), data.password, request, settings
-        )
+        result = await login(session, str(data.email), data.password, request, settings)
     except HTTPException as error:
         if (
             isinstance(error.detail, dict)
@@ -130,9 +141,17 @@ async def login_endpoint(
             )
             return denied
         raise
+    if isinstance(result, str):
+        clear_verification_cookie(response, settings)
+        clear_refresh_cookie(response, settings)
+        return ApiResponse[TokenData | MfaChallenge](
+            message="Authenticator verification required",
+            data=MfaChallenge(challenge_token=result),
+        )
+    access, refresh = result
     set_refresh_cookie(response, refresh, settings)
     clear_verification_cookie(response, settings)
-    return ApiResponse[TokenData](
+    return ApiResponse[TokenData | MfaChallenge](
         message="Login successful",
         data=TokenData(
             access_token=access, expires_in=settings.access_token_minutes * 60
@@ -231,3 +250,128 @@ async def change_password_endpoint(
     return ApiResponse[None](
         message="Password changed. Sign in again on all devices.", data=None
     )
+
+
+def clear_refresh_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        REFRESH_COOKIE_NAME,
+        path="/api/v1/auth",
+        secure=settings.refresh_cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+
+@router.post("/mfa/login", response_model=ApiResponse[TokenData])
+async def mfa_login(
+    data: MfaLogin,
+    request: Request,
+    response: Response,
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[TokenData]:
+    verify_cookie_request_origin(request, settings)
+    user = await mfa.verify_challenge(
+        session, data.challenge_token, data.code, settings
+    )
+    access, refresh = create_login_session(
+        session, user, request, settings, factor_verified=True
+    )
+    await session.commit()
+    set_refresh_cookie(response, refresh, settings)
+    clear_verification_cookie(response, settings)
+    return ApiResponse[TokenData](
+        message="Login successful",
+        data=TokenData(
+            access_token=access,
+            expires_in=settings.access_token_minutes * 60,
+        ),
+    )
+
+
+@router.get("/mfa", response_model=ApiResponse[MfaState])
+async def mfa_state(
+    response: Response,
+    user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[MfaState]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        mfa.cipher(settings)
+        available = True
+    except HTTPException:
+        available = False
+    return ApiResponse[MfaState](
+        message="Authenticator settings",
+        data=MfaState(
+            enabled=mfa.enabled(user),
+            available=available,
+        ),
+    )
+
+
+@router.post("/mfa/setup", response_model=ApiResponse[MfaSetup])
+async def mfa_setup(
+    data: MfaPassword,
+    request: Request,
+    response: Response,
+    current: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[MfaSetup]:
+    user = await mfa.lock_current(session, current)
+    await authenticate_password(
+        session, user.email, data.current_password, request, settings
+    )
+    result = await mfa.prepare(session, user, settings)
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse[MfaSetup](
+        message="Confirm authenticator setup", data=MfaSetup(**result)
+    )
+
+
+@router.post("/mfa/confirm", response_model=ApiResponse[MfaRecovery])
+async def mfa_confirm(
+    data: MfaCode,
+    request: Request,
+    response: Response,
+    current: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[MfaRecovery]:
+    user = await mfa.lock_current(session, current)
+    verify_cookie_request_origin(request, settings)
+    codes = await mfa.confirm(session, user, data.code, settings)
+    access, refresh = create_login_session(
+        session, user, request, settings, factor_verified=True
+    )
+    await session.commit()
+    set_refresh_cookie(response, refresh, settings)
+    return ApiResponse[MfaRecovery](
+        message="Authenticator enabled",
+        data=MfaRecovery(
+            recovery_codes=codes,
+            access_token=access,
+            expires_in=settings.access_token_minutes * 60,
+        ),
+    )
+
+
+@router.post("/mfa/disable", response_model=ApiResponse[None])
+async def mfa_disable(
+    data: MfaDisable,
+    request: Request,
+    response: Response,
+    current: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[None]:
+    user = await mfa.lock_current(session, current)
+    await authenticate_password(
+        session, user.email, data.current_password, request, settings
+    )
+    await mfa.disable(session, user, data.code, settings)
+    await session.commit()
+    clear_refresh_cookie(response, settings)
+    return ApiResponse[None](message="Authenticator disabled", data=None)

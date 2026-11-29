@@ -1,54 +1,11 @@
 import uuid
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.modules.portfolio_records.models import PortfolioRecord
-from app.modules.qualifications.models.qualification import Qualification
 from app.shared.workflow_models import IdentityTimestamps
-
-
-class UserPortfolio(IdentityTimestamps, Base):
-    __tablename__ = "user_portfolios"
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), unique=True
-    )
-    qualification_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("qualifications.id", ondelete="RESTRICT"), index=True
-    )
-    profile_skill_records: Mapped[list[PortfolioRecord]] = relationship(
-        primaryjoin="and_(UserPortfolio.user_id == foreign(PortfolioRecord.user_id), PortfolioRecord.kind == 'SKILL', PortfolioRecord.status.in_(['APPROVED', 'PUBLISHED']))",
-        viewonly=True,
-        lazy="selectin",
-    )
-
-    @property
-    def skills(self) -> list[str]:
-        return sorted(
-            record.title for record in self.__dict__.get("profile_skill_records", [])
-        )
-
-    education_details: Mapped[str | None] = mapped_column(Text)
-    motivation: Mapped[str | None] = mapped_column(Text)
-    qualification_record: Mapped[Qualification | None] = relationship(lazy="selectin")
-
-    @property
-    def qualification(self) -> str | None:
-        qualification = self.__dict__.get("qualification_record")
-        return qualification.name if qualification else None
-
-    __table_args__ = (
-        CheckConstraint(
-            "motivation IS NULL OR length(motivation) <= 2000",
-            name="ck_portfolio_motivation",
-        ),
-        CheckConstraint(
-            "education_details IS NULL OR length(education_details) <= 2000",
-            name="ck_portfolio_education",
-        ),
-    )
 
 
 class ProfileSetupDraft(IdentityTimestamps, Base):

@@ -12,6 +12,7 @@ class EmailVerificationResponse(Input):
     verification_id: uuid.UUID | None = None
     expires_at: datetime | None = None
     email_verified: bool = False
+    sign_in_required: bool = False
     delivery_status: str = "QUEUED"
     resend_available_at: datetime | None = None
 

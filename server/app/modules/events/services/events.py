@@ -3318,7 +3318,7 @@ async def get_submission_policy(
                     Location.id.in_(area_scope(actor_id)),
                     Location.is_active.is_(True),
                     LocationType.code == "DZONGKHAG",
-                    Country.iso2 == "BT",
+                    Country.is_bhutan.is_(True),
                 )
                 .order_by(Location.name, Location.id)
             )
@@ -3690,7 +3690,7 @@ async def _apply_input(
                         Location.is_active.is_(True),
                         LocationType.is_active.is_(True),
                         LocationType.code == "DZONGKHAG",
-                        Country.iso2 == "BT",
+                        Country.is_bhutan.is_(True),
                     )
                 )
             ).all()

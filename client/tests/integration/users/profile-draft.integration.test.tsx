@@ -26,7 +26,7 @@ const origin = "https://api.vmis.test"
 const country = {
   id: "10000000-0000-4000-8000-000000000002",
   name: "India",
-  iso2: "IN",
+  is_bhutan: false,
 }
 const organization = {
   id: "10000000-0000-4000-8000-000000000003",

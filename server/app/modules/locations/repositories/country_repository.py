@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.locations.models import Country
@@ -20,19 +20,8 @@ async def get_by_id(
     return await session.scalar(statement)
 
 
-async def get_by_iso2(session: AsyncSession, iso2: str) -> Country | None:
-    return await session.scalar(select(Country).where(Country.iso2 == iso2.upper()))
-
-
-async def duplicate(
-    session: AsyncSession, iso2: str, iso3: str, exclude_id: uuid.UUID | None = None
-) -> bool:
-    statement = select(Country.id).where(
-        or_(Country.iso2 == iso2, Country.iso3 == iso3)
-    )
-    if exclude_id:
-        statement = statement.where(Country.id != exclude_id)
-    return await session.scalar(statement.limit(1)) is not None
+async def get_bhutan(session: AsyncSession) -> Country | None:
+    return await session.scalar(select(Country).where(Country.is_bhutan.is_(True)))
 
 
 async def list_filtered(
@@ -55,7 +44,6 @@ async def list_filtered(
         )
     column = {
         "name": Country.name,
-        "iso2": Country.iso2,
         "created_at": Country.created_at,
     }[sort.lstrip("-")]
     return await paginate_statement(

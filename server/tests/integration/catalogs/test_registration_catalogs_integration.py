@@ -30,8 +30,8 @@ async def catalogs(workflow):
     return w
 
 
-async def country_id(w, code):
-    return str(await w["db"].scalar(select(Country.id).where(Country.iso2 == code)))
+async def country_id(w, name):
+    return str(await w["db"].scalar(select(Country.id).where(Country.name == name)))
 
 
 async def test_qualifications_require_permission_and_public_list_is_active_only(
@@ -97,8 +97,8 @@ async def test_country_switch_clears_geography_and_rejects_country_location_mism
     workflow,
 ):
     w = workflow
-    bhutan = await country_id(w, "BT")
-    india = await country_id(w, "IN")
+    bhutan = await country_id(w, "Bhutan")
+    india = await country_id(w, "India")
     profile = await flows.call(
         w,
         "PATCH",
@@ -139,7 +139,7 @@ async def test_public_organization_search_includes_descendants_and_legacy_unknow
     workflow,
 ):
     w = workflow
-    bhutan, india = await country_id(w, "BT"), await country_id(w, "IN")
+    bhutan, india = await country_id(w, "Bhutan"), await country_id(w, "India")
     district_org = await flows.organization(w, "QA catalog district organization")
     unknown = await flows.call(
         w,
@@ -225,7 +225,7 @@ async def test_foreign_organization_identity_and_proposal_country_are_retained(
     workflow,
 ):
     w = workflow
-    bhutan, india = await country_id(w, "BT"), await country_id(w, "IN")
+    bhutan, india = await country_id(w, "Bhutan"), await country_id(w, "India")
     base = {
         "name": "QA same organization name",
         "organization_type_id": w["type"],

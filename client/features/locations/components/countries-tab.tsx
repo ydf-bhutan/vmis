@@ -204,15 +204,7 @@ export function CountriesTab() {
                 setPage(1)
               },
             }}
-            headers={[
-              "Country",
-              "ISO 2",
-              "ISO 3",
-              "Numeric Code",
-              "Structured Locations",
-              "Status",
-              "Actions",
-            ]}
+            headers={["Country", "Structured Locations", "Status", "Actions"]}
             footer={
               <ManagementPagination
                 page={page}
@@ -229,9 +221,6 @@ export function CountriesTab() {
                     {row.name}
                   </BulkSelectRow>
                 </TableCell>
-                <TableCell>{row.iso2}</TableCell>
-                <TableCell>{row.iso3}</TableCell>
-                <TableCell>{row.numeric_code ?? "—"}</TableCell>
                 <TableCell>
                   <Badge variant="outline">
                     {row.structured_locations_enabled

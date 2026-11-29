@@ -11,7 +11,7 @@ import { server } from "@/tests/mocks/server"
 const origin = "https://api.vmis.test"
 const country = {
   id: "00000000-0000-4000-8000-000000000001",
-  iso2: "IN",
+  is_bhutan: false,
   name: "India",
   structured_locations_enabled: false,
 }

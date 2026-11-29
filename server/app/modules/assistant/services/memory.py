@@ -10,6 +10,7 @@ from langsmith import tracing_context
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.assistant.agent.capabilities import is_shortlisting_request
 from app.modules.assistant.agent.chat_models import build_model, close_model
 from app.modules.assistant.models import (
     AssistantConversation,
@@ -103,11 +104,16 @@ async def compact(
         {
             "user": _clip(turn.prompt, 3500),
             "assistant": _clip(turn.answer, 2400)
-            if turn.answer and not turn.evidence
+            if turn.answer
+            and not turn.evidence
+            and not is_shortlisting_request(turn.prompt)
             else None,
         }
         for turn in batch
         if turn.answer is not None
+        and not (turn.evidence or {}).get("shortlist")
+        and not (turn.evidence or {}).get("report_scope")
+        and not is_shortlisting_request(turn.prompt)
     ]
     if not entries:
         return Compaction(summary or "", batch[-1].position)
@@ -159,12 +165,30 @@ def messages_for_model(
     for turn in reversed(recent):
         if turn.position <= through:
             break
+        recorded = turn.evidence or {}
+        if recorded.get("report_scope"):
+            if access.allows(recorded):
+                if evidence.report_context is None and recorded.get("report_context"):
+                    from app.modules.reports.assistant_schemas import ReportContext
+
+                    evidence.report_context = ReportContext.model_validate(
+                        recorded["report_context"]
+                    )
+                turns.append(
+                    ChatMessage(
+                        role="user", content=_clip(turn.prompt, RECENT_TEXT_BYTES)
+                    )
+                )
+            continue
         if (
-            turn.answer
-            and turn.answer.strip()
-            and access.allows(turn.evidence)
-            and (not turn.evidence or evidence.inherit(turn.evidence))
+            recorded.get("action")
+            or recorded.get("users")
+            or recorded.get("user_lookup")
+            or is_shortlisting_request(turn.prompt)
         ):
+            continue
+        if turn.answer and turn.answer.strip() and access.allows(turn.evidence):
+            evidence.guides.update(recorded.get("guides", {}))
             turns.append(
                 ChatMessage(
                     role="assistant", content=_clip(turn.answer, RECENT_TEXT_BYTES)

@@ -3,7 +3,7 @@
 import base64
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
@@ -12,6 +12,7 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.assistant.agent.capabilities import SHORTLIST_PERMISSIONS
 from app.modules.assistant.guidance import search
 from app.modules.assistant.models import (
     AssistantConversation as Conversation,
@@ -19,22 +20,21 @@ from app.modules.assistant.models import (
 from app.modules.assistant.models import (
     AssistantConversationTurn as Turn,
 )
-from app.modules.assistant.models import (
-    AssistantNameProposal,
-)
 from app.modules.assistant.schemas import (
     ConversationPage,
     ConversationRead,
     PersistentChatRequest,
-    SavedProposal,
-    SavedProposalStatus,
     SavedTurn,
     SavedTurnStatus,
     TurnPage,
 )
+from app.modules.coordinators.services.scope import managed_organization_scope
+from app.modules.organizations.models import Organization
 from app.modules.permissions.repositories import get_user_permission_codes
 from app.modules.users.models import User
-from app.modules.users.services.management_scope import allowed_user_ids, require_target
+from app.modules.users.services.management_scope import allowed_user_ids
+from app.modules.volunteer_shortlists.models import VolunteerShortlist
+from app.modules.volunteer_shortlists.schemas import ShortlistChatRef
 
 LEASE_DURATION = timedelta(seconds=240)
 
@@ -70,6 +70,61 @@ def _responding(conversation: Conversation, now: datetime) -> bool:
         conversation.active_turn_id
         and conversation.lease_expires_at
         and conversation.lease_expires_at > now
+    )
+
+
+async def append_shortlist_turn(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    ref: ShortlistChatRef,
+    shortlist_id: uuid.UUID,
+    *,
+    prompt: str,
+    answer: str,
+    details: dict,
+    permissions: list[str] | None = None,
+    organization_id: uuid.UUID | None = None,
+    hide_prompt: bool = False,
+) -> None:
+    """Append a completed workflow turn within the caller's transaction."""
+    if ref.create:
+        await db.execute(
+            insert(Conversation)
+            .values(
+                id=ref.conversation_id,
+                owner_id=owner_id,
+                title="Volunteer shortlisting",
+                updated_at=func.clock_timestamp(),
+            )
+            .on_conflict_do_nothing(index_elements=[Conversation.id])
+        )
+    row = await owned_conversation(db, owner_id, ref.conversation_id, lock=True)
+    now = await _now(db)
+    evidence = {
+        "action": "volunteer_shortlisting",
+        "shortlist": {"id": str(shortlist_id), **details},
+        "permissions": permissions or [],
+        "organization_id": str(organization_id) if organization_id else None,
+        "hide_prompt": hide_prompt and not ref.create,
+    }
+    existing = await db.get(Turn, (row.id, ref.turn_id))
+    if existing is not None:
+        if existing.evidence != evidence or existing.prompt != prompt:
+            raise HTTPException(409, "This shortlist message was already received.")
+        return
+    if _responding(row, now):
+        raise HTTPException(409, "Vimo is already responding in this conversation.")
+    row.last_turn += 1
+    row.updated_at = now
+    db.add(
+        Turn(
+            conversation_id=row.id,
+            id=ref.turn_id,
+            position=row.last_turn,
+            prompt=prompt.replace("\x00", ""),
+            answer=answer.replace("\x00", ""),
+            evidence=evidence,
+        )
     )
 
 
@@ -121,7 +176,6 @@ async def finish_turn(
     *,
     answer: str | None = None,
     evidence: dict | None = None,
-    proposal_id: uuid.UUID | None = None,
     compaction: Compaction | None = None,
 ) -> bool:
     conversation = await owned_conversation(
@@ -137,7 +191,6 @@ async def finish_turn(
         assert turn is not None
         turn.answer = answer.replace("\x00", "")
         turn.evidence = evidence
-        turn.proposal_id = proposal_id
         conversation.updated_at = now
     if compaction and compaction.through > conversation.summarized_through:
         conversation.summary = compaction.summary
@@ -195,10 +248,32 @@ class ReplayAccess:
     may_read_users: bool
     users: set[str]
     guides: dict[str, int]
+    may_shortlist: bool = False
+    shortlists: set[str] = field(default_factory=set)
+    permissions: set[str] = field(default_factory=set)
+    organizations: set[str] = field(default_factory=set)
+    report_scope: str | None = None
+    report_events: set[str] = field(default_factory=set)
 
     def allows(self, evidence: dict | None) -> bool:
         if not evidence:
             return True
+        if evidence.get("report_scope") and (
+            evidence["report_scope"] != self.report_scope
+            or not self.report_events.issuperset(evidence.get("report_events", []))
+        ):
+            return False
+        shortlist = evidence.get("shortlist")
+        if shortlist:
+            return (
+                self.may_shortlist
+                and shortlist["id"] in self.shortlists
+                and self.permissions.issuperset(evidence.get("permissions", []))
+                and (
+                    not evidence.get("organization_id")
+                    or evidence["organization_id"] in self.organizations
+                )
+            )
         requires_users = evidence.get("user_lookup") or evidence.get("users")
         return (
             (not requires_users or self.may_read_users)
@@ -213,6 +288,24 @@ class ReplayAccess:
 async def replay_access(
     db: AsyncSession, actor: User, turns: list[Turn]
 ) -> ReplayAccess:
+    report_scope = None
+    report_events: set[str] = set()
+    if any((turn.evidence or {}).get("report_scope") for turn in turns):
+        from app.modules.reports.assistant import get_report_access
+        from app.modules.reports.repositories import visible_activity_ids
+
+        report_access = await get_report_access(db, actor)
+        if report_access:
+            report_scope = await report_access.digest(db)
+            event_ids = {
+                uuid.UUID(event_id)
+                for turn in turns
+                if (turn.evidence or {}).get("report_scope") == report_scope
+                for event_id in (turn.evidence or {}).get("report_events", [])
+            }
+            report_events = await visible_activity_ids(
+                db, report_access.scope, event_ids
+            )
     referenced_guides = {
         guide_id
         for turn in turns
@@ -228,7 +321,49 @@ async def replay_access(
     )
     granted = (
         await get_user_permission_codes(db, actor.id)
-        if referenced_guides or uses_users
+        if referenced_guides
+        or uses_users
+        or any(
+            (turn.evidence or {}).get("action") == "volunteer_shortlisting"
+            for turn in turns
+        )
+        else set()
+    )
+    may_shortlist = bool(SHORTLIST_PERMISSIONS.intersection(granted))
+    organization_ids = {
+        uuid.UUID(turn.evidence["organization_id"])
+        for turn in turns
+        if (turn.evidence or {}).get("organization_id")
+    }
+    organizations = set()
+    if organization_ids and may_shortlist:
+        organizations_query = select(Organization.id).where(
+            Organization.id.in_(organization_ids)
+        )
+        if "volunteers.read_all" not in granted:
+            organizations_query = organizations_query.where(
+                managed_organization_scope(actor.id)
+            )
+        organizations = {
+            str(identifier) for identifier in await db.scalars(organizations_query)
+        }
+    shortlist_ids = {
+        uuid.UUID(turn.evidence["shortlist"]["id"])
+        for turn in turns
+        if (turn.evidence or {}).get("shortlist")
+    }
+    shortlists = (
+        {
+            str(identifier)
+            for identifier in await db.scalars(
+                select(VolunteerShortlist.id).where(
+                    VolunteerShortlist.id.in_(shortlist_ids),
+                    VolunteerShortlist.owner_user_id == actor.id,
+                    VolunteerShortlist.kind == "volunteer",
+                )
+            )
+        }
+        if shortlist_ids and may_shortlist
         else set()
     )
     guides = {
@@ -237,13 +372,33 @@ async def replay_access(
         if guide.id in referenced_guides and search.allowed(guide, granted)
     }
     if not uses_users or "users.read" not in granted:
-        return ReplayAccess(False, set(), guides)
+        return ReplayAccess(
+            False,
+            set(),
+            guides,
+            may_shortlist,
+            shortlists,
+            set(granted),
+            organizations,
+            report_scope,
+            report_events,
+        )
     try:
         scope = await allowed_user_ids(db, actor)
     except HTTPException as exc:
         if exc.status_code != 403:
             raise
-        return ReplayAccess(False, set(), guides)
+        return ReplayAccess(
+            False,
+            set(),
+            guides,
+            may_shortlist,
+            shortlists,
+            set(granted),
+            organizations,
+            report_scope,
+            report_events,
+        )
     if scope is not None:
         referenced.intersection_update(scope)
     users: Iterable[uuid.UUID] = (
@@ -253,37 +408,16 @@ async def replay_access(
         if referenced
         else []
     )
-    return ReplayAccess(True, {str(user_id) for user_id in users}, guides)
-
-
-async def _saved_proposal(
-    db: AsyncSession, actor: User, proposal: AssistantNameProposal, now: datetime
-) -> SavedProposal | None:
-    try:
-        await require_target(db, actor, proposal.target_user_id)
-    except HTTPException as exc:
-        if exc.status_code not in (403, 404):
-            raise
-        return None
-    status = proposal.status
-    if status == "pending" and proposal.expires_at <= now:
-        status = "expired"
-    return SavedProposal(
-        proposal_id=proposal.id,
-        username=proposal.original["username"],
-        current_name=proposal.original.get("full_name")
-        or " ".join(
-            proposal.original[key]
-            for key in ("first_name", "middle_name", "last_name")
-            if proposal.original.get(key)
-        ),
-        proposed_name=" ".join(
-            proposal.proposed[key]
-            for key in ("first_name", "middle_name", "last_name")
-            if proposal.proposed.get(key)
-        ),
-        expires_at=proposal.expires_at,
-        status=cast("SavedProposalStatus", status),
+    return ReplayAccess(
+        True,
+        {str(user_id) for user_id in users},
+        guides,
+        may_shortlist,
+        shortlists,
+        set(granted),
+        organizations,
+        report_scope,
+        report_events,
     )
 
 
@@ -301,26 +435,11 @@ async def read_turns(
     rows = list(await db.scalars(query.order_by(Turn.position.desc()).limit(limit + 1)))
     page = rows[:limit]
     access = await replay_access(db, actor, page)
-    proposal_ids = [turn.proposal_id for turn in page if turn.proposal_id]
-    proposals = (
-        {
-            row.id: row
-            for row in await db.scalars(
-                select(AssistantNameProposal).where(
-                    AssistantNameProposal.id.in_(proposal_ids),
-                    AssistantNameProposal.actor_user_id == actor.id,
-                )
-            )
-        }
-        if proposal_ids
-        else {}
-    )
     now = await _now(db)
     items = []
     for turn in reversed(page):
         restricted = not access.allows(turn.evidence)
         status = "complete"
-        proposal = None
         if restricted:
             status = "restricted"
         elif turn.answer is None:
@@ -330,17 +449,28 @@ async def read_turns(
                 and _responding(conversation, now)
                 else "interrupted"
             )
-        elif turn.proposal_id and turn.proposal_id in proposals:
-            proposal = await _saved_proposal(
-                db, actor, proposals[turn.proposal_id], now
-            )
         items.append(
             SavedTurn(
                 id=turn.id,
-                prompt=turn.prompt,
+                prompt=""
+                if restricted and (turn.evidence or {}).get("shortlist")
+                else turn.prompt,
                 answer=None if restricted else turn.answer,
                 status=cast("SavedTurnStatus", status),
-                proposal=proposal,
+                shortlist=None
+                if restricted
+                else (turn.evidence or {}).get("shortlist"),
+                hide_prompt=(
+                    bool((turn.evidence or {}).get("hide_prompt"))
+                    or (restricted and bool((turn.evidence or {}).get("shortlist")))
+                ),
+                capability=(
+                    "volunteer_shortlisting"
+                    if not restricted
+                    and access.may_shortlist
+                    and (turn.evidence or {}).get("action") == "volunteer_shortlisting"
+                    else None
+                ),
             )
         )
     return TurnPage(

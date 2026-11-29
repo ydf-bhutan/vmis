@@ -109,7 +109,7 @@ beforeEach(() => {
   server.use(
     http.get(`${origin}/locations/countries`, () =>
       HttpResponse.json({
-        data: [{ id: "bhutan", name: "Bhutan", iso2: "BT" }],
+        data: [{ id: "bhutan", name: "Bhutan", is_bhutan: true }],
         meta: { ...paged.meta, total_items: 1 },
       })
     ),

@@ -132,6 +132,8 @@ EVENT_SCOPE = f"""
         WHERE scope_eo.event_id = e.id
           AND scope_oca.user_id = :scope_user_id
           AND scope_oca.is_active
+          AND scope_oca.started_at <= now()
+          AND (scope_oca.ended_at IS NULL OR scope_oca.ended_at > now())
       )
     )
     OR (
@@ -143,6 +145,8 @@ EVENT_SCOPE = f"""
         WHERE scope_ed.event_id = e.id
           AND scope_aca.user_id = :scope_user_id
           AND scope_aca.is_active
+          AND scope_aca.started_at <= now()
+          AND (scope_aca.ended_at IS NULL OR scope_aca.ended_at > now())
       )
     )
   )
@@ -162,11 +166,11 @@ def search_pattern(value: str | None) -> str:
     return f"%{escaped}%"
 
 
-async def overview(
+async def activity_summary(
     db: AsyncSession, filters: ReportFilters, scope: ReportScope
-) -> ReportsOverview:
+) -> dict:
     params = _params(filters, scope)
-    summary = await _one(
+    return await _one(
         db,
         f"""
         WITH scoped_events AS (SELECT e.*, {EVENT_STATUS} AS effective_status FROM events e WHERE {EVENT_SCOPE}),
@@ -199,6 +203,72 @@ async def overview(
         """,
         params,
     )
+
+
+async def activity_report_evidence(
+    db: AsyncSession, filters: ReportFilters, scope: ReportScope
+) -> list[dict]:
+    return await _all(
+        db,
+        f"""
+        SELECT e.id, {EVENT_START_DATE} AS day, count(*) OVER () AS total,
+          coalesce(rep.status, 'NOT_STARTED') AS status, rep.workflow_stage,
+          EXISTS (SELECT 1 FROM event_report_files f WHERE f.report_id=rep.id) AS has_annex,
+          nullif(trim(regexp_replace(rep.event_summary, '<[^>]+>', '', 'g')), '') IS NOT NULL AS has_summary,
+          nullif(trim(regexp_replace(rep.activity_key_outcomes, '<[^>]+>', '', 'g')), '') IS NOT NULL AS has_outcomes,
+          CASE WHEN rep.status='APPROVED' THEN left(rep.activity_key_outcomes, 1800) END AS outcomes,
+          CASE WHEN rep.status='APPROVED' THEN left(rep.challenges_risks, 1800) END AS challenges,
+          CASE WHEN rep.status='APPROVED' THEN left(rep.upcoming_plans, 1800) END AS upcoming_plans
+        FROM events e LEFT JOIN event_reports rep ON rep.event_id=e.id AND (
+          :scope_role='ADMIN' OR rep.status<>'DRAFT' OR rep.submitted_by_user_id=:scope_user_id
+        )
+        WHERE {EVENT_SCOPE} AND {EVENT_STATUS}='COMPLETED'
+        ORDER BY e.start_at DESC, e.id
+        LIMIT 12
+        """,
+        _params(filters, scope),
+    )
+
+
+async def activity_baseline(
+    db: AsyncSession, filters: ReportFilters, scope: ReportScope, days: int
+):
+    return await _all(
+        db,
+        f"""
+        SELECT (CAST(:date_to AS date) - {EVENT_START_DATE}) / :days AS window_index,
+          count(DISTINCT e.id) AS events,
+          count(DISTINCT er.volunteer_user_id) FILTER (
+            WHERE er.attendance_status='PRESENT'
+              AND (NOT er.attendance_review_required OR er.attendance_review_resolved)
+          ) AS unique_participants
+        FROM events e LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED'
+        WHERE {EVENT_SCOPE} AND {EVENT_STATUS}='COMPLETED'
+        GROUP BY window_index ORDER BY window_index
+        """,
+        {**_params(filters, scope), "days": days},
+    )
+
+
+async def visible_activity_ids(
+    db: AsyncSession, scope: ReportScope, event_ids: set[uuid.UUID]
+) -> set[str]:
+    if not event_ids:
+        return set()
+    statement = _statement(
+        f"SELECT e.id FROM events e WHERE {EVENT_SCOPE} AND e.id IN :event_ids"
+    ).bindparams(bindparam("event_ids", expanding=True, type_=Uuid()))
+    rows = await db.scalars(
+        statement, {**_params(ReportFilters(), scope), "event_ids": sorted(event_ids)}
+    )
+    return {str(event_id) for event_id in rows}
+
+
+async def overview(
+    db: AsyncSession, filters: ReportFilters, scope: ReportScope
+) -> ReportsOverview:
+    params = _params(filters, scope)
+    summary = await activity_summary(db, filters, scope)
     registrations = int(summary["registrations"])
     attendance = int(summary["attendance"])
     rate = attendance_rate(attendance, registrations)

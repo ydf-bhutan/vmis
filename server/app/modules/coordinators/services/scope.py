@@ -273,7 +273,7 @@ async def validate_area(db: AsyncSession, area_id: uuid.UUID) -> Location:
             Location.is_active.is_(True),
             LocationType.is_active.is_(True),
             Country.is_active.is_(True),
-            Country.iso2 == "BT",
+            Country.is_bhutan.is_(True),
             LocationType.code == "DZONGKHAG",
         )
         .with_for_update(of=Location)

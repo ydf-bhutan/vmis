@@ -1,10 +1,11 @@
 from fastapi import HTTPException
 from sqlalchemy import delete, select
 
-from app.modules.onboarding.services.common import mutation, now
+from app.modules.onboarding.services.common import emit, mutation, now
 from app.modules.users.models import User
 
 from . import repositories as repo
+from .models import ShortlistSelectionRun
 from .models import VolunteerShortlist as Shortlist
 from .models import VolunteerShortlistMember as Member
 
@@ -67,12 +68,29 @@ async def set_status(db, actor, identifier, expected, target, *, kind="volunteer
     return await repo.read(db, actor, row)
 
 
+async def delete_shortlist(db, actor, identifier, expected, *, kind="volunteer"):
+    async with mutation(db):
+        row = await retrieve(db, actor, identifier, lock=True, kind=kind)
+        check_version(row, expected)
+        await db.execute(delete(Member).where(Member.shortlist_id == row.id))
+        await emit(
+            db, actor, "volunteer_shortlist", row.id, "deleted", data={"kind": kind}
+        )
+        await db.delete(row)
+
+
 async def change_members(db, actor, identifier, data, *, add, kind="volunteer"):
     async with mutation(db):
         row = await retrieve(db, actor, identifier, lock=True, kind=kind)
         check_version(row, data.version)
         if row.status != "ACTIVE":
             raise HTTPException(409, "Restore this shortlist before changing members")
+        if await db.scalar(
+            select(ShortlistSelectionRun.id).where(
+                ShortlistSelectionRun.shortlist_id == row.id
+            )
+        ):
+            raise HTTPException(409, "Automatic selection membership is locked")
         ids = set(data.volunteer_ids)
         # Lock target users in deterministic order, then re-read current scope.
         await db.scalars(

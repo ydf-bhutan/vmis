@@ -1,13 +1,14 @@
+import asyncio
 import csv
 import io
 import uuid
 import zipfile
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from xml.sax.saxutils import escape
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
@@ -15,12 +16,24 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.db.session import get_db
+from app.modules.events.services.report_export import (
+    PdfExportUnavailableError,
+    convert_event_report_docx_to_pdf,
+)
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_actor_permission,
 )
 from app.modules.reports import repositories as repo
+from app.modules.reports.annual_work_plan import (
+    PlanInput,
+    PlanView,
+    build_plan_workbook,
+    read_plan,
+    save_plan,
+)
 from app.modules.reports.consolidation import (
     delete_consolidated_report,
     preview_consolidated_report,
@@ -28,7 +41,6 @@ from app.modules.reports.consolidation import (
     review_consolidated_report,
     save_consolidated_report,
 )
-from app.modules.reports.repositories import ReportScope
 from app.modules.reports.schemas import (
     ConsolidatedPreview,
     ConsolidatedReportInput,
@@ -42,12 +54,35 @@ from app.modules.reports.schemas import (
     SystemReportListItem,
     SystemReportRead,
 )
+from app.modules.reports.scope import report_scope
 from app.modules.reports.services import transition_report
 from app.modules.reports.system_reports import (
     delete_system_report,
     get_system_report,
     list_system_reports,
     save_system_report,
+)
+from app.modules.reports.upshift import (
+    MonthKey,
+    SessionEvidence,
+    SessionEvidenceRequest,
+    UpshiftInput,
+    UpshiftReport,
+    read_upshift,
+    save_upshift,
+    session_evidence,
+)
+from app.modules.reports.upshift_exports import monthly_pptx, progress_docx
+from app.modules.reports.vimo import DraftOverview, draft_overview
+from app.modules.reports.yvia_export import build_period_docx
+from app.modules.reports.yvia_period import (
+    PeriodKey,
+    PeriodListItem,
+    PeriodReport,
+    PeriodSave,
+    list_periods,
+    read_period,
+    save_period,
 )
 from app.shared import (
     ApiResponse,
@@ -69,44 +104,6 @@ ReportKind = Literal[
     "consolidated",
     "mine",
 ]
-
-ROLE_KINDS = {
-    "ADMIN": {
-        "volunteers",
-        "events",
-        "schools",
-        "skills",
-        "clusters",
-        "dzongkhags",
-        "submissions",
-        "consolidated",
-    },
-    "DZONGKHAG_COORDINATOR": {
-        "volunteers",
-        "events",
-        "schools",
-        "skills",
-        "clusters",
-        "submissions",
-        "consolidated",
-    },
-    "CLUSTER_COORDINATOR": {"volunteers", "events", "schools", "skills", "mine"},
-}
-
-
-def report_scope(actor: WorkflowActor, kind: str | None = None) -> ReportScope:
-    role: Literal["ADMIN", "DZONGKHAG_COORDINATOR", "CLUSTER_COORDINATOR"]
-    if "ADMIN" in actor.roles:
-        role = "ADMIN"
-    elif "DZONGKHAG_COORDINATOR" in actor.roles:
-        role = "DZONGKHAG_COORDINATOR"
-    elif "CLUSTER_COORDINATOR" in actor.roles:
-        role = "CLUSTER_COORDINATOR"
-    else:
-        raise HTTPException(403, "An active reporting role is required")
-    if kind is not None and kind not in ROLE_KINDS[role]:
-        raise HTTPException(403, "Report access is outside your assigned role")
-    return ReportScope(user_id=actor.user_id, role=role, actor=actor)
 
 
 def private(response: Response) -> None:
@@ -498,6 +495,207 @@ async def get_overview(
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "date_from must not be after date_to")
     return ApiResponse(data=await repo.overview(db, filters, scope))
+
+
+@router.get("/yvia-period/list", response_model=PaginatedApiResponse[PeriodListItem])
+async def list_yvia_periods(
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    private(response)
+    rows, meta = await list_periods(db, actor, pagination)
+    return PaginatedApiResponse(data=rows, meta=meta)
+
+
+@router.get("/yvia-period", response_model=ApiResponse[PeriodReport])
+async def get_yvia_period(
+    response: Response,
+    key: Annotated[PeriodKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await read_period(db, actor, key))
+
+
+@router.put("/yvia-period", response_model=ApiResponse[PeriodReport])
+async def put_yvia_period(
+    data: PeriodSave,
+    response: Response,
+    key: Annotated[PeriodKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await save_period(db, actor, key, data))
+
+
+@router.post("/yvia-period/draft-overview", response_model=ApiResponse[DraftOverview])
+async def draft_yvia_overview(
+    request: Request,
+    response: Response,
+    key: Annotated[PeriodKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(
+        data=await draft_overview(
+            db, actor, key, get_settings(), request.app.state.assistant_runtime.http
+        )
+    )
+
+
+@router.get("/yvia-period/export.{form}")
+async def export_yvia_period(
+    form: Literal["docx", "pdf"],
+    key: Annotated[PeriodKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    report = await read_period(db, actor, key)
+    if not report.version:
+        raise HTTPException(404, "Save the period report before exporting.")
+    content = await asyncio.to_thread(
+        build_period_docx, key, report, get_settings().frontend_url
+    )
+    mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    if form == "pdf":
+        try:
+            content = await asyncio.to_thread(
+                convert_event_report_docx_to_pdf,
+                content,
+                get_settings().libreoffice_path,
+            )
+        except PdfExportUnavailableError as error:
+            raise HTTPException(503, str(error)) from error
+        mime = "application/pdf"
+    response = Response(
+        content,
+        media_type=mime,
+        headers={
+            "Content-Disposition": f'attachment; filename="yvia-{key.date_from}-{key.date_to}.{form}"'
+        },
+    )
+    private(response)
+    return response
+
+
+PlanYear = Annotated[int, Path(ge=2000, le=2100)]
+
+
+@router.get("/annual-work-plan/{year}", response_model=ApiResponse[PlanView])
+async def get_annual_work_plan(
+    year: PlanYear,
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await read_plan(db, actor, year))
+
+
+@router.put("/annual-work-plan/{year}", response_model=ApiResponse[PlanView])
+async def put_annual_work_plan(
+    year: PlanYear,
+    data: PlanInput,
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await save_plan(db, actor, year, data))
+
+
+@router.get("/annual-work-plan/{year}/export.xlsx")
+async def export_annual_work_plan(
+    year: PlanYear,
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    plan = await read_plan(db, actor, year)
+    if not plan.version:
+        raise HTTPException(404, "Save the work plan before exporting.")
+    content = await asyncio.to_thread(
+        build_plan_workbook, year, plan, get_settings().frontend_url
+    )
+    response = Response(
+        content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="awp-yvia-{year}.xlsx"'},
+    )
+    private(response)
+    return response
+
+
+@router.get("/upshift-month", response_model=ApiResponse[UpshiftReport])
+async def get_upshift_month(
+    response: Response,
+    key: Annotated[MonthKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await read_upshift(db, actor, key))
+
+
+@router.put("/upshift-month", response_model=ApiResponse[UpshiftReport])
+async def put_upshift_month(
+    data: UpshiftInput,
+    response: Response,
+    key: Annotated[MonthKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await save_upshift(db, actor, key, data))
+
+
+@router.post(
+    "/upshift-month/session-evidence", response_model=ApiResponse[SessionEvidence]
+)
+async def get_upshift_session_evidence(
+    data: SessionEvidenceRequest,
+    response: Response,
+    key: Annotated[MonthKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await session_evidence(db, actor, key, data))
+
+
+@router.get("/upshift-month/export.{form}")
+async def export_upshift_month(
+    form: Literal["docx", "pptx"],
+    key: Annotated[MonthKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    report = await read_upshift(db, actor, key)
+    if not report.version:
+        raise HTTPException(404, "Save the report before exporting.")
+    if form == "docx":
+        content = await asyncio.to_thread(
+            progress_docx, key, report, get_settings().frontend_url
+        )
+        mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    else:
+        content = await asyncio.to_thread(monthly_pptx, key, report)
+        mime = (
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        )
+    response = Response(
+        content,
+        media_type=mime,
+        headers={
+            "Content-Disposition": f'attachment; filename="upshift-{key.month:%Y-%m}.{form}"'
+        },
+    )
+    private(response)
+    return response
 
 
 @router.get("/{kind}", response_model=PaginatedApiResponse)

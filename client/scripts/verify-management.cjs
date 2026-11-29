@@ -419,7 +419,7 @@ async function browserChecks() {
   const country = {
     id: uid(5),
     name: "Bhutan",
-    iso2: "BT",
+    is_bhutan: true,
     is_active: true,
     structured_locations_enabled: true,
   }

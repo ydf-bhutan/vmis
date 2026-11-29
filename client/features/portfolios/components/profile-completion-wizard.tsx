@@ -250,7 +250,7 @@ function SetupEditor({
         ? account.location_path
         : [])
     ).map((item) => item.name),
-    country?.iso2 !== "BT" ? form.personal.address : null,
+    !country?.is_bhutan ? form.personal.address : null,
   ]
     .filter(Boolean)
     .join(" / ")

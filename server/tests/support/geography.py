@@ -125,12 +125,12 @@ async def request_ok(api, method, url, body=None, status=200, *, auth=True):
     return response.json()["data"]
 
 
-async def country(api, iso2="ZZ", iso3="ZZZ", **kwargs):
+async def country(api, **kwargs):
     return await request_ok(
         api,
         "POST",
         ADMIN + "/countries",
-        {"iso2": iso2, "iso3": iso3, "name": "Test Country", **kwargs},
+        {"name": "Test Country", **kwargs},
         201,
     )
 

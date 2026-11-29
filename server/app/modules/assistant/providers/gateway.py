@@ -1,7 +1,7 @@
 """Small provider adapters. Provider URLs are operator-controlled, never chat input."""
 
 import json
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from dataclasses import dataclass, field
 from urllib.parse import quote, urlsplit
 
@@ -137,6 +137,8 @@ async def stream_text(
     client: httpx.AsyncClient,
     *,
     system: str = SYSTEM,
+    json_schema: dict[str, object] | None = None,
+    on_usage: Callable[[dict[str, int]], None] | None = None,
 ) -> AsyncGenerator[str, None]:
     """Yield text deltas; require a provider completion marker before success."""
     provider, base, key = config.provider, config.url, config.key
@@ -187,6 +189,12 @@ async def stream_text(
             "stream": True,
             "options": {"num_predict": 2048},
         }
+        if json_schema is not None:
+            payload.update(
+                format=json_schema,
+                think=False,
+                options={"num_predict": 256, "temperature": 0},
+            )
     else:
         url = f"{base}/chat/completions"
         headers["Authorization"] = f"Bearer {key}"
@@ -241,6 +249,39 @@ async def stream_text(
                     raise ProviderError("The provider could not complete the response.")
                 text = ""
                 thinking = ""
+                if on_usage is not None:
+                    usage = item.get("usage") or {}
+                    if provider == "openai":
+                        usage = (item.get("response") or {}).get("usage") or {}
+                    elif (
+                        provider == "anthropic" and item.get("type") == "message_start"
+                    ):
+                        usage = (item.get("message") or {}).get("usage") or {}
+                    fields = {
+                        "openai": ("input_tokens", "output_tokens"),
+                        "anthropic": ("input_tokens", "output_tokens"),
+                        "gemini": ("promptTokenCount", "candidatesTokenCount"),
+                        "ollama": ("prompt_eval_count", "eval_count"),
+                    }
+                    if provider == "gemini":
+                        usage = item.get("usageMetadata") or {}
+                    elif provider == "ollama":
+                        usage = item
+                    counts = {
+                        label: usage[key]
+                        for label, key in zip(
+                            ("input", "output"),
+                            fields.get(
+                                provider, ("prompt_tokens", "completion_tokens")
+                            ),
+                            strict=True,
+                        )
+                        if isinstance(usage, dict)
+                        and type(usage.get(key)) is int
+                        and usage[key] >= 0
+                    }
+                    if counts:
+                        on_usage(counts)
                 if provider == "openai":
                     if item.get("type") in {
                         "response.output_text.delta",

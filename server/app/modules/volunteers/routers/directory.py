@@ -1,4 +1,6 @@
 import uuid
+from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import exists, func, or_, select
@@ -23,7 +25,11 @@ from app.modules.onboarding.services.review_policy import (
 from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.users.services.avatars import avatar_download
-from app.modules.volunteers.models import VolunteerProfile
+from app.modules.volunteers.repositories import profile_with_programme
+from app.modules.volunteers.repositories.person_filters import (
+    apply_person_filters,
+    validate_person_filters,
+)
 from app.modules.volunteers.schemas import (
     PersonalProfileResponse,
     VolunteerDirectoryDetail,
@@ -38,6 +44,7 @@ from app.shared import (
     paginate_statement,
     pagination_params,
 )
+from app.shared.dates import business_today
 
 router = APIRouter(prefix="/api/v1", tags=["Scoped Volunteer directory"])
 
@@ -60,13 +67,41 @@ async def directory(
     account_status: UserStatus | None = None,
     country_id: uuid.UUID | None = None,
     location_id: uuid.UUID | None = None,
+    qualification_id: uuid.UUID | None = None,
+    skill_id: uuid.UUID | None = None,
+    min_age: Annotated[int | None, Query(ge=0, le=120)] = None,
+    max_age: Annotated[int | None, Query(ge=0, le=120)] = None,
+    min_hours: Annotated[
+        Decimal | None, Query(ge=0, le=1000000, decimal_places=2)
+    ] = None,
+    max_hours: Annotated[
+        Decimal | None, Query(ge=0, le=1000000, decimal_places=2)
+    ] = None,
     actor: WorkflowActor = Depends(
         require_any_actor_permission("volunteers.read_all", "volunteers.read_scoped")
     ),
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
+    validate_person_filters(
+        actor,
+        skill_id=skill_id,
+        min_age=min_age,
+        max_age=max_age,
+        min_hours=min_hours,
+        max_hours=max_hours,
+    )
     statement = authorized(actor).outerjoin(UserProfile, UserProfile.user_id == User.id)
+    statement = apply_person_filters(
+        statement,
+        today=business_today(),
+        qualification_id=qualification_id,
+        skill_id=skill_id,
+        min_age=min_age,
+        max_age=max_age,
+        min_hours=min_hours,
+        max_hours=max_hours,
+    )
     if account_status:
         statement = statement.where(User.status == account_status)
     if country_id:
@@ -175,10 +210,7 @@ async def detail(
             403,
             "This user is outside your authorized scope or has not enrolled as a volunteer",
         )
-    profile = await db.get(UserProfile, user_id)
-    volunteering = await db.scalar(
-        select(VolunteerProfile).where(VolunteerProfile.user_id == user_id)
-    )
+    profile = await profile_with_programme(db, user_id)
     return {
         "data": VolunteerDirectoryDetail(
             user_id=user.id,
@@ -192,8 +224,8 @@ async def detail(
             profile=PersonalProfileResponse.model_validate(profile)
             if profile
             else None,
-            volunteering=VolunteerProfileResponse.model_validate(volunteering)
-            if volunteering
+            volunteering=VolunteerProfileResponse.model_validate(profile)
+            if profile and profile.programme_id is not None
             else None,
             eligibility=await calculate(db, settings, user_id),
         )

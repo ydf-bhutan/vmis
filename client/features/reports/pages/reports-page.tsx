@@ -1,7 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { useSearchParams } from "next/navigation"
+import { Suspense, useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Download, FileText, Search } from "lucide-react"
@@ -56,6 +57,12 @@ import {
 import { ReportVisualizations } from "../components/report-visualizations"
 import { ConsolidatedReportEditor } from "../components/consolidated-report-editor"
 import { SystemReportsSection } from "../components/system-reports-section"
+import { YviaPeriodSection } from "../components/yvia-period-section"
+import { AnnualWorkPlanSection } from "../components/annual-work-plan-section"
+import { UpshiftReportSection } from "../components/upshift-report-section"
+import { activityContext } from "../components/ask-vimo-report"
+import { useOptionalAssistantSession } from "@/features/assistant/components/assistant-session"
+import { usePathname } from "next/navigation"
 import {
   exportReportRows,
   getConsolidatedReport,
@@ -171,12 +178,82 @@ export function ReportsPage({
 }) {
   return (
     <PermissionGate permissions="reports.read">
-      <ReportsContent kind={kind} />
+      <Suspense fallback={<Skeleton className="m-5 h-56" />}>
+        <ReportsRouteContent kind={kind} />
+      </Suspense>
     </PermissionGate>
   )
 }
 
-function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
+function ReportsRouteContent({ kind }: { kind: ReportPageKind | "overview" }) {
+  const search = useSearchParams().toString()
+  return (
+    <ReportsContent
+      key={`${kind}:${search}`}
+      kind={kind}
+      searchParams={search}
+    />
+  )
+}
+
+function reportLinkFilters(params: URLSearchParams): ReportFilters | undefined {
+  const dateFrom = params.get("date_from")
+  const dateTo = params.get("date_to")
+  const isoDate = /^(?:19\d{2}|20\d{2}|2100)-\d{2}-\d{2}$/
+  if (!dateFrom || !dateTo || !isoDate.test(dateFrom) || !isoDate.test(dateTo))
+    return
+  const days = (Date.parse(dateTo) - Date.parse(dateFrom)) / 86400000
+  if (!Number.isFinite(days) || days < 0 || days > 365) return
+  const filters = defaultReportFilters()
+  filters.date_from = dateFrom
+  filters.date_to = dateTo
+  const period = params.get("period")
+  if (
+    period === "daily" ||
+    period === "weekly" ||
+    period === "monthly" ||
+    period === "yearly"
+  ) {
+    filters.period = period
+  }
+  const identifier = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
+  for (const key of [
+    "organization_id",
+    "dzongkhag_id",
+    "event_type_id",
+  ] as const) {
+    const value = params.get(key)
+    if (value && identifier.test(value)) filters[key] = value
+  }
+  const status = params.get("event_status")
+  if (
+    status &&
+    /^(DRAFT|PENDING_APPROVAL|OPEN|REJECTED|COMPLETED|CANCELLED|ARCHIVED)$/.test(
+      status
+    )
+  ) {
+    filters.event_status = status
+  }
+  return filters
+}
+
+function ReportsContent({
+  kind,
+  searchParams,
+}: {
+  kind: ReportPageKind | "overview"
+  searchParams: string
+}) {
+  const params = new URLSearchParams(searchParams)
+  const planYear = Number(params.get("year"))
+  const reportMonth = params.get("month") ?? ""
+  const pathname = usePathname()
+  const setPageReportContext =
+    useOptionalAssistantSession()?.setPageReportContext
+  const [reportTab, setReportTab] = useState(
+    params.get("report") === "upshift" ? "upshift" : "yvia"
+  )
+  const [upshiftMonth, setUpshiftMonth] = useState(reportMonth)
   const role = reportingRole(new Set(useCurrentUser().data?.role_codes ?? []))
   const baseDefinition = definitions[kind]
   const definition =
@@ -195,6 +272,8 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
         ? "mine"
         : kind
   const [filters, setFilters] = useState<ReportFilters>(() => {
+    const linkedFilters = reportLinkFilters(params)
+    if (linkedFilters) return linkedFilters
     if (typeof window === "undefined") return defaultReportFilters()
     try {
       const saved = sessionStorage.getItem("vmis-report-filters")
@@ -245,6 +324,39 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
             (definition.metrics as readonly string[]).includes(metric.key)
         ) ?? [])
       : []
+  useEffect(() => {
+    if (!setPageReportContext || !pathname || !role || kind === "skills") return
+    const isProgrammePage =
+      (kind === "my-reports" && role === "CLUSTER_COORDINATOR") ||
+      (kind === "clusters" && role === "DZONGKHAG_COORDINATOR") ||
+      (kind === "submissions" && role === "ADMIN")
+    const dataset = isProgrammePage
+      ? (reportTab as "yvia" | "upshift")
+      : "activity"
+    let context = activityContext(filters, dataset)
+    if (dataset === "upshift") {
+      const month = upshiftMonth || filters.date_from.slice(0, 7)
+      if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+        const [year, number] = month.split("-").map(Number)
+        context = {
+          ...context,
+          date_from: `${month}-01`,
+          date_to: `${month}-${new Date(Date.UTC(year, number, 0)).getUTCDate()}`,
+        }
+      }
+    }
+    setPageReportContext({ pathname, context })
+    return () => setPageReportContext(null)
+  }, [
+    setPageReportContext,
+    pathname,
+    role,
+    kind,
+    reportTab,
+    upshiftMonth,
+    filters,
+  ])
+
   useEffect(() => {
     sessionStorage.setItem("vmis-report-filters", JSON.stringify(filters))
   }, [filters])
@@ -307,10 +419,6 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
             ))}
           </div>
           <ReportVisualizations kind={kind} data={overview.data} role={role} />
-          {(kind === "overview" || kind === "system") && (
-            <InsightSummary data={overview.data} />
-          )}
-          {kind === "skills" && <SkillsInsightSummary data={overview.data} />}
         </>
       )}
       {kind === "overview" && overview.data && (
@@ -367,6 +475,50 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
       )}
       {kind === "system" && role === "ADMIN" && (
         <SystemReportsSection filters={filters} />
+      )}
+      {kind === "system" && role === "ADMIN" && (
+        <AnnualWorkPlanSection
+          initialYear={
+            Number.isInteger(planYear) && planYear >= 2000 && planYear <= 2100
+              ? planYear
+              : undefined
+          }
+        />
+      )}
+      {((kind === "my-reports" && role === "CLUSTER_COORDINATOR") ||
+        (kind === "clusters" && role === "DZONGKHAG_COORDINATOR") ||
+        (kind === "submissions" && role === "ADMIN")) && (
+        <Tabs
+          value={reportTab}
+          onValueChange={(value) => {
+            if (value === "yvia" || value === "upshift") setReportTab(value)
+          }}
+        >
+          <TabsList>
+            <TabsTrigger value="yvia">Y-VIA progress</TabsTrigger>
+            <TabsTrigger value="upshift">UPSHIFT</TabsTrigger>
+          </TabsList>
+          <TabsContent value="yvia">
+            <YviaPeriodSection
+              filters={reportFilters}
+              onSelect={(period) => {
+                setFilters((current) => ({ ...current, ...period }))
+                setPage(1)
+              }}
+            />
+          </TabsContent>
+          <TabsContent value="upshift">
+            <UpshiftReportSection
+              filters={reportFilters}
+              onMonthChange={setUpshiftMonth}
+              initialMonth={
+                /^\d{4}-(0[1-9]|1[0-2])$/.test(reportMonth)
+                  ? reportMonth
+                  : undefined
+              }
+            />
+          </TabsContent>
+        </Tabs>
       )}
       {role === "CLUSTER_COORDINATOR" &&
         (kind === "overview" || kind === "my-reports") && (
@@ -439,109 +591,6 @@ function ReportsContent({ kind }: { kind: ReportPageKind | "overview" }) {
           />
         ))}
     </div>
-  )
-}
-
-function SkillsInsightSummary({
-  data,
-}: {
-  data: import("../types").ReportsOverview
-}) {
-  const topRecord = data.verified_achievements[0]
-  const buckets = data.verified_achievement_trends
-  const totals = buckets.reduce(
-    (sum, point) => ({
-      skills: sum.skills + point.skills,
-      achievements: sum.achievements + point.achievements,
-    }),
-    { skills: 0, achievements: 0 }
-  )
-  const first = buckets[0]
-  const last = buckets.at(-1)
-  const insights = [
-    totals.skills + totals.achievements > 0
-      ? `${totals.skills.toLocaleString()} verified skills and ${totals.achievements.toLocaleString()} verified achievements have an earned date in this period.`
-      : null,
-    topRecord
-      ? `${topRecord.label} is the most frequently recorded verified skill or achievement (${topRecord.value.toLocaleString()}).`
-      : null,
-    first && last && first !== last
-      ? `From ${first.period} to ${last.period}, verified records changed from ${first.skills + first.achievements} to ${last.skills + last.achievements}.`
-      : null,
-  ].filter((value): value is string => Boolean(value))
-  if (!insights.length) return null
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Verified skills and achievement insights</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-          {insights.map((insight) => (
-            <li key={insight}>{insight}</li>
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
-  )
-}
-
-function InsightSummary({
-  data,
-}: {
-  data: import("../types").ReportsOverview
-}) {
-  const metrics = Object.fromEntries(
-    data.metrics.map((metric) => [metric.key, metric.value])
-  )
-  const topCategory = data.events_by_category[0]
-  const activeIntervals = data.trends.filter(
-    (point) => point.participation > 0 || point.events > 0
-  )
-  const firstInterval = activeIntervals[0]
-  const latestInterval = activeIntervals.at(-1)
-  const participationChange =
-    firstInterval && latestInterval && firstInterval !== latestInterval
-      ? latestInterval.participation - firstInterval.participation
-      : null
-  const attendanceGap = Math.max(
-    0,
-    (metrics.registrations ?? 0) - (metrics.attendance ?? 0)
-  )
-  const attendanceRate = metrics.attendance_rate
-  const insights = [
-    metrics.reports_due
-      ? `${metrics.reports_due.toLocaleString()} completed events still require a report.`
-      : null,
-    attendanceGap
-      ? `${attendanceGap.toLocaleString()} registrations do not have verified attendance; review attendance records and follow up on participation barriers.`
-      : null,
-    attendanceRate !== undefined && metrics.registrations
-      ? `Verified attendance was ${attendanceRate.toLocaleString()}% (${metrics.attendance.toLocaleString()} of ${metrics.registrations.toLocaleString()} registered volunteers).`
-      : null,
-    participationChange !== null
-      ? `Participation ${participationChange >= 0 ? "increased" : "decreased"} by ${Math.abs(participationChange).toLocaleString()} from ${firstInterval?.period} to ${latestInterval?.period}.`
-      : null,
-    topCategory
-      ? `${topCategory.label} recorded the most events in this period (${topCategory.value.toLocaleString()}).`
-      : null,
-  ]
-    .filter((value): value is string => Boolean(value))
-    .slice(0, 4)
-  if (!insights.length) return null
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Insights and improvement areas</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-          {insights.map((insight) => (
-            <li key={insight}>{insight}</li>
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
   )
 }
 
@@ -781,7 +830,10 @@ function ReportTableArea({
                 >
                   <TableCell className="font-medium">
                     {detailHref(row) ? (
-                      <Link className="hover:text-primary-text" href={detailHref(row)!}>
+                      <Link
+                        className="hover:text-primary-text"
+                        href={detailHref(row)!}
+                      >
                         {row.primary}
                       </Link>
                     ) : (

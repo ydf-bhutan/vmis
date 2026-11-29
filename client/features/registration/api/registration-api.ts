@@ -92,36 +92,35 @@ export async function registerAccount(
   turnstileToken?: string
 ) {
   return (
-    await apiRequest<ApiResponse<{ id: string }>>(
-      "/api/v1/auth/register",
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-        ...(turnstileToken
-          ? { headers: { "X-Turnstile-Token": turnstileToken } }
-          : {}),
-      }
-    )
+    await apiRequest<ApiResponse<{ id: string }>>("/api/v1/auth/register", {
+      method: "POST",
+      body: JSON.stringify(data),
+      ...(turnstileToken
+        ? { headers: { "X-Turnstile-Token": turnstileToken } }
+        : {}),
+    })
   ).data
 }
 
+export async function getRegistrationOptions(signal?: AbortSignal) {
+  const response = await apiRequest<ApiResponse<RegistrationOptions>>(
+    "/api/v1/onboarding/options",
+    { signal }
+  )
+  return response.data
+}
+
 export async function loadDirectory(signal?: AbortSignal) {
-  const [
-    countries,
-    organizationTypes,
-    policies,
-    qualifications,
-  ] = await Promise.all([
-    getCountryOptions(false, signal),
-    apiRequest<ApiResponse<DirectoryItem[]>>("/api/v1/organization-types", {
-      signal,
-    }),
-    apiRequest<ApiResponse<RegistrationOptions>>("/api/v1/onboarding/options", {
-      signal,
-    }),
-    publicCatalog<DirectoryItem>("/public/qualifications", signal),
-  ])
-  const country = countries.find((row) => row.iso2 === "BT")
+  const [countries, organizationTypes, policies, qualifications] =
+    await Promise.all([
+      getCountryOptions(false, signal),
+      apiRequest<ApiResponse<DirectoryItem[]>>("/api/v1/organization-types", {
+        signal,
+      }),
+      getRegistrationOptions(signal),
+      publicCatalog<DirectoryItem>("/public/qualifications", signal),
+    ])
+  const country = countries.find((row) => row.is_bhutan)
   const districts = country
     ? await publicCatalog<DirectoryItem>(
         `/locations/areas?country_id=${encodeURIComponent(country.id)}&location_type_code=DZONGKHAG`,
@@ -133,7 +132,7 @@ export async function loadDirectory(signal?: AbortSignal) {
     qualifications,
     districts,
     organizationTypes: organizationTypes.data,
-    policies: policies.data,
+    policies,
   }
 }
 

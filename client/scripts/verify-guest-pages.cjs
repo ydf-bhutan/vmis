@@ -105,8 +105,7 @@ async function main() {
             {
               id: uid(2),
               name: "India",
-              iso2: "IN",
-              iso3: "IND",
+              is_bhutan: false,
               structured_locations_enabled: false,
               is_active: true,
             },

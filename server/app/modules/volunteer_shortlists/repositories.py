@@ -1,4 +1,13 @@
-from sqlalchemy import DateTime, Numeric, cast, exists, func, or_, select, true
+from sqlalchemy import (
+    DateTime,
+    Numeric,
+    cast,
+    exists,
+    func,
+    or_,
+    select,
+    true,
+)
 
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
@@ -12,18 +21,24 @@ from app.modules.coordinators.services.scope import (
     role_exists,
 )
 from app.modules.locations.models import Location
-from app.modules.portfolio_records.models import PortfolioRecord
+from app.modules.organizations.models import OrganizationMembership
 from app.modules.service_hours.models import (
     CoordinatorServiceContribution,
     ServiceHourRecord,
 )
 from app.modules.users.models import User, UserProfile
 from app.modules.users.models.enums import UserStatus
+from app.modules.volunteers.repositories.person_filters import (
+    apply_person_filters,
+    verified_participation_hours,
+)
 from app.shared import paginate_statement
+from app.shared.dates import business_today
 
+from .models import ShortlistSelectionRun
 from .models import VolunteerShortlist as Shortlist
 from .models import VolunteerShortlistMember as Member
-from .schemas import CandidateRead, ShortlistRead
+from .schemas import CandidateRead, SelectionSummary, ShortlistRead
 
 
 def candidates(actor, kind="volunteer", assignment_type=None):
@@ -93,7 +108,19 @@ async def read(db, actor, row):
             ),
         )
     )
-    return _summary(row, count or 0)
+    result = _summary(row, count or 0)
+    if row.kind == "volunteer":
+        run = await db.scalar(
+            select(ShortlistSelectionRun)
+            .where(ShortlistSelectionRun.shortlist_id == row.id)
+            .order_by(
+                ShortlistSelectionRun.applied_at.desc(), ShortlistSelectionRun.id.desc()
+            )
+            .limit(1)
+        )
+        if run is not None:
+            result.selection = SelectionSummary.model_validate(run)
+    return result
 
 
 def _summary(row, count):
@@ -146,6 +173,67 @@ async def list_shortlists(
     return [_summary(row, counts.get(row.id, 0)) for row in rows], meta
 
 
+def filtered_candidates(
+    actor,
+    *,
+    skill_id=None,
+    min_hours=None,
+    max_hours=None,
+    kind="volunteer",
+    assignment_type=None,
+    country_id=None,
+    location_id=None,
+    organization_id=None,
+    qualification_id=None,
+    min_age=None,
+    max_age=None,
+    require_hours_evidence=False,
+):
+    stmt = candidates(actor, kind, assignment_type).outerjoin(
+        UserProfile, UserProfile.user_id == User.id
+    )
+    if country_id:
+        stmt = stmt.where(UserProfile.country_id == country_id)
+    if location_id:
+        descendants = (
+            select(Location.id).where(Location.id == location_id).cte(recursive=True)
+        )
+        descendants = descendants.union(
+            select(Location.id).join(
+                descendants, Location.parent_id == descendants.c.id
+            )
+        )
+        stmt = stmt.where(UserProfile.location_id.in_(select(descendants.c.id)))
+    if organization_id:
+        stmt = stmt.where(
+            exists(
+                select(OrganizationMembership.id).where(
+                    OrganizationMembership.user_id == User.id,
+                    OrganizationMembership.organization_id == organization_id,
+                    OrganizationMembership.status == "ACTIVE",
+                )
+            )
+        )
+    hours = None
+    if min_hours is not None or max_hours is not None:
+        if kind == "coordinator":
+            hours = coordinator_hours()
+        elif require_hours_evidence:
+            hours = verified_participation_hours()
+    stmt = apply_person_filters(
+        stmt,
+        today=business_today(),
+        qualification_id=qualification_id,
+        skill_id=skill_id,
+        min_age=min_age,
+        max_age=max_age,
+        min_hours=min_hours,
+        max_hours=max_hours,
+        hours_expression=hours,
+    )
+    return stmt
+
+
 async def list_candidates(
     db,
     actor,
@@ -159,42 +247,32 @@ async def list_candidates(
     max_hours=None,
     kind="volunteer",
     assignment_type=None,
+    country_id=None,
+    location_id=None,
+    organization_id=None,
+    qualification_id=None,
+    min_age=None,
+    max_age=None,
 ):
     member = exists(
         select(Member.volunteer_user_id).where(
             Member.shortlist_id == shortlist_id, Member.volunteer_user_id == User.id
         )
     ).correlate(User)
-    stmt = candidates(actor, kind, assignment_type).outerjoin(
-        UserProfile, UserProfile.user_id == User.id
+    stmt = filtered_candidates(
+        actor,
+        skill_id=skill_id,
+        min_hours=min_hours,
+        max_hours=max_hours,
+        kind=kind,
+        assignment_type=assignment_type,
+        country_id=country_id,
+        location_id=location_id,
+        organization_id=organization_id,
+        qualification_id=qualification_id,
+        min_age=min_age,
+        max_age=max_age,
     )
-    if skill_id:
-        stmt = stmt.where(
-            exists(
-                select(PortfolioRecord.id).where(
-                    PortfolioRecord.user_id == User.id,
-                    PortfolioRecord.kind == "SKILL",
-                    PortfolioRecord.status == "APPROVED",
-                    PortfolioRecord.skill_id == skill_id,
-                )
-            )
-        )
-    if min_hours is not None or max_hours is not None:
-        hours = (
-            select(func.coalesce(func.sum(ServiceHourRecord.hours), 0))
-            .where(
-                ServiceHourRecord.volunteer_user_id == User.id,
-                ServiceHourRecord.status == "VERIFIED",
-            )
-            .correlate(User)
-            .scalar_subquery()
-        )
-        if kind == "coordinator":
-            hours = coordinator_hours()
-        if min_hours is not None:
-            stmt = stmt.where(hours >= min_hours)
-        if max_hours is not None:
-            stmt = stmt.where(hours <= max_hours)
     if search:
         stmt = stmt.where(
             or_(

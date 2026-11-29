@@ -13,8 +13,8 @@ from app.seeders.seed_bhutan_locations import load_data
 
 
 def test_country_normalization():
-    row = CountryCreate(iso2=" bt ", iso3=" btn ", numeric_code="064", name=" Bhutan ")
-    assert (row.iso2, row.iso3, row.name) == ("BT", "BTN", "Bhutan")
+    row = CountryCreate(name=" Bhutan ")
+    assert row.name == "Bhutan"
 
 
 @pytest.mark.parametrize(
@@ -22,7 +22,7 @@ def test_country_normalization():
     [
         {"iso2": "B"},
         {"iso3": "BT"},
-        {"iso2": "B1"},
+        {"is_bhutan": True},
         {"numeric_code": "64"},
         {"name": " "},
         {"id": str(uuid.uuid4())},
@@ -31,7 +31,7 @@ def test_country_normalization():
 )
 def test_country_invalid_inputs(changes):
     with pytest.raises(ValidationError):
-        CountryCreate(**({"iso2": "BT", "iso3": "BTN", "name": "Bhutan"} | changes))
+        CountryCreate(**({"name": "Bhutan"} | changes))
 
 
 @pytest.mark.parametrize(

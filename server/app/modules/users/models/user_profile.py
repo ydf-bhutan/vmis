@@ -12,6 +12,7 @@ from sqlalchemy import (
     Index,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -21,6 +22,8 @@ from app.db.base import Base
 from app.modules.users.models.enums import GenderCode
 
 if TYPE_CHECKING:
+    from app.modules.portfolio_records.models import PortfolioRecord
+    from app.modules.qualifications.models import Qualification
     from app.modules.users.models.user import User
 
 
@@ -67,6 +70,30 @@ class UserProfile(Base):
     )
     emergency_contact_name: Mapped[str | None] = mapped_column(String(150))
     emergency_contact_phone: Mapped[str | None] = mapped_column(String(30))
+    # Keep the existing programme identity for audit history and optional API projections.
+    programme_id: Mapped[uuid.UUID | None] = mapped_column()
+    programme_created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    programme_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    qualification_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(
+            "qualifications.id",
+            name="fk_user_profiles_qualification",
+            ondelete="RESTRICT",
+        ),
+        index=True,
+    )
+    education_details: Mapped[str | None] = mapped_column(Text)
+    motivation: Mapped[str | None] = mapped_column(Text)
+    qualification_record: Mapped["Qualification | None"] = relationship(lazy="raise")
+    profile_skill_records: Mapped[list["PortfolioRecord"]] = relationship(
+        primaryjoin="and_(UserProfile.user_id == foreign(PortfolioRecord.user_id), PortfolioRecord.kind == 'SKILL', PortfolioRecord.status.in_(['APPROVED', 'PUBLISHED']))",
+        viewonly=True,
+        lazy="raise",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -76,7 +103,32 @@ class UserProfile(Base):
 
     user: Mapped["User"] = relationship(back_populates="profile")
 
+    @property
+    def qualification(self) -> str | None:
+        return self.qualification_record.name if self.qualification_record else None
+
+    @property
+    def skills(self) -> list[str]:
+        return sorted(record.title for record in self.profile_skill_records)
+
     __table_args__ = (
+        UniqueConstraint("programme_id", name="uq_user_profiles_programme_id"),
+        CheckConstraint(
+            "motivation IS NULL OR length(motivation) <= 2000",
+            name="ck_user_profiles_motivation",
+        ),
+        CheckConstraint(
+            "education_details IS NULL OR length(education_details) <= 2000",
+            name="ck_user_profiles_education",
+        ),
+        CheckConstraint(
+            "(programme_id IS NULL AND programme_created_at IS NULL "
+            "AND programme_updated_at IS NULL AND qualification_id IS NULL "
+            "AND education_details IS NULL AND motivation IS NULL) "
+            "OR (programme_id IS NOT NULL AND programme_created_at IS NOT NULL "
+            "AND programme_updated_at IS NOT NULL)",
+            name="ck_user_profiles_programme_identity",
+        ),
         Index("uq_user_profiles_cid", cid, unique=True),
         CheckConstraint(
             "((cid_status IS NULL AND cid IS NULL) OR (cid_status = 'HAS_CID' AND cid IS NOT NULL AND cid ~ '^[0-9]{11}$') OR (cid_status = 'NO_CID' AND cid IS NULL)) IS TRUE",

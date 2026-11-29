@@ -2,21 +2,14 @@
 const assert = require("node:assert/strict")
 const path = require("node:path")
 const fs = require("node:fs")
-const { chromium } = require(
-  path.resolve(
-    __dirname,
-    "../../server/tmp/registration-browser/node_modules/playwright"
-  )
-)
+const { chromium } = require("@playwright/test")
 const uid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 const timestamp = "2026-10-08T06:00:00Z"
 const country = {
   id: uid(1),
   name: "Bhutan",
   official_name: null,
-  iso2: "BT",
-  iso3: "BTN",
-  numeric_code: "064",
+  is_bhutan: true,
   structured_locations_enabled: true,
   is_active: true,
   created_at: timestamp,
@@ -26,9 +19,7 @@ const unstructuredCountry = {
   ...country,
   id: uid(10),
   name: "India",
-  iso2: "IN",
-  iso3: "IND",
-  numeric_code: "356",
+  is_bhutan: false,
   structured_locations_enabled: false,
 }
 const types = [
@@ -55,6 +46,19 @@ const types = [
     sort_order: 1,
     is_active: true,
     is_required: true,
+    created_at: timestamp,
+    updated_at: timestamp,
+  },
+  {
+    id: uid(11),
+    country_id: country.id,
+    code: "CHIWOG",
+    name: "Chiwog",
+    category: "ADMINISTRATIVE",
+    level_order: 2,
+    sort_order: 2,
+    is_active: true,
+    is_required: false,
     created_at: timestamp,
     updated_at: timestamp,
   },
@@ -181,7 +185,12 @@ async function main() {
               : types
           )
         if (p.endsWith("/types")) return respond(types, p.includes("/admin/"))
-        if (p.endsWith("/parent-rules")) return respond(rules)
+        if (p.endsWith("/parent-rules"))
+          return respond(
+            url.searchParams.get("country_id") === unstructuredCountry.id
+              ? []
+              : rules
+          )
         if (p.endsWith("/hierarchy"))
           return respond({ country, types, parent_rules: rules })
         if (p.endsWith("/path")) return respond({ country, locations: [area] })
@@ -404,7 +413,28 @@ async function main() {
       await page
         .getByRole("button", { name: "Add Parent Rule", exact: true })
         .click()
+      await page.getByRole("combobox", { name: "Parent Type" }).click()
+      assert.equal(await page.getByRole("option", { name: "Gewog" }).count(), 1)
+      assert.equal(
+        await page.getByRole("option", { name: "Dzongkhag" }).count(),
+        0
+      )
+      await page.getByRole("option", { name: "Gewog" }).click()
+      await page.getByRole("combobox", { name: "Child Type" }).click()
+      await page.getByRole("option", { name: "Chiwog" }).click()
       await checkEditor("Add Parent Rule")
+      await page.getByRole("combobox", { name: "Country", exact: true }).click()
+      await page.getByRole("option", { name: "India", exact: true }).click()
+      await page.getByRole("heading", { name: "Parent rules in India" }).waitFor()
+      await page
+        .getByText(/add or activate at least two compatible location types/i)
+        .waitFor()
+      assert.equal(
+        await page.getByRole("button", { name: "Add Parent Rule" }).count(),
+        0
+      )
+      await page.getByRole("button", { name: "View Location Types" }).click()
+      await page.getByText("Location types in India", { exact: true }).waitFor()
       await checkListing("locations", "Locations in Bhutan")
       await page
         .getByRole("button", { name: "Add Location", exact: true })

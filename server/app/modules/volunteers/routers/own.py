@@ -1,5 +1,4 @@
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -18,7 +17,7 @@ from app.modules.onboarding.services.review_policy import (
     get_programme_settings as get_settings,
 )
 from app.modules.users.models import UserProfile
-from app.modules.volunteers.models import VolunteerProfile
+from app.modules.volunteers.repositories import profile_with_programme
 from app.modules.volunteers.schemas import (
     ConsentCreate,
     ConsentResponse,
@@ -89,13 +88,10 @@ async def volunteer(
     actor: WorkflowActor = Depends(get_actor), db: AsyncSession = Depends(get_db)
 ):
     actor.require_volunteer_enrollment()
+    profile = await profile_with_programme(db, actor.user_id)
     return {
         "data": found(
-            await db.scalar(
-                select(VolunteerProfile).where(
-                    VolunteerProfile.user_id == actor.user_id
-                )
-            ),
+            profile if profile and profile.programme_id is not None else None,
             "Volunteer profile",
         )
     }

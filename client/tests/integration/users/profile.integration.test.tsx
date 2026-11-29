@@ -203,7 +203,7 @@ describe("combined owner profile and separate settings", () => {
     const country = {
       id: "bhutan",
       name: "Bhutan",
-      iso2: "BT",
+      is_bhutan: true,
       structured_locations_enabled: true,
     }
     const types = [
@@ -301,7 +301,7 @@ describe("combined owner profile and separate settings", () => {
         HttpResponse.json({
           data: {
             ...portfolio,
-            country: { id: "bhutan", name: "Bhutan", iso2: "BT" },
+            country: { id: "bhutan", name: "Bhutan", is_bhutan: true },
             location_path: [{ name: "Tsirang" }, { name: "Tsholingkhar" }],
             profile: { ...profile, address_text: "Existing note" },
           },

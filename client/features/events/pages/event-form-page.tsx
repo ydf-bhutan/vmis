@@ -689,7 +689,7 @@ function EventFormEditor({
     }
   }, [eventId, step])
   const bhutanId =
-    countriesQuery.data?.find((country) => country.iso2 === "BT")?.id ?? ""
+    countriesQuery.data?.find((country) => country.is_bhutan)?.id ?? ""
   const delegatedAudience = Boolean(
     initialRecord?.can_co_manage && !access.can("events.manage_all")
   )

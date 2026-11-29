@@ -162,7 +162,7 @@ export function SetupPersonalFields({
       </section>
       <section className="space-y-4 border-t pt-5">
         <h2 className="font-semibold">Current address</h2>
-        {country?.iso2 === "BT" ? (
+        {country?.is_bhutan ? (
           <LocationCascadeSelect
             countryId={value.country}
             includeCountry

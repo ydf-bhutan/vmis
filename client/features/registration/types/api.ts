@@ -1,7 +1,7 @@
 import type { OrganizationDetails } from "@/features/organizations/types/details"
 export type DirectoryItem = { id: string; name: string }
 export type RegistrationCountry = DirectoryItem & {
-  iso2: string
+  is_bhutan: boolean
   structured_locations_enabled: boolean
 }
 export type Organization = DirectoryItem &
@@ -99,6 +99,7 @@ export type AccountInput = {
 }
 export type Verification = {
   verification_id: string | null
+  sign_in_required?: boolean
   email_verified: boolean
   delivery_status: string
   expires_at: string | null

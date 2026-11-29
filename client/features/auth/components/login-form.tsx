@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useLogin } from "@/features/auth/hooks/use-login"
+import { AuthenticatorLogin } from "./authenticator-login"
 import { useTurnstile } from "./turnstile"
 import type { VerificationSession } from "@/features/auth/api/auth-api"
 import { EmailVerification } from "@/features/registration/components/email-verification"
@@ -27,6 +28,7 @@ export function LoginForm() {
   const turnstile = useTurnstile()
   const login = useLogin(turnstile.getToken)
   const queryClient = useQueryClient()
+  const [challenge, setChallenge] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [validationError, setValidationError] = useState("")
   const [verification, setVerification] = useState<VerificationSession | null>(
@@ -62,6 +64,10 @@ export function LoginForm() {
         password,
         registrationIntent,
       })
+      if (result && "challengeToken" in result) {
+        setChallenge(result.challengeToken)
+        return
+      }
       if (result?.verificationRequired) {
         setVerification(result)
         return
@@ -71,6 +77,11 @@ export function LoginForm() {
       // The mutation renders the API error below the password field.
     }
   }
+
+  if (challenge)
+    return (
+      <AuthenticatorLogin ticket={challenge} onBack={() => setChallenge("")} />
+    )
 
   if (verification)
     return (

@@ -95,6 +95,7 @@ async def _delete_locked(
     previous = user.status.value
     user.status = UserStatus.DEACTIVATED
     user.deleted_at = timestamp
+    user.authenticator = None
     user.deleted_by_user_id = actor.user_id
     user.deletion_reason = reason
     await db.execute(

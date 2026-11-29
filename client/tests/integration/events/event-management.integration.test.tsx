@@ -135,3 +135,67 @@ it("keeps safe actions available and reflects the confirmed event lifecycle", as
     expect(screen.queryByRole("row", { name: /Editable workshop/ })).toBeNull()
   )
 })
+
+it("applies inline filters immediately and clears them", async () => {
+  setAccessToken("synthetic-access")
+  const requests: URL[] = []
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({
+        data: { id: "organizer", permissions: ["events.read"] },
+      })
+    ),
+    http.get(`${origin}/events/options`, () =>
+      HttpResponse.json({
+        data: {
+          event_types: [
+            { id: "type-1", name: "Workshop" },
+            { id: "type-2", name: "Forum" },
+          ],
+          skills: [],
+          focus_areas: [],
+          sdgs: [],
+          gnh_pillars: [],
+        },
+      })
+    ),
+    http.get(`${origin}/events/summary`, () =>
+      HttpResponse.json({ data: { total: 1 } })
+    ),
+    http.get(`${origin}/events`, ({ request }) => {
+      requests.push(new URL(request.url))
+      return HttpResponse.json({
+        data: [{ ...upcoming, id: "event", title: "Example event" }],
+        meta: { page: 1, page_size: 20, total_items: 1, total_pages: 1 },
+      })
+    })
+  )
+  const user = userEvent.setup()
+  renderWithProviders(<EventsPage />)
+  await screen.findByText("Example event")
+  await user.click(screen.getByRole("button", { name: /Filters/ }))
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "Event type" }))
+  await user.click(
+    await screen.findByRole("menuitemcheckbox", { name: "Workshop" })
+  )
+  await waitFor(() =>
+    expect(requests.at(-1)?.searchParams.getAll("event_type_ids")).toContain(
+      "type-1"
+    )
+  )
+  if (!screen.queryByRole("menuitemcheckbox", { name: "Forum" })) {
+    await user.click(screen.getByRole("button", { name: "Event type" }))
+  }
+  await user.click(await screen.findByRole("menuitemcheckbox", { name: "Forum" }))
+  await waitFor(() =>
+    expect(requests.at(-1)?.searchParams.getAll("event_type_ids")).toEqual([
+      "type-1",
+      "type-2",
+    ])
+  )
+  await user.click(screen.getByRole("button", { name: "Clear filters" }))
+  await waitFor(() =>
+    expect(requests.at(-1)?.searchParams.has("event_type_ids")).toBe(false)
+  )
+})

@@ -130,7 +130,7 @@ async def seed(session: AsyncSession) -> dict:
     data = load_data()  # Reject invalid national totals, duplicates and orphans first.
     async with mutation(session):
         country_counts = await upsert_countries(session)
-        country = await countries.get_by_iso2(session, data["country_iso2"])
+        country = await countries.get_bhutan(session)
         if country is None:
             raise ValueError("Bhutan country record is missing")
         country = await lock_country(session, country.id)

@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { ParticipationStatus } from "@/features/registration/components/participation-status"
-import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
+import { useRegistrationOptions } from "@/features/registration/hooks/use-registration-options"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   DashboardPanel,
@@ -38,9 +38,9 @@ export function DashboardHomePage() {
   const access = usePermissions()
   const { data: user } = useCurrentUser()
   const navigation = useNavigation()
-  const directory = useRegistrationDirectory()
+  const options = useRegistrationOptions()
   const membershipReview =
-    directory.data?.policies.membership_requires_verification === true
+    options.data?.membership_requires_verification === true
   const visibleLinks = navigation.searchGroups.flatMap((group) => group.items)
   const shortcuts = shortcutRoutes.flatMap((href) => {
     if (
