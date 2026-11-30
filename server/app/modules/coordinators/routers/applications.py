@@ -129,6 +129,28 @@ async def edit(
 
 
 @router.post(
+    "/me/coordinator-applications/{application_id}/psea-certificate",
+    response_model=ApiResponse[CoordinatorApplicationResponse],
+    summary="POST me/coordinator-applications/{application_id}/psea-certificate",
+)
+async def upload_psea_certificate(
+    application_id: uuid.UUID,
+    file_id: uuid.UUID,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
+):
+    return {
+        "data": await service.detail(
+            db,
+            await service.upload_psea_certificate(
+                db, actor, application_id, file_id, files
+            ),
+        )
+    }
+
+
+@router.post(
     "/me/coordinator-applications/{application_id}/resubmit",
     response_model=ApiResponse[CoordinatorApplicationResponse],
     summary="POST me/coordinator-applications/{application_id}/resubmit",

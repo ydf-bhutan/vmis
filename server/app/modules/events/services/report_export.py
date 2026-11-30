@@ -80,7 +80,9 @@ def convert_event_report_docx_to_pdf(
                 capture_output=True,
                 text=True,
                 timeout=45,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                if os.name == "nt"
+                else 0,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
             raise PdfExportUnavailableError(

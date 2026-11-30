@@ -27,7 +27,6 @@ FILE_PURPOSES = {
     "organization_supporting_file_id": "ORGANIZATION_DOCUMENT",
     "organization_logo_file_id": "ORGANIZATION_LOGO",
     "supporting_file_id": "COORDINATOR_DOCUMENT",
-    "psea_certificate_file_id": "COORDINATOR_DOCUMENT",
 }
 
 

@@ -134,8 +134,10 @@ def build_period_docx(
             ),
             strict=True,
         ):
-            for cell, value in zip(row.findall("w:tc", NS)[1:], values, strict=True):
-                _set_cell(cell, str(value))
+            for cell, entry_value in zip(
+                row.findall("w:tc", NS)[1:], values, strict=True
+            ):
+                _set_cell(cell, str(entry_value))
 
         amounts = (
             narrative.funds_raised,
@@ -184,10 +186,10 @@ def build_period_docx(
                     body.remove(paragraphs[label])
 
         for entry in source.infolist():
-            content = (
+            entry_content: bytes = (
                 ET.tostring(root, encoding="utf-8", xml_declaration=True)
                 if entry.filename == "word/document.xml"
                 else source.read(entry)
             )
-            target.writestr(entry, content)
+            target.writestr(entry, entry_content)
     return output.getvalue()

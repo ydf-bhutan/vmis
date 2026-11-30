@@ -158,6 +158,7 @@ async def test_chat_shortlist_and_draft_share_admission_and_release_slots(monkey
                 db,
                 SimpleNamespace(user_id=report_user, permissions=set()),
                 key,
+                None,
                 settings,
                 SimpleNamespace(redis=draft_redis, http=None),
                 None,

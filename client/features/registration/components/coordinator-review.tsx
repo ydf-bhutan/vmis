@@ -108,10 +108,6 @@ export function CoordinatorReview({
       documents.expressionOfInterest?.name ??
         savedDocumentNames.expressionOfInterest,
     ],
-    [
-      "PSEA certificate",
-      documents.pseaCertificate?.name ?? savedDocumentNames.pseaCertificate,
-    ],
   ]
   return (
     <div className="space-y-5">

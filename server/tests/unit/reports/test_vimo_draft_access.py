@@ -67,7 +67,7 @@ async def test_overview_reauthorizes_after_provider_returns(monkeypatch, change,
         await finish.wait()
         yield '{"overview":"One activity recorded three verified attendances."}'
 
-    async def read_period(_db, requesting_actor, _key):
+    async def read_period(_db, requesting_actor, _key, _report_id):
         if not requesting_actor.roles:
             raise HTTPException(404, "Report not found")
         return SimpleNamespace(
@@ -85,7 +85,7 @@ async def test_overview_reauthorizes_after_provider_returns(monkeypatch, change,
     monkeypatch.setattr(vimo.admission, "provider_slot", lambda *_: nullcontext())
     task = asyncio.create_task(
         vimo.draft_overview(
-            db, actor, key, None, SimpleNamespace(redis=None, http=None), None
+            db, actor, key, None, None, SimpleNamespace(redis=None, http=None), None
         )
     )
     try:

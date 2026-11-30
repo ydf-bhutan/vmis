@@ -67,13 +67,14 @@ async def draft_overview(
     db,
     actor,
     key: PeriodKey,
+    report_id: UUID | None,
     settings,
     runtime: AssistantRuntime,
     credentials: HTTPAuthorizationCredentials | None,
     request_id: UUID | None = None,
 ) -> DraftOverview:
     await require_capability(db, Capability.REPORTING, actor.permissions)
-    report = await read_period(db, actor, key)
+    report = await read_period(db, actor, key, report_id)
     if "save" not in report.actions:
         raise HTTPException(
             403, "You can draft an overview only for a report you can edit."
@@ -101,7 +102,7 @@ async def draft_overview(
                 actor.user_id,
                 "yvia_overview",
                 request_id,
-                key.model_dump(mode="json"),
+                {**key.model_dump(mode="json"), "report_id": report_id},
             ),
             asyncio.timeout(30),
         ):
@@ -148,7 +149,7 @@ async def draft_overview(
     user = await get_current_user(credentials, db, settings)
     current_actor = await get_actor(user, db)
     await require_capability(db, Capability.REPORTING, current_actor.permissions)
-    current = await read_period(db, current_actor, key)
+    current = await read_period(db, current_actor, key, report_id)
     if "save" not in current.actions or current.version != report.version:
         raise HTTPException(
             409, "The report changed while Vimo was drafting. Reload and try again."

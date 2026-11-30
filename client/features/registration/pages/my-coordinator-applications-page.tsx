@@ -99,7 +99,6 @@ function ApplicationCorrections({
   )
   const [reason, setReason] = useState(application.reason)
   const [supporting, setSupporting] = useState<File | null>(null)
-  const [psea, setPsea] = useState<File | null>(null)
   const [savedUploads, setSavedUploads] = useState<Record<string, string>>({})
   const mutation = useMutation({
     mutationFn: async () => {
@@ -107,8 +106,6 @@ function ApplicationCorrections({
         throw new Error("Explain why you are applying before resubmitting.")
       if (!supporting && !application.supporting_file_id)
         throw new Error("Add your supporting letter.")
-      if (!psea && !application.psea_certificate_file_id)
-        throw new Error("Add your PSEA test certificate.")
       setRegistrationOwner(user.id)
       const path = `/me/coordinator-applications/${application.id}`
       const current = await registrationRequest<Application>(path)
@@ -117,14 +114,6 @@ function ApplicationCorrections({
       if (supporting && !uploads.supporting_file_id) {
         uploads.supporting_file_id = await uploadDocument(
           supporting,
-          "COORDINATOR_DOCUMENT",
-          user.id
-        )
-        setSavedUploads({ ...uploads })
-      }
-      if (psea && !uploads.psea_certificate_file_id) {
-        uploads.psea_certificate_file_id = await uploadDocument(
-          psea,
           "COORDINATOR_DOCUMENT",
           user.id
         )
@@ -206,20 +195,6 @@ function ApplicationCorrections({
             }}
             disabled={mutation.isPending}
           />
-          <DocumentUpload
-            id="correction-psea"
-            label="Replace PSEA certificate"
-            file={psea}
-            onChange={(file) => {
-              setPsea(file)
-              setSavedUploads((current) => {
-                const next = { ...current }
-                delete next.psea_certificate_file_id
-                return next
-              })
-            }}
-            disabled={mutation.isPending}
-          />
         </>
       )}
       {mutation.isError && (
@@ -258,6 +233,68 @@ function ApplicationCorrections({
         </Button>
       )}
     </form>
+  )
+}
+
+function ApprovedPseaUpload({
+  application,
+  onUploaded,
+}: {
+  application: Application
+  onUploaded: (application: Application) => void
+}) {
+  const { data: user } = useCurrentUser()
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  async function upload() {
+    if (!user || !file || busy) return
+    setBusy(true)
+    setError("")
+    try {
+      setRegistrationOwner(user.id)
+      const fileId = await uploadDocument(file, "COORDINATOR_DOCUMENT", user.id)
+      const saved = await registrationRequest<Application>(
+        `/me/coordinator-applications/${application.id}/psea-certificate?file_id=${encodeURIComponent(fileId)}`,
+        "POST"
+      )
+      onUploaded(saved)
+      toast.success("PSEA test certificate uploaded.")
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Upload failed.")
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (application.psea_certificate_file_id) return null
+  return (
+    <section className="space-y-3 border-t pt-4">
+      <h3 className="font-semibold">PSEA test certificate</h3>
+      <p className="text-sm text-muted-foreground">
+        Your coordinator application is approved. Upload your certificate to
+        complete your coordinator documents.
+      </p>
+      <DocumentUpload
+        id={`approved-psea-${application.id}`}
+        label="PSEA test certificate"
+        file={file}
+        onChange={setFile}
+        disabled={busy}
+      />
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <Button
+        type="button"
+        disabled={!file || busy}
+        loading={busy}
+        onClick={() => void upload()}
+      >
+        Upload certificate
+      </Button>
+    </section>
   )
 }
 
@@ -408,6 +445,16 @@ export function MyCoordinatorApplicationsPage() {
                   </p>
                 </section>
               )}
+              {viewing.status === "APPROVED" &&
+                !viewing.psea_certificate_file_id && (
+                  <ApprovedPseaUpload
+                    application={viewing}
+                    onUploaded={(application) => {
+                      setViewing(application)
+                      void refresh()
+                    }}
+                  />
+                )}
               {editing === viewing.id ? (
                 <ApplicationCorrections
                   application={viewing}

@@ -18,7 +18,7 @@ class CoordinatorApplicationCreate(Input):
     organization_affiliation_confirmed: bool | None = None
     reason: Annotated[str, StringConstraints(min_length=1, max_length=4000)]
     supporting_file_id: uuid.UUID
-    psea_certificate_file_id: uuid.UUID
+    psea_certificate_file_id: uuid.UUID | None = None
 
     @model_validator(mode="after")
     def target_shape(self) -> Self:
@@ -75,7 +75,7 @@ class CoordinatorApplicationResponse(Read):
     organization_affiliation_confirmed: bool | None
     reason: str
     supporting_file_id: uuid.UUID
-    psea_certificate_file_id: uuid.UUID
+    psea_certificate_file_id: uuid.UUID | None
     status: str
     submitted_at: datetime
     reviewed_by_user_id: uuid.UUID | None

@@ -36,10 +36,12 @@ incomplete entries to be saved with **Save and close**.
 Cluster applicants may optionally indicate that they are staff or part of the
 selected Organization / Institution. This self-reported answer is shown to
 reviewers and does not create or verify membership.
-An expression of interest / appointment letter and a PSEA test certificate are
-required to submit, while incomplete drafts can be saved without them.
-Applicants and reviewers can preview submitted documents in the coordinator
-application details using the authorized private-document preview.
+An expression of interest / appointment letter is required to submit, while
+incomplete drafts can be saved without it. Applicants upload the PSEA test
+certificate only after Admin approval; the server requires both the approved
+application and its active assignment. Applicants and reviewers can preview
+documents in the coordinator application details using the authorized
+private-document preview.
 My coordinator applications presents drafts and submitted applications in one
 table, with drafts on the first page. Submitted application details show the
 target, statement, documents, reviewer feedback and available actions. Applicants

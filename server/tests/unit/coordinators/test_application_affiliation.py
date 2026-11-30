@@ -14,7 +14,6 @@ def test_organization_affiliation_is_optional_and_saved_in_drafts():
         organization_id=target,
         reason="Help",
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
     )
     assert application.organization_affiliation_confirmed is None
     assert CoordinatorDraftFields(
@@ -29,20 +28,19 @@ def test_affiliation_is_only_valid_for_organization_applications():
             administrative_area_id=uuid.uuid4(),
             reason="Help",
             supporting_file_id=uuid.uuid4(),
-            psea_certificate_file_id=uuid.uuid4(),
             organization_affiliation_confirmed=True,
         )
 
 
-@pytest.mark.parametrize("missing", ["supporting_file_id", "psea_certificate_file_id"])
-def test_both_application_documents_are_required(missing):
+def test_application_letter_is_required_but_psea_is_optional():
     values = {
         "application_type": "ORGANIZATION",
         "organization_id": uuid.uuid4(),
         "reason": "Help",
         "supporting_file_id": uuid.uuid4(),
-        "psea_certificate_file_id": uuid.uuid4(),
     }
-    values.pop(missing)
+    values.pop("supporting_file_id")
     with pytest.raises(ValidationError):
         CoordinatorApplicationCreate(**values)
+    values["supporting_file_id"] = uuid.uuid4()
+    assert CoordinatorApplicationCreate(**values).psea_certificate_file_id is None

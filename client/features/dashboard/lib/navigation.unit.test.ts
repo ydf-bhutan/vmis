@@ -3,8 +3,8 @@ import {
   catalogHub,
   catalogItems,
   catalogPermissions,
-  navigationGroups,
   navigationGroupVisible,
+  navigationGroups,
   navigationItemActive,
   navigationItemVisible,
   personalizeItem,
@@ -266,22 +266,100 @@ describe("workspace navigation", () => {
       "My Reports",
     ])
     expect(itemsFor("VOLUNTEER")).toEqual([])
+    const viewGrant = new Set(["reports.view"])
+    for (const role of ["CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"]) {
+      expect(
+        navigationGroups[reportIndex].items
+          .filter((item) =>
+            navigationItemVisible(item, viewGrant, false, new Set([role]))
+          )
+          .map((item) => item.label)
+      ).toContain("Report Overview")
+    }
   })
 
-  it("keeps Administration out of coordinator sidebars", () => {
-    const administration = navigationGroups.find(
-      (group) => group.id === "administration"
-    )!
-    expect(
-      navigationGroupVisible(administration, new Set(["CLUSTER_COORDINATOR"]))
-    ).toBe(false)
-    expect(
-      navigationGroupVisible(administration, new Set(["DZONGKHAG_COORDINATOR"]))
-    ).toBe(false)
-    expect(navigationGroupVisible(administration, new Set(["ADMIN"]))).toBe(
-      true
-    )
-  })
+  it.each(["CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"])(
+    "preserves the existing $ role sidebar sections and adds Reports",
+    (role) => {
+      const roleCodes = new Set([role])
+      const permissions = new Set([
+        "profile.read",
+        "hours.read",
+        "activities.read",
+        "events.read",
+        "reports.view",
+      ])
+      const visibleGroups = navigationGroups
+        .filter((group) => navigationGroupVisible(group, roleCodes))
+        .map((group) => ({
+          ...group,
+          items: group.items.filter(
+            (item) =>
+              !item.publicCoordinatorOwner &&
+              navigationItemVisible(item, permissions, false, roleCodes)
+          ),
+        }))
+        .filter((group) => group.items.length)
+
+      expect(visibleGroups.map((group) => group.id)).toEqual([
+        "my-activities",
+        "events",
+        "communication",
+        "reports",
+      ])
+      expect(visibleGroups[1].items.map((item) => item.label)).toEqual([
+        "Discover Events",
+        "My Participation",
+        "Manage Events",
+        "Event Calendar",
+      ])
+      expect(visibleGroups[3].items.map((item) => item.label)).toEqual(
+        role === "CLUSTER_COORDINATOR"
+          ? ["Report Overview", "My Reports"]
+          : ["Report Overview", "Cluster Reports", "My Reports"]
+      )
+    }
+  )
+
+  it.each(["CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"])(
+    "shows $ sidebar links from its scoped permission grants",
+    (role) => {
+      const permissions = new Set([
+        "reports.read",
+        "events.read",
+        "volunteers.read_scoped",
+        "organizations.read_scoped",
+        "portfolio_records.read_scoped",
+        "portfolio_records.review_scoped",
+        "volunteers.consents.read_scoped",
+        "organizations.requests.read_scoped",
+        "event_types.read",
+        "skills.read",
+      ])
+      const roleCodes = new Set([role])
+      const visibleGroups = navigationGroups
+        .filter((group) => navigationGroupVisible(group, roleCodes))
+        .map((group) => ({
+          ...group,
+          items: group.items.filter(
+            (item) =>
+              !item.publicCoordinatorOwner &&
+              navigationItemVisible(item, permissions, false, roleCodes)
+          ),
+        }))
+        .filter((group) => group.items.length)
+      const items = visibleGroups.flatMap((group) => group.items)
+
+      expect(items.map((item) => item.label)).toContain("Report Overview")
+      expect(items.map((item) => item.label)).toContain("Volunteers")
+      expect(items.map((item) => item.label)).toContain("Manage Events")
+      expect(items.map((item) => item.label)).toContain("Skills & Achievements")
+      expect(items.map((item) => item.label)).not.toContain("User Accounts")
+      expect(visibleGroups.map((group) => group.id)).not.toContain(
+        "administration"
+      )
+    }
+  )
 
   it("uses the most privileged reports menu for multi-role accounts", () => {
     const reportItems = navigationGroups.find(

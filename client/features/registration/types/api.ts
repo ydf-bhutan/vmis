@@ -71,7 +71,7 @@ export type Application = SavedRecord & {
   designation: string | null
   organization_affiliation_confirmed: boolean | null
   supporting_file_id: string
-  psea_certificate_file_id: string
+  psea_certificate_file_id: string | null
   submitted_at?: string
   updated_at?: string
   review_comment?: string | null

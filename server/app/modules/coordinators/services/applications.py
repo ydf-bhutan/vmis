@@ -206,7 +206,10 @@ async def submit(
             )
         target = await validate_target(db, actor, data)
         await attach(files, actor, data.supporting_file_id)
-        await attach(files, actor, data.psea_certificate_file_id)
+        if data.psea_certificate_file_id:
+            raise HTTPException(
+                422, "Upload the PSEA test certificate after coordinator approval"
+            )
         values = data.model_dump(exclude={"draft_id", "draft_version"})
         if data.application_type == "ORGANIZATION":
             values["organization_id"] = target
@@ -244,15 +247,50 @@ async def edit(
                 422,
                 "Organization affiliation applies only to organization applications",
             )
-        if values.get("psea_certificate_file_id"):
-            await files.promote_file(
-                actor,
-                values["psea_certificate_file_id"],
-                allowed_purposes={"COORDINATOR_DOCUMENT"},
+        if "psea_certificate_file_id" in values:
+            raise HTTPException(
+                422, "Upload the PSEA test certificate after coordinator approval"
             )
         if "supporting_file_id" in values:
             await attach(files, actor, values["supporting_file_id"])
         changes(row, values)
+    return row
+
+
+async def upload_psea_certificate(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    identifier: uuid.UUID,
+    file_id: uuid.UUID,
+    files: FileService,
+) -> Application:
+    async with mutation(db):
+        await lock_users(db, actor.user_id)
+        row = await owned(db, actor, identifier, lock=True)
+        if row.status != "APPROVED":
+            raise HTTPException(
+                409, "A PSEA test certificate can be uploaded after approval only"
+            )
+        assignment_query = select(OCA.id).where(
+            OCA.user_id == actor.user_id,
+            OCA.source_application_id == row.id,
+            OCA.is_active.is_(True),
+            OCA.started_at <= now(),
+            (OCA.ended_at.is_(None) | (OCA.ended_at > now())),
+        )
+        if row.application_type == "ADMINISTRATIVE_AREA":
+            assignment_query = select(ACA.id).where(
+                ACA.user_id == actor.user_id,
+                ACA.source_application_id == row.id,
+                ACA.is_active.is_(True),
+                ACA.started_at <= now(),
+                (ACA.ended_at.is_(None) | (ACA.ended_at > now())),
+            )
+        if await db.scalar(assignment_query) is None:
+            raise HTTPException(403, "No active assignment for this application")
+        await attach(files, actor, file_id)
+        row.psea_certificate_file_id = file_id
+        await history(db, actor, row, "PSEA_CERTIFICATE_UPLOADED")
     return row
 
 

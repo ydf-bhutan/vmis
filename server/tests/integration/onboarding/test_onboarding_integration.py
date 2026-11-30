@@ -410,9 +410,6 @@ async def test_application_revision_rejection_cancellation_and_duplicates(workfl
             "supporting_file_id": await ready_document(
                 w, "applicant", "COORDINATOR_DOCUMENT"
             ),
-            "psea_certificate_file_id": await ready_document(
-                w, "applicant", "COORDINATOR_DOCUMENT"
-            ),
         },
         as_user="applicant",
         expected=409,
@@ -1026,9 +1023,6 @@ async def test_unverified_applicant_and_required_document_are_policy_gates(workf
         w, "POST", "/coordinator-applications", body, as_user="applicant", expected=422
     )
     body["supporting_file_id"] = await ready_document(
-        w, "applicant", "COORDINATOR_DOCUMENT"
-    )
-    body["psea_certificate_file_id"] = await ready_document(
         w, "applicant", "COORDINATOR_DOCUMENT"
     )
     await call(

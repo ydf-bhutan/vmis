@@ -24,6 +24,9 @@ from app.modules.events.models.event import (
     EventSession,
     EventSessionAttendance,
 )
+from app.modules.files.constants import FileStatus, FileVisibility, ScanStatus
+from app.modules.files.models import File
+from app.modules.files.routers.dependencies import get_file_service
 from app.modules.locations.models import Country, Location, LocationType
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.organizations.models import (
@@ -315,24 +318,82 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
         "sessions_expected": 2,
         "training_hours": "1.00",
     }
+    uploaded_file = File(
+        id=uuid.uuid4(),
+        bucket="fixture-private",
+        object_key=f"fixture/{uuid.uuid4()}.pdf",
+        original_filename="school-report.pdf",
+        mime_type="application/pdf",
+        detected_mime_type="application/pdf",
+        extension="pdf",
+        size_bytes=32,
+        visibility=FileVisibility.PRIVATE,
+        status=FileStatus.READY,
+        scan_status=ScanStatus.NOT_CONFIGURED,
+        purpose="GENERAL_PRIVATE_DOCUMENT",
+        uploaded_by_user_id=school_coordinator.id,
+        is_temporary=True,
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+        verified_at=datetime.now(UTC),
+    )
+    db_session.add(uploaded_file)
+    await db_session.flush()
+
+    class ReportFileService:
+        async def require_attachable_file(self, _actor, file_id, **_kwargs):
+            assert file_id == uploaded_file.id
+            return uploaded_file
+
+        async def promote_file(self, _actor, file_id, **_kwargs):
+            assert file_id == uploaded_file.id
+            uploaded_file.is_temporary = False
+            uploaded_file.expires_at = None
+            return uploaded_file
+
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_file_service,
+        lambda: ReportFileService(),
+    )
     submit = await api_client.put(
         f"{root}/yvia-period",
         params=period,
         json={
             "version": 0,
             "action": "submit",
-            "narrative": {"overview": "School update"},
+            "narrative": {
+                "overview": "School update",
+                "attachment_file_id": str(uploaded_file.id),
+            },
         },
     )
     assert submit.status_code == 200, submit.text
     assert submit.json()["data"]["status"] == "DZONGKHAG_REVIEW"
     with_current = submit.json()["data"]["version"]
-    duplicate = await api_client.put(
+    first_report_id = submit.json()["data"]["report_id"]
+    second_report = await api_client.put(
         f"{root}/yvia-period",
         params=period,
         json={"version": 0, "action": "save", "narrative": {}},
     )
-    assert duplicate.status_code == 409
+    assert second_report.status_code == 200, second_report.text
+    second_report_id = second_report.json()["data"]["report_id"]
+    assert second_report_id != first_report_id
+    own_reports = await api_client.get(f"{root}/yvia-period/list")
+    assert own_reports.status_code == 200, own_reports.text
+    assert len(own_reports.json()["data"]) == 2
+    assert next(
+        item["can_delete"]
+        for item in own_reports.json()["data"]
+        if item["report_id"] == second_report_id
+    )
+    deleted = await api_client.delete(
+        f"{root}/yvia-period",
+        params={**period, "report_id": second_report_id},
+    )
+    assert deleted.status_code == 200, deleted.text
+    own_reports = await api_client.get(f"{root}/yvia-period/list")
+    assert len(own_reports.json()["data"]) == 1
 
     rural = await api_client.put(
         f"{root}/upshift-month",
@@ -358,7 +419,7 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     assert queue.json()["data"][0]["status"] == "DZONGKHAG_REVIEW"
     forwarded = await api_client.put(
         f"{root}/yvia-period",
-        params=period,
+        params={**period, "report_id": first_report_id},
         json={"version": with_current, "action": "forward"},
     )
     assert forwarded.status_code == 200, forwarded.text
@@ -366,12 +427,15 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     actor = final_reviewer
     approved = await api_client.put(
         f"{root}/yvia-period",
-        params=period,
+        params={**period, "report_id": first_report_id},
         json={"version": forwarded.json()["data"]["version"], "action": "approve"},
     )
     assert approved.status_code == 200, approved.text
     assert approved.json()["data"]["evidence"] == evidence
-    exported = await api_client.get(f"{root}/yvia-period/export.docx", params=period)
+    exported = await api_client.get(
+        f"{root}/yvia-period/export.docx",
+        params={**period, "report_id": first_report_id},
+    )
     assert exported.status_code == 200, exported.text
     assert exported.content.startswith(b"PK")
     plan = await api_client.put(

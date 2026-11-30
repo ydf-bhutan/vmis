@@ -64,7 +64,7 @@ async def test_profile_registration_fields_are_saved_and_status_is_protected(wor
     )
 
 
-async def test_psea_document_is_owned_promoted_and_privately_downloadable(workflow):
+async def test_psea_document_upload_requires_coordinator_approval(workflow):
     w = workflow
     org = await flows.organization(w)
     own = await flows.ready_document(w, "applicant", "COORDINATOR_DOCUMENT")
@@ -76,17 +76,15 @@ async def test_psea_document_is_owned_promoted_and_privately_downloadable(workfl
         "supporting_file_id": await flows.ready_document(
             w, "applicant", "COORDINATOR_DOCUMENT"
         ),
-        "psea_certificate_file_id": foreign,
     }
     await flows.call(
         w,
         "POST",
         "/coordinator-applications",
-        payload,
+        {**payload, "psea_certificate_file_id": own},
         as_user="applicant",
-        expected=404,
+        expected=422,
     )
-    payload["psea_certificate_file_id"] = own
     result = await flows.call(
         w,
         "POST",
@@ -94,6 +92,34 @@ async def test_psea_document_is_owned_promoted_and_privately_downloadable(workfl
         payload,
         as_user="applicant",
         expected=201,
+    )
+    assert result["psea_certificate_file_id"] is None
+    await flows.call(
+        w,
+        "POST",
+        f"/me/coordinator-applications/{result['id']}/psea-certificate?file_id={own}",
+        as_user="applicant",
+        expected=409,
+    )
+    await flows.call(
+        w,
+        "POST",
+        f"/admin/coordinator-applications/{result['id']}/approve",
+        {"comment": "Approved for the document upload test"},
+    )
+    await flows.call(
+        w,
+        "POST",
+        f"/me/coordinator-applications/{result['id']}/psea-certificate?file_id={foreign}",
+        as_user="applicant",
+        expected=404,
+    )
+    result = await flows.call(
+        w,
+        "POST",
+        f"/me/coordinator-applications/{result['id']}/psea-certificate?file_id={own}",
+        as_user="applicant",
+        expected=200,
     )
     assert result["psea_certificate_file_id"] == own
     url = f"/coordinator-applications/{result['id']}/supporting-document-url?document_kind=psea"

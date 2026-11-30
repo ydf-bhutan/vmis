@@ -28,12 +28,13 @@ class CoordinatorApplication(IdentityTimestamps, ReviewFields, Base):
     supporting_file_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("files.id", ondelete="RESTRICT")
     )
-    psea_certificate_file_id: Mapped[uuid.UUID] = mapped_column(
+    psea_certificate_file_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey(
             "files.id",
             ondelete="RESTRICT",
             name="coordinator_applications_psea_certificate_file_id_fkey",
-        )
+        ),
+        nullable=True,
     )
     status: Mapped[str] = mapped_column(
         String(30), default="PENDING", server_default="PENDING"

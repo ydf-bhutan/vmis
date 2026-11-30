@@ -140,10 +140,13 @@ class YviaPeriodReport(IdentityTimestamps, Base):
     review_comment: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
-        UniqueConstraint(
-            "organization_id", "date_from", "date_to", name="uq_yvia_report_period"
-        ),
         CheckConstraint("date_from <= date_to", name="ck_yvia_report_dates"),
+        Index(
+            "ix_yvia_report_period",
+            "organization_id",
+            "date_from",
+            "date_to",
+        ),
         CheckConstraint(
             "status IN ('DRAFT','DZONGKHAG_REVIEW','ADMIN_REVIEW','RETURNED','APPROVED')",
             name="ck_yvia_report_status",

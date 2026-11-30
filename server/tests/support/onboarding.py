@@ -189,9 +189,6 @@ async def application(
         "application_type": "ADMINISTRATIVE_AREA" if area else "ORGANIZATION",
         "reason": "Support VMIS",
         "supporting_file_id": await ready_document(w, as_user, "COORDINATOR_DOCUMENT"),
-        "psea_certificate_file_id": await ready_document(
-            w, as_user, "COORDINATOR_DOCUMENT"
-        ),
     }
     body.update(
         {"administrative_area_id": w["area"]}

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useEffect, useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Download, FileText, Search } from "lucide-react"
@@ -48,7 +48,10 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
-import { reportingRole } from "@/features/dashboard/lib/navigation"
+import {
+  reportingRole,
+  type ReportingRole,
+} from "@/features/dashboard/lib/navigation"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   defaultReportFilters,
@@ -65,6 +68,8 @@ import { useOptionalAssistantSession } from "@/features/assistant/components/ass
 import { usePathname } from "next/navigation"
 import {
   exportReportRows,
+  exportReportsOverview,
+  getConsolidatedPreview,
   getConsolidatedReport,
   transitionConsolidatedReport,
   transitionReport,
@@ -83,12 +88,7 @@ const definitions = {
     title: "Reports Overview",
     description:
       "See event activity, volunteer participation, and available coordinator reports across VMIS.",
-    metrics: [
-      "total_events",
-      "completed_events",
-      "reports_due",
-      "attendance_rate",
-    ],
+    metrics: ["total_volunteers", "total_events", "attendance_rate"],
   },
   volunteers: {
     title: "Volunteer Participation",
@@ -112,12 +112,7 @@ const definitions = {
     title: "Cluster Reports",
     description:
       "Cluster- and school-wise events, volunteer participation, verified attendance, and reporting completion.",
-    metrics: [
-      "total_events",
-      "completed_events",
-      "participating_organizations",
-      "reports_due",
-    ],
+    metrics: ["total_volunteers", "total_events", "attendance_rate"],
   },
   dzongkhags: {
     title: "Dzongkhag Reports",
@@ -156,12 +151,7 @@ const definitions = {
     title: "System Reports",
     description:
       "Generate evidence-based summaries from VMIS records, add Administrator analysis, and save or export reports.",
-    metrics: [
-      "total_events",
-      "completed_events",
-      "reports_due",
-      "participating_organizations",
-    ],
+    metrics: ["total_volunteers", "total_events", "attendance_rate"],
   },
 } as const
 
@@ -225,15 +215,6 @@ function reportLinkFilters(params: URLSearchParams): ReportFilters | undefined {
     const value = params.get(key)
     if (value && identifier.test(value)) filters[key] = value
   }
-  const status = params.get("event_status")
-  if (
-    status &&
-    /^(DRAFT|PENDING_APPROVAL|OPEN|REJECTED|COMPLETED|CANCELLED|ARCHIVED)$/.test(
-      status
-    )
-  ) {
-    filters.event_status = status
-  }
   return filters
 }
 
@@ -257,14 +238,26 @@ function ReportsContent({
   const role = reportingRole(new Set(useCurrentUser().data?.role_codes ?? []))
   const baseDefinition = definitions[kind]
   const definition =
-    kind === "consolidated" && role === "DZONGKHAG_COORDINATOR"
+    kind === "overview" && role === "CLUSTER_COORDINATOR"
       ? {
           ...baseDefinition,
-          title: "My Reports",
           description:
-            "Write, save, submit, and track your Dzongkhag report using eligible Cluster submissions.",
+            "Track volunteers, events, attendance, skills, and achievements for your assigned Organization / Institution.",
         }
-      : baseDefinition
+      : kind === "my-reports" && role === "CLUSTER_COORDINATOR"
+        ? {
+            ...baseDefinition,
+            description:
+              "Create, edit, preview, download, and submit reports for your assigned Organization / Institution.",
+          }
+        : kind === "consolidated" && role === "DZONGKHAG_COORDINATOR"
+          ? {
+              ...baseDefinition,
+              title: "My Reports",
+              description:
+                "Write, save, submit, and track your Dzongkhag report using eligible Cluster submissions.",
+            }
+          : baseDefinition
   const dataKind: ReportKind =
     kind === "overview" || kind === "system"
       ? "events"
@@ -287,17 +280,35 @@ function ReportsContent({
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [search, setSearch] = useState("")
-  const reportFilters =
-    kind === "skills"
-      ? {
-          ...filters,
-          organization_id: "",
-          dzongkhag_id: "",
-          event_type_id: "",
-          event_status: "",
-        }
-      : filters
+  // Do not let filters restored from a prior Admin session narrow or imply a
+  // coordinator's scope. The server still enforces live assignment scope.
+  const reportFilters = useMemo(
+    () => ({
+      ...filters,
+      dzongkhag_id: role === "ADMIN" ? filters.dzongkhag_id : "",
+      organization_id:
+        role === "ADMIN" || role === "DZONGKHAG_COORDINATOR"
+          ? filters.organization_id
+          : "",
+      event_status: "",
+      volunteer_status:
+        role === "ADMIN" ? "" : (filters.volunteer_status ?? ""),
+      ...(kind === "skills" ? { event_type_id: "" } : {}),
+    }),
+    [filters, role, kind]
+  )
   const overview = useReportsOverview(reportFilters)
+  const myReportFilters =
+    role === "CLUSTER_COORDINATOR" && kind === "my-reports"
+      ? {
+          ...reportFilters,
+          organization_id:
+            overview.data?.options.organizations.length === 1
+              ? overview.data.options.organizations[0].id
+              : "",
+        }
+      : reportFilters
+  const [overviewExporting, setOverviewExporting] = useState(false)
   const rows = useReportRows(
     dataKind,
     page,
@@ -305,7 +316,8 @@ function ReportsContent({
     search,
     "desc",
     reportFilters,
-    kind !== "system"
+    kind !== "system" &&
+      !(kind === "my-reports" && role === "CLUSTER_COORDINATOR")
   )
   const consolidatedRows = useReportRows(
     "consolidated",
@@ -313,17 +325,234 @@ function ReportsContent({
     pageSize,
     search,
     "desc",
-    filters,
+    reportFilters,
     kind === "submissions" && role === "ADMIN"
   )
   const metrics =
-    kind === "overview" || kind === "system"
-      ? (overview.data?.metrics.filter(
-          (metric) =>
-            !definition.metrics.length ||
-            (definition.metrics as readonly string[]).includes(metric.key)
-        ) ?? [])
-      : []
+    role === "CLUSTER_COORDINATOR" && kind === "my-reports"
+      ? []
+      : kind === "overview" || kind === "system"
+        ? (overview.data?.metrics.filter(
+            (metric) =>
+              !definition.metrics.length ||
+              (definition.metrics as readonly string[]).includes(metric.key)
+          ) ?? [])
+        : []
+  const downloadOverview = async (format: "pdf" | "xlsx") => {
+    if (!overview.data) return
+    setOverviewExporting(true)
+    try {
+      if (format === "xlsx") {
+        const blob = await exportReportsOverview(reportFilters)
+        const href = URL.createObjectURL(blob)
+        const anchor = document.createElement("a")
+        anchor.href = href
+        anchor.download = "vmis-reports-overview.xlsx"
+        anchor.click()
+        URL.revokeObjectURL(href)
+        return
+      }
+      const { jsPDF } = await import("jspdf")
+      const pdf = new jsPDF({ orientation: "landscape", format: "a4" })
+      const margin = 14
+      const pageWidth = pdf.internal.pageSize.getWidth()
+      const pageHeight = pdf.internal.pageSize.getHeight()
+      pdf.setFillColor(158, 67, 35)
+      pdf.roundedRect(margin, 12, pageWidth - margin * 2, 22, 2, 2, "F")
+      pdf.setTextColor(255, 255, 255)
+      pdf.setFont("helvetica", "bold")
+      pdf.setFontSize(17)
+      pdf.text("VMIS · Reports overview", margin + 5, 21)
+      pdf.setFont("helvetica", "normal")
+      pdf.setFontSize(9)
+      const filterSummary = [
+        reportFilters.gender && `Gender ${reportFilters.gender.toLowerCase()}`,
+        reportFilters.volunteer_status &&
+          `Status ${reportFilters.volunteer_status.toLowerCase()}`,
+        reportFilters.event_type_id &&
+          `Category ${overview.data.options.event_types.find((item) => item.id === reportFilters.event_type_id)?.label ?? "selected"}`,
+        reportFilters.organization_type_id &&
+          `Organization type ${overview.data.options.organization_types?.find((item) => item.id === reportFilters.organization_type_id)?.label ?? "selected"}`,
+        reportFilters.organization_id &&
+          `Organization / Institution ${overview.data.options.organizations.find((item) => item.id === reportFilters.organization_id)?.label ?? "selected"}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+      pdf.text(
+        `${reportFilters.date_from} to ${reportFilters.date_to} · ${role ?? "Assigned scope"}${filterSummary ? ` · ${filterSummary}` : ""}`,
+        margin + 5,
+        28
+      )
+      let y = 43
+      pdf.setTextColor(40, 34, 30)
+      pdf.setFont("helvetica", "bold")
+      pdf.setFontSize(12)
+      pdf.text("Summary", margin, y)
+      y += 7
+      pdf.setFont("helvetica", "normal")
+      pdf.setFontSize(9)
+      for (const metric of metrics) {
+        const text = `${metric.label}: ${formatMetric(metric)}`
+        pdf.text(text, margin, y)
+        y += 5
+        if (y > pageHeight - 14) {
+          pdf.addPage()
+          y = 18
+        }
+      }
+      const drawBars = (
+        title: string,
+        values: { label: string; value: number }[]
+      ) => {
+        if (!values.length) return
+        if (y > pageHeight - 42) {
+          pdf.addPage()
+          y = 18
+        }
+        y += 3
+        pdf.setFont("helvetica", "bold")
+        pdf.setFontSize(11)
+        pdf.text(title, margin, y)
+        y += 6
+        const max = Math.max(1, ...values.map((item) => item.value))
+        const barWidth = Math.min(110, pageWidth * 0.4)
+        for (const item of values.slice(0, 8)) {
+          if (y > pageHeight - 14) {
+            pdf.addPage()
+            y = 18
+          }
+          pdf.setFont("helvetica", "normal")
+          pdf.setFontSize(8)
+          pdf.text(item.label.slice(0, 38), margin, y)
+          pdf.setFillColor(239, 232, 225)
+          pdf.roundedRect(margin + 80, y - 3, barWidth, 3.5, 1, 1, "F")
+          pdf.setFillColor(214, 119, 76)
+          pdf.roundedRect(
+            margin + 80,
+            y - 3,
+            Math.max(1, (barWidth * item.value) / max),
+            3.5,
+            1,
+            1,
+            "F"
+          )
+          pdf.text(item.value.toLocaleString(), margin + 84 + barWidth, y)
+          y += 6
+        }
+      }
+      drawBars(
+        "New volunteer registrations",
+        overview.data.volunteer_growth_trends.map((point) => ({
+          label: point.period,
+          value: point.volunteers,
+        }))
+      )
+      const sections = [
+        [
+          "New volunteer registrations",
+          ["Period", "Newly enrolled volunteers"],
+          overview.data.volunteer_growth_trends.map((p) => [
+            p.period,
+            String(p.volunteers),
+          ]),
+        ],
+        [
+          "Gender distribution",
+          ["Gender", "Volunteers", "Share of enrolled volunteers"],
+          overview.data.volunteers_by_gender.map((p) => {
+            const population = overview.data.volunteers_by_gender.reduce(
+              (sum, item) => sum + item.value,
+              0
+            )
+            return [
+              p.label,
+              String(p.value),
+              population > 0
+                ? `${((p.value / population) * 100).toFixed(1)}%`
+                : "—",
+            ]
+          }),
+        ],
+        [
+          "Event participation by gender",
+          ["Event", "Male", "Female"],
+          (overview.data.event_participation_by_gender ?? []).map((point) => [
+            point.label,
+            String(point.male),
+            String(point.female),
+          ]),
+        ],
+        [
+          "Event categories",
+          ["Category", "Events"],
+          overview.data.events_by_category.map((p) => [
+            p.label,
+            String(p.value),
+          ]),
+        ],
+        [
+          "Top organizations / institutions",
+          ["Organization / Institution", "Participants"],
+          overview.data.top_organizations.map((p) => [
+            p.label,
+            String(p.value),
+          ]),
+        ],
+        [
+          "Top volunteers by participation",
+          ["Volunteer", "Events"],
+          overview.data.top_volunteers.map((p) => [p.name, String(p.events)]),
+        ],
+        [
+          "Verified skills and achievements",
+          ["Skill or achievement", "Verified records"],
+          overview.data.verified_achievements.map((point) => [
+            point.label,
+            String(point.value),
+          ]),
+        ],
+      ] as const
+      for (const [title, headers, rows] of sections) {
+        if (y > pageHeight - 32) {
+          pdf.addPage()
+          y = 18
+        }
+        y += 4
+        pdf.setFont("helvetica", "bold")
+        pdf.setFontSize(11)
+        pdf.text(title, margin, y)
+        y += 6
+        pdf.setFontSize(8)
+        pdf.text(headers.join("     ·     "), margin, y)
+        y += 5
+        pdf.setFont("helvetica", "normal")
+        for (const row of rows) {
+          if (y > pageHeight - 14) {
+            pdf.addPage()
+            y = 18
+          }
+          pdf.text(row.join("     ·     ").slice(0, 145), margin, y)
+          y += 4.5
+        }
+      }
+      for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+        pdf.setPage(page)
+        pdf.setFontSize(8)
+        pdf.setTextColor(110, 102, 95)
+        pdf.text(
+          `VMIS · ${page} / ${pdf.getNumberOfPages()}`,
+          pageWidth - margin,
+          pageHeight - 7,
+          { align: "right" }
+        )
+      }
+      pdf.save("vmis-reports-overview.pdf")
+    } catch {
+      toast.error("The overview export could not be created.")
+    } finally {
+      setOverviewExporting(false)
+    }
+  }
   useEffect(() => {
     if (!setPageReportContext || !pathname || !role || kind === "skills") return
     const isProgrammePage =
@@ -333,9 +562,9 @@ function ReportsContent({
     const dataset = isProgrammePage
       ? (reportTab as "yvia" | "upshift")
       : "activity"
-    let context = activityContext(filters, dataset)
+    let context = activityContext(reportFilters, dataset)
     if (dataset === "upshift") {
-      const month = upshiftMonth || filters.date_from.slice(0, 7)
+      const month = upshiftMonth || reportFilters.date_from.slice(0, 7)
       if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
         const [year, number] = month.split("-").map(Number)
         context = {
@@ -354,7 +583,7 @@ function ReportsContent({
     kind,
     reportTab,
     upshiftMonth,
-    filters,
+    reportFilters,
   ])
 
   useEffect(() => {
@@ -363,21 +592,56 @@ function ReportsContent({
 
   return (
     <div className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-7 lg:p-8">
-      <header className="space-y-1">
-        <PageTitle icon={FileText}>{definition.title}</PageTitle>
-        <p className="text-sm text-muted-foreground">
-          {definition.description}
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <PageTitle icon={FileText}>{definition.title}</PageTitle>
+          <p className="text-sm text-muted-foreground">
+            {definition.description}
+          </p>
+        </div>
+        {(kind === "overview" || kind === "system") && (
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              disabled={!overview.data || overviewExporting}
+              onClick={() => void downloadOverview("xlsx")}
+            >
+              <Download /> Download Excel
+            </Button>
+            <Button
+              disabled={!overview.data || overviewExporting}
+              onClick={() => void downloadOverview("pdf")}
+            >
+              <Download /> Download PDF
+            </Button>
+          </div>
+        )}
       </header>
-      <ReportFiltersBar
-        filters={filters}
-        options={overview.data?.options}
-        showContextFilters={kind !== "skills"}
-        onChange={(next) => {
-          setFilters(next)
-          setPage(1)
-        }}
-      />
+      {!(kind === "my-reports" && role === "CLUSTER_COORDINATOR") && (
+        <ReportFiltersBar
+          filters={reportFilters}
+          options={overview.data?.options}
+          showContextFilters={kind !== "skills"}
+          showDzongkhag={role === "ADMIN"}
+          showOrganization={
+            role === "ADMIN" || role === "DZONGKHAG_COORDINATOR"
+          }
+          showOrganizationType={
+            role === "DZONGKHAG_COORDINATOR" || role === "ADMIN"
+          }
+          showVolunteerStatus={role !== "ADMIN"}
+          showReportStatus={[
+            "clusters",
+            "consolidated",
+            "dzongkhags",
+            "submissions",
+          ].includes(kind)}
+          onChange={(next) => {
+            setFilters(next)
+            setPage(1)
+          }}
+        />
+      )}
       {overview.isPending ? (
         kind === "overview" || kind === "system" ? (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -402,6 +666,9 @@ function ReportsContent({
         />
       ) : (
         <>
+          {kind === "overview" && (
+            <ReportInsights data={overview.data} role={role} />
+          )}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {metrics.map((metric) => (
               <Card key={metric.key}>
@@ -434,14 +701,13 @@ function ReportsContent({
                 />
               </TabsContent>
               <TabsContent value="cumulative">
-                <ReportVisualizations
-                  kind="clusters"
-                  data={overview.data}
-                  role={role}
+                <CumulativeClusterOverview
+                  filters={reportFilters}
+                  dzongkhags={overview.data.options.dzongkhags}
                 />
               </TabsContent>
             </Tabs>
-          ) : (
+          ) : role === "CLUSTER_COORDINATOR" && kind === "my-reports" ? null : (
             <ReportVisualizations
               kind={kind}
               data={overview.data}
@@ -451,59 +717,68 @@ function ReportsContent({
         </>
       )}
       {kind === "overview" && overview.data && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Activities requiring attention</CardTitle>
-            </CardHeader>
-            <CardContent className="divide-y">
-              {overview.data.attention.map((item) => (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  className="flex items-center justify-between gap-3 py-3 text-sm first:pt-0 last:pb-0 hover:text-primary"
-                >
-                  <span>{item.label}</span>
-                  <span className="font-semibold tabular-nums">
-                    {item.count}
-                  </span>
-                </Link>
-              ))}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent completed events</CardTitle>
-            </CardHeader>
-            <CardContent className="divide-y">
-              {overview.data.recent_completed_events.length ? (
-                overview.data.recent_completed_events.map((item) => (
+        <div
+          className={`grid gap-4 ${role === "CLUSTER_COORDINATOR" ? "lg:grid-cols-1" : "lg:grid-cols-2"}`}
+        >
+          {role !== "CLUSTER_COORDINATOR" && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Activities requiring attention</CardTitle>
+              </CardHeader>
+              <CardContent className="divide-y">
+                {overview.data.attention.map((item) => (
                   <Link
-                    key={item.id}
-                    href={`/dashboard/events/${item.id}`}
-                    className="block py-3 first:pt-0 last:pb-0 hover:text-primary"
+                    key={item.key}
+                    href={item.href}
+                    className="flex items-center justify-between gap-3 py-3 text-sm first:pt-0 last:pb-0 hover:text-primary"
                   >
-                    <span className="font-medium">{item.title}</span>
-                    <span className="mt-1 block text-xs text-muted-foreground">
-                      {item.attendance} attended from {item.registrations}{" "}
-                      registrations
+                    <span>{item.label}</span>
+                    <span className="font-semibold tabular-nums">
+                      {item.count}
                     </span>
                   </Link>
-                ))
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No completed events in this period.
-                </p>
-              )}
-            </CardContent>
-          </Card>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+          {role === "ADMIN" && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Recent completed events</CardTitle>
+              </CardHeader>
+              <CardContent className="divide-y">
+                {overview.data.recent_completed_events.length ? (
+                  overview.data.recent_completed_events.map((item) => (
+                    <Link
+                      key={item.id}
+                      href={`/dashboard/events/${item.id}`}
+                      className="block py-3 first:pt-0 last:pb-0 hover:text-primary"
+                    >
+                      <span className="font-medium">{item.title}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        {item.attendance} attended from {item.registrations}{" "}
+                        registrations
+                      </span>
+                    </Link>
+                  ))
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No completed events in this period.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
       )}
       {kind === "consolidated" && role === "DZONGKHAG_COORDINATOR" && (
-        <ConsolidatedReportEditor filters={filters} />
+        <ConsolidatedReportEditor
+          filters={reportFilters}
+          dzongkhags={overview.data?.options.dzongkhags}
+        />
       )}
       {kind === "system" && role === "ADMIN" && (
-        <SystemReportsSection filters={filters} />
+        <SystemReportsSection filters={reportFilters} />
       )}
       {kind === "system" && role === "ADMIN" && (
         <AnnualWorkPlanSection
@@ -514,8 +789,18 @@ function ReportsContent({
           }
         />
       )}
-      {((kind === "my-reports" && role === "CLUSTER_COORDINATOR") ||
-        (kind === "clusters" && role === "DZONGKHAG_COORDINATOR") ||
+      {kind === "my-reports" && role === "CLUSTER_COORDINATOR" && (
+        <YviaPeriodSection
+          filters={myReportFilters}
+          title="My Reports"
+          uploadOnly
+          onSelect={(period) => {
+            setFilters((current) => ({ ...current, ...period }))
+            setPage(1)
+          }}
+        />
+      )}
+      {((kind === "clusters" && role === "DZONGKHAG_COORDINATOR") ||
         (kind === "submissions" && role === "ADMIN")) && (
         <Tabs
           value={reportTab}
@@ -530,6 +815,7 @@ function ReportsContent({
           <TabsContent value="yvia">
             <YviaPeriodSection
               filters={reportFilters}
+              canCreate={false}
               onSelect={(period) => {
                 setFilters((current) => ({ ...current, ...period }))
                 setPage(1)
@@ -549,24 +835,9 @@ function ReportsContent({
           </TabsContent>
         </Tabs>
       )}
-      {role === "CLUSTER_COORDINATOR" &&
-        (kind === "overview" || kind === "my-reports") && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Add an event report</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Choose a completed event to write, save, or submit its report.
-              </p>
-            </CardHeader>
-            <CardContent>
-              <Button render={<Link href="/dashboard/events" />}>
-                Create Report
-              </Button>
-            </CardContent>
-          </Card>
-        )}
       {kind !== "overview" &&
         kind !== "system" &&
+        !(kind === "my-reports" && role === "CLUSTER_COORDINATOR") &&
         (kind === "submissions" && role === "ADMIN" ? (
           <Tabs defaultValue="cluster" className="space-y-4">
             <TabsList>
@@ -619,6 +890,228 @@ function ReportsContent({
             setPage={setPage}
           />
         ))}
+    </div>
+  )
+}
+
+function ReportInsights({
+  data,
+  role,
+}: {
+  data: NonNullable<ReturnType<typeof useReportsOverview>["data"]>
+  role: ReportingRole | null
+}) {
+  const metrics = new Map(
+    data.metrics.map((metric) => [metric.key, metric.value])
+  )
+  const insights: string[] = []
+  if (!data.filters.gender) {
+    const volunteers = data.volunteers_by_gender.reduce(
+      (sum, item) => sum + item.value,
+      0
+    )
+    const female =
+      data.volunteers_by_gender.find((item) => item.label === "Female")
+        ?.value ?? 0
+    if (volunteers > 0)
+      insights.push(
+        `Female volunteers account for ${Math.round((female / volunteers) * 100)}% of enrolled volunteers.`
+      )
+  }
+  const topOrganization =
+    role === "CLUSTER_COORDINATOR" ? undefined : data.top_organizations[0]
+  if (topOrganization?.value)
+    insights.push(
+      `${topOrganization.label} has the highest participation among Organizations / Institutions, with ${topOrganization.value.toLocaleString()} volunteers.`
+    )
+  const attendance = metrics.get("attendance_rate")
+  if (attendance !== undefined)
+    insights.push(
+      `Attendance rate is ${attendance.toLocaleString()}% for the selected period.`
+    )
+  const growth = data.volunteer_growth_trends
+  const peakEnrollment = growth.reduce<(typeof growth)[number] | undefined>(
+    (peak, point) =>
+      !peak || point.volunteers > peak.volunteers ? point : peak,
+    undefined
+  )
+  if (peakEnrollment?.volunteers)
+    insights.push(
+      `New enrollments peaked in ${peakEnrollment.period} with ${peakEnrollment.volunteers.toLocaleString()} volunteers.`
+    )
+  if (!insights.length) return null
+  return (
+    <Card className="border-primary/15 bg-primary/[0.025]">
+      <CardContent className="flex flex-wrap gap-x-2 gap-y-1 py-3 text-sm">
+        <span className="font-semibold">Key insights</span>
+        <span className="text-muted-foreground">· {insights.join(" · ")}</span>
+      </CardContent>
+    </Card>
+  )
+}
+
+function CumulativeClusterOverview({
+  filters,
+  dzongkhags,
+}: {
+  filters: ReportFilters
+  dzongkhags: { id: string; label: string }[]
+}) {
+  const [selected, setSelected] = useState("")
+  const dzongkhagId =
+    filters.dzongkhag_id ||
+    selected ||
+    (dzongkhags.length === 1 ? dzongkhags[0].id : "")
+  const report = useQuery({
+    queryKey: [
+      "reports",
+      "cumulative-overview",
+      dzongkhagId,
+      filters.date_from,
+      filters.date_to,
+    ],
+    queryFn: ({ signal }) =>
+      getConsolidatedPreview(
+        {
+          dzongkhag_id: dzongkhagId,
+          date_from: filters.date_from,
+          date_to: filters.date_to,
+        },
+        signal
+      ),
+    enabled: Boolean(dzongkhagId && filters.date_from && filters.date_to),
+  })
+  if (!dzongkhagId)
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Cumulative Cluster Report</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Choose one of your assigned Dzongkhags.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <Select
+            value={selected}
+            onValueChange={(value) => setSelected(value ?? "")}
+          >
+            <SelectTrigger className="max-w-sm">
+              <SelectValue placeholder="Select a Dzongkhag" />
+            </SelectTrigger>
+            <SelectContent>
+              {dzongkhags.map((item) => (
+                <SelectItem key={item.id} value={item.id}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </CardContent>
+      </Card>
+    )
+  if (report.isPending) return <Skeleton className="h-72" />
+  if (report.isError || !report.data)
+    return (
+      <ListEmptyState
+        title="Could not load the cumulative report"
+        description="Try again in a moment."
+        filtered={false}
+        onReset={() => void report.refetch()}
+      />
+    )
+  const data = report.data
+  const stats = [
+    ["Eligible cluster reports", data.stats.source_reports],
+    ["Completed events", data.stats.relevant_events],
+    ["Reporting Organizations / Institutions", data.stats.reporting_schools],
+    ["Verified attendance", data.stats.verified_attendance],
+  ] as const
+  const narratives = [
+    ["Achievements", data.achievements],
+    ["Challenges", data.challenges],
+    ["Recommendations", data.recommendations],
+  ] as const
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {stats.map(([label, value]) => (
+          <Card key={label}>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                {label}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-2xl font-semibold tabular-nums">
+              {value.toLocaleString()}
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Only cluster submissions eligible for consolidation are included.
+        Reporting period: {filters.date_from} to {filters.date_to}.
+      </p>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            {data.title || "Consolidated cluster submissions"}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {narratives.some(([, value]) => value.trim()) && (
+            <div className="grid gap-4 md:grid-cols-3">
+              {narratives
+                .filter(([, value]) => value.trim())
+                .map(([title, value]) => (
+                  <section key={title} className="space-y-1">
+                    <h3 className="text-sm font-semibold">{title}</h3>
+                    <p className="text-sm whitespace-pre-wrap text-muted-foreground">
+                      {value}
+                    </p>
+                  </section>
+                ))}
+            </div>
+          )}
+          {data.sources.length ? (
+            <div className="overflow-x-auto rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Event</TableHead>
+                    <TableHead>Organization / Institution</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">
+                      Verified attendance
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.sources.map((source) => (
+                    <TableRow key={source.report_id}>
+                      <TableCell className="font-medium">
+                        {source.event_title}
+                      </TableCell>
+                      <TableCell>{source.organization || "—"}</TableCell>
+                      <TableCell>{source.event_date}</TableCell>
+                      <TableCell>
+                        <StatusBadge>{source.status}</StatusBadge>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {source.verified_participants}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No eligible cluster reports are available for this period.
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
@@ -710,26 +1203,93 @@ function ReportTableArea({
       else if (format === "docx") download(blob, `vmis-${kind}-report.docx`)
       else {
         const { jsPDF } = await import("jspdf")
-        const document = new jsPDF({ orientation: "landscape" })
-        document.setFontSize(16)
-        document.text(title, 14, 16)
-        document.setFontSize(9)
-        document.text(`${filters.date_from} to ${filters.date_to}`, 14, 23)
-        document.setFont("courier", "normal")
-        document.setFontSize(7)
+        const document = new jsPDF({ orientation: "landscape", format: "a4" })
         const rows = parseCsv(await blob.text())
-        let y = 31
+        const headers = rows.shift() ?? []
+        const pageWidth = document.internal.pageSize.getWidth()
+        const pageHeight = document.internal.pageSize.getHeight()
+        const margin = 12
+        const contentWidth = pageWidth - margin * 2
+        const addPageHeading = () => {
+          document.setTextColor(36, 31, 28)
+          document.setFont("helvetica", "bold")
+          document.setFontSize(16)
+          document.text(title, margin, 16)
+          document.setFont("helvetica", "normal")
+          document.setFontSize(8)
+          const filtersText = [
+            `Reporting period: ${filters.date_from} to ${filters.date_to} (${filters.period})`,
+            filters.gender ? `Gender: ${filters.gender}` : "",
+            filters.volunteer_status
+              ? `Volunteer status: ${filters.volunteer_status}`
+              : "",
+            filters.report_status
+              ? `Report status: ${filters.report_status}`
+              : "",
+          ]
+            .filter(Boolean)
+            .join("  ·  ")
+          document.text(filtersText, margin, 22)
+          const headingLines = document.splitTextToSize(
+            headers.join("  ·  "),
+            contentWidth - 6
+          )
+          const headingHeight = Math.max(8, headingLines.length * 3.2 + 4)
+          document.setFillColor(158, 67, 35)
+          document.roundedRect(
+            margin,
+            27,
+            contentWidth,
+            headingHeight,
+            1.5,
+            1.5,
+            "F"
+          )
+          document.setTextColor(255, 255, 255)
+          document.setFont("helvetica", "bold")
+          document.text(headingLines, margin + 3, 32)
+          document.setFont("helvetica", "normal")
+          document.setTextColor(36, 31, 28)
+          return 31 + headingHeight
+        }
+        let y = addPageHeading()
         rows.forEach((row, index) => {
-          const lines = document.splitTextToSize(row.join(" | "), 265)
-          if (y + lines.length * 4 > 195) {
+          const content = row
+            .map((value, column) => `${headers[column] ?? "Value"}: ${value}`)
+            .join("  ·  ")
+          const lines = document.splitTextToSize(content, contentWidth - 8)
+          const rowHeight = Math.max(8, lines.length * 3.5 + 4)
+          if (y + rowHeight > pageHeight - 13) {
             document.addPage("a4", "landscape")
-            y = 14
+            y = addPageHeading()
           }
-          if (index === 0) document.setFont("courier", "bold")
-          document.text(lines, 14, y)
-          if (index === 0) document.setFont("courier", "normal")
-          y += lines.length * 4 + 2
+          if (index % 2 === 1) {
+            document.setFillColor(247, 244, 240)
+            document.roundedRect(
+              margin,
+              y - 3,
+              contentWidth,
+              rowHeight,
+              1,
+              1,
+              "F"
+            )
+          }
+          document.setFontSize(7.5)
+          document.text(lines, margin + 3, y + 1)
+          y += rowHeight
         })
+        for (let page = 1; page <= document.getNumberOfPages(); page++) {
+          document.setPage(page)
+          document.setFontSize(7)
+          document.setTextColor(110, 102, 95)
+          document.text(
+            `VMIS · ${page} / ${document.getNumberOfPages()}`,
+            pageWidth - margin,
+            pageHeight - 6,
+            { align: "right" }
+          )
+        }
         document.save(`vmis-${kind}-report.pdf`)
       }
     } catch {

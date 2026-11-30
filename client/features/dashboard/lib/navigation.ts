@@ -53,6 +53,8 @@ export function reportingRole(
   return null
 }
 
+const reportNavigationPermissions = ["reports.view", "reports.read"] as const
+
 export type NavigationGroup = {
   id: string
   label: string
@@ -413,84 +415,84 @@ export const navigationGroups: NavigationGroup[] = [
         label: "Reports Overview",
         href: "/dashboard/reports",
         icon: FileText,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "ADMIN",
       },
       {
         label: "Volunteer Reports",
         href: "/dashboard/reports/volunteers",
         icon: UserRound,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "ADMIN",
       },
       {
         label: "Event & Activity Reports",
         href: "/dashboard/reports/events",
         icon: CalendarDays,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "ADMIN",
       },
       {
         label: "School & Institution Reports",
         href: "/dashboard/reports/schools",
         icon: GraduationCap,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "ADMIN",
       },
       {
         label: "Skills & Achievements",
         href: "/dashboard/reports/skills",
         icon: BadgeCheck,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "ADMIN",
       },
       {
         label: "Cluster & Dzongkhag Reports",
         href: "/dashboard/reports/submissions",
         icon: ClipboardList,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "ADMIN",
       },
       {
         label: "System Reports",
         href: "/dashboard/reports/system",
         icon: ClipboardList,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "ADMIN",
       },
       {
         label: "Report Overview",
         href: "/dashboard/reports",
         icon: FileText,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "DZONGKHAG_COORDINATOR",
       },
       {
         label: "Cluster Reports",
         href: "/dashboard/reports/clusters",
         icon: Network,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "DZONGKHAG_COORDINATOR",
       },
       {
         label: "My Reports",
         href: "/dashboard/reports/consolidated",
         icon: FileText,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "DZONGKHAG_COORDINATOR",
       },
       {
         label: "Report Overview",
         href: "/dashboard/reports",
         icon: FileText,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "CLUSTER_COORDINATOR",
       },
       {
         label: "My Reports",
         href: "/dashboard/reports/mine",
         icon: ClipboardList,
-        permissions: ["reports.read"],
+        permissions: reportNavigationPermissions,
         reportRole: "CLUSTER_COORDINATOR",
       },
     ],

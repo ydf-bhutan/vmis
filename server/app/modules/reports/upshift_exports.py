@@ -274,6 +274,10 @@ def monthly_pptx(key: MonthKey, report: UpshiftReport) -> bytes:
         content = minidom.parseString(source.read("[Content_Types].xml"))
         slide_list = presentation.getElementsByTagName("p:sldIdLst")[0]
         anchor = slide_list.getElementsByTagName("p:sldId")[7]
+        rels_root = rels.documentElement
+        content_root = content.documentElement
+        if rels_root is None or content_root is None:
+            raise RuntimeError("The UPSHIFT presentation has no document root.")
         slide_id = max(
             int(element.getAttribute("id"))
             for element in slide_list.getElementsByTagName("p:sldId")
@@ -282,14 +286,14 @@ def monthly_pptx(key: MonthKey, report: UpshiftReport) -> bytes:
             doc = minidom.parseString(source.read("ppt/slides/slide7.xml"))
             rows = doc.getElementsByTagName("a:tr")[1:]
             for index, row in enumerate(rows):
-                values = ("", "", "", "")
+                row_values: tuple[str, str, str, str] = ("", "", "", "")
                 if index < len(projects):
                     item = projects[index]
-                    values = (item.name, item.problem, item.solution, item.stage)
+                    row_values = (item.name, item.problem, item.solution, item.stage)
                 elif page == 0 and index == 0:
-                    values = ("No projects reported", "", "", "")
+                    row_values = ("No projects reported", "", "", "")
                 for cell, value in zip(
-                    row.getElementsByTagName("a:tc"), values, strict=True
+                    row.getElementsByTagName("a:tc"), row_values, strict=True
                 ):
                     _drawing_text(cell, value)
             number = 7 if page == 0 else 11 + page
@@ -310,20 +314,22 @@ def monthly_pptx(key: MonthKey, report: UpshiftReport) -> bytes:
                     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide",
                 )
                 relation.setAttribute("Target", f"slides/slide{number}.xml")
-                rels.documentElement.appendChild(relation)
+                rels_root.appendChild(relation)
                 override = content.createElement("Override")
                 override.setAttribute("PartName", f"/ppt/slides/slide{number}.xml")
                 override.setAttribute(
                     "ContentType",
                     "application/vnd.openxmlformats-officedocument.presentationml.slide+xml",
                 )
-                content.documentElement.appendChild(override)
+                content_root.appendChild(override)
                 slide_rels = minidom.parseString(
                     source.read("ppt/slides/_rels/slide7.xml.rels")
                 )
                 for node in slide_rels.getElementsByTagName("Relationship"):
                     if node.getAttribute("Type").endswith("/notesSlide"):
-                        node.parentNode.removeChild(node)
+                        parent = node.parentNode
+                        if parent is not None:
+                            parent.removeChild(node)
                 edits[f"ppt/slides/_rels/slide{number}.xml.rels"] = slide_rels.toxml(
                     encoding="utf-8"
                 )

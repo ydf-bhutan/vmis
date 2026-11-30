@@ -126,7 +126,6 @@ async def test_area_application_needs_valid_area_and_no_live_assignment(
     )
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
         application_type="ADMINISTRATIVE_AREA",
         administrative_area_id=area_id,
         reason="Community service",
@@ -302,7 +301,6 @@ async def test_verified_applicant_submission_records_history(monkeypatch):
     area_id = uuid.uuid4()
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
         application_type="ADMINISTRATIVE_AREA",
         administrative_area_id=area_id,
         reason="Community service",
@@ -323,16 +321,48 @@ async def test_verified_applicant_submission_records_history(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_org_submission_uses_resolved_target_and_promotes_psea(monkeypatch):
+async def test_application_submission_rejects_psea_before_approval(monkeypatch):
+    db = AsyncMock()
+    db.get = AsyncMock(
+        return_value=SimpleNamespace(
+            first_name="Applicant",
+            date_of_birth="2000-01-01",
+            gender="FEMALE",
+            phone="17123456",
+        )
+    )
+    applicant = actor()
+    data = CoordinatorApplicationCreate(
+        supporting_file_id=uuid.uuid4(),
+        psea_certificate_file_id=uuid.uuid4(),
+        application_type="ADMINISTRATIVE_AREA",
+        administrative_area_id=uuid.uuid4(),
+        reason="Community service",
+    )
+    monkeypatch.setattr(service, "lock_users", AsyncMock())
+    monkeypatch.setattr(service, "validate_target", AsyncMock(return_value=None))
+    attach = AsyncMock()
+    monkeypatch.setattr(service, "attach", attach)
+    files = AsyncMock()
+
+    with pytest.raises(HTTPException) as error:
+        await service.submit(db, applicant, get_settings(), data, files)
+
+    assert error.value.status_code == 422
+    attach.assert_awaited_once_with(files, applicant, data.supporting_file_id)
+    db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_org_submission_uses_resolved_target_without_psea(monkeypatch):
     db = AsyncMock()
     db.add = Mock()
     applicant = actor()
-    org_id, psea_id = uuid.uuid4(), uuid.uuid4()
+    org_id = uuid.uuid4()
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
         application_type="ORGANIZATION",
         organization_registration_request_id=uuid.uuid4(),
-        psea_certificate_file_id=psea_id,
         reason="Community service",
     )
     monkeypatch.setattr(service, "lock_users", AsyncMock())
@@ -344,9 +374,8 @@ async def test_org_submission_uses_resolved_target_and_promotes_psea(monkeypatch
     row = await service.submit(db, applicant, get_settings(), data, files)
 
     assert row.organization_id == org_id
-    assert service.attach.await_count == 2
+    assert service.attach.await_count == 1
     service.attach.assert_any_await(files, applicant, data.supporting_file_id)
-    service.attach.assert_any_await(files, applicant, psea_id)
     db.commit.assert_awaited_once()
 
 
@@ -402,7 +431,7 @@ async def test_edit_promotes_replacement_documents(monkeypatch):
     db = AsyncMock()
     applicant = actor()
     row = SimpleNamespace(status="REVISION_REQUIRED", application_type="ORGANIZATION")
-    support_id, psea_id = uuid.uuid4(), uuid.uuid4()
+    support_id = uuid.uuid4()
     monkeypatch.setattr(service, "lock_users", AsyncMock())
     monkeypatch.setattr(service, "owned", AsyncMock(return_value=row))
     monkeypatch.setattr(service, "history", AsyncMock())
@@ -415,15 +444,11 @@ async def test_edit_promotes_replacement_documents(monkeypatch):
         applicant,
         get_settings(),
         uuid.uuid4(),
-        CoordinatorApplicationUpdate(
-            supporting_file_id=support_id, psea_certificate_file_id=psea_id
-        ),
+        CoordinatorApplicationUpdate(supporting_file_id=support_id),
         files,
     )
 
-    files.promote_file.assert_awaited_once_with(
-        applicant, psea_id, allowed_purposes={"COORDINATOR_DOCUMENT"}
-    )
+    files.promote_file.assert_not_awaited()
     attach.assert_awaited_once_with(files, applicant, support_id)
     assert row.supporting_file_id == support_id
 
