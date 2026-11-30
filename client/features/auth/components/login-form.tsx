@@ -25,7 +25,7 @@ const loginSchema = z.object({
 
 export function LoginForm() {
   const router = useRouter()
-  const turnstile = useTurnstile()
+  const turnstile = useTurnstile("login")
   const login = useLogin(turnstile.getToken)
   const queryClient = useQueryClient()
   const [challenge, setChallenge] = useState("")

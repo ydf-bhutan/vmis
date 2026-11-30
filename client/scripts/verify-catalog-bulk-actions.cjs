@@ -446,7 +446,7 @@ async function main() {
             .getByRole("button", { name: "Status: Active", exact: true })
             .click()
           await page
-            .getByRole("menuitemradio", { name: "All statuses", exact: true })
+            .getByRole("menuitemradio", { name: "Status", exact: true })
             .click()
           await page.keyboard.press("Escape")
         }

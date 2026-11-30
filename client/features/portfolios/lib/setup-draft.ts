@@ -194,7 +194,7 @@ export function setupErrors(
 ) {
   const personal = validatePersonal({ ...initialDraft, ...data.personal })
   if (!data.personal.nationalityCountryId)
-    personal.nationality = "Select your nationality country."
+    personal.nationality = "Select your nationality."
   if (data.personal.cid && !/^[0-9]{11}$/.test(data.personal.cid))
     personal.cid = "Enter an 11-digit CID number."
   const org = data.organization

@@ -111,7 +111,7 @@ async def retrieve_own(db: AsyncSession, actor: WorkflowActor, identifier: uuid.
 
 def ensure_submitter(actor: WorkflowActor) -> None:
     require_permission(actor, "testimonials.create_own")
-    if not actor.roles & SUBMITTER_ROLES:
+    if not (actor.volunteer_enrolled or actor.roles & SUBMITTER_ROLES):
         raise HTTPException(
             403, "Only volunteers and coordinators can submit testimonials"
         )

@@ -190,7 +190,10 @@ export function VimoShortlistSearch({
   const [originalRun] = useState(existingRun?.id === shownRunId ? undefined : existingRun)
   const [initialHistoryId] = useState(() => crypto.randomUUID())
   const run = completedRun ?? existingRun
-  const [reviewing, setReviewing] = useState(false)
+  const [reviewMethod, setReviewMethod] = useState<
+    SelectionRun["method"] | "draft" | null
+  >(null)
+  const reviewing = reviewMethod !== null
   const pending = useRef<AbortController | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const chatEnd = useRef<HTMLDivElement>(null)
@@ -297,7 +300,8 @@ export function VimoShortlistSearch({
           return
         }
         setProposal(accepted ?? null)
-        if (intent.review_requested && selection) setReviewing(true)
+        if (intent.review_requested && selection && !intent.needs_input)
+          setReviewMethod("draft")
       } catch (error) {
         if (!controller.signal.aborted) {
           setUnresolved(true)
@@ -376,6 +380,14 @@ export function VimoShortlistSearch({
     (!embedded || (!!proposal.method && !proposal.needsInput))
   const showCurrentProposal = !!proposal && !reviewing && !busy &&
     (!clarification || canReview)
+  const needsMethod =
+    !!selection &&
+    !!proposal?.needsInput &&
+    !unresolved &&
+    !clarification &&
+    (!proposal.method ||
+      (proposal.method === "draw" && proposal.capacity === undefined)) &&
+    (Object.keys(criteria).length > 0 || proposal.allowUnfiltered)
 
   return (
     <section
@@ -550,10 +562,29 @@ export function VimoShortlistSearch({
                   <Button
                     type="button"
                     size="sm"
-                    onClick={() => setReviewing(true)}
+                    onClick={() => setReviewMethod("draft")}
                   >
                     {unresolved ? "Review current criteria" : "Review selection"}
                   </Button>
+                )}
+                {needsMethod && (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setReviewMethod("all")}
+                    >
+                      Select all eligible volunteers
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setReviewMethod("draw")}
+                    >
+                      Set draw size
+                    </Button>
+                  </>
                 )}
               </div>
               {kind === "volunteer" && !selection && (
@@ -574,13 +605,17 @@ export function VimoShortlistSearch({
                 history={history}
                 criteria={criteria}
                 criteriaLabels={criteriaLabels}
-                draft={proposal}
+                draft={
+                  reviewMethod === "draft"
+                    ? proposal
+                    : { method: reviewMethod ?? undefined }
+                }
                 disabled={false}
-                onDismissDraft={() => setReviewing(false)}
+                onDismissDraft={() => setReviewMethod(null)}
                 onApplied={(result) => {
                   setRun(result)
                   setProposal(null)
-                  setReviewing(false)
+                  setReviewMethod(null)
                   setTurns((current) => [...current, { role: "result", run: result }])
                   selection.onApplied(result)
                 }}

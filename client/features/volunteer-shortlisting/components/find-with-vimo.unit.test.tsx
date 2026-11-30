@@ -94,6 +94,70 @@ it("keeps each clarification reply between repeated shortlist prompts", async ()
   ])
 })
 
+it.each([
+  { button: "Select all eligible volunteers", method: "all", capacity: null },
+  { button: "Set draw size", method: "draw", capacity: 3 },
+])("previews the proposed criteria with $button", async ({
+  button,
+  method,
+  capacity,
+}) => {
+  vi.mocked(interpretShortlistRequest).mockReset().mockResolvedValue({
+    outcome: "match",
+    assignment_type: null,
+    skill_id: null,
+    skill_name: null,
+    min_hours: "20",
+    max_hours: null,
+    method: null,
+    capacity: null,
+    needs_input: true,
+    question: "How many places should I draw, or should I select all eligible volunteers?",
+    hours_to_clarify: null,
+    skill_options: [],
+  })
+  vi.mocked(previewSelection).mockReset().mockResolvedValue({
+    digest: "digest",
+    eligible_count: 3,
+    selected_count: 3,
+    criteria_labels: { min_hours: "20" },
+  })
+  vi.mocked(applySelection).mockClear()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <VimoShortlistSearch
+        pathname="/shortlist"
+        id="list"
+        kind="volunteer"
+        selection={{ version: 1, onApplied: vi.fn() }}
+        embedded
+        initialRequest="Help me shortlist volunteers with at least 20 verified volunteer hours."
+        motionEnabled={false}
+      />
+    </QueryClientProvider>
+  )
+
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole("button", { name: button }))
+  expect(previewSelection).not.toHaveBeenCalled()
+  if (capacity) {
+    await user.type(screen.getByLabelText("Number of places"), String(capacity))
+  } else {
+    expect(screen.getByRole("radio", { name: "Select all eligible" })).toBeChecked()
+    expect(screen.queryByLabelText("Number of places")).not.toBeInTheDocument()
+  }
+  await user.click(screen.getByRole("button", { name: "Preview selection" }))
+  expect(await screen.findByRole("button", { name: "Run selection" })).toBeVisible()
+  expect(previewSelection).toHaveBeenCalledWith("list", {
+    version: 1,
+    criteria: { min_hours: "20" },
+    method,
+    capacity,
+    rationale: "",
+  })
+  expect(applySelection).not.toHaveBeenCalled()
+})
+
 it("opens selection review when approved in chat and waits for an explicit preview", async () => {
   vi.mocked(previewSelection).mockClear()
   vi.mocked(applySelection).mockClear()

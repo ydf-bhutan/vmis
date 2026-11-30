@@ -347,7 +347,7 @@ export function MyOrganizationsPage({
                   setMemberPage(1)
                 }}
                 options={[
-                  { value: "all", label: "All statuses" },
+                  { value: "all", label: "Status" },
                   ...(current
                     ? [
                         { value: "PENDING", label: "Awaiting approval" },
@@ -464,7 +464,7 @@ export function MyOrganizationsPage({
                   setRequestPage(1)
                 }}
                 options={[
-                  { value: "all", label: "All statuses" },
+                  { value: "all", label: "Status" },
                   { value: "PENDING", label: "Awaiting review" },
                   { value: "REVISION_REQUIRED", label: "Changes requested" },
                   { value: "APPROVED", label: "Approved" },

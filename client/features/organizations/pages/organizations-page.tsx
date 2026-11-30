@@ -197,7 +197,7 @@ function OrganizationList() {
             setPage(1)
           }}
           options={[
-            { value: "all", label: "All statuses" },
+            { value: "all", label: "Status" },
             ...["ACTIVE", "SUSPENDED", "ARCHIVED"].map((value) => ({
               value,
               label: value.charAt(0) + value.slice(1).toLowerCase(),

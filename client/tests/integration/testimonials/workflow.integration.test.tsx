@@ -616,7 +616,7 @@ describe("testimonial submission and moderation with real components and transpo
     expect(screen.getByLabelText("Submitted to")).toHaveValue("")
     expect(screen.getByLabelText("Related activity")).toHaveValue("")
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent(
-      "All statuses"
+      "Status"
     )
     expect(
       screen.queryByRole("button", { name: "Clear filters" })

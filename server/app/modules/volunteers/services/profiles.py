@@ -68,7 +68,7 @@ async def apply_personal_update(
         )
         nationality = await db.get(Country, nationality_id) if nationality_id else None
         if nationality is None or not nationality.is_active:
-            raise HTTPException(422, "Select your nationality country.")
+            raise HTTPException(422, "Select your nationality.")
         status = values.get("cid_status", getattr(row, "cid_status", None))
         cid = values.get("cid", getattr(row, "cid", None))
         if not nationality.is_bhutan:

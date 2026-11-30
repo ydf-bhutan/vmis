@@ -23,7 +23,7 @@ export function EmailVerification({
   verificationToken?: string
   initialChallenge?: Verification | null
 }) {
-  const { ready, getToken, widget } = useTurnstile()
+  const { ready, getToken, widget } = useTurnstile("email_code")
   const [challenge, setChallenge] = useState<Verification | null>(
     initialChallenge ?? null
   )

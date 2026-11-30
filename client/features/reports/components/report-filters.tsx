@@ -197,7 +197,7 @@ export function ReportFiltersBar({
             <FilterSelect
               label="Event status"
               value={filters.event_status}
-              allLabel="All statuses"
+              allLabel="Status"
               items={[
                 "DRAFT",
                 "PENDING_APPROVAL",

@@ -19,7 +19,7 @@ import { registrationDestination } from "../data/registration-paths"
 
 export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
   const router = useRouter()
-  const turnstile = useTurnstile()
+  const turnstile = useTurnstile("signup")
   const session = useRegistrationAccount(turnstile.getToken)
   const [draft, setDraft] = useState<PersonalDraft>(initialDraft)
   const [errors, setErrors] = useState<Record<string, string>>({})

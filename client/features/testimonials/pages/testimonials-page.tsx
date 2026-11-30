@@ -366,7 +366,7 @@ export function TestimonialsPage({ view }: { view?: "own" } = {}) {
               setFilter("status", value as TestimonialFilters["status"])
             }
             options={[
-              { value: "ALL", label: "All statuses" },
+              { value: "ALL", label: "Status" },
               { value: "PENDING", label: "Pending" },
               { value: "PUBLISHED", label: "Published" },
               { value: "REJECTED", label: "Rejected" },

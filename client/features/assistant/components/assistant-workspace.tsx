@@ -649,18 +649,7 @@ export function AssistantWorkspace({
                 )}
               </InputGroupAddon>
             </InputGroup>
-            <div className="mt-2 flex justify-between gap-2 px-1 text-[10px] text-muted-foreground">
-              <span>Enter to send · Shift + Enter for a new line</span>
-              <span>
-                {prompt.length}/{shortlistActive ? 300 : 2000}
-              </span>
-            </div>
           </form>
-          <p className="mt-3 text-center text-[10px] leading-4 text-muted-foreground">
-            {shortlistActive
-              ? "Shortlist criteria are sent to the configured AI provider. Leave out personal details."
-              : "Vimo uses the configured AI provider. Leave out personal details when describing shortlist criteria."}
-          </p>
         </div>
         <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
           <AlertDialogPortal>

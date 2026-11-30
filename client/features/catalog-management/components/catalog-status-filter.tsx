@@ -40,7 +40,7 @@ export function CatalogStatusFilter({
         }
       >
         <ListFilter aria-hidden="true" className="size-4" />
-        Status: {label}
+        {value === "all" ? "Status" : `Status: ${label}`}
         <ChevronDown aria-hidden="true" className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-44">
@@ -58,7 +58,7 @@ export function CatalogStatusFilter({
           >
             {allowInactive && (
               <DropdownMenuRadioItem value="all" closeOnClick>
-                All statuses
+                Status
               </DropdownMenuRadioItem>
             )}
             <DropdownMenuRadioItem value="active" closeOnClick>

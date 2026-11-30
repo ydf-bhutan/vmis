@@ -522,7 +522,7 @@ function EventsContent() {
                 key: "status" as const,
                 label: "Event status",
                 options: [
-                  ["ALL", "All statuses"],
+                  ["ALL", "Status"],
                   ["DRAFT", "Draft"],
                   ["PENDING_APPROVAL", "Awaiting review"],
                   ["OPEN", "Open"],

@@ -638,7 +638,7 @@ export function MyCoordinatorApplicationsPage() {
               setPage(1)
             }}
             options={[
-              { value: "all", label: "All statuses" },
+              { value: "all", label: "Status" },
               { value: "DRAFT", label: "Draft" },
               { value: "PENDING", label: "Pending" },
               { value: "REVISION_REQUIRED", label: "Changes requested" },

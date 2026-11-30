@@ -159,7 +159,7 @@ export function PortfolioPersonalForm({
     const result = schema.safeParse(draft)
     const nextErrors: Record<string, string> = {}
     if (!coordinatorApplication && !draft.nationality_country_id)
-      nextErrors.nationality = "Select your nationality country."
+      nextErrors.nationality = "Select your nationality."
     if (
       !coordinatorApplication &&
       countries.data?.find((c) => c.id === draft.nationality_country_id)

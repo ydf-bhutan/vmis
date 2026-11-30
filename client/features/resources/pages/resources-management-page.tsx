@@ -714,7 +714,7 @@ export function ResourcesManagementPage() {
                     >
                       <SelectValue>
                         {filters.status === "ALL"
-                          ? "All statuses"
+                          ? "Status"
                           : filters.status === "DRAFT"
                             ? "Inactive"
                             : filters.status.charAt(0) +
@@ -722,7 +722,7 @@ export function ResourcesManagementPage() {
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="ALL">All statuses</SelectItem>
+                      <SelectItem value="ALL">Status</SelectItem>
                       <SelectItem value="DRAFT">Inactive</SelectItem>
                       <SelectItem value="ACTIVE">Active</SelectItem>
                       <SelectItem value="ARCHIVED">Archived</SelectItem>
