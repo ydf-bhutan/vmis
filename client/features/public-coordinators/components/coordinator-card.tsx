@@ -71,20 +71,20 @@ function CoordinatorCardContent({
             </div>
           )}
         </div>
-        <CardContent className="flex h-[280px] flex-none flex-col overflow-hidden p-5">
+        <CardContent className="flex flex-1 flex-col p-5">
           <h3
             id={`coordinator-${person.id}`}
-            className="line-clamp-2 text-lg font-semibold break-words"
+            className="text-lg font-semibold [overflow-wrap:anywhere] break-words"
           >
             {person.name}
           </h3>
           <div className="mt-2">
             {person.assignments.slice(0, 1).map((assignment, index) => (
               <div key={`${assignment.kind}-${index}`}>
-                <span className="line-clamp-1 w-fit rounded-full border border-[#e8e0d6] px-2.5 py-0.5 text-xs">
+                <span className="inline-block max-w-full rounded-full border border-[#e8e0d6] px-2.5 py-0.5 text-xs [overflow-wrap:anywhere]">
                   {assignment.role}
                 </span>
-                <p className="mt-1 line-clamp-2 text-sm text-[#625950]">
+                <p className="mt-1 text-sm [overflow-wrap:anywhere] break-words text-[#625950]">
                   {[assignment.organization, assignment.dzongkhag]
                     .filter(Boolean)
                     .join(" · ")}
@@ -92,11 +92,11 @@ function CoordinatorCardContent({
               </div>
             ))}
           </div>
-          <p className="mt-3 line-clamp-3 text-sm leading-6 break-words whitespace-pre-line">
+          <p className="mt-3 text-sm leading-6 [overflow-wrap:anywhere] break-words whitespace-pre-line">
             {person.introduction}
           </p>
           {person.quote && (
-            <blockquote className="mt-3 line-clamp-2 border-t border-[#e8e0d6] pt-2 text-sm leading-6 break-words whitespace-pre-line text-[#625950]">
+            <blockquote className="mt-3 border-t border-[#e8e0d6] pt-2 text-sm leading-6 [overflow-wrap:anywhere] break-words whitespace-pre-line text-[#625950]">
               “{person.quote}”
             </blockquote>
           )}

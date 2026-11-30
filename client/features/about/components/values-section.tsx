@@ -33,18 +33,19 @@ export function ValuesSection() {
       className="scroll-mt-28 bg-[#fff7ec] px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto w-full max-w-7xl">
-        <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
-          Our values
-        </p>
-        <h2
-          id="our-values-title"
-          className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl"
-        >
-          How we show up matters.
-        </h2>
-        <p className="mt-4 max-w-2xl text-sm leading-7 text-[#625950] sm:text-base">
-          Our values guide how we serve, work together and support one another.
-        </p>
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-sm font-medium text-primary-text">Our values</p>
+          <h2
+            id="our-values-title"
+            className="mt-4 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+          >
+            How we show up matters.
+          </h2>
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#625950] sm:text-base">
+            Our values guide how we serve, work together and support one
+            another.
+          </p>
+        </div>
 
         <ol className="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
           {values.map((value) => (

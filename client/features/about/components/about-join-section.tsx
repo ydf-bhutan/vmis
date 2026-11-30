@@ -36,21 +36,23 @@ export function AboutJoinSection() {
       className="scroll-mt-28 bg-[#fafaf9] px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto w-full max-w-7xl">
-        <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
-          Be part of Y-VIA
-        </p>
-        <h2
-          id="about-join-title"
-          className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
-        >
-          A place to contribute.
-          <br />
-          Support to help you grow.
-        </h2>
-        <p className="mt-5 max-w-3xl text-sm leading-7 text-[#625950] sm:text-base">
-          Young volunteers and dedicated coordinators each have a role in
-          building an active, supportive network.
-        </p>
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-sm font-medium text-primary-text">
+            Be part of Y-VIA
+          </p>
+          <h2
+            id="about-join-title"
+            className="mt-4 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+          >
+            A place to contribute.
+            <br />
+            Support to help you grow.
+          </h2>
+          <p className="mx-auto mt-4 max-w-[65ch] text-sm leading-7 text-[#625950] sm:text-base">
+            Young volunteers and dedicated coordinators each have a role in
+            building an active, supportive network.
+          </p>
+        </div>
 
         <div className="mt-10 grid gap-5 lg:grid-cols-2">
           {paths.map((path) => (

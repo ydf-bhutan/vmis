@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import localFont from "next/font/local"
 
 import { Footer } from "@/components/footer"
 import { AboutHero } from "@/features/about/components/about-hero"
@@ -13,6 +14,14 @@ import { OrganizationSection } from "@/features/about/components/organization-se
 import { ProjectApproachSection } from "@/features/about/components/project-approach-section"
 import { WhyJoinSection } from "@/features/about/components/why-join-section"
 import { AboutJoinSection } from "@/features/about/components/about-join-section"
+import styles from "./page.module.css"
+
+const lora = localFont({
+  src: "../../node_modules/@fontsource-variable/lora/files/lora-latin-wght-normal.woff2",
+  weight: "400 700",
+  variable: "--font-about-heading",
+  display: "swap",
+})
 
 export const metadata: Metadata = {
   title: "About Y-VIA | Young Volunteers In Action",
@@ -23,7 +32,7 @@ export const metadata: Metadata = {
 export default function AboutUsPage() {
   return (
     <>
-      <main>
+      <main className={`${lora.variable} ${styles.about}`}>
         <AboutHero />
         <StorySection />
         <GuidanceSection />

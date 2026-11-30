@@ -16,10 +16,9 @@ import { useTurnstile, type GetTurnstileToken } from "./turnstile"
 
 type Options = {
   action: string
+  appearance: string
   callback: (token: string) => void
   "error-callback": () => void
-  "before-interactive-callback": () => void
-  "after-interactive-callback": () => void
 }
 let options: Options[]
 let getToken: GetTurnstileToken
@@ -71,21 +70,20 @@ describe("background Turnstile checks", () => {
     }
   )
 
-  it("waits for an in-progress check and only shows interactive challenges", async () => {
+  it("keeps the widget visible after an in-progress check succeeds", async () => {
     const view = render(<Harness />)
     await waitFor(() => expect(options).toHaveLength(1))
     const container = view.getByTestId("widget").querySelector("div")!
-    expect(container).toHaveClass("hidden")
+    expect(options[0].appearance).toBe("always")
+    expect(container).not.toHaveClass("hidden")
     let pending!: Promise<string | undefined>
     act(() => {
       pending = getToken("login")
     })
-    act(() => options[0]["before-interactive-callback"]())
-    expect(container).not.toHaveClass("hidden")
-    act(() => options[0]["after-interactive-callback"]())
-    expect(container).toHaveClass("hidden")
     await act(async () => options[0].callback("proof"))
     await expect(pending).resolves.toBe("proof")
+    expect(remove).not.toHaveBeenCalled()
+    expect(container).not.toHaveClass("hidden")
   })
 
   it("replaces an old token or a token for another action", async () => {

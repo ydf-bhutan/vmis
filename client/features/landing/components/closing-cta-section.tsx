@@ -8,17 +8,17 @@ export function ClosingCtaSection() {
     <section
       id="take-part"
       aria-labelledby="take-part-title"
-      className="bg-[#fffdfa] px-4 py-20 text-center text-[#29231d] sm:px-6 sm:py-24 lg:px-8 lg:py-28"
+      className="bg-[#fffdfa] px-4 py-16 text-center text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto max-w-2xl">
         <h2
           id="take-part-title"
-          className="text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
+          className="text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
         >
           Your community has a place for your contribution.
         </h2>
-        <p className="mt-5 text-sm leading-7 text-[#625950] sm:mt-6 sm:text-base sm:leading-8">
-          Join Young Volunteers in Action and grow through service, teamwork and
+        <p className="mt-4 text-sm leading-7 text-[#625950] sm:text-base">
+          Join Young Volunteers In Action and grow through service, teamwork and
           leadership. Bring your ideas, your energy and your willingness to
           help.
         </p>

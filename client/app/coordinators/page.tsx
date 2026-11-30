@@ -3,6 +3,8 @@ import type { Metadata } from "next"
 import { Footer } from "@/components/footer"
 import { CoordinatorsDirectory } from "@/features/coordinators/components/coordinators-directory"
 import { CoordinatorsHero } from "@/features/coordinators/components/coordinators-hero"
+import { publicPageFont } from "@/features/landing/public-page-font"
+import styles from "@/features/landing/public-page.module.css"
 
 export const metadata: Metadata = {
   title: "Our Coordinators | Y-VIA",
@@ -13,7 +15,7 @@ export const metadata: Metadata = {
 export default function CoordinatorsPage() {
   return (
     <>
-      <main>
+      <main className={`${publicPageFont.variable} ${styles.publicPage}`}>
         <CoordinatorsHero />
         <CoordinatorsDirectory />
       </main>

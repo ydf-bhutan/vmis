@@ -45,7 +45,7 @@ it("shows event schedules to visitors, loads more, and links to sign-in with the
       })
     })
   )
-  renderWithProviders(<UpcomingEventsSection />)
+  renderWithProviders(<UpcomingEventsSection directory />)
   const action = await screen.findByRole("button", {
     name: "Sign in to participate: Community learning session",
   })
@@ -61,4 +61,32 @@ it("shows event schedules to visitors, loads more, and links to sign-in with the
   )
   expect(await screen.findByText("Youth leadership workshop")).toBeVisible()
   expect(screen.getByText(event.title)).toBeVisible()
+})
+
+it("keeps the home preview to three events and links to the public events page", async () => {
+  server.use(
+    http.get("*/api/v1/public/events", () =>
+      HttpResponse.json({
+        success: true,
+        data: [
+          event,
+          ...[1, 2, 3].map((n) => ({
+            ...event,
+            id: String(n),
+            title: `Event ${n}`,
+          })),
+        ],
+        meta: { page: 1, has_next: true },
+      })
+    )
+  )
+  renderWithProviders(<UpcomingEventsSection />)
+  expect(await screen.findByText(event.title)).toBeVisible()
+  expect(screen.queryByText("Event 3")).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole("button", { name: "Show more events" })
+  ).not.toBeInTheDocument()
+  expect(
+    screen.getByRole("button", { name: "View all events" })
+  ).toHaveAttribute("href", "/events")
 })

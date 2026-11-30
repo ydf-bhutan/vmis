@@ -60,7 +60,7 @@ const slides = [
 
 const AUTOPLAY_DELAY = 6500
 
-const TRANSITION_DURATION = 1300
+const TRANSITION_DURATION = 850
 const TRANSITION_EASING = "cubic-bezier(0.4, 0, 0.2, 1)"
 
 type ImageFlight = {
@@ -78,7 +78,6 @@ export function HeroSection() {
   const sectionRef = useRef<HTMLElement>(null)
   const [activeSlide, setActiveSlide] = useState(0)
   const [backgroundSlide, setBackgroundSlide] = useState(0)
-  const [hasTransitioned, setHasTransitioned] = useState(false)
   const transitionLockRef = useRef(false)
   const [isPaused, setIsPaused] = useState(false)
   const [isDocumentVisible, setIsDocumentVisible] = useState(true)
@@ -86,6 +85,7 @@ export function HeroSection() {
   const previewPositionsRef = useRef(
     new Map<number, Pick<DOMRect, "left" | "top">>()
   )
+  const nextButtonRef = useRef<HTMLButtonElement>(null)
   const imageFlightRef = useRef<HTMLDivElement>(null)
   const imageFlightIdRef = useRef(0)
 
@@ -108,8 +108,10 @@ export function HeroSection() {
         sectionRef.current
           ?.querySelectorAll<HTMLButtonElement>("[data-slide-index]")
           .forEach((card) => {
+            const { left, top, width } = card.getBoundingClientRect()
+            if (!width) return
+
             const cardIndex = Number(card.dataset.slideIndex)
-            const { left, top } = card.getBoundingClientRect()
             positions.set(cardIndex, { left, top })
           })
         previewPositionsRef.current = positions
@@ -121,7 +123,11 @@ export function HeroSection() {
         const source = preview.getBoundingClientRect()
         const image = slides[index].image
 
-        if (source.width > 0 && source.height > 0) {
+        if (
+          source.width > 0 &&
+          source.height > 0 &&
+          getComputedStyle(preview).visibility === "visible"
+        ) {
           const left = source.left - bounds.left
           const top = source.top - bounds.top
           const fullScale = Math.max(
@@ -159,7 +165,10 @@ export function HeroSection() {
         setBackgroundSlide(index)
       }
 
-      setHasTransitioned(true)
+      // The active preview leaves the strip. Keep keyboard focus in the controls.
+      if (preview === document.activeElement) {
+        nextButtonRef.current?.focus({ preventScroll: true })
+      }
       setActiveSlide(index)
     },
     [activeSlide]
@@ -177,14 +186,20 @@ export function HeroSection() {
     const previousPositions = previewPositionsRef.current
     if (previousPositions.size === 0) return
 
+    const track = sectionRef.current?.querySelector(".hero-flow-track")
+    if (!track) return
+
+    const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0
     const animations: Animation[] = []
-    sectionRef.current
-      ?.querySelectorAll<HTMLButtonElement>("[data-slide-index]")
+    track
+      .querySelectorAll<HTMLButtonElement>("[data-slide-index]")
       .forEach((card) => {
+        const { left, top, width } = card.getBoundingClientRect()
+        if (!width) return
+
         const cardIndex = Number(card.dataset.slideIndex)
         const previous = previousPositions.get(cardIndex)
-        const { left, top } = card.getBoundingClientRect()
-        const deltaX = previous ? previous.left - left : card.offsetWidth + 16
+        const deltaX = previous ? previous.left - left : width + gap
         const deltaY = previous ? previous.top - top : 0
         if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) return
 
@@ -224,7 +239,11 @@ export function HeroSection() {
       return
     }
 
-    const timer = window.setTimeout(showNext, AUTOPLAY_DELAY)
+    const timer = window.setTimeout(() => {
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        showNext()
+      }
+    }, AUTOPLAY_DELAY)
     return () => window.clearTimeout(timer)
   }, [activeSlide, imageFlight, isDocumentVisible, isPaused, showNext])
 
@@ -289,10 +308,23 @@ export function HeroSection() {
         ref={sectionRef}
         aria-label="Featured youth opportunities"
         aria-roledescription="carousel"
-        className="hero-section relative isolate flex h-dvh min-h-0 flex-col overflow-hidden bg-stone-950 px-5 text-white sm:px-8"
+        className="hero-section relative isolate overflow-clip bg-stone-950 text-white"
+        onFocusCapture={(event) => {
+          if (
+            event.target.matches(":focus-visible") &&
+            !event.target.closest(".hero-rotation")
+          ) {
+            setIsPaused(true)
+          }
+        }}
         onKeyDown={(event) => {
-          if (!event.repeat && event.key === "ArrowLeft") showPrevious()
-          if (!event.repeat && event.key === "ArrowRight") showNext()
+          if (event.repeat || event.altKey || event.ctrlKey || event.metaKey)
+            return
+          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault()
+            if (event.key === "ArrowLeft") showPrevious()
+            else showNext()
+          }
         }}
       >
         <div className="absolute inset-0" aria-hidden="true">
@@ -314,186 +346,138 @@ export function HeroSection() {
           ))}
         </div>
 
-        <div
-          className="hero-shade pointer-events-none absolute inset-0 z-[2] bg-linear-to-b from-black/50 via-black/30 via-45% to-transparent to-85% xl:bg-linear-to-r xl:from-black/52 xl:via-black/28 xl:via-45% xl:to-transparent xl:to-80%"
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-52 bg-linear-to-t from-black/30 to-transparent"
-          aria-hidden="true"
-        />
+        <div className="hero-shade absolute inset-0 z-[2]" aria-hidden="true" />
 
-        <div aria-hidden="true" className="h-20 shrink-0 sm:h-[84px]" />
-
-        <div className="hero-content relative z-10 mx-auto flex min-h-0 w-full max-w-7xl flex-1 items-center pt-8 pb-[21rem] sm:pb-[23rem] lg:pt-0 xl:pb-0 xl:pl-24">
-          <div
-            key={activeSlide}
-            role="group"
-            aria-roledescription="slide"
-            aria-label={`${activeSlide + 1} of ${slides.length}`}
-            className="hero-copy max-w-[40rem]"
-            data-transitioned={hasTransitioned}
-          >
-            <p className="hero-copy-kicker mb-4 text-xs font-semibold tracking-[0.22em] text-orange-100 uppercase sm:mb-5 sm:text-sm">
-              {slide.eyebrow}
-            </p>
-            <h1 className="hero-copy-title text-[clamp(1.5rem,7vw,2.25rem)] leading-[1.02] font-semibold tracking-[-0.045em] sm:text-5xl lg:text-[3.5rem] xl:text-[3.75rem]">
-              <span className="block">{slide.title[0]}</span>
-              <span className="block">{slide.title[1]}</span>
-            </h1>
-            <p className="hero-copy-description mt-5 max-w-lg text-sm leading-6 text-white/85 sm:mt-6 sm:text-base sm:leading-7 xl:max-w-sm">
-              {slide.description}
-            </p>
-            <Button
-              size="lg"
-              nativeButton={false}
-              render={<Link href="#upcoming-events" />}
-              className="hero-copy-cta mt-6 h-11 rounded-md bg-primary-button px-6 text-base text-primary-button-foreground shadow-lg shadow-black/20 hover:bg-primary-button-hover sm:mt-8"
-            >
-              Explore opportunities
-              <ArrowUpRight data-icon="inline-end" />
-            </Button>
-          </div>
-        </div>
-
-        <nav
-          aria-label="Choose a featured slide"
-          className="absolute bottom-24 left-5 z-20 hidden -translate-y-1/2 xl:top-1/2 xl:bottom-auto xl:left-[max(2rem,calc((100%_-_80rem)/2_+_1.5rem))] xl:block"
-        >
-          <div className="relative flex flex-col gap-2 py-1">
-            <span
-              className="absolute top-3 bottom-3 left-[0.21875rem] w-px bg-white/30"
-              aria-hidden="true"
-            >
-              <span
-                className="absolute left-0 w-px bg-orange-300 transition-transform duration-700 ease-out"
-                style={{
-                  height: `${100 / slides.length}%`,
-                  transform: `translateY(${activeSlide * 100}%)`,
-                }}
-              />
-            </span>
-            {slides.map((item, index) => (
+        <div className="relative z-10 px-4 sm:px-8">
+          <div className="hero-layout mx-auto w-full max-w-7xl">
+            <div className="hero-copy min-w-0">
+              <div
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`${activeSlide + 1} of ${slides.length}`}
+                aria-live={isPaused ? "polite" : "off"}
+              >
+                <p className="hero-copy-kicker mb-3 text-sm font-semibold text-orange-100">
+                  {slide.eyebrow}
+                </p>
+                <h1 className="hero-copy-title font-semibold">
+                  {slide.title.join(" ")}
+                </h1>
+                <p className="hero-copy-description mt-4 max-w-[52ch] text-sm leading-relaxed text-white sm:text-base">
+                  {slide.description}
+                </p>
+              </div>
               <Button
-                key={item.image.src}
+                size="lg"
+                nativeButton={false}
+                role="link"
+                render={<Link href="#upcoming-events" />}
+                className="mt-5 min-h-11 bg-primary-button px-5 text-base text-primary-button-foreground hover:bg-primary-button-hover"
+              >
+                Explore opportunities
+                <ArrowUpRight data-icon="inline-end" />
+              </Button>
+            </div>
+
+            <div className="hero-controls flex w-fit items-center gap-1 self-end rounded-xl bg-[#29231d]/95 p-1 sm:gap-2">
+              <Button
                 type="button"
                 variant="ghost"
-                aria-label={`Show slide ${index + 1}: ${item.eyebrow}`}
-                aria-pressed={index === activeSlide}
-                onClick={() => selectSlide(index)}
-                className="relative h-8 w-12 justify-start gap-2 rounded-full p-0 text-white hover:bg-white/10 hover:text-white"
+                size="icon"
+                aria-label="Previous slide"
+                onClick={showPrevious}
+                className="size-11 text-white hover:bg-white/20 hover:text-white"
               >
-                <span
-                  className={cn(
-                    "relative z-10 size-2 rounded-full border border-white/45 bg-white/55 transition-[transform,background-color,border-color] duration-300",
-                    index === activeSlide &&
-                      "scale-125 border-orange-300 bg-orange-300"
-                  )}
-                />
-                <span
-                  className={cn(
-                    "text-xs font-medium text-white/55 tabular-nums transition-colors duration-300",
-                    index === activeSlide && "text-white"
-                  )}
-                >
-                  {String(index + 1).padStart(2, "0")}
-                </span>
+                <ArrowLeft aria-hidden="true" />
               </Button>
-            ))}
-          </div>
-        </nav>
+              <Button
+                ref={nextButtonRef}
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Next slide"
+                onClick={showNext}
+                className="size-11 text-white hover:bg-white/20 hover:text-white"
+              >
+                <ArrowRight aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={isPaused ? "Play slideshow" : "Pause slideshow"}
+                onClick={() => setIsPaused((paused) => !paused)}
+                className="hero-rotation size-11 text-white hover:bg-white/20 hover:text-white"
+              >
+                {isPaused ? (
+                  <Play aria-hidden="true" />
+                ) : (
+                  <Pause aria-hidden="true" />
+                )}
+              </Button>
+              <span
+                className="pr-2 text-xs font-medium text-white tabular-nums lg:hidden"
+                aria-hidden="true"
+              >
+                {activeSlide + 1}/{slides.length}
+              </span>
+              <nav
+                aria-label="Choose a featured slide"
+                className="hidden gap-1 border-l border-white/35 pl-3 lg:flex"
+              >
+                {slides.map((item, index) => (
+                  <Button
+                    key={item.image.src}
+                    type="button"
+                    variant="ghost"
+                    aria-label={`Show slide ${index + 1}: ${item.eyebrow}`}
+                    aria-pressed={index === activeSlide}
+                    onClick={() => selectSlide(index)}
+                    className={cn(
+                      "size-8 rounded-md p-0 text-xs text-white tabular-nums hover:bg-white/20 hover:text-white",
+                      index === activeSlide &&
+                        "bg-primary-button text-primary-button-foreground hover:bg-primary-button-hover hover:text-primary-button-foreground"
+                    )}
+                  >
+                    {index + 1}
+                  </Button>
+                ))}
+              </nav>
+            </div>
 
-        <nav
-          aria-label="Slide previews"
-          className="hero-flow-track absolute right-0 bottom-24 left-0 z-20 flex snap-x snap-mandatory [scrollbar-width:none] items-center gap-3 overflow-x-auto px-5 pb-1 sm:gap-4 sm:px-8 xl:top-auto xl:bottom-[8%] xl:left-[76%] xl:h-auto xl:translate-y-0 xl:gap-4 xl:overflow-visible xl:px-0 xl:pb-0 [&::-webkit-scrollbar]:hidden"
-        >
-          {orderedSlides.map((item) => (
-            <Button
-              key={item.image.src}
-              type="button"
-              variant="ghost"
-              aria-label={`Show slide ${item.index + 1}: ${item.eyebrow}`}
-              aria-pressed={item.index === activeSlide}
-              data-slide-index={item.index}
-              onClick={(event) => selectSlide(item.index, event.currentTarget)}
-              className={cn(
-                "hero-flow-card group relative h-36 w-28 shrink-0 snap-start overflow-hidden rounded-lg border border-white/15 p-0 text-left shadow-xl shadow-black/20 hover:border-white/45 sm:h-44 sm:w-36 xl:h-[20.5rem] xl:w-[17rem] xl:rounded-2xl"
-              )}
+            <nav
+              aria-label="Slide previews"
+              className="hero-flow-track flex items-end justify-end gap-3"
             >
-              <Image
-                src={item.image}
-                alt=""
-                fill
-                sizes="(max-width: 1279px) 208px, 272px"
-                className="hero-flow-card-image object-cover"
-              />
-              <span className="absolute inset-0 bg-linear-to-t from-black/80 via-black/10 to-transparent" />
-              <span className="absolute top-3 left-3 rounded-full border border-white/30 bg-black/20 px-2 py-1 text-[10px] font-medium tracking-[0.14em] text-white/90 backdrop-blur-sm sm:top-4 sm:left-4 sm:text-xs">
-                {String(item.index + 1).padStart(2, "0")}
-              </span>
-              <span className="absolute right-3 bottom-3 left-3 text-left sm:right-4 sm:bottom-4 sm:left-4">
-                <span className="block truncate text-sm font-semibold text-white sm:text-base">
-                  {item.cardTitle}
-                </span>
-                <span className="mt-1 block text-xs text-white/70 sm:text-sm">
-                  Bhutan · Y-VIA
-                </span>
-              </span>
-            </Button>
-          ))}
-        </nav>
-
-        <div className="hero-controls absolute right-0 bottom-5 left-0 z-20 flex items-center justify-center gap-2 sm:bottom-7 xl:right-auto xl:bottom-[7%] xl:left-[46%] xl:justify-start">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Previous slide"
-            onClick={showPrevious}
-            className="size-11 rounded-full bg-white/75 text-stone-900 shadow-lg shadow-black/15 backdrop-blur-sm transition-transform duration-300 hover:scale-105 hover:bg-white"
-          >
-            <ArrowLeft aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Next slide"
-            onClick={showNext}
-            className="size-11 rounded-full bg-white/75 text-stone-900 shadow-lg shadow-black/15 backdrop-blur-sm transition-transform duration-300 hover:scale-105 hover:bg-white"
-          >
-            <ArrowRight aria-hidden="true" />
-          </Button>
-          <span className="ml-2 text-xs font-medium tracking-[0.14em] text-white/85 tabular-nums sm:text-sm">
-            {String(activeSlide + 1).padStart(2, "0")} / {slides.length}
-          </span>
-          <div className="ml-3 hidden h-1 w-36 overflow-hidden rounded-full bg-white/25 sm:block lg:w-48">
-            <div
-              key={`${activeSlide}-${isPaused}-${Boolean(imageFlight)}-${isDocumentVisible}`}
-              className={cn(
-                "h-full origin-left rounded-full bg-orange-300",
-                !isPaused &&
-                  !imageFlight &&
-                  isDocumentVisible &&
-                  "motion-safe:animate-[hero-progress_6.5s_linear_forwards]"
-              )}
-            />
+              {orderedSlides.map((item) => (
+                <Button
+                  key={item.image.src}
+                  type="button"
+                  variant="ghost"
+                  aria-label={`Show slide ${item.index + 1}: ${item.eyebrow}`}
+                  data-slide-index={item.index}
+                  onClick={(event) =>
+                    selectSlide(item.index, event.currentTarget)
+                  }
+                  className="hero-flow-card relative overflow-hidden rounded-lg border border-white/40 p-0 text-left hover:border-white focus-visible:ring-white"
+                >
+                  <Image
+                    src={item.image}
+                    alt=""
+                    fill
+                    sizes="(min-width: 100rem) 14rem, (min-width: 58rem) 14vw, (min-width: 48rem) 8rem, 7rem"
+                    className="hero-flow-card-image object-cover"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 hidden bg-[#29231d]/95 px-3 py-2 text-sm font-medium whitespace-normal text-white sm:block"
+                  >
+                    {item.cardTitle}
+                  </span>
+                </Button>
+              ))}
+            </nav>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={isPaused ? "Play slideshow" : "Pause slideshow"}
-            aria-pressed={isPaused}
-            onClick={() => setIsPaused((paused) => !paused)}
-            className="ml-1 size-11 rounded-full bg-black/25 text-white backdrop-blur-sm hover:bg-black/40 hover:text-white"
-          >
-            {isPaused ? (
-              <Play aria-hidden="true" />
-            ) : (
-              <Pause aria-hidden="true" />
-            )}
-          </Button>
         </div>
 
         {imageFlight && (

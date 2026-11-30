@@ -1,7 +1,6 @@
 import Image from "next/image"
 
 import communityImage from "@/assets/home-page/about-community.webp"
-import { Badge } from "@/components/ui/badge"
 
 const areas = [
   "Community Service",
@@ -32,12 +31,12 @@ export function ActionAreasSection() {
           />
         </div>
         <div>
-          <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
+          <p className="text-sm font-medium text-primary-text">
             Our areas of action
           </p>
           <h2
             id="action-areas-title"
-            className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
+            className="mt-4 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
           >
             Many ways to serve.
             <br />
@@ -47,17 +46,16 @@ export function ActionAreasSection() {
             Y-VIA brings young people into activities that respond to community
             needs and create opportunities to learn, collaborate and contribute.
           </p>
-          <div className="mt-8 flex flex-wrap gap-2.5">
+          <ul className="mt-8 grid gap-x-6 sm:grid-cols-2">
             {areas.map((area) => (
-              <Badge
+              <li
                 key={area}
-                variant="outline"
-                className="h-auto border-[#eadbc9] bg-[#fff7ec] px-3 py-2 text-sm whitespace-normal"
+                className="border-t border-[#eadbc9] py-3 text-sm leading-6 text-[#50473d]"
               >
                 {area}
-              </Badge>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       </div>
     </section>

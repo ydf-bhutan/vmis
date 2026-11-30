@@ -64,6 +64,7 @@ export function BhutanMap() {
   const [retry, setRetry] = useState(0)
   const [hoveredCode, setHoveredCode] = useState<string | null>(null)
   const [focusedCode, setFocusedCode] = useState<string | null>(null)
+  const [selectedCode, setSelectedCode] = useState<string | null>(null)
   const overviewQuery = useQuery({
     queryKey: ["public-network", "overview"],
     queryFn: ({ signal }) => getNetworkOverview(signal),
@@ -151,7 +152,7 @@ export function BhutanMap() {
     })
   }, [boundaries])
 
-  const activeCode = hoveredCode ?? focusedCode
+  const activeCode = hoveredCode ?? focusedCode ?? selectedCode
   const activeDistrict = map?.find((district) => district.code === activeCode)
   const activeSummary = overviewQuery.data?.dzongkhags.find(
     (district) =>
@@ -174,35 +175,35 @@ export function BhutanMap() {
       ref={sectionRef}
       id="dzongkhag-map"
       aria-labelledby="dzongkhag-map-title"
-      className="bg-[#fffcf8] px-4 py-12 text-[#29231d] sm:px-6 sm:py-16 lg:px-8 lg:py-20"
+      className="bg-[#fffdfa] px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto w-full max-w-7xl">
-        <div className="max-w-3xl">
-          <p className="mb-5 inline-flex rounded-full border border-[#eadbc9] bg-white px-3 py-1 text-xs font-medium">
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="mb-4 text-sm font-medium text-[#765331]">
             Across Bhutan
           </p>
           <h2
             id="dzongkhag-map-title"
-            className="text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
+            className="text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
           >
             Explore the network.
           </h2>
-          <p className="mt-5 text-sm leading-7 text-[#50473d] sm:text-base sm:leading-8">
-            Discover Y-VIA&apos;s volunteer community across Bhutan. Hover over
-            any Dzongkhag to see its current VMIS snapshot.
+          <p className="mx-auto mt-4 max-w-[65ch] text-sm leading-7 text-[#50473d] sm:text-base">
+            Discover Y-VIA&apos;s volunteer community across Bhutan. Select or
+            hover over a Dzongkhag to see its current VMIS snapshot.
           </p>
         </div>
 
-        <div className="mt-8 overflow-hidden rounded-3xl border border-[#eadbc9] bg-white lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(22rem,0.8fr)]">
+        <div className="mt-10 overflow-hidden rounded-3xl border border-[#eadbc9] bg-white lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(22rem,0.8fr)]">
           <div className="flex min-w-0 flex-col p-4 sm:p-6 lg:p-7">
             <div>
-              <p className="text-xs font-semibold tracking-[0.14em] text-primary-text uppercase">
+              <p className="text-sm font-semibold text-primary-text">
                 Bhutan map
               </p>
               <p className="mt-1 text-sm text-[#625950]">
                 {activeDistrict
                   ? `${activeDistrict.name} Dzongkhag`
-                  : "Hover over a Dzongkhag to explore its statistics"}
+                  : "Select or hover over a Dzongkhag to explore its statistics"}
               </p>
             </div>
 
@@ -253,6 +254,20 @@ export function BhutanMap() {
                           role="button"
                           tabIndex={0}
                           aria-label={`${district.name} Dzongkhag`}
+                          aria-pressed={selectedCode === district.code}
+                          onClick={() =>
+                            setSelectedCode((current) =>
+                              current === district.code ? null : district.code
+                            )
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault()
+                              setSelectedCode((current) =>
+                                current === district.code ? null : district.code
+                              )
+                            }
+                          }}
                           onPointerEnter={(event) => {
                             if (event.pointerType !== "touch")
                               setHoveredCode(district.code)
@@ -293,7 +308,7 @@ export function BhutanMap() {
           >
             <div className="flex items-start justify-between gap-4 border-b border-[#eadbc9] pb-5">
               <div>
-                <p className="text-xs font-semibold tracking-[0.14em] text-primary-text uppercase">
+                <p className="text-sm font-semibold text-primary-text">
                   Network overview
                 </p>
                 <h3 className="mt-1 text-2xl font-semibold tracking-tight">
@@ -323,7 +338,7 @@ export function BhutanMap() {
               <>
                 <dl className="grid grid-cols-2 divide-x divide-[#eadbc9] py-6">
                   <div className="min-w-0 pr-4">
-                    <dt className="flex items-center gap-2 text-xs font-medium tracking-wide text-[#625950] uppercase">
+                    <dt className="flex items-center gap-2 text-sm font-medium text-[#625950]">
                       <UsersRound
                         className="size-4 shrink-0 text-primary-text"
                         aria-hidden="true"
@@ -335,7 +350,7 @@ export function BhutanMap() {
                     </dd>
                   </div>
                   <div className="min-w-0 pl-4">
-                    <dt className="flex items-start gap-2 text-xs font-medium tracking-wide text-[#625950] uppercase">
+                    <dt className="flex items-start gap-2 text-sm font-medium text-[#625950]">
                       <Building2
                         className="size-4 shrink-0 text-primary-text"
                         aria-hidden="true"
@@ -351,7 +366,7 @@ export function BhutanMap() {
                 <div className="border-t border-[#eadbc9] pt-6">
                   <div className="flex items-end justify-between gap-4">
                     <div>
-                      <p className="text-xs font-semibold tracking-[0.14em] text-[#625950] uppercase">
+                      <p className="text-sm font-semibold text-[#625950]">
                         Gender composition
                       </p>
                       <p className="mt-1 text-xs leading-5 text-[#766b61]">

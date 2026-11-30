@@ -1,27 +1,41 @@
 import Image from "next/image"
 
-import groupImage from "@/assets/hero-banner/vmis-hero-4.webp"
-import { InnerPageHero } from "@/components/inner-page-hero"
+import groupImage from "@/assets/hero-banner/vmis-hero-1.webp"
 
 export function AboutHero() {
   return (
-    <InnerPageHero
-      id="about-page-title"
-      eyebrow="About Young Volunteers In Action"
-      title="Young people. A shared purpose."
-      accent="A contribution that matters."
-      description="Y-VIA is a youth network under the Bhutan Youth Development Fund, bringing young people together through volunteerism, leadership and civic engagement."
+    <section
+      aria-labelledby="about-page-title"
+      className="-mt-20 bg-[#fff7ec] px-4 pt-36 pb-16 text-[#29231d] sm:px-6 sm:pt-40 sm:pb-20 lg:px-8"
     >
-      <div className="relative mt-10 aspect-[4/3] w-full overflow-hidden rounded-2xl border border-white/70 shadow-xl shadow-[#8d5b37]/10 sm:aspect-[16/8] sm:rounded-3xl lg:aspect-[16/6]">
-        <Image
-          src={groupImage}
-          alt="Y-VIA volunteers gathered at the Bhutan Youth Development Fund"
-          fill
-          preload
-          sizes="(max-width: 640px) 100vw, 1280px"
-          className="object-cover object-center"
-        />
+      <div className="mx-auto w-full max-w-7xl">
+        <div className="mx-auto max-w-4xl text-center">
+          <p className="text-sm font-medium text-[#765331]">
+            About Young Volunteers In Action
+          </p>
+          <h1
+            id="about-page-title"
+            className="mt-4 text-4xl leading-tight font-semibold sm:text-5xl lg:text-[3.5rem]"
+          >
+            Young people. A shared purpose. A contribution that matters.
+          </h1>
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-[#50473d] sm:text-lg sm:leading-8">
+            Y-VIA is a youth network under the Bhutan Youth Development Fund,
+            bringing young people together through volunteerism, leadership and
+            civic engagement.
+          </p>
+        </div>
+        <div className="relative mt-8 aspect-[4/3] overflow-hidden rounded-lg sm:mt-10 sm:aspect-[16/9] lg:aspect-[2.2/1]">
+          <Image
+            src={groupImage}
+            alt="Y-VIA volunteers gathered outdoors in Bhutan"
+            fill
+            preload
+            sizes="(max-width: 640px) 100vw, 1280px"
+            className="object-cover object-center"
+          />
+        </div>
       </div>
-    </InnerPageHero>
+    </section>
   )
 }

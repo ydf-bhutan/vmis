@@ -19,6 +19,7 @@ import {
   formatEventDate,
 } from "@/features/events/lib/event-time"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { cn } from "@/lib/utils"
 
 const formatLabels = {
   IN_PERSON: "In person",
@@ -139,7 +140,11 @@ function UpcomingEventCard({
   )
 }
 
-export function UpcomingEventsSection() {
+export function UpcomingEventsSection({
+  directory = false,
+}: {
+  directory?: boolean
+}) {
   const currentUser = useCurrentUser()
   const signedIn = Boolean(currentUser.data?.id && !currentUser.isError)
   const events = useInfiniteQuery({
@@ -156,26 +161,36 @@ export function UpcomingEventsSection() {
         page.data.map((event) => [event.id, event] as const)
       )
     ).values(),
-  ]
-  const grid = "mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+  ].slice(0, directory ? undefined : 3)
+  const grid = "mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
 
   return (
     <section
       id="upcoming-events"
       aria-labelledby="upcoming-events-title"
-      className="scroll-mt-24 border-b border-border bg-[#fff7ec] px-4 py-14 text-foreground sm:px-6 sm:py-20 lg:px-8"
+      className={cn(
+        "scroll-mt-24 border-b border-border bg-[#fff7ec] px-4 py-16 text-foreground sm:px-6 sm:py-20 lg:px-8 lg:py-24",
+        directory && "bg-[#fffdfa]"
+      )}
     >
       <div className="mx-auto w-full max-w-7xl">
-        <h2
-          id="upcoming-events-title"
-          className="text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
+        <div
+          className={cn(
+            "mx-auto max-w-2xl text-center",
+            directory && "sr-only"
+          )}
         >
-          Upcoming volunteer events
-        </h2>
-        <p className="mt-3 max-w-2xl text-sm leading-7 text-muted-foreground sm:text-base">
-          Explore what’s coming up. Sign in to check your eligibility and
-          register.
-        </p>
+          <h2
+            id="upcoming-events-title"
+            className="text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+          >
+            Upcoming volunteer events
+          </h2>
+          <p className="mt-4 text-sm leading-7 text-muted-foreground sm:text-base">
+            Explore what’s coming up. Sign in to check your eligibility and
+            register.
+          </p>
+        </div>
         {events.isPending ? (
           <div role="status" className={grid}>
             <span className="sr-only">Loading upcoming events</span>
@@ -194,7 +209,7 @@ export function UpcomingEventsSection() {
                 />
               ))}
             </ul>
-            {events.hasNextPage && (
+            {directory && events.hasNextPage && (
               <div className="mt-7 flex flex-col items-center gap-2">
                 {events.isFetchNextPageError && (
                   <p role="alert" className="text-sm text-muted-foreground">
@@ -217,7 +232,7 @@ export function UpcomingEventsSection() {
           </>
         ) : (
           <EmptyState
-            className="mt-8"
+            className="mt-10"
             icon={CalendarDays}
             title={
               events.isError
@@ -241,6 +256,17 @@ export function UpcomingEventsSection() {
               )
             }
           />
+        )}
+        {!directory && (
+          <div className="mt-8 flex justify-center">
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/events" />}
+            >
+              View all events <ArrowUpRight aria-hidden="true" />
+            </Button>
+          </div>
         )}
       </div>
     </section>

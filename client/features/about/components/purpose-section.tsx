@@ -10,17 +10,21 @@ export function PurposeSection() {
       className="scroll-mt-28 bg-white px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto w-full max-w-7xl">
-        <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
-          Our purpose
-        </p>
-        <h2
-          id="our-purpose-title"
-          className="mt-4 max-w-4xl text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
-        >
-          Guided by Gross National Happiness.
-          <br />
-          Put into practice through service.
-        </h2>
+        <div className="mx-auto max-w-4xl text-center">
+          <p className="text-sm font-medium text-primary-text">Our purpose</p>
+          <h2
+            id="our-purpose-title"
+            className="mt-4 max-w-4xl text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+          >
+            Guided by Gross National Happiness.
+            <br />
+            Put into practice through service.
+          </h2>
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#625950] sm:text-base">
+            Our vision and mission guide the network’s work with young people
+            and communities.
+          </p>
+        </div>
 
         <div className="mt-10 grid gap-5 md:grid-cols-2">
           <Card className="rounded-2xl border border-[#eadbc9] bg-[#fffdfa] shadow-none ring-0">
@@ -29,7 +33,7 @@ export function PurposeSection() {
                 aria-hidden="true"
                 className="size-8 text-primary-text"
               />
-              <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-primary-text uppercase">
+              <p className="mt-6 text-sm font-medium text-primary-text">
                 Our vision
               </p>
               <h3 className="mt-3 text-2xl font-semibold">
@@ -48,7 +52,7 @@ export function PurposeSection() {
                 aria-hidden="true"
                 className="size-8 text-primary-text"
               />
-              <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-primary-text uppercase">
+              <p className="mt-6 text-sm font-medium text-primary-text">
                 Our mission
               </p>
               <h3 className="mt-3 text-2xl font-semibold">

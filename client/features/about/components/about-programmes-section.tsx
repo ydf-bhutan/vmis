@@ -3,8 +3,6 @@ import Image, { type StaticImageData } from "next/image"
 import nurtureImage from "@/assets/home-page/programme-nurture-a-tree.webp"
 import upshiftImage from "@/assets/home-page/programme-upshift.webp"
 import walkImage from "@/assets/home-page/programme-walk-the-talk.webp"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent } from "@/components/ui/card"
 
 const programmes: {
   title: string
@@ -46,28 +44,30 @@ export function AboutProgrammesSection() {
       className="bg-[#fff7ec] px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto w-full max-w-7xl">
-        <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
-          Programmes we take part in
-        </p>
-        <h2
-          id="about-programmes-title"
-          className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl"
-        >
-          Learn, lead and contribute.
-        </h2>
-        <p className="mt-4 max-w-3xl text-sm leading-7 text-[#625950] sm:text-base">
-          Through programmes supported by YDF and partner organisations, Y-VIA
-          members take part in climate action, health advocacy and skills
-          development.
-        </p>
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-sm font-medium text-primary-text">
+            Programmes we take part in
+          </p>
+          <h2
+            id="about-programmes-title"
+            className="mt-4 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+          >
+            Learn, lead and contribute.
+          </h2>
+          <p className="mx-auto mt-4 max-w-[65ch] text-sm leading-7 text-[#625950] sm:text-base">
+            Through programmes supported by YDF and partner organisations, Y-VIA
+            members take part in climate action, health advocacy and skills
+            development.
+          </p>
+        </div>
 
-        <div className="mt-10 grid gap-5 lg:grid-cols-3">
+        <div className="mt-10 grid gap-10 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
           {programmes.map((programme) => (
-            <Card
+            <article
               key={programme.title}
-              className="gap-0 overflow-hidden rounded-2xl border border-[#eadbc9] bg-white py-0 shadow-none ring-0"
+              className="min-w-0 sm:last:col-span-2 sm:last:mx-auto sm:last:w-[calc(50%-0.75rem)] lg:last:col-span-1 lg:last:w-auto"
             >
-              <div className="relative aspect-[16/9]">
+              <div className="relative aspect-[1.75] overflow-hidden rounded-lg">
                 <Image
                   src={programme.image}
                   alt={programme.alt}
@@ -76,18 +76,16 @@ export function AboutProgrammesSection() {
                   className="object-cover"
                 />
               </div>
-              <CardContent className="p-6">
-                <Badge variant="outline" className="h-auto whitespace-normal">
-                  {programme.category}
-                </Badge>
-                <h3 className="mt-4 text-xl font-semibold">
-                  {programme.title}
-                </h3>
-                <p className="mt-3 text-sm leading-7 text-[#625950]">
-                  {programme.description}
-                </p>
-              </CardContent>
-            </Card>
+              <p className="mt-5 text-sm font-medium text-primary-text">
+                {programme.category}
+              </p>
+              <h3 className="mt-2 text-2xl font-semibold tracking-tight">
+                {programme.title}
+              </h3>
+              <p className="mt-3 text-sm leading-7 text-[#625950]">
+                {programme.description}
+              </p>
+            </article>
           ))}
         </div>
         <div className="mt-8 rounded-2xl border border-[#eadbc9] bg-white p-6 sm:p-8">

@@ -15,12 +15,10 @@ export function StorySection() {
       <div className="mx-auto w-full max-w-7xl">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-20">
           <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
-              Our story
-            </p>
+            <p className="text-sm font-medium text-primary-text">Our story</p>
             <h2
               id="our-story-title"
-              className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
+              className="mt-4 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
             >
               From 30 members to a network across Bhutan.
             </h2>

@@ -16,7 +16,7 @@ type Turnstile = {
     options: {
       sitekey: string
       action: TurnstileAction
-      appearance: "interaction-only"
+      appearance: "always"
       size: "compact" | "flexible"
       theme: "light"
       "response-field": false
@@ -26,8 +26,6 @@ type Turnstile = {
       "expired-callback": () => void
       "timeout-callback": () => void
       "unsupported-callback": () => void
-      "before-interactive-callback": () => void
-      "after-interactive-callback": () => void
     }
   ) => string
   remove: (id: string) => void
@@ -52,17 +50,18 @@ export function useTurnstile(backgroundAction: TurnstileAction | null) {
   const api = useRef<Turnstile | undefined>(undefined)
   const check = useRef<Check | null>(null)
   const activeCancel = useRef<(() => void) | null>(null)
+  const widgetId = useRef<string | null>(null)
   const consuming = useRef(false)
   const [ready, setReady] = useState(!siteKey)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [interactive, setInteractive] = useState(false)
 
   const startCheck = useCallback((action: TurnstileAction): Check => {
     const widget = api.current
     const key = siteKey
     if (!widget || !container.current || !key) throw new Error(unavailable)
     const target = container.current
-    let id: string | undefined
+    if (widgetId.current) widget.remove(widgetId.current)
+    widgetId.current = null
     let timer: ReturnType<typeof setTimeout> | undefined
     let cancel = () => {}
     const started = Date.now()
@@ -75,10 +74,10 @@ export function useTurnstile(backgroundAction: TurnstileAction | null) {
             reject(new Error("Complete the security check and try again."))
           cancel = fail
           timer = setTimeout(fail, 120_000)
-          id = widget.render(target, {
+          widgetId.current = widget.render(target, {
             sitekey: key,
             action,
-            appearance: "interaction-only",
+            appearance: "always",
             size:
               (target.parentElement?.clientWidth ?? target.clientWidth) >= 300
                 ? "flexible"
@@ -91,23 +90,26 @@ export function useTurnstile(backgroundAction: TurnstileAction | null) {
             "expired-callback": fail,
             "timeout-callback": fail,
             "unsupported-callback": fail,
-            "before-interactive-callback": () => setInteractive(true),
-            "after-interactive-callback": () => setInteractive(false),
           })
         })
       } finally {
         clearTimeout(timer)
-        if (id) widget.remove(id)
         if (activeCancel.current === stop) {
           activeCancel.current = null
-          setInteractive(false)
         }
       }
     })()
     return { action, started, promise, cancel: stop }
   }, [])
 
-  useEffect(() => () => activeCancel.current?.(), [])
+  useEffect(
+    () => () => {
+      activeCancel.current?.()
+      if (widgetId.current) api.current?.remove(widgetId.current)
+      widgetId.current = null
+    },
+    []
+  )
 
   useEffect(() => {
     if (!siteKey || !ready || !backgroundAction || !container.current) return
@@ -163,10 +165,7 @@ export function useTurnstile(backgroundAction: TurnstileAction | null) {
         }}
         onError={() => setLoadFailed(true)}
       />
-      <div
-        ref={container}
-        className={interactive ? "w-full min-w-0" : "hidden"}
-      />
+      <div ref={container} className="w-full min-w-0" />
       {loadFailed && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{unavailable}</AlertDescription>

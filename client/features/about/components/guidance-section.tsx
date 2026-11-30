@@ -32,12 +32,15 @@ export function GuidanceSection() {
     <section className="relative overflow-hidden bg-[#fff7ec] px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24">
       <div className="mx-auto w-full max-w-7xl">
         <div className="text-center">
-          <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
+          <p className="text-sm font-medium text-primary-text">
             Royal guidance
           </p>
-          <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h2 className="mt-4 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]">
             Words that guide us
           </h2>
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#625950] sm:text-base">
+            Reflections on young people and their role in Bhutan’s future.
+          </p>
         </div>
 
         <div className="mt-10 grid gap-5 md:grid-cols-3">

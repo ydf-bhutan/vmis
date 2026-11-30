@@ -32,17 +32,17 @@ export function YdfSection() {
         </figure>
 
         <div className="max-w-xl">
-          <p className="mb-5 inline-flex rounded-full border border-[#eadbc9] bg-white px-3 py-1 text-xs font-medium">
+          <p className="mb-4 text-sm font-medium text-[#765331]">
             The organisation behind Y-VIA
           </p>
           <h2
             id="about-ydf-title"
-            className="text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
+            className="text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
           >
             Supporting Bhutan&apos;s
             <br /> young people.
           </h2>
-          <div className="mt-5 space-y-4 text-sm leading-7 text-[#50473d] sm:mt-6 sm:space-y-5 sm:text-base sm:leading-8">
+          <div className="mt-4 space-y-4 text-sm leading-7 text-[#50473d] sm:text-base">
             <p>
               The Bhutan Youth Development Fund supports young people through
               education, skills development, leadership and community

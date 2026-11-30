@@ -89,7 +89,13 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
     />
   )
   return (
-    <div className="w-full space-y-5">
+    <div
+      className={
+        session.account
+          ? "w-full space-y-5"
+          : "mx-auto w-full max-w-sm space-y-5"
+      }
+    >
       {session.account ? (
         <EmailVerification
           email={session.account.email}
