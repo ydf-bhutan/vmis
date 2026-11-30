@@ -11,7 +11,7 @@ export function AboutClosingCta() {
     >
       <div className="mx-auto max-w-3xl">
         <p className="text-xs font-semibold tracking-[0.2em] text-white/75 uppercase">
-          Young Volunteers In Action
+          Young Volunteer In Action
         </p>
         <h2
           id="about-cta-title"

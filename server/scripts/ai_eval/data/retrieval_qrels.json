@@ -1,0 +1,282 @@
+[
+  {
+    "scenario_id": "retrieval-001",
+    "query": "I forgot the steps for updating my login secret.",
+    "relevant_guide_ids": [
+      "account.change_password"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-002",
+    "query": "Where can I choose a different account handle?",
+    "relevant_guide_ids": [
+      "account.change_username"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-003",
+    "query": "My login email needs updating; what is the process?",
+    "relevant_guide_ids": [
+      "account.change_email"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-004",
+    "query": "Where is the page that shows all of my member information?",
+    "relevant_guide_ids": [
+      "profile.overview"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-005",
+    "query": "My displayed name is wrong. Where can I fix it?",
+    "relevant_guide_ids": [
+      "profile.edit_name"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-006",
+    "query": "I want to replace the picture shown on my account.",
+    "relevant_guide_ids": [
+      "profile.edit_photo"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-007",
+    "query": "Where can I correct my phone number and home address?",
+    "relevant_guide_ids": [
+      "profile.edit_personal"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-008",
+    "query": "How can I rewrite the short introduction on my profile?",
+    "relevant_guide_ids": [
+      "profile.edit_bio"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-009",
+    "query": "Where do I update my schooling and work background?",
+    "relevant_guide_ids": [
+      "profile.edit_experience"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-010",
+    "query": "What can I do from the main screen after signing in?",
+    "relevant_guide_ids": [
+      "dashboard.overview"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-011",
+    "query": "I cannot get into my account and may need email verification.",
+    "relevant_guide_ids": [
+      "account.sign_in"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-012",
+    "query": "How does a new person join Y-VIA or request a coordinator role?",
+    "relevant_guide_ids": [
+      "onboarding.register"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-013",
+    "query": "What remains before a young volunteer can participate, including parent approval?",
+    "relevant_guide_ids": [
+      "onboarding.participation"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-014",
+    "query": "How do I connect my profile to a school or another institution?",
+    "relevant_guide_ids": [
+      "profile.affiliations"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-015",
+    "query": "Where can I see the skills and achievements kept private on my account?",
+    "relevant_guide_ids": [
+      "profile.portfolio"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-016",
+    "query": "How do I send evidence for a new skill and revise it later?",
+    "relevant_guide_ids": [
+      "portfolio.submit"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-017",
+    "query": "Where do staff approve or return submitted achievement evidence?",
+    "relevant_guide_ids": [
+      "portfolio.review"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-018",
+    "query": "How can an administrator change the evidence review requirements?",
+    "relevant_guide_ids": [
+      "portfolio.policy"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-019",
+    "query": "Where can volunteers look for opportunities and bookmark them?",
+    "relevant_guide_ids": [
+      "participation.discover"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-020",
+    "query": "How do I join an activity, and can I pull out afterward?",
+    "relevant_guide_ids": [
+      "participation.register"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-021",
+    "query": "How is my presence recorded when I scan at an activity?",
+    "relevant_guide_ids": [
+      "participation.attendance"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-022",
+    "query": "Where can I leave comments after taking part in an activity?",
+    "relevant_guide_ids": [
+      "participation.feedback"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-023",
+    "query": "Where do I see credited hours and whether I earned a badge?",
+    "relevant_guide_ids": [
+      "participation.credit"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-024",
+    "query": "How can I get proof of participation or check whether it is genuine?",
+    "relevant_guide_ids": [
+      "participation.certificate"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-025",
+    "query": "Where can staff find existing activities and their schedule?",
+    "relevant_guide_ids": [
+      "events.browse"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-026",
+    "query": "Is there a calendar view of upcoming activities?",
+    "relevant_guide_ids": [
+      "events.calendar"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-027",
+    "query": "How do staff publish a new online or face-to-face activity?",
+    "relevant_guide_ids": [
+      "events.create"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-028",
+    "query": "Can I change an activity that has not happened yet or was sent back?",
+    "relevant_guide_ids": [
+      "events.edit"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-029",
+    "query": "Where does an approver accept a publication request or requested changes?",
+    "relevant_guide_ids": [
+      "events.review"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-030",
+    "query": "What do draft, completed and archived mean for an activity?",
+    "relevant_guide_ids": [
+      "events.lifecycle"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-031",
+    "query": "How do I stop a planned activity or move an old one out of active use?",
+    "relevant_guide_ids": [
+      "events.archive"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-032",
+    "query": "Where can I download the list of people enrolled in an activity?",
+    "relevant_guide_ids": [
+      "events.roster"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-033",
+    "query": "How can staff fix check-in records or upload them in bulk?",
+    "relevant_guide_ids": [
+      "events.attendance"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-034",
+    "query": "Where do I display the arrival and departure codes and add supporting proof?",
+    "relevant_guide_ids": [
+      "events.qr"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-035",
+    "query": "How can an organizer create questions and inspect participant responses?",
+    "relevant_guide_ids": [
+      "events.feedback"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-036",
+    "query": "Where is the activity completion report, and can it be downloaded as a document?",
+    "relevant_guide_ids": [
+      "events.report"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-037",
+    "query": "How do I add another manager or record a coordinator's time for an activity?",
+    "relevant_guide_ids": [
+      "events.contributions"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-038",
+    "query": "What is the process to create or withdraw participation certificates?",
+    "relevant_guide_ids": [
+      "events.certificates"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-039",
+    "query": "Where can I edit the layout used for participation certificates?",
+    "relevant_guide_ids": [
+      "recognition.templates"
+    ]
+  },
+  {
+    "scenario_id": "retrieval-040",
+    "query": "How are hour milestones and automatic recognition configured?",
+    "relevant_guide_ids": [
+      "recognition.rules"
+    ]
+  }
+]

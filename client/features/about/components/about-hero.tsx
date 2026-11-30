@@ -11,7 +11,7 @@ export function AboutHero() {
       <div className="mx-auto w-full max-w-7xl">
         <div className="mx-auto max-w-4xl text-center">
           <p className="text-sm font-medium text-[#765331]">
-            About Young Volunteers In Action
+            About Young Volunteer In Action
           </p>
           <h1
             id="about-page-title"

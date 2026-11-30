@@ -58,6 +58,7 @@ export type NavigationGroup = {
   label: string
   icon: LucideIcon
   items: NavigationItem[]
+  hideFromCoordinatorRoles?: boolean
 }
 
 export const catalogGroups: NavigationGroup[] = [
@@ -458,37 +459,9 @@ export const navigationGroups: NavigationGroup[] = [
         reportRole: "ADMIN",
       },
       {
-        label: "Reports Overview",
+        label: "Report Overview",
         href: "/dashboard/reports",
         icon: FileText,
-        permissions: ["reports.read"],
-        reportRole: "DZONGKHAG_COORDINATOR",
-      },
-      {
-        label: "Volunteer Reports",
-        href: "/dashboard/reports/volunteers",
-        icon: UserRound,
-        permissions: ["reports.read"],
-        reportRole: "DZONGKHAG_COORDINATOR",
-      },
-      {
-        label: "Event & Activity Reports",
-        href: "/dashboard/reports/events",
-        icon: CalendarDays,
-        permissions: ["reports.read"],
-        reportRole: "DZONGKHAG_COORDINATOR",
-      },
-      {
-        label: "School Reports",
-        href: "/dashboard/reports/schools",
-        icon: GraduationCap,
-        permissions: ["reports.read"],
-        reportRole: "DZONGKHAG_COORDINATOR",
-      },
-      {
-        label: "Skills & Achievements",
-        href: "/dashboard/reports/skills",
-        icon: BadgeCheck,
         permissions: ["reports.read"],
         reportRole: "DZONGKHAG_COORDINATOR",
       },
@@ -507,37 +480,9 @@ export const navigationGroups: NavigationGroup[] = [
         reportRole: "DZONGKHAG_COORDINATOR",
       },
       {
-        label: "Reports Overview",
+        label: "Report Overview",
         href: "/dashboard/reports",
         icon: FileText,
-        permissions: ["reports.read"],
-        reportRole: "CLUSTER_COORDINATOR",
-      },
-      {
-        label: "Volunteer Reports",
-        href: "/dashboard/reports/volunteers",
-        icon: UserRound,
-        permissions: ["reports.read"],
-        reportRole: "CLUSTER_COORDINATOR",
-      },
-      {
-        label: "Event & Activity Reports",
-        href: "/dashboard/reports/events",
-        icon: CalendarDays,
-        permissions: ["reports.read"],
-        reportRole: "CLUSTER_COORDINATOR",
-      },
-      {
-        label: "School Reports",
-        href: "/dashboard/reports/schools",
-        icon: GraduationCap,
-        permissions: ["reports.read"],
-        reportRole: "CLUSTER_COORDINATOR",
-      },
-      {
-        label: "Skills & Achievements",
-        href: "/dashboard/reports/skills",
-        icon: BadgeCheck,
         permissions: ["reports.read"],
         reportRole: "CLUSTER_COORDINATOR",
       },
@@ -554,6 +499,7 @@ export const navigationGroups: NavigationGroup[] = [
     id: "administration",
     label: "Administration",
     icon: ShieldCheck,
+    hideFromCoordinatorRoles: true,
     items: [
       {
         label: "User Accounts",
@@ -678,6 +624,18 @@ export function navigationItemVisible(
       item.permissions.some((code) => permissions.has(code))) &&
     (!item.membershipReview || membershipReview) &&
     (!item.reportRole || item.reportRole === reportingRole(roleCodes))
+  )
+}
+
+export function navigationGroupVisible(
+  group: NavigationGroup,
+  roleCodes: ReadonlySet<string>
+) {
+  const isCoordinator =
+    roleCodes.has("CLUSTER_COORDINATOR") ||
+    roleCodes.has("DZONGKHAG_COORDINATOR")
+  return (
+    !group.hideFromCoordinatorRoles || !isCoordinator || roleCodes.has("ADMIN")
   )
 }
 

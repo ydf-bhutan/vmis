@@ -4,6 +4,7 @@ import {
   catalogItems,
   catalogPermissions,
   navigationGroups,
+  navigationGroupVisible,
   navigationItemActive,
   navigationItemVisible,
   personalizeItem,
@@ -256,23 +257,30 @@ describe("workspace navigation", () => {
       "System Reports",
     ])
     expect(itemsFor("DZONGKHAG_COORDINATOR")).toEqual([
-      "Reports Overview",
-      "Volunteer Reports",
-      "Event & Activity Reports",
-      "School Reports",
-      "Skills & Achievements",
+      "Report Overview",
       "Cluster Reports",
       "My Reports",
     ])
     expect(itemsFor("CLUSTER_COORDINATOR")).toEqual([
-      "Reports Overview",
-      "Volunteer Reports",
-      "Event & Activity Reports",
-      "School Reports",
-      "Skills & Achievements",
+      "Report Overview",
       "My Reports",
     ])
     expect(itemsFor("VOLUNTEER")).toEqual([])
+  })
+
+  it("keeps Administration out of coordinator sidebars", () => {
+    const administration = navigationGroups.find(
+      (group) => group.id === "administration"
+    )!
+    expect(
+      navigationGroupVisible(administration, new Set(["CLUSTER_COORDINATOR"]))
+    ).toBe(false)
+    expect(
+      navigationGroupVisible(administration, new Set(["DZONGKHAG_COORDINATOR"]))
+    ).toBe(false)
+    expect(navigationGroupVisible(administration, new Set(["ADMIN"]))).toBe(
+      true
+    )
   })
 
   it("uses the most privileged reports menu for multi-role accounts", () => {

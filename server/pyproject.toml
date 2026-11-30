@@ -54,6 +54,9 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.16.8",
 ]
+eval = [
+    "deepeval==4.3.6",
+]
 [tool.ruff.lint]
 ignore = ["B008"] # FastAPI uses Depends(...) in route defaults.
 

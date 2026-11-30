@@ -44,9 +44,19 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
         AssistantConversationTurn,
     )
     from app.modules.auth.services.security import hash_password
+    from app.modules.coordinators.models import (
+        AdministrativeAreaCoordinatorAssignment,
+        OrganizationCoordinatorAssignment,
+    )
     from app.modules.event_types.models import EventType
-    from app.modules.events.models import Event, EventRegistration, EventSession
-    from app.modules.locations.models import Country
+    from app.modules.events.models import (
+        Event,
+        EventDzongkhag,
+        EventOrganization,
+        EventRegistration,
+        EventSession,
+    )
+    from app.modules.locations.models import Country, Location, LocationType
     from app.modules.notifications.models import (
         NotificationMessage,
         NotificationReceipt,
@@ -83,6 +93,18 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                     select(OrganizationType).where(OrganizationType.code == "SCHOOL")
                 )
             ).one()
+            dzongkhags = list(
+                await db.scalars(
+                    select(Location)
+                    .join(LocationType, LocationType.id == Location.location_type_id)
+                    .where(
+                        LocationType.code == "DZONGKHAG", Location.is_active.is_(True)
+                    )
+                    .order_by(Location.sort_order, Location.name)
+                )
+            )
+            if len(dzongkhags) < len(projects):
+                raise RuntimeError("E2E geography has too few active Dzongkhags")
             org = Organization(
                 name=f"E2E Community School {run_id}",
                 organization_type_id=school.id,
@@ -101,7 +123,8 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
             )
             await db.flush()
 
-            for project in projects:
+            for project_index, project in enumerate(projects):
+                dzongkhag = dzongkhags[project_index]
                 actors = {}
                 for name in (
                     "profile",
@@ -113,6 +136,8 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                     "applicant",
                     "candidate",
                     "minor",
+                    "cluster",
+                    "dzongkhag",
                 ):
                     username = f"e2e-{run_id}-{project}-{name}"
                     actor = make_user(
@@ -120,7 +145,8 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                         username=username,
                         password_hash=password_hash,
                         volunteer_enrolled_at=now
-                        if name in {"profile", "volunteer", "minor"}
+                        if name
+                        in {"profile", "volunteer", "minor", "cluster", "dzongkhag"}
                         else None,
                     )
                     db.add(actor)
@@ -131,7 +157,16 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                         [
                             UserRole(
                                 user_id=user_id,
-                                role_id=roles["ADMIN" if name == "staff" else "USER"],
+                                role_id=roles[
+                                    "ADMIN"
+                                    if name == "staff"
+                                    else "CLUSTER_COORDINATOR"
+                                    if name == "cluster"
+                                    else "DZONGKHAG_COORDINATOR"
+                                    if name == "dzongkhag"
+                                    else "USER"
+                                ],
+                                granted_by_assignment=name in {"cluster", "dzongkhag"},
                             ),
                             UserProfile(
                                 user_id=user_id,
@@ -144,7 +179,13 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                                 date_of_birth=date(
                                     now.year - 14 if name == "minor" else 1995, 1, 1
                                 ),
-                                gender="OTHER",
+                                gender=(
+                                    "MALE"
+                                    if name in {"profile", "cluster"}
+                                    else "FEMALE"
+                                    if name in {"volunteer", "dzongkhag"}
+                                    else "OTHER"
+                                ),
                                 phone="+97517123456",
                                 country_id=country.id if name == "volunteer" else None,
                                 nationality_country_id=country.id,
@@ -160,6 +201,7 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                         name=f"E2E Appointment School {project} {run_id}",
                         organization_type_id=school.id,
                         country_id=country.id,
+                        location_id=dzongkhag.id,
                         status="ACTIVE",
                     )
                 )
@@ -191,6 +233,32 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                     )
                 )
                 await db.flush()
+                db.add_all(
+                    [
+                        OrganizationCoordinatorAssignment(
+                            user_id=actors["cluster"],
+                            organization_id=appointment_org_id,
+                            started_at=now,
+                            assigned_by_user_id=actors["staff"],
+                            source="ADMIN_MANUAL",
+                        ),
+                        AdministrativeAreaCoordinatorAssignment(
+                            user_id=actors["dzongkhag"],
+                            administrative_area_id=dzongkhag.id,
+                            started_at=now,
+                            assigned_by_user_id=actors["staff"],
+                            source="ADMIN_MANUAL",
+                        ),
+                        EventOrganization(
+                            event_id=completed_event_id,
+                            organization_id=appointment_org_id,
+                        ),
+                        EventDzongkhag(
+                            event_id=completed_event_id,
+                            dzongkhag_id=dzongkhag.id,
+                        ),
+                    ]
+                )
                 await seed_reviews(db, actors, appointment_org_id, skill.id, now)
                 db.add_all(
                     [
@@ -206,6 +274,15 @@ async def seed_scenarios(run_id: str, password: str, projects: list[str]) -> Non
                             event_id=completed_event_id,
                             volunteer_user_id=actors["profile"],
                             registered_at=session_start - timedelta(hours=2),
+                            attendance_status="PRESENT",
+                            attendance_review_resolved=True,
+                        ),
+                        EventRegistration(
+                            event_id=completed_event_id,
+                            volunteer_user_id=actors["volunteer"],
+                            registered_at=session_start - timedelta(hours=2),
+                            attendance_status="PRESENT",
+                            attendance_review_resolved=True,
                         ),
                         AssistantConversationTurn(
                             conversation_id=conversation_id,

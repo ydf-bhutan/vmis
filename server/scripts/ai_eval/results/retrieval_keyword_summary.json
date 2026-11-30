@@ -1,0 +1,10 @@
+{
+  "latency_ms_mean": 0.10037639171211292,
+  "latency_ms_p95": 0.12395800058584427,
+  "mode": "keyword",
+  "ndcg_at_3_mean": 0.6642789260714372,
+  "recall_at_3_mean": 0.775,
+  "repeats": 3,
+  "runs": 120,
+  "scenarios": 40
+}

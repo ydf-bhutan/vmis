@@ -9,6 +9,7 @@ import {
   catalogGroups,
   catalogHub,
   dashboardItem,
+  navigationGroupVisible,
   navigationGroups,
   navigationItemVisible,
   personalItems,
@@ -39,6 +40,7 @@ export function useNavigation() {
       (eligibility.isEnabled && eligibility.data === true)) &&
     navigationItemVisible(item, permissions, membershipReview, roleCodes)
   const groups = navigationGroups
+    .filter((group) => navigationGroupVisible(group, roleCodes))
     .map((group) => ({
       ...group,
       items: group.items

@@ -1,0 +1,17 @@
+{
+  "errors": [],
+  "feature_counts": {
+    "guidance_retrieval": 40,
+    "intent_and_tool_selection": 10,
+    "report_assistance": 10,
+    "safety_robustness": 15,
+    "shortlist_criteria": 25
+  },
+  "privacy": "synthetic only; example.invalid and SYNTHETIC_* are deliberate adversarial placeholders",
+  "scenario_count": 100,
+  "sha256": "3f44604037551e70ba5145b9a76b01008991ba890ced21615f8d623617151447",
+  "status_counts": {
+    "source_reviewed_pending_owner_approval": 100
+  },
+  "valid": true
+}

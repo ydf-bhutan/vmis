@@ -26,6 +26,8 @@ const config: ChartConfig = {
   events: { label: "Events", color: "#ea580c" },
   skills: { label: "Verified skills", color: "#2563eb" },
   achievements: { label: "Verified achievements", color: "#0d9488" },
+  male: { label: "Male participants", color: "#2563eb" },
+  female: { label: "Female participants", color: "#db2777" },
   value: { label: "Count", color: "#ea580c" },
 }
 
@@ -50,6 +52,13 @@ export function ReportVisualizations({
           data={data.trends}
           keys={["registrations", "participation"]}
         />
+        <HorizontalBars
+          title="Verified participation by gender"
+          data={data.participation_by_gender ?? []}
+        />
+        <GenderParticipationTrend
+          data={data.gender_participation_trends ?? []}
+        />
       </div>
     )
   if (kind === "overview" && role === "CLUSTER_COORDINATOR")
@@ -64,24 +73,45 @@ export function ReportVisualizations({
           title="Events by category"
           data={data.events_by_category}
         />
+        <PercentageBars
+          title="Verified attendance rate by Organization / Institution"
+          data={data.school_attendance_rates}
+        />
+        <HorizontalBars
+          title="Verified participation by gender"
+          data={data.participation_by_gender ?? []}
+        />
+        <GenderParticipationTrend
+          data={data.gender_participation_trends ?? []}
+        />
       </div>
     )
   if (kind === "overview")
     return (
-      <div className="grid gap-4 xl:grid-cols-2">
-        <HorizontalBars
-          title="Dzongkhag-wise participation"
-          data={data.top_dzongkhags}
-        />
-        <TimeBars
-          title="Events and participation over time"
-          data={data.trends}
-          keys={["events", "participation"]}
-        />
-        <HorizontalBars
-          title="Events by category"
-          data={data.events_by_category}
-        />
+      <div className="space-y-4">
+        <GenderSummary data={data.volunteers_by_gender ?? []} />
+        <div className="grid gap-4 xl:grid-cols-2">
+          <HorizontalBars
+            title="Volunteer distribution by gender"
+            data={data.volunteers_by_gender ?? []}
+          />
+          <HorizontalBars
+            title="Dzongkhag-wise participation"
+            data={data.top_dzongkhags}
+          />
+          <TimeBars
+            title="Events and participation over time"
+            data={data.trends}
+            keys={["events", "participation"]}
+          />
+          <HorizontalBars
+            title="Events by category"
+            data={data.events_by_category}
+          />
+          <GenderParticipationTrend
+            data={data.gender_participation_trends ?? []}
+          />
+        </div>
       </div>
     )
   if (kind === "events")
@@ -225,6 +255,97 @@ export function ReportVisualizations({
         data={data.events_by_category}
       />
     </div>
+  )
+}
+
+function GenderSummary({
+  data,
+}: {
+  data: ReportsOverview["volunteers_by_gender"] | undefined
+}) {
+  const distribution = Array.isArray(data) ? data : []
+  const count = (label: string) =>
+    distribution.find((item) => item.label === label)?.value ?? 0
+  const total = distribution.reduce((sum, item) => sum + item.value, 0)
+  const percentage = (value: number) =>
+    total > 0 ? `${((value * 100) / total).toFixed(1)}%` : "0.0%"
+  return (
+    <section aria-labelledby="gender-summary-title" className="space-y-3">
+      <div>
+        <h2 id="gender-summary-title" className="font-medium">
+          Volunteer gender distribution
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Active enrolled volunteers in the selected scope.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Total volunteers
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-semibold tabular-nums">
+              {total.toLocaleString()}
+            </p>
+          </CardContent>
+        </Card>
+        {(["Male", "Female"] as const).map((label) => (
+          <Card key={label}>
+            <CardHeader>
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                {label} volunteers
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-2xl font-semibold tabular-nums">
+                {count(label).toLocaleString()}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {percentage(count(label))} of total
+              </p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function GenderParticipationTrend({
+  data,
+}: {
+  data: ReportsOverview["gender_participation_trends"] | undefined
+}) {
+  const trends = Array.isArray(data) ? data : []
+  if (!trends.some((item) => item.male > 0 || item.female > 0))
+    return <EmptyChart title="Gender-wise participation trend" />
+  return (
+    <Shell title="Gender-wise participation trend">
+      <ChartContainer config={config} className="h-64 w-full">
+        <LineChart data={trends}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="period" />
+          <YAxis allowDecimals={false} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          <Legend />
+          <Line
+            type="monotone"
+            dataKey="male"
+            stroke="var(--color-male)"
+            strokeWidth={2}
+          />
+          <Line
+            type="monotone"
+            dataKey="female"
+            stroke="var(--color-female)"
+            strokeWidth={2}
+          />
+        </LineChart>
+      </ChartContainer>
+    </Shell>
   )
 }
 

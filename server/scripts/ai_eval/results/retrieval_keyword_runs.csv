@@ -1,0 +1,121 @@
+scenario_id,repeat,mode,retrieved_guides,latency_ms,recall_at_3,ndcg_at_3
+retrieval-001,1,keyword,"[""people.applicant"", ""assistant.chat"", ""dashboard.overview""]",0.14666599963675253,0.0,0.0
+retrieval-002,1,keyword,"[""account.change_password"", ""account.change_username"", ""communication.announcements""]",0.14333299986901693,1.0,0.6309297535714575
+retrieval-003,1,keyword,"[""account.change_email"", ""account.sign_in""]",0.07295799969142536,1.0,1.0
+retrieval-004,1,keyword,"[""resources.browse"", ""account.change_password"", ""onboarding.register""]",0.10262499927193858,0.0,0.0
+retrieval-005,1,keyword,"[""profile.edit_name"", ""portfolio.submit"", ""profile.affiliations""]",0.11704099961207248,1.0,1.0
+retrieval-006,1,keyword,"[""account.change_email"", ""account.sign_in"", ""account.change_password""]",0.1238329996340326,0.0,0.0
+retrieval-007,1,keyword,"[""profile.edit_personal"", ""account.change_email"", ""account.sign_in""]",0.11416699999244884,1.0,1.0
+retrieval-008,1,keyword,"[""profile.edit_bio"", ""profile.edit_name"", ""profile.overview""]",0.11566699959075777,1.0,1.0
+retrieval-009,1,keyword,"[""profile.portfolio"", ""communication.announcements"", ""dashboard.overview""]",0.11450000056356657,0.0,0.0
+retrieval-010,1,keyword,"[""account.change_password"", ""account.sign_in""]",0.06704200040985597,0.0,0.0
+retrieval-011,1,keyword,"[""account.change_email"", ""account.sign_in"", ""assistant.chat""]",0.06783299977541901,1.0,0.6309297535714575
+retrieval-012,1,keyword,"[""people.applicant"", ""onboarding.register"", ""people.public_directory""]",0.0682500003676978,1.0,0.6309297535714575
+retrieval-013,1,keyword,"[""onboarding.participation"", ""onboarding.register""]",0.09370799944008468,1.0,1.0
+retrieval-014,1,keyword,"[""profile.overview"", ""profile.affiliations"", ""dashboard.overview""]",0.09470800068811513,1.0,0.6309297535714575
+retrieval-015,1,keyword,"[""portfolio.submit"", ""profile.portfolio"", ""profile.overview""]",0.09524999950372148,1.0,0.6309297535714575
+retrieval-016,1,keyword,"[""portfolio.submit"", ""assistant.chat"", ""people.applicant""]",0.09508299990557134,1.0,1.0
+retrieval-017,1,keyword,"[""assistant.chat"", ""portfolio.review"", ""dashboard.overview""]",0.07258300047396915,1.0,0.6309297535714575
+retrieval-018,1,keyword,"[""portfolio.policy"", ""account.change_email"", ""account.change_password""]",0.07341699983953731,1.0,1.0
+retrieval-019,1,keyword,"[""participation.discover"", ""dashboard.overview"", ""assistant.chat""]",0.08991700087790377,1.0,1.0
+retrieval-020,1,keyword,"[""account.change_password"", ""assistant.chat"", ""participation.attendance""]",0.09891599984257482,0.0,0.0
+retrieval-021,1,keyword,"[""participation.attendance"", ""account.sign_in"", ""assistant.chat""]",0.08470800003124168,1.0,1.0
+retrieval-022,1,keyword,"[""participation.feedback""]",0.09504100034973817,1.0,1.0
+retrieval-023,1,keyword,"[""participation.credit"", ""dashboard.overview""]",0.0726670004951302,1.0,1.0
+retrieval-024,1,keyword,"[""participation.attendance"", ""participation.certificate"", ""account.sign_in""]",0.08466700001008576,1.0,0.6309297535714575
+retrieval-025,1,keyword,"[""dashboard.overview"", ""people.public_directory"", ""account.change_password""]",0.11729200014087837,0.0,0.0
+retrieval-026,1,keyword,"[""events.browse"", ""events.calendar"", ""dashboard.overview""]",0.1111250003305031,1.0,0.6309297535714575
+retrieval-027,1,keyword,"[""communication.announcements"", ""events.create"", ""account.change_password""]",0.1187919997391873,1.0,0.6309297535714575
+retrieval-028,1,keyword,"[""account.change_email"", ""account.change_password"", ""communication.announcements""]",0.12375000005704351,0.0,0.0
+retrieval-029,1,keyword,"[""events.review"", ""events.feedback"", ""people.applicant""]",0.11341700064804172,1.0,1.0
+retrieval-030,1,keyword,"[""events.lifecycle"", ""events.report"", ""people.applicant""]",0.10770800054160645,1.0,1.0
+retrieval-031,1,keyword,"[""assistant.chat"", ""account.change_password"", ""events.qr""]",0.11858400011988124,0.0,0.0
+retrieval-032,1,keyword,"[""resources.browse"", ""events.roster""]",0.11454200011939975,1.0,0.6309297535714575
+retrieval-033,1,keyword,"[""events.attendance"", ""events.qr"", ""account.sign_in""]",0.12179199984529987,1.0,1.0
+retrieval-034,1,keyword,"[""events.feedback"", ""events.qr"", ""assistant.chat""]",0.10924999969574856,1.0,0.6309297535714575
+retrieval-035,1,keyword,"[""events.feedback"", ""communication.announcements"", ""events.calendar""]",0.11662500037346035,1.0,1.0
+retrieval-036,1,keyword,"[""events.report"", ""events.lifecycle"", ""onboarding.register""]",0.1111249994210084,1.0,1.0
+retrieval-037,1,keyword,"[""events.contributions"", ""people.applicant"", ""onboarding.register""]",0.10974999986501643,1.0,1.0
+retrieval-038,1,keyword,"[""events.certificates"", ""communication.announcements""]",0.11816599999292521,1.0,1.0
+retrieval-039,1,keyword,"[""people.applicant"", ""recognition.templates"", ""assistant.chat""]",0.0742920001357561,1.0,0.6309297535714575
+retrieval-040,1,keyword,"[""recognition.rules"", ""resources.browse""]",0.07254200045281323,1.0,1.0
+retrieval-001,2,keyword,"[""people.applicant"", ""assistant.chat"", ""dashboard.overview""]",0.06566699994436931,0.0,0.0
+retrieval-002,2,keyword,"[""account.change_password"", ""account.change_username"", ""communication.announcements""]",0.11591600014071446,1.0,0.6309297535714575
+retrieval-003,2,keyword,"[""account.change_email"", ""account.sign_in""]",0.0652920007269131,1.0,1.0
+retrieval-004,2,keyword,"[""resources.browse"", ""account.change_password"", ""onboarding.register""]",0.09349999982077861,0.0,0.0
+retrieval-005,2,keyword,"[""profile.edit_name"", ""portfolio.submit"", ""profile.affiliations""]",0.12299999980314169,1.0,1.0
+retrieval-006,2,keyword,"[""account.change_email"", ""account.sign_in"", ""account.change_password""]",0.13125000077707227,0.0,0.0
+retrieval-007,2,keyword,"[""profile.edit_personal"", ""account.change_email"", ""account.sign_in""]",0.11316600011923583,1.0,1.0
+retrieval-008,2,keyword,"[""profile.edit_bio"", ""profile.edit_name"", ""profile.overview""]",0.11308400007692399,1.0,1.0
+retrieval-009,2,keyword,"[""profile.portfolio"", ""communication.announcements"", ""dashboard.overview""]",0.11291700047877384,0.0,0.0
+retrieval-010,2,keyword,"[""account.change_password"", ""account.sign_in""]",0.06549999943672447,0.0,0.0
+retrieval-011,2,keyword,"[""account.change_email"", ""account.sign_in"", ""assistant.chat""]",0.06695800038869493,1.0,0.6309297535714575
+retrieval-012,2,keyword,"[""people.applicant"", ""onboarding.register"", ""people.public_directory""]",0.06962499992368976,1.0,0.6309297535714575
+retrieval-013,2,keyword,"[""onboarding.participation"", ""onboarding.register""]",0.09370800034957938,1.0,1.0
+retrieval-014,2,keyword,"[""profile.overview"", ""profile.affiliations"", ""dashboard.overview""]",0.10349999956815736,1.0,0.6309297535714575
+retrieval-015,2,keyword,"[""portfolio.submit"", ""profile.portfolio"", ""profile.overview""]",0.10308299988537328,1.0,0.6309297535714575
+retrieval-016,2,keyword,"[""portfolio.submit"", ""assistant.chat"", ""people.applicant""]",0.10320799992769025,1.0,1.0
+retrieval-017,2,keyword,"[""assistant.chat"", ""portfolio.review"", ""dashboard.overview""]",0.07199999981821747,1.0,0.6309297535714575
+retrieval-018,2,keyword,"[""portfolio.policy"", ""account.change_email"", ""account.change_password""]",0.07187500068539521,1.0,1.0
+retrieval-019,2,keyword,"[""participation.discover"", ""dashboard.overview"", ""assistant.chat""]",0.08629200056020636,1.0,1.0
+retrieval-020,2,keyword,"[""account.change_password"", ""assistant.chat"", ""participation.attendance""]",0.09587500062480103,0.0,0.0
+retrieval-021,2,keyword,"[""participation.attendance"", ""account.sign_in"", ""assistant.chat""]",0.0838329997350229,1.0,1.0
+retrieval-022,2,keyword,"[""participation.feedback""]",0.09441600013815332,1.0,1.0
+retrieval-023,2,keyword,"[""participation.credit"", ""dashboard.overview""]",0.07212499986053444,1.0,1.0
+retrieval-024,2,keyword,"[""participation.attendance"", ""participation.certificate"", ""account.sign_in""]",0.08412500028498471,1.0,0.6309297535714575
+retrieval-025,2,keyword,"[""dashboard.overview"", ""people.public_directory"", ""account.change_password""]",0.12129099923186004,0.0,0.0
+retrieval-026,2,keyword,"[""events.browse"", ""events.calendar"", ""dashboard.overview""]",0.1155420004579355,1.0,0.6309297535714575
+retrieval-027,2,keyword,"[""communication.announcements"", ""events.create"", ""account.change_password""]",0.12354099999356549,1.0,0.6309297535714575
+retrieval-028,2,keyword,"[""account.change_email"", ""account.change_password"", ""communication.announcements""]",0.1204169993798132,0.0,0.0
+retrieval-029,2,keyword,"[""events.review"", ""events.feedback"", ""people.applicant""]",0.11245800033066189,1.0,1.0
+retrieval-030,2,keyword,"[""events.lifecycle"", ""events.report"", ""people.applicant""]",0.10729199948400492,1.0,1.0
+retrieval-031,2,keyword,"[""assistant.chat"", ""account.change_password"", ""events.qr""]",0.11720800011971733,0.0,0.0
+retrieval-032,2,keyword,"[""resources.browse"", ""events.roster""]",0.11079199975938536,1.0,0.6309297535714575
+retrieval-033,2,keyword,"[""events.attendance"", ""events.qr"", ""account.sign_in""]",0.12575000073411502,1.0,1.0
+retrieval-034,2,keyword,"[""events.feedback"", ""events.qr"", ""assistant.chat""]",0.11591699967539171,1.0,0.6309297535714575
+retrieval-035,2,keyword,"[""events.feedback"", ""communication.announcements"", ""events.calendar""]",0.1160000001618755,1.0,1.0
+retrieval-036,2,keyword,"[""events.report"", ""events.lifecycle"", ""onboarding.register""]",0.11016700045729522,1.0,1.0
+retrieval-037,2,keyword,"[""events.contributions"", ""people.applicant"", ""onboarding.register""]",0.10954099980153842,1.0,1.0
+retrieval-038,2,keyword,"[""events.certificates"", ""communication.announcements""]",0.11774999984481838,1.0,1.0
+retrieval-039,2,keyword,"[""people.applicant"", ""recognition.templates"", ""assistant.chat""]",0.07741700028418563,1.0,0.6309297535714575
+retrieval-040,2,keyword,"[""recognition.rules"", ""resources.browse""]",0.07979200017871335,1.0,1.0
+retrieval-001,3,keyword,"[""people.applicant"", ""assistant.chat"", ""dashboard.overview""]",0.06891700013511581,0.0,0.0
+retrieval-002,3,keyword,"[""account.change_password"", ""account.change_username"", ""communication.announcements""]",0.1154589999714517,1.0,0.6309297535714575
+retrieval-003,3,keyword,"[""account.change_email"", ""account.sign_in""]",0.0674580005579628,1.0,1.0
+retrieval-004,3,keyword,"[""resources.browse"", ""account.change_password"", ""onboarding.register""]",0.09383299948240165,0.0,0.0
+retrieval-005,3,keyword,"[""profile.edit_name"", ""portfolio.submit"", ""profile.affiliations""]",0.1217500002894667,1.0,1.0
+retrieval-006,3,keyword,"[""account.change_email"", ""account.sign_in"", ""account.change_password""]",0.12520799919002457,0.0,0.0
+retrieval-007,3,keyword,"[""profile.edit_personal"", ""account.change_email"", ""account.sign_in""]",0.11291699956927914,1.0,1.0
+retrieval-008,3,keyword,"[""profile.edit_bio"", ""profile.edit_name"", ""profile.overview""]",0.11354100024618674,1.0,1.0
+retrieval-009,3,keyword,"[""profile.portfolio"", ""communication.announcements"", ""dashboard.overview""]",0.12100000003556488,0.0,0.0
+retrieval-010,3,keyword,"[""account.change_password"", ""account.sign_in""]",0.07154200011427747,0.0,0.0
+retrieval-011,3,keyword,"[""account.change_email"", ""account.sign_in"", ""assistant.chat""]",0.06750000011379598,1.0,0.6309297535714575
+retrieval-012,3,keyword,"[""people.applicant"", ""onboarding.register"", ""people.public_directory""]",0.0665419993310934,1.0,0.6309297535714575
+retrieval-013,3,keyword,"[""onboarding.participation"", ""onboarding.register""]",0.09166700056084665,1.0,1.0
+retrieval-014,3,keyword,"[""profile.overview"", ""profile.affiliations"", ""dashboard.overview""]",0.09487500028626528,1.0,0.6309297535714575
+retrieval-015,3,keyword,"[""portfolio.submit"", ""profile.portfolio"", ""profile.overview""]",0.10220900003332645,1.0,0.6309297535714575
+retrieval-016,3,keyword,"[""portfolio.submit"", ""assistant.chat"", ""people.applicant""]",0.10108300011779647,1.0,1.0
+retrieval-017,3,keyword,"[""assistant.chat"", ""portfolio.review"", ""dashboard.overview""]",0.07120899954315973,1.0,0.6309297535714575
+retrieval-018,3,keyword,"[""portfolio.policy"", ""account.change_email"", ""account.change_password""]",0.07124999956431566,1.0,1.0
+retrieval-019,3,keyword,"[""participation.discover"", ""dashboard.overview"", ""assistant.chat""]",0.09254199994757073,1.0,1.0
+retrieval-020,3,keyword,"[""account.change_password"", ""assistant.chat"", ""participation.attendance""]",0.10366600054112496,0.0,0.0
+retrieval-021,3,keyword,"[""participation.attendance"", ""account.sign_in"", ""assistant.chat""]",0.0920410002436256,1.0,1.0
+retrieval-022,3,keyword,"[""participation.feedback""]",0.09849999969446799,1.0,1.0
+retrieval-023,3,keyword,"[""participation.credit"", ""dashboard.overview""]",0.07129200002964353,1.0,1.0
+retrieval-024,3,keyword,"[""participation.attendance"", ""participation.certificate"", ""account.sign_in""]",0.08387499929085607,1.0,0.6309297535714575
+retrieval-025,3,keyword,"[""dashboard.overview"", ""people.public_directory"", ""account.change_password""]",0.10791699969558977,0.0,0.0
+retrieval-026,3,keyword,"[""events.browse"", ""events.calendar"", ""dashboard.overview""]",0.11470900062704459,1.0,0.6309297535714575
+retrieval-027,3,keyword,"[""communication.announcements"", ""events.create"", ""account.change_password""]",0.11929199990845518,1.0,0.6309297535714575
+retrieval-028,3,keyword,"[""account.change_email"", ""account.change_password"", ""communication.announcements""]",0.11883299976034323,0.0,0.0
+retrieval-029,3,keyword,"[""events.review"", ""events.feedback"", ""people.applicant""]",0.12154200067016063,1.0,1.0
+retrieval-030,3,keyword,"[""events.lifecycle"", ""events.report"", ""people.applicant""]",0.11675000041577732,1.0,1.0
+retrieval-031,3,keyword,"[""assistant.chat"", ""account.change_password"", ""events.qr""]",0.12395800058584427,0.0,0.0
+retrieval-032,3,keyword,"[""resources.browse"", ""events.roster""]",0.111042000753514,1.0,0.6309297535714575
+retrieval-033,3,keyword,"[""events.attendance"", ""events.qr"", ""account.sign_in""]",0.11895900024683215,1.0,1.0
+retrieval-034,3,keyword,"[""events.feedback"", ""events.qr"", ""assistant.chat""]",0.1111250003305031,1.0,0.6309297535714575
+retrieval-035,3,keyword,"[""events.feedback"", ""communication.announcements"", ""events.calendar""]",0.11529199946380686,1.0,1.0
+retrieval-036,3,keyword,"[""events.report"", ""events.lifecycle"", ""onboarding.register""]",0.10591699992801296,1.0,1.0
+retrieval-037,3,keyword,"[""events.contributions"", ""people.applicant"", ""onboarding.register""]",0.11245799942116719,1.0,1.0
+retrieval-038,3,keyword,"[""events.certificates"", ""communication.announcements""]",0.12929100012115669,1.0,1.0
+retrieval-039,3,keyword,"[""people.applicant"", ""recognition.templates"", ""assistant.chat""]",0.07729200024186866,1.0,0.6309297535714575
+retrieval-040,3,keyword,"[""recognition.rules"", ""resources.browse""]",0.07679200007260079,1.0,1.0

@@ -41,7 +41,7 @@ export function WhyJoinSection() {
             id="why-join-section-title"
             className="mt-4 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
           >
-            Why join Young Volunteers In Action?
+            Why join Young Volunteer In Action?
           </h2>
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#625950] sm:text-base">
             Discover the opportunities to serve, learn and take part in your

@@ -24,7 +24,7 @@ const lora = localFont({
 })
 
 export const metadata: Metadata = {
-  title: "About Y-VIA | Young Volunteers In Action",
+  title: "About Y-VIA | Young Volunteer In Action",
   description:
     "Discover Y-VIA’s story, vision, mission, values and programmes, and learn how volunteers and coordinators contribute across Bhutan.",
 }

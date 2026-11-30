@@ -10,6 +10,7 @@ from app.modules.reports.schemas import (
     AchievementTrendPoint,
     AttentionItem,
     BreakdownPoint,
+    GenderTrendPoint,
     Metric,
     RecentEvent,
     ReportFilters,
@@ -384,6 +385,138 @@ async def overview(
         f"""WITH scoped_events AS (SELECT e.* FROM events e WHERE {EVENT_SCOPE}), frequencies AS (SELECT er.volunteer_user_id,count(DISTINCT er.event_id) total FROM event_registrations er JOIN scoped_events e ON e.id=er.event_id WHERE er.status='REGISTERED' AND er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved) GROUP BY er.volunteer_user_id) SELECT CASE WHEN total=1 THEN '1 event' WHEN total=2 THEN '2 events' WHEN total=3 THEN '3 events' ELSE '4+ events' END label,count(*) value FROM frequencies GROUP BY CASE WHEN total=1 THEN '1 event' WHEN total=2 THEN '2 events' WHEN total=3 THEN '3 events' ELSE '4+ events' END ORDER BY min(total)""",
         params,
     )
+    participation_by_gender = await _all(
+        db,
+        f"""WITH scoped_events AS (SELECT e.* FROM events e WHERE {EVENT_SCOPE}),
+        participants AS (
+          SELECT DISTINCT er.volunteer_user_id,
+            CASE
+              WHEN p.gender='MALE' THEN 'Male'
+              WHEN p.gender='FEMALE' THEN 'Female'
+              WHEN p.gender='OTHER' THEN 'Other'
+              WHEN p.gender='PREFER_NOT_TO_SAY' THEN 'Prefer not to say'
+              ELSE 'Not reported'
+            END label
+          FROM event_registrations er
+          JOIN scoped_events e ON e.id=er.event_id
+          JOIN users u ON u.id=er.volunteer_user_id AND u.deleted_at IS NULL
+          LEFT JOIN user_profiles p ON p.user_id=u.id
+          WHERE er.status='REGISTERED' AND er.attendance_status='PRESENT'
+            AND (NOT er.attendance_review_required OR er.attendance_review_resolved)
+        )
+        SELECT label,count(*) value FROM participants
+        GROUP BY label
+        ORDER BY CASE label WHEN 'Female' THEN 1 WHEN 'Male' THEN 2
+          WHEN 'Other' THEN 3 WHEN 'Prefer not to say' THEN 4 ELSE 5 END""",
+        params,
+    )
+    gender_participation_trends = await _all(
+        db,
+        f"""WITH buckets AS (SELECT generate_series(
+          date_trunc('{unit}', coalesce(CAST(:date_from AS timestamp), current_date::timestamp)),
+          date_trunc('{unit}', coalesce(CAST(:date_to AS timestamp), current_date::timestamp))
+            + CASE WHEN '{unit}'='hour' THEN interval '23 hours' ELSE interval '0' END,
+          interval '{interval}') bucket_start),
+        scoped_events AS (SELECT e.* FROM events e WHERE {EVENT_SCOPE})
+        SELECT to_char(b.bucket_start,'{label_format}') period,
+          count(DISTINCT er.volunteer_user_id) FILTER (WHERE profile.gender='MALE') male,
+          count(DISTINCT er.volunteer_user_id) FILTER (WHERE profile.gender='FEMALE') female
+        FROM buckets b
+        LEFT JOIN scoped_events e ON date_trunc('{unit}',e.start_at)=b.bucket_start
+        LEFT JOIN event_registrations er ON er.event_id=e.id
+          AND er.status='REGISTERED' AND er.attendance_status='PRESENT'
+          AND (NOT er.attendance_review_required OR er.attendance_review_resolved)
+        LEFT JOIN users participant ON participant.id=er.volunteer_user_id
+          AND participant.deleted_at IS NULL
+        LEFT JOIN user_profiles profile ON profile.user_id=participant.id
+        GROUP BY b.bucket_start ORDER BY b.bucket_start""",
+        params,
+    )
+    volunteers_by_gender = await _all(
+        db,
+        """WITH volunteer_population AS (
+          SELECT DISTINCT u.id,
+            CASE
+              WHEN p.gender='MALE' THEN 'Male'
+              WHEN p.gender='FEMALE' THEN 'Female'
+              WHEN p.gender='OTHER' THEN 'Other'
+              WHEN p.gender='PREFER_NOT_TO_SAY' THEN 'Prefer not to say'
+              ELSE 'Not reported'
+            END label
+          FROM users u
+          LEFT JOIN user_profiles p ON p.user_id=u.id
+          WHERE u.status='ACTIVE' AND u.deleted_at IS NULL
+            AND u.volunteer_enrolled_at IS NOT NULL
+            AND (
+              :organization_id IS NULL OR EXISTS (
+                SELECT 1 FROM organization_memberships m
+                WHERE m.user_id=u.id AND m.organization_id=:organization_id
+                  AND m.status='ACTIVE'
+              )
+            )
+            AND (
+              :dzongkhag_id IS NULL OR EXISTS (
+                WITH RECURSIVE descendants AS (
+                  SELECT id FROM locations WHERE id=:dzongkhag_id
+                  UNION ALL
+                  SELECT child.id FROM locations child
+                  JOIN descendants parent ON child.parent_id=parent.id
+                )
+                SELECT 1 FROM organization_memberships m
+                JOIN organizations o ON o.id=m.organization_id
+                WHERE m.user_id=u.id AND m.status='ACTIVE'
+                  AND o.status='ACTIVE'
+                  AND o.address_location_id IN (SELECT id FROM descendants)
+              )
+            )
+            AND (
+              :scope_role = 'ADMIN'
+              OR (
+                :scope_role = 'CLUSTER_COORDINATOR'
+                AND EXISTS (
+                  SELECT 1 FROM organization_coordinator_assignments assignment
+                  JOIN organization_memberships membership
+                    ON membership.organization_id=assignment.organization_id
+                   AND membership.user_id=u.id AND membership.status='ACTIVE'
+                  WHERE assignment.user_id=:scope_user_id
+                    AND assignment.is_active
+                    AND assignment.started_at <= now()
+                    AND (assignment.ended_at IS NULL OR assignment.ended_at > now())
+                )
+              )
+              OR (
+                :scope_role = 'DZONGKHAG_COORDINATOR'
+                AND EXISTS (
+                  WITH RECURSIVE assigned_areas AS (
+                    SELECT administrative_area_id id
+                    FROM administrative_area_coordinator_assignments
+                    WHERE user_id=:scope_user_id AND is_active
+                      AND started_at <= now()
+                      AND (ended_at IS NULL OR ended_at > now())
+                    UNION ALL
+                    SELECT child.id FROM locations child
+                    JOIN assigned_areas parent ON child.parent_id=parent.id
+                  ), volunteer_organizations AS (
+                    SELECT organization_id
+                    FROM organization_memberships
+                    WHERE user_id=u.id AND status='ACTIVE'
+                  )
+                  SELECT 1 FROM organization_memberships membership
+                  JOIN organizations o ON o.id=membership.organization_id
+                  WHERE membership.user_id=u.id AND membership.status='ACTIVE'
+                    AND o.status='ACTIVE'
+                    AND o.address_location_id IN (SELECT id FROM assigned_areas)
+                    AND o.id IN (SELECT organization_id FROM volunteer_organizations)
+                )
+              )
+            )
+        )
+        SELECT label,count(*) value FROM volunteer_population
+        GROUP BY label
+        ORDER BY CASE label WHEN 'Female' THEN 1 WHEN 'Male' THEN 2
+          WHEN 'Other' THEN 3 WHEN 'Prefer not to say' THEN 4 ELSE 5 END""",
+        params,
+    )
     recent = await _all(
         db,
         f"""SELECT e.id,e.title,coalesce(e.completed_at,e.end_at) completed_at,count(DISTINCT er.id) registrations,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved)) attendance FROM events e LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' WHERE {EVENT_STATUS}='COMPLETED' AND {EVENT_SCOPE} GROUP BY e.id ORDER BY completed_at DESC NULLS LAST,e.id DESC LIMIT 8""",
@@ -496,6 +629,11 @@ async def overview(
         reports_by_dzongkhag=[BreakdownPoint(**r) for r in reports_by_dz],
         submission_trends=[TrendPoint(**r) for r in submission_trends],
         participation_frequency=[BreakdownPoint(**r) for r in participation_frequency],
+        participation_by_gender=[BreakdownPoint(**r) for r in participation_by_gender],
+        volunteers_by_gender=[BreakdownPoint(**r) for r in volunteers_by_gender],
+        gender_participation_trends=[
+            GenderTrendPoint(**r) for r in gender_participation_trends
+        ],
         verified_achievements=[
             BreakdownPoint(**dict(r)) for r in verified_achievements
         ],
@@ -705,8 +843,8 @@ async def rows(
             '"primary"',
         ),
         "events": (
-            f"""FROM events e JOIN event_types et ON et.id=e.event_type_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' LEFT JOIN event_reports rep ON rep.event_id=e.id LEFT JOIN event_report_files rf ON rf.report_id=rep.id LEFT JOIN event_organizations eo ON eo.event_id=e.id LEFT JOIN organizations o ON o.id=eo.organization_id LEFT JOIN event_reporting_dzongkhags ed ON ed.event_id=e.id LEFT JOIN locations l ON l.id=ed.dzongkhag_id WHERE {EVENT_SCOPE} AND (e.title ILIKE :pattern ESCAPE '\\' OR et.name ILIKE :pattern ESCAPE '\\' OR coalesce(o.name,'') ILIKE :pattern ESCAPE '\\')""",
-            f"e.id,rep.id report_id,e.title AS \"primary\",coalesce(string_agg(DISTINCT o.name,', ' ORDER BY o.name),'') secondary,coalesce(rep.status,'NOT_STARTED') status,rep.workflow_stage,{EVENT_STATUS} event_status,to_char(e.start_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') event_date,coalesce(string_agg(DISTINCT l.name,', ' ORDER BY l.name),'') dzongkhag,count(DISTINCT er.id)::float registered_volunteers,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float verified_participants,left(regexp_replace(rep.event_summary,'<[^>]+>','','g'),160) activities,left(regexp_replace(coalesce(nullif(rep.activity_key_outcomes,''),rep.results_challenges),'<[^>]+>','','g'),160) outcomes,left(regexp_replace(coalesce(nullif(rep.challenges_risks,''),rep.results_challenges),'<[^>]+>','','g'),160) challenges,left(regexp_replace(coalesce(nullif(rep.upcoming_plans,''),rep.opportunities),'<[^>]+>','','g'),160) recommendations,count(DISTINCT rf.file_id)::float attachments,rep.review_comment,to_char(rep.submitted_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') submitted_at",
+            f"""FROM events e JOIN event_types et ON et.id=e.event_type_id LEFT JOIN event_registrations er ON er.event_id=e.id AND er.status='REGISTERED' LEFT JOIN user_profiles participant_profile ON participant_profile.user_id=er.volunteer_user_id LEFT JOIN event_reports rep ON rep.event_id=e.id LEFT JOIN event_report_files rf ON rf.report_id=rep.id LEFT JOIN event_organizations eo ON eo.event_id=e.id LEFT JOIN organizations o ON o.id=eo.organization_id LEFT JOIN event_reporting_dzongkhags ed ON ed.event_id=e.id LEFT JOIN locations l ON l.id=ed.dzongkhag_id WHERE {EVENT_SCOPE} AND (e.title ILIKE :pattern ESCAPE '\\' OR et.name ILIKE :pattern ESCAPE '\\' OR coalesce(o.name,'') ILIKE :pattern ESCAPE '\\')""",
+            f"e.id,rep.id report_id,e.title AS \"primary\",coalesce(string_agg(DISTINCT o.name,', ' ORDER BY o.name),'') secondary,coalesce(rep.status,'NOT_STARTED') status,rep.workflow_stage,{EVENT_STATUS} event_status,to_char(e.start_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') event_date,coalesce(string_agg(DISTINCT l.name,', ' ORDER BY l.name),'') dzongkhag,count(DISTINCT er.id)::float registered_volunteers,count(DISTINCT er.id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved))::float verified_participants,count(DISTINCT er.volunteer_user_id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved) AND participant_profile.gender='MALE')::float male_participants,count(DISTINCT er.volunteer_user_id) FILTER (WHERE er.attendance_status='PRESENT' AND (NOT attendance_review_required OR attendance_review_resolved) AND participant_profile.gender='FEMALE')::float female_participants,left(regexp_replace(rep.event_summary,'<[^>]+>','','g'),160) activities,left(regexp_replace(coalesce(nullif(rep.activity_key_outcomes,''),rep.results_challenges),'<[^>]+>','','g'),160) outcomes,left(regexp_replace(coalesce(nullif(rep.challenges_risks,''),rep.results_challenges),'<[^>]+>','','g'),160) challenges,left(regexp_replace(coalesce(nullif(rep.upcoming_plans,''),rep.opportunities),'<[^>]+>','','g'),160) recommendations,count(DISTINCT rf.file_id)::float attachments,rep.review_comment,to_char(rep.submitted_at AT TIME ZONE 'Asia/Thimphu','FMDD Mon YYYY, HH12:MI AM') submitted_at",
             "e.id,e.title,e.status,e.start_at,e.end_at,rep.id,rep.status,rep.workflow_stage,rep.event_summary,rep.activity_key_outcomes,rep.results_challenges,rep.challenges_risks,rep.upcoming_plans,rep.opportunities,rep.review_comment,rep.submitted_at",
             "e.start_at",
         ),

@@ -418,7 +418,36 @@ function ReportsContent({
               </Card>
             ))}
           </div>
-          <ReportVisualizations kind={kind} data={overview.data} role={role} />
+          {kind === "overview" && role === "DZONGKHAG_COORDINATOR" ? (
+            <Tabs defaultValue="system" className="space-y-4">
+              <TabsList>
+                <TabsTrigger value="system">System Report</TabsTrigger>
+                <TabsTrigger value="cumulative">
+                  Cumulative Cluster Report
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="system">
+                <ReportVisualizations
+                  kind="overview"
+                  data={overview.data}
+                  role={role}
+                />
+              </TabsContent>
+              <TabsContent value="cumulative">
+                <ReportVisualizations
+                  kind="clusters"
+                  data={overview.data}
+                  role={role}
+                />
+              </TabsContent>
+            </Tabs>
+          ) : (
+            <ReportVisualizations
+              kind={kind}
+              data={overview.data}
+              role={role}
+            />
+          )}
         </>
       )}
       {kind === "overview" && overview.data && (
@@ -531,7 +560,7 @@ function ReportsContent({
             </CardHeader>
             <CardContent>
               <Button render={<Link href="/dashboard/events" />}>
-                Choose an event
+                Create Report
               </Button>
             </CardContent>
           </Card>

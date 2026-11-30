@@ -18,7 +18,7 @@ export function ClosingCtaSection() {
           Your community has a place for your contribution.
         </h2>
         <p className="mt-4 text-sm leading-7 text-[#625950] sm:text-base">
-          Join Young Volunteers In Action and grow through service, teamwork and
+          Join Young Volunteer In Action and grow through service, teamwork and
           leadership. Bring your ideas, your energy and your willingness to
           help.
         </p>

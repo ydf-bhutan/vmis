@@ -44,6 +44,12 @@ registered volunteers for each Organization / Institution. Unresolved attendance
 reviews are excluded from the verified numerator, and entities without registered
 volunteers are omitted from rate comparisons.
 
+The Administrator overview includes a gender-wise distribution of all active,
+enrolled volunteers in the selected Organization / Institution or Dzongkhag
+scope. This is distinct from verified event participation. Missing profile
+values and “Prefer not to say” remain separate categories; the report does not
+infer gender.
+
 The main sidebar presents the role-specific reporting hierarchy.
 The current authenticated-user contract exposes active role codes so the client
 can select one hierarchy deterministically; Administrator takes precedence for a

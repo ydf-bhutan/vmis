@@ -36,6 +36,12 @@ class AchievementTrendPoint(BaseModel):
     achievements: int = 0
 
 
+class GenderTrendPoint(BaseModel):
+    period: str
+    male: int = 0
+    female: int = 0
+
+
 class BreakdownPoint(BaseModel):
     label: str
     value: float
@@ -79,6 +85,9 @@ class ReportsOverview(BaseModel):
     reports_by_dzongkhag: list[BreakdownPoint]
     submission_trends: list[TrendPoint]
     participation_frequency: list[BreakdownPoint]
+    participation_by_gender: list[BreakdownPoint] = Field(default_factory=list)
+    volunteers_by_gender: list[BreakdownPoint] = Field(default_factory=list)
+    gender_participation_trends: list[GenderTrendPoint] = Field(default_factory=list)
     verified_achievements: list[BreakdownPoint] = Field(default_factory=list)
     verified_achievement_trends: list[AchievementTrendPoint] = Field(
         default_factory=list

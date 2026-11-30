@@ -207,7 +207,7 @@ export function Footer() {
         <div className="border-t border-white/30 pt-5 text-sm leading-6 text-white">
           <p>
             &copy; {new Date().getFullYear() + " "} &middot; Bhutan Youth
-            Development Fund &middot; Young Volunteers In Action
+            Development Fund &middot; Young Volunteer In Action
           </p>
         </div>
       </div>

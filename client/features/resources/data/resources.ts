@@ -31,7 +31,7 @@ export const resources: readonly ResourceItem[] = [
     id: "y-via-flyer",
     title: "Y-VIA Flyer",
     description:
-      "A visual introduction to Young Volunteers In Action and opportunities to participate in the network.",
+      "A visual introduction to Young Volunteer In Action and opportunities to participate in the network.",
     kind: "document",
     year: 2026,
     format: "PDF",

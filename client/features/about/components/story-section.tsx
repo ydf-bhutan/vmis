@@ -25,7 +25,7 @@ export function StorySection() {
           </div>
           <div className="space-y-5 text-sm leading-7 text-[#50473d] sm:text-base sm:leading-8">
             <p>
-              Young Volunteers In Action (Y-VIA) began in 2003 with 30 members
+              Young Volunteer In Action (Y-VIA) began in 2003 with 30 members
               and a commitment to volunteerism and youth leadership. Since then,
               the network has grown to over 5,000 active volunteers across 67
               schools in 20 Dzongkhags, connecting young people through service

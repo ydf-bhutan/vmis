@@ -15,6 +15,8 @@ type Actor =
   | "applicant"
   | "candidate"
   | "minor"
+  | "cluster"
+  | "dzongkhag"
 
 type AuthHeaders = { Authorization: string }
 

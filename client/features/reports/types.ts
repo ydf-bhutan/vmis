@@ -49,6 +49,13 @@ export type ReportsOverview = {
   reports_by_dzongkhag: { label: string; value: number }[]
   submission_trends: ReportsOverview["trends"]
   participation_frequency: { label: string; value: number }[]
+  participation_by_gender: { label: string; value: number }[]
+  volunteers_by_gender: { label: string; value: number }[]
+  gender_participation_trends: {
+    period: string
+    male: number
+    female: number
+  }[]
   verified_achievements: { label: string; value: number }[]
   verified_achievement_trends: {
     period: string

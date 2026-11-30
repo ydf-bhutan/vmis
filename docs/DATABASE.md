@@ -98,6 +98,15 @@ to the role editor when run with `--restore-role-management`.
 
 Revision `20261119_0110` stores reviewed public coordinator profiles, portrait references, and revision history. A profile's draft and published pointers and each history entry can reference only a revision owned by that profile. Applying the migration leaves the directory empty until a profile is approved for a coordinator with an active appointment.
 
+Revision `20261130_0134` corrects the two existing Gyalpozhing location names;
+the canonical seed data uses the same spelling.
+
+Revision `20261130_0135` reconciles the `reports.read` operation grant for
+built-in reporting roles. Revision `20261130_0136` assigns the existing
+`reports.view` permission group to Administrator, Cluster Coordinator and
+Dzongkhag Coordinator roles. Role grants must use the group because runtime
+authorization expands its existing `reports.read` operation.
+
 Migration `20261030_0054` replaces `volunteer_profiles` with shared `user_portfolios`, moves qualification references out of `user_profiles`, and removes redundant text catalog/geography fields. Affiliations, consent and appointments retain their authoritative workflow tables. Revision `20261129_0124` consolidates the programme fields into `user_profiles`. See [migration and rollback details](PORTFOLIOS.md#persistence).
 
 Revision `20261129_0125` removes ISO 2, ISO 3 and numeric codes from the country catalog. It retains the existing country IDs and identifies the existing Bhutan record with a read-only flag exposed by the API. Restore the pre-migration backup if the removed code values are needed for rollback.
