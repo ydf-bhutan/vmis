@@ -94,7 +94,9 @@ export function EventFormAudienceStep({
     setAudienceSearch,
     setOrganizationPage,
     selectedOrganizations,
+    setSelectedOrganizations,
     selectedDzongkhags,
+    setSelectedDzongkhags,
     toggleAudienceTarget,
     organizationsQuery,
     dzongkhagsQuery,
@@ -102,16 +104,8 @@ export function EventFormAudienceStep({
     bhutanId,
   } = context
   const organizationRows = organizationsQuery.data?.data ?? []
-  const assignedAudiences = [
-    ...(context.submissionPolicy?.organizations ?? []).map((row) => ({
-      ...row,
-      field: "organizationIds" as const,
-    })),
-    ...(context.submissionPolicy?.dzongkhags ?? []).map((row) => ({
-      ...row,
-      field: "dzongkhagIds" as const,
-    })),
-  ]
+  const assignedOrganizations = context.submissionPolicy?.organizations ?? []
+  const assignedDzongkhags = context.submissionPolicy?.dzongkhags ?? []
   const dzongkhagRows = (dzongkhagsQuery.data?.data ?? []).map((row) => ({
     id: row.id,
     name: row.name,
@@ -206,32 +200,187 @@ export function EventFormAudienceStep({
           The event creator or an administrator manages the audience.
         </p>
       ) : context.restrictedAudience ? (
-        assignedAudiences.length > 1 ? (
-          <fieldset className="space-y-3">
-            <legend className="mb-2 text-sm font-medium">Event audience</legend>
-            {assignedAudiences.map(({ id, name, field }) => (
-              <Label key={id} className="flex items-center gap-2">
-                <Checkbox
-                  checked={values[field].includes(id)}
-                  onCheckedChange={(checked) =>
-                    update(
-                      field,
-                      checked
-                        ? [...values[field], id]
-                        : values[field].filter((value) => value !== id)
-                    )
+        context.dzongkhagCoordinator ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border bg-card px-4 py-4">
+              <div>
+                <Label htmlFor="visible-dzongkhag-volunteers">
+                  All volunteers
+                </Label>
+                <p className="text-sm text-muted-foreground">
+                  {assignedDzongkhags.length === 1
+                    ? `Show this event to all volunteers in ${assignedDzongkhags[0].name}.`
+                    : "Show this event to all volunteers in your assigned Dzongkhags."}
+                </p>
+              </div>
+              <Switch
+                id="visible-dzongkhag-volunteers"
+                checked={values.visibleToAll || values.dzongkhagIds.length > 0}
+                onCheckedChange={(checked) => {
+                  update("visibleToAll", checked)
+                  update("organizationIds", [])
+                  update("dzongkhagIds", [])
+                  setSelectedOrganizations([])
+                  setSelectedDzongkhags([])
+                }}
+              />
+            </div>
+            {!values.visibleToAll && values.dzongkhagIds.length === 0 && (
+              <div className="space-y-2">
+                <div>
+                  <p className="text-sm font-medium">
+                    Organizations / Institutions
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Choose Organizations / Institutions whose volunteers can
+                    view this event.
+                  </p>
+                </div>
+                <Combobox
+                  multiple
+                  items={assignedOrganizations}
+                  value={selectedOrganizations}
+                  inputValue={audienceSearch.organization}
+                  onInputValueChange={(organization) =>
+                    setAudienceSearch((current) => ({
+                      ...current,
+                      organization,
+                    }))
                   }
-                />
-                {name}
-              </Label>
-            ))}
-          </fieldset>
+                  onValueChange={(next) => {
+                    updateAudienceSelection(
+                      "organizationIds",
+                      selectedOrganizations,
+                      next
+                    )
+                    if (next.length) {
+                      update("visibleToAll", false)
+                      update("dzongkhagIds", [])
+                      setSelectedDzongkhags([])
+                    }
+                  }}
+                  itemToStringLabel={(row) => row.name}
+                  itemToStringValue={(row) => row.id}
+                  isItemEqualToValue={(row, selected) => row.id === selected.id}
+                  autoHighlight
+                >
+                  {renderSearch(
+                    "Select or search Organizations / Institutions"
+                  )}
+                </Combobox>
+                {renderSelected(selectedOrganizations, "organizationIds")}
+              </div>
+            )}
+          </div>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {assignedAudiences[0]
-              ? `This event is visible to volunteers in ${assignedAudiences[0].name}.`
-              : "Event visibility follows your active coordinator assignments."}
-          </p>
+          <div className="space-y-4">
+            {assignedDzongkhags.length > 1 && (
+              <fieldset className="space-y-3">
+                <legend className="mb-2 text-sm font-medium">
+                  Choose Dzongkhags
+                </legend>
+                {assignedDzongkhags.map(({ id, name }) => (
+                  <Label key={id} className="flex items-center gap-2">
+                    <Checkbox
+                      checked={values.dzongkhagIds.includes(id)}
+                      onCheckedChange={(checked) =>
+                        update(
+                          "dzongkhagIds",
+                          checked
+                            ? [...values.dzongkhagIds, id]
+                            : values.dzongkhagIds.filter(
+                                (value) => value !== id
+                              )
+                        )
+                      }
+                    />
+                    {name}
+                  </Label>
+                ))}
+              </fieldset>
+            )}
+            {assignedDzongkhags.length === 1 &&
+              (assignedOrganizations.length ? (
+                <p className="text-sm text-muted-foreground">
+                  By default, this event is visible to volunteers in{" "}
+                  {assignedDzongkhags[0].name}. Select one or more Organizations
+                  / Institutions below to limit visibility to their volunteers.
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  This event is visible to volunteers in{" "}
+                  {assignedDzongkhags[0].name}.
+                </p>
+              ))}
+            {assignedDzongkhags.length === 0 &&
+              (assignedOrganizations.length > 1 ? (
+                <fieldset className="space-y-3">
+                  <legend className="mb-2 text-sm font-medium">
+                    Event audience
+                  </legend>
+                  {assignedOrganizations.map(({ id, name }) => (
+                    <Label key={id} className="flex items-center gap-2">
+                      <Checkbox
+                        checked={values.organizationIds.includes(id)}
+                        onCheckedChange={(checked) =>
+                          update(
+                            "organizationIds",
+                            checked
+                              ? [...values.organizationIds, id]
+                              : values.organizationIds.filter(
+                                  (value) => value !== id
+                                )
+                          )
+                        }
+                      />
+                      {name}
+                    </Label>
+                  ))}
+                </fieldset>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {assignedOrganizations[0]
+                    ? `This event is visible to volunteers in ${assignedOrganizations[0].name}.`
+                    : "Event visibility follows your active coordinator assignments."}
+                </p>
+              ))}
+            {assignedDzongkhags.length > 0 &&
+              assignedOrganizations.length > 0 && (
+                <div className="space-y-2">
+                  <Label>Organizations / Institutions</Label>
+                  <Combobox
+                    multiple
+                    items={assignedOrganizations}
+                    value={selectedOrganizations}
+                    inputValue={audienceSearch.organization}
+                    onInputValueChange={(organization) =>
+                      setAudienceSearch((current) => ({
+                        ...current,
+                        organization,
+                      }))
+                    }
+                    onValueChange={(next) => {
+                      updateAudienceSelection(
+                        "organizationIds",
+                        selectedOrganizations,
+                        next
+                      )
+                      if (assignedDzongkhags.length === 1 && next.length)
+                        update("dzongkhagIds", [])
+                    }}
+                    itemToStringLabel={(row) => row.name}
+                    itemToStringValue={(row) => row.id}
+                    isItemEqualToValue={(row, selected) =>
+                      row.id === selected.id
+                    }
+                    autoHighlight
+                  >
+                    {renderSearch("Search Organizations / Institutions")}
+                  </Combobox>
+                  {renderSelected(selectedOrganizations, "organizationIds")}
+                </div>
+              )}
+          </div>
         )
       ) : (
         <div className="flex items-center justify-between rounded-lg border bg-card px-4 py-4">
@@ -475,12 +624,23 @@ export function EventFormAudienceStep({
           <Switch
             id="event-certificate-release"
             checked={values.certificateReleaseEnabled}
+            aria-invalid={Boolean(fieldErrors.certificateReleaseEnabled)}
+            aria-describedby={
+              fieldErrors.certificateReleaseEnabled
+                ? "event-certificate-release-error"
+                : undefined
+            }
             onCheckedChange={(checked) =>
               update("certificateReleaseEnabled", checked)
             }
           />
         </div>
       </div>
+      {fieldErrors.certificateReleaseEnabled && (
+        <FieldError id="event-certificate-release-error">
+          {fieldErrors.certificateReleaseEnabled}
+        </FieldError>
+      )}
       <Dialog
         open={certificatePreviewOpen}
         onOpenChange={(open) => {

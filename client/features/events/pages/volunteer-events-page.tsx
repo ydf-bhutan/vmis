@@ -41,11 +41,13 @@ import {
 } from "@/features/registration/components/participation-notice"
 import { useMyOnboarding } from "@/features/registration/hooks/use-my-onboarding"
 import { ApiError } from "@/lib/api/http"
+import { richTextToPlainText } from "@/lib/description"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import {
   eventKeys,
   removeSavedVolunteerEvent,
   getEventAttachmentDownloadUrl,
+  joinEventWaitlist,
   registerForEvent,
   saveVolunteerEvent,
   type VolunteerEventView,
@@ -73,6 +75,7 @@ function VolunteerEventsContent() {
   const [search, setSearch] = useState("")
   const [participationFormat, setParticipationFormat] = useState("ALL")
   const [layout, setLayout] = useState<"grid" | "list">("grid")
+  const [now, setNow] = useState(() => Date.now())
   const deferredSearch = useDeferredValue(search)
   const loadMoreRef = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
@@ -83,6 +86,10 @@ function VolunteerEventsContent() {
     participationFormat
   )
   const events = query.data?.pages.flatMap((page) => page.data) ?? []
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(interval)
+  }, [])
   const bannerQueries = useQueries({
     queries: events.map((event) => ({
       queryKey: [
@@ -121,9 +128,14 @@ function VolunteerEventsContent() {
     return () => observer.disconnect()
   }, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
   const mutation = useMutation({
-    mutationFn: ({ id }: { id: string }) => registerForEvent(id),
-    onSuccess: async () => {
-      toast.success("You are registered for this event.")
+    mutationFn: ({ id, waitlist }: { id: string; waitlist: boolean }) =>
+      waitlist ? joinEventWaitlist(id) : registerForEvent(id),
+    onSuccess: async (registration) => {
+      toast.success(
+        registration.status === "WAITLISTED"
+          ? "You have joined the waitlist. We’ll let you know when your place is confirmed."
+          : "You are registered for this event."
+      )
       await queryClient.invalidateQueries({ queryKey: eventKeys.all })
     },
     onError: async (error: Error) => {
@@ -302,13 +314,24 @@ function VolunteerEventsContent() {
           >
             {events.map((event, eventIndex) => {
               const bannerUrl = bannerQueries[eventIndex]?.data
+              const canJoin =
+                access.can("registrations.create") &&
+                !event.current_user_registered &&
+                !event.current_user_waitlisted &&
+                event.audience_matches &&
+                (event.status === "OPEN" || event.status === "FULL") &&
+                Boolean(
+                  event.registration_closes_at &&
+                  new Date(event.registration_closes_at).getTime() >= now
+                ) &&
+                Boolean(event.end_at && new Date(event.end_at).getTime() > now)
               return (
                 <article
                   key={event.id}
                   className={
                     layout === "list"
-                      ? "flex flex-col overflow-hidden rounded-xl border bg-card sm:flex-row"
-                      : "flex flex-col overflow-hidden rounded-xl border bg-card"
+                      ? "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card sm:flex-row"
+                      : "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card"
                   }
                 >
                   <div
@@ -361,24 +384,27 @@ function VolunteerEventsContent() {
                       )}
                     </Button>
                   </div>
-                  <div className="flex flex-1 flex-col p-4">
+                  <div className="flex min-w-0 flex-1 flex-col p-4">
                     <div className="flex flex-wrap gap-2">
                       <Badge variant="secondary">{event.event_type_name}</Badge>
                       <StatusBadge>
                         {event.current_user_registered
                           ? "Registered"
-                          : event.status === "COMPLETED" ||
-                              event.status === "ARCHIVED"
-                            ? "Completed"
-                            : event.status === "FULL"
-                              ? "Full"
-                              : "Registration open"}
+                          : event.current_user_waitlisted
+                            ? "Waitlisted"
+                            : event.status === "COMPLETED" ||
+                                event.status === "ARCHIVED"
+                              ? "Completed"
+                              : event.status === "FULL"
+                                ? "Full"
+                                : "Registration open"}
                       </StatusBadge>
                       {event.audience_scope === "ALL_VOLUNTEERS" && (
                         <Badge variant="outline">National</Badge>
                       )}
                       {!event.audience_matches &&
-                        !event.current_user_registered && (
+                        !event.current_user_registered &&
+                        !event.current_user_waitlisted && (
                           <StatusBadge>Registration restricted</StatusBadge>
                         )}
                     </div>
@@ -399,12 +425,12 @@ function VolunteerEventsContent() {
                       <div className="flex items-start gap-2">
                         <MapPin className="size-4 shrink-0" />
                         {event.venue_name ? (
-                          <div
-                            className="line-clamp-2 min-w-0 [&_*]:inline"
-                            dangerouslySetInnerHTML={{
-                              __html: event.venue_name,
-                            }}
-                          />
+                          <span
+                            className="block w-0 min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap"
+                            title={richTextToPlainText(event.venue_name)}
+                          >
+                            {richTextToPlainText(event.venue_name)}
+                          </span>
                         ) : event.participation_format === "VIRTUAL" ? (
                           "Online"
                         ) : (
@@ -436,15 +462,21 @@ function VolunteerEventsContent() {
                         </div>
                       )}
                     </div>
-                    <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
+                    <div
+                      className={
+                        layout === "list"
+                          ? "mt-auto flex flex-col gap-2 pt-4 sm:flex-row sm:justify-end"
+                          : "mt-auto grid grid-cols-2 gap-2 pt-4"
+                      }
+                    >
                       <Button
                         variant="outline"
                         className={
-                          event.current_user_registered ||
-                          event.status !== "OPEN" ||
-                          !event.audience_matches
-                            ? "col-span-2"
-                            : undefined
+                          layout === "list"
+                            ? "sm:min-w-36"
+                            : canJoin
+                              ? undefined
+                              : "col-span-2"
                         }
                         nativeButton={false}
                         render={
@@ -455,40 +487,37 @@ function VolunteerEventsContent() {
                       >
                         View details
                       </Button>
-                      {access.can("registrations.create") &&
-                        !event.current_user_registered &&
-                        event.audience_matches &&
-                        event.status === "OPEN" && (
-                          <Button
-                            disabled={
-                              mutation.isPending ||
-                              (event.capacity !== null &&
-                                event.registered_count >= event.capacity)
+                      {canJoin && (
+                        <Button
+                          className={
+                            layout === "list" ? "sm:min-w-36" : undefined
+                          }
+                          disabled={mutation.isPending}
+                          onClick={async () => {
+                            const result = await onboarding.refetch()
+                            if (!result.data) {
+                              toast.error(
+                                "Could not check your participation requirements. Please try again."
+                              )
+                              return
                             }
-                            onClick={async () => {
-                              const result = await onboarding.refetch()
-                              if (!result.data) {
-                                toast.error(
-                                  "Could not check your participation requirements. Please try again."
-                                )
-                                return
-                              }
-                              if (
-                                !result.data.volunteer
-                                  .eligible_for_participation
-                              ) {
-                                setRequirementsOpen(true)
-                                return
-                              }
-                              mutation.mutate({ id: event.id })
-                            }}
-                          >
-                            {event.capacity !== null &&
-                            event.registered_count >= event.capacity
-                              ? "Full"
-                              : "Participate"}
-                          </Button>
-                        )}
+                            if (
+                              !result.data.volunteer.eligible_for_participation
+                            ) {
+                              setRequirementsOpen(true)
+                              return
+                            }
+                            mutation.mutate({
+                              id: event.id,
+                              waitlist: event.status === "FULL",
+                            })
+                          }}
+                        >
+                          {event.status === "FULL"
+                            ? "Join waitlist"
+                            : "Participate"}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </article>

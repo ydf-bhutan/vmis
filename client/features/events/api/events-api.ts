@@ -7,6 +7,7 @@ import {
 import { apiRequest } from "@/lib/api/http"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import type { LocationSummary } from "@/features/locations/types"
+import { searchLocations } from "@/features/locations/api/locations-api"
 
 export type EventStatus =
   | "DRAFT"
@@ -84,7 +85,12 @@ export type EventRecord = {
   present_unspecified_gender_count?: number
   min_age: number | null
   max_age: number | null
-  allowed_gender: "ALL" | "FEMALE" | "MALE" | "OTHER"
+  allowed_gender:
+    | "ALL"
+    | "FEMALE"
+    | "MALE"
+    | "OTHER"
+    | "PREFER_NOT_TO_SAY"
   allowance_provided: boolean
   allowance_amount: number | string | null
   allowance_payment_basis: "FIXED_AMOUNT" | "PER_DAY" | "PER_HOUR" | null
@@ -156,7 +162,12 @@ export type EventInput = {
   capacity: number | null
   min_age: number | null
   max_age: number | null
-  allowed_gender: "ALL" | "FEMALE" | "MALE" | "OTHER"
+  allowed_gender:
+    | "ALL"
+    | "FEMALE"
+    | "MALE"
+    | "OTHER"
+    | "PREFER_NOT_TO_SAY"
   allowance_provided: boolean
   allowance_amount: number | null
   allowance_payment_basis: "FIXED_AMOUNT" | "PER_DAY" | "PER_HOUR" | null
@@ -287,6 +298,7 @@ export type EventOpportunity = {
   capacity: number | null
   registered_count: number
   current_user_registered: boolean
+  current_user_waitlisted: boolean
   is_saved: boolean
   audience_matches: boolean
   status: "OPEN" | "FULL" | "COMPLETED" | "ARCHIVED"
@@ -296,7 +308,8 @@ export type EventOpportunity = {
 }
 export type VolunteerEventView = "ALL" | "DESIGNATED" | "SAVED"
 export type VolunteerEventDetail = EventRecord & {
-  current_user_registration_status: "REGISTERED" | "CANCELLED" | null
+  current_user_registration_status: "REGISTERED" | "WAITLISTED" | "CANCELLED" | null
+  current_user_waitlist_position: number | null
   current_user_audience_matches: boolean
   current_user_attendance_status: "NOT_MARKED" | "PRESENT" | "ABSENT" | null
   current_user_attendance_review_required: boolean
@@ -451,6 +464,7 @@ export type EventMyFeedbackRecord = {
 }
 export type EventMyParticipationRecord = {
   event_id: string
+  registration_status: "REGISTERED" | "WAITLISTED"
   event_title: string
   event_description: string | null
   event_type_name: string
@@ -636,17 +650,29 @@ export async function getAudienceDzongkhags(
   search: string,
   signal?: AbortSignal
 ) {
-  const params = new URLSearchParams({
-    country_id: countryId,
-    location_type_code: "DZONGKHAG",
-    page: "1",
-    page_size: "100",
-  })
-  if (search.trim()) params.set("search", search.trim())
-  return apiRequest<PaginatedApiResponse<LocationSummary>>(
-    `/api/v1/locations/areas?${params}`,
-    { signal }
+  if (!search.trim()) {
+    const params = new URLSearchParams({
+      country_id: countryId,
+      location_type_code: "DZONGKHAG",
+      page: "1",
+      page_size: "100",
+    })
+    return apiRequest<PaginatedApiResponse<LocationSummary>>(
+      `/api/v1/locations/areas?${params}`,
+      { signal }
+    )
+  }
+
+  const data = await searchLocations(
+    {
+      country_id: countryId,
+      location_type_code: "DZONGKHAG",
+      q: search.trim(),
+      limit: 100,
+    },
+    signal
   )
+  return { data }
 }
 
 export async function getEvents(filters: EventFilters, signal?: AbortSignal) {
@@ -1007,10 +1033,24 @@ export async function registerForEvent(id: string) {
     })
   ).data
 }
-export async function cancelMyEventRegistration(id: string, reason: string) {
+export async function joinEventWaitlist(id: string) {
+  return (
+    await authenticatedApiRequest<
+      ApiResponse<{
+        id: string
+        event_id: string
+        status: "REGISTERED" | "WAITLISTED"
+        registered_at: string
+      }>
+    >(`/api/v1/events/${encodeURIComponent(id)}/registrations/waitlist`, {
+      method: "POST",
+    })
+  ).data
+}
+export async function cancelMyEventRegistration(id: string, reason?: string) {
   return authenticatedApiRequest<ApiResponse<null>>(
     `/api/v1/events/${encodeURIComponent(id)}/registrations/me`,
-    { method: "DELETE", body: JSON.stringify({ reason }) }
+    { method: "DELETE", body: JSON.stringify(reason ? { reason } : {}) }
   )
 }
 export async function getEventParticipants(

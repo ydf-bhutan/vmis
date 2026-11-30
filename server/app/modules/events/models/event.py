@@ -177,7 +177,7 @@ class Event(IdentityTimestamps, Base):
             name="ck_events_meeting_platform",
         ),
         CheckConstraint(
-            "allowed_gender IN ('ALL','FEMALE','MALE','OTHER')",
+            "allowed_gender IN ('ALL','FEMALE','MALE','OTHER','PREFER_NOT_TO_SAY')",
             name="ck_events_allowed_gender",
         ),
         CheckConstraint(
@@ -542,6 +542,7 @@ class EventRegistration(IdentityTimestamps, Base):
     registered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    waitlisted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancellation_reason: Mapped[str | None] = mapped_column(String(2000))
     check_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -568,7 +569,7 @@ class EventRegistration(IdentityTimestamps, Base):
             name="ck_event_registrations_cancellation_reason_length",
         ),
         CheckConstraint(
-            "status IN ('REGISTERED','CANCELLED')",
+            "status IN ('REGISTERED','WAITLISTED','CANCELLED')",
             name="ck_event_registrations_status",
         ),
         CheckConstraint(
@@ -589,6 +590,13 @@ class EventRegistration(IdentityTimestamps, Base):
         ),
         UniqueConstraint("id", "event_id", name="uq_event_registration_event"),
         Index("ix_event_registrations_event_status", "event_id", "status"),
+        Index(
+            "ix_event_registrations_waitlist",
+            "event_id",
+            "waitlisted_at",
+            "id",
+            postgresql_where=text("status = 'WAITLISTED'"),
+        ),
         CheckConstraint(
             "check_out_at IS NULL OR check_out_at >= check_in_at",
             name="ck_event_registrations_attendance_time_order",

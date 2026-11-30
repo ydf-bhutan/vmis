@@ -5,14 +5,23 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ eventId: string }>
-  searchParams: Promise<{ attendance?: string | string[] }>
+  searchParams: Promise<{
+    a?: string | string[]
+    attendance?: string | string[]
+  }>
 }) {
   const { eventId } = await params
-  const { attendance } = await searchParams
+  const { a, attendance } = await searchParams
   return (
     <VolunteerEventDetailsPage
       eventId={eventId}
-      attendanceToken={typeof attendance === "string" ? attendance : undefined}
+      attendanceToken={
+        typeof a === "string"
+          ? a
+          : typeof attendance === "string"
+            ? attendance
+            : undefined
+      }
     />
   )
 }

@@ -329,48 +329,51 @@ export function PortfolioPersonalForm({
                 ))}
               </div>
             )}
-            {!coordinatorApplication && (
-              <ProfileNationalityFields
-                countryId={draft.nationality_country_id}
-                status={draft.cid_status}
-                cid={draft.cid}
-                onChange={(nationality_country_id, cid_status, cid) =>
-                  setDraft((current) => ({
-                    ...current,
-                    nationality_country_id,
-                    cid_status,
-                    cid,
-                  }))
-                }
-                errors={errors}
-                disabled={mutation.isPending}
-              />
-            )}
             <div className="grid gap-4 sm:grid-cols-2">
+              {!coordinatorApplication && (
+                <ProfileNationalityFields
+                  countryId={draft.nationality_country_id}
+                  status={draft.cid_status}
+                  cid={draft.cid}
+                  onChange={(nationality_country_id, cid_status, cid) =>
+                    setDraft((current) => ({
+                      ...current,
+                      nationality_country_id,
+                      cid_status,
+                      cid,
+                    }))
+                  }
+                  errors={errors}
+                  disabled={mutation.isPending}
+                  className="grid gap-4"
+                />
+              )}
               {text(
                 "date_of_birth",
                 "Date of birth",
                 "date",
                 requireContactDetails || Boolean(original.date_of_birth)
               )}
-              <Choice
-                label="Gender"
-                required={requireContactDetails}
-                value={draft.gender || "none"}
-                onChange={(value) =>
-                  change("gender", value === "none" ? "" : value)
-                }
-                disabled={mutation.isPending}
-                options={[
-                  { value: "none", label: "Not specified" },
-                  ...genderOptions,
-                ]}
-              />
-              {errors.gender && (
-                <p role="alert" className="text-xs text-destructive">
-                  {errors.gender}
-                </p>
-              )}
+              <div className="space-y-2">
+                <Choice
+                  label="Gender"
+                  required={requireContactDetails}
+                  value={draft.gender || "none"}
+                  onChange={(value) =>
+                    change("gender", value === "none" ? "" : value)
+                  }
+                  disabled={mutation.isPending}
+                  options={[
+                    { value: "none", label: "Not specified" },
+                    ...genderOptions,
+                  ]}
+                />
+                {errors.gender && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {errors.gender}
+                  </p>
+                )}
+              </div>
               {!coordinatorApplication && (
                 <Choice
                   label="Marital status"

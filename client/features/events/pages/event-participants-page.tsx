@@ -749,7 +749,9 @@ function EventParticipantsContent({
                   { value: "NOT_MARKED", label: "Not marked" },
                 ]}
                 value={attendance}
-                disabled={registrationStatus === "CANCELLED"}
+                disabled={
+                  registrationStatus === "CANCELLED"
+                }
                 onValueChange={(value) => {
                   setAttendance(value ?? "ALL")
                   setPage(1)
@@ -780,7 +782,7 @@ function EventParticipantsContent({
                   variant="outline"
                   onClick={() => {
                     setSearch("")
-                    setRegistrationStatus("ALL")
+                    setRegistrationStatus("REGISTERED")
                     setAttendance("ALL")
                     setSessionId("ALL")
                     setAttendanceView("ALL")

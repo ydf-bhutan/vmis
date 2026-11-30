@@ -529,7 +529,11 @@ function MyParticipationContent() {
                       </span>
                     </div>
                     <StatusBadge className="absolute top-3 right-3">
-                      {completed ? "Completed" : "Registered"}
+                      {event.registration_status === "WAITLISTED"
+                        ? "Waitlisted"
+                        : completed
+                          ? "Completed"
+                          : "Registered"}
                     </StatusBadge>
                   </div>
                   <div className="flex flex-1 flex-col p-4">
@@ -568,14 +572,20 @@ function MyParticipationContent() {
                           "Location to be announced"
                         )}
                       </div>
-                      <p className="text-xs">
+                      {event.registration_status === "WAITLISTED" ? (
+                        <p className="text-xs">
+                          You’re on the waitlist. We’ll notify you if a place opens.
+                        </p>
+                      ) : (
+                        <p className="text-xs">
                         Attendance:{" "}
                         {event.attendance_review_required
                           ? "Pending coordinator review"
                           : event.attendance_status
                               .replaceAll("_", " ")
                               .toLowerCase()}
-                      </p>
+                        </p>
+                      )}
                     </div>
                     <div className="mt-4">
                       <div className="flex justify-between text-xs text-muted-foreground">

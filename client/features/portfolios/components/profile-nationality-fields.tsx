@@ -12,6 +12,7 @@ export function ProfileNationalityFields({
   onChange,
   errors = {},
   disabled = false,
+  className = "grid gap-4 sm:grid-cols-2",
 }: {
   countryId: string
   status: string
@@ -19,12 +20,13 @@ export function ProfileNationalityFields({
   onChange: (countryId: string, status: string, cid: string) => void
   errors?: Record<string, string>
   disabled?: boolean
+  className?: string
 }) {
   const countries = useCountryOptions()
   const bhutanese =
     countries.data?.find((country) => country.id === countryId)?.is_bhutan
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className={className}>
       <div className="space-y-2">
         <CountrySelect
           label="Nationality (country)"

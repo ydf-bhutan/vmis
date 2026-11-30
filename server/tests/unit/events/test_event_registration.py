@@ -1,5 +1,6 @@
 """Registration and attendance rules with database boundaries mocked."""
 
+import base64
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -225,7 +226,8 @@ async def test_attendance_scan_requires_existing_registration(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_registered_volunteer_can_scan_check_in(monkeypatch):
+@pytest.mark.parametrize("payload_format", ["json", "compact_url", "legacy_url"])
+async def test_registered_volunteer_can_scan_check_in(monkeypatch, payload_format):
     now = datetime.now(UTC)
     event_id, user_id = uuid.uuid4(), uuid.uuid4()
     monkeypatch.setattr(
@@ -261,6 +263,26 @@ async def test_registered_volunteer_can_scan_check_in(monkeypatch):
             "action": "CHECK_IN",
         }
     )
+    if payload_format != "json":
+        monkeypatch.setattr(
+            service,
+            "get_settings",
+            lambda: SimpleNamespace(frontend_url="https://vmis.example"),
+        )
+        token = (
+            base64.urlsafe_b64encode(
+                bytes([2]) + event_id.bytes
+                if payload_format == "compact_url"
+                else payload.encode()
+            )
+            .decode("ascii")
+            .rstrip("=")
+        )
+        query = "a" if payload_format == "compact_url" else "attendance"
+        payload = (
+            f"https://vmis.example/dashboard/volunteer-events/{event_id}"
+            f"?{query}={token}"
+        )
 
     result = await service.scan_event_attendance(
         db, EventAttendanceScanInput(qr_payload=payload), user_id
