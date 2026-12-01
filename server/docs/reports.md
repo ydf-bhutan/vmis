@@ -13,7 +13,7 @@ VMIS event reports, registrations, attendance, coordinator assignments,
 Organizations / Institutions and geography. It does not introduce a second event,
 feedback, volunteer-profile or service-hour source of truth.
 
-The Reports navigation provides Programme reports, Report submissions and the administrator-only Report routing page. Programme reports includes an Overview tab for analysis and a Prepare a report tab with a link to the Resource Library.
+The Reports navigation provides Programme reports and Report submissions. Administrators configure Report routing under Settings. Programme reports includes an Overview tab for analysis and a Prepare a report tab with a link to the Resource Library. A coordinator's assignment is selected by default when there is exactly one available scope. Report submissions provides a paginated inbox with title search and a report type filter. Coordinators open a separate editor to upload a PDF.
 
 The overview uses Bhutan business dates and assigns events to periods by their start date. Attendance rates use verified present records divided by resolved present and absent records at completed events. The event table shows unresolved and unmarked attendance separately. Verified hours use verified service-hour records for completed events. Unique attendance counts each volunteer once per period. Comparisons count shared events under each linked area or Organization / Institution. The administrator's active-volunteer metric is a current snapshot and appears with new volunteer registrations only for the system-wide selection. Ratings use the standard five-point overall question where available, and feedback links and excerpts require access to the event's feedback.
 

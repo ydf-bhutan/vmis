@@ -89,6 +89,8 @@ Evidence for the managed-email observation: [management.py](../server/app/module
 
 Directory avatars use short-lived private download URLs. User management checks `users.read` and managed-user scope; volunteer directories apply the same live volunteer scope as their records; coordinator directories require assignment-read permission and a coordinator assignment. Each request resolves the current owner attachment and validates file ownership and purpose before signing.
 
+The Discover Events detail page shows up to three participant photos to viewers with event roster access. Other viewers see anonymous icons and the registration count. The preview only includes ready, current avatars from active accounts with confirmed registrations for that event.
+
 Authenticator enrollment uses an encrypted TOTP secret and a password-confirmed,
 short-lived setup. Login creates a five-minute, account-bound challenge before it
 issues session credentials. A user-row lock serializes factor attempts, challenge

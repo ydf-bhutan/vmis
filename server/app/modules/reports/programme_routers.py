@@ -28,6 +28,7 @@ from .programme_schemas import (
     ProgrammeAnalyticsQuery,
     ProgrammeReportCreate,
     ProgrammeReportRead,
+    ReportKind,
     ReportSubmissionOptions,
     RoutingUpdate,
 )
@@ -120,11 +121,15 @@ async def get_options(
 @router.get("", response_model=PaginatedApiResponse[ProgrammeReportRead])
 async def list_reports(
     view: View,
+    search: str | None = Query(default=None, max_length=200),
+    kind: ReportKind | None = None,
     pagination: PaginationParams = Depends(pagination_params),
     actor: WorkflowActor = Depends(read_access),
     db: AsyncSession = Depends(get_db),
 ):
-    return await service.list_reports(db, actor, view, pagination)
+    return await service.list_reports(
+        db, actor, view, pagination, search=search, kind=kind
+    )
 
 
 @router.post("", status_code=201, response_model=ApiResponse[ProgrammeReportRead])
@@ -141,11 +146,14 @@ async def submit_report(
 async def get_pdf(
     report_id: UUID,
     view: View,
+    preview: bool = False,
     actor: WorkflowActor = Depends(read_access),
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
 ):
-    return {"data": await service.download(db, actor, report_id, view, files)}
+    return {
+        "data": await service.download(db, actor, report_id, view, files, preview=preview)
+    }
 
 
 @router.post("/{report_id}/forward", status_code=204)

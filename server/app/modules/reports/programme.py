@@ -21,6 +21,7 @@ from .programme_schemas import (
     ProgrammeReportRead,
     RoutingUpdate,
 )
+from .repositories import search_pattern
 
 PURPOSE = "PROGRAMME_REPORT_PDF"
 
@@ -98,13 +99,26 @@ async def serialize(db: AsyncSession, rows: Sequence[ProgrammeReport]):
 
 
 async def list_reports(
-    db: AsyncSession, actor: WorkflowActor, view: str, pagination: PaginationParams
+    db: AsyncSession,
+    actor: WorkflowActor,
+    view: str,
+    pagination: PaginationParams,
+    *,
+    search: str | None = None,
+    kind: str | None = None,
 ):
+    statement = select(ProgrammeReport).where(visibility(actor, view))
+    if search and search.strip():
+        statement = statement.where(
+            ProgrammeReport.title.ilike(search_pattern(search.strip()), escape="\\")
+        )
+    if kind:
+        statement = statement.where(ProgrammeReport.kind == kind)
     rows, meta = await paginate_statement(
         db,
-        select(ProgrammeReport)
-        .where(visibility(actor, view))
-        .order_by(ProgrammeReport.created_at.desc(), ProgrammeReport.id.desc()),
+        statement.order_by(
+            ProgrammeReport.created_at.desc(), ProgrammeReport.id.desc()
+        ),
         pagination,
     )
     return {"data": await serialize(db, rows), "meta": meta}
@@ -326,6 +340,8 @@ async def download(
     report_id: UUID,
     view: str,
     files: FileService,
+    *,
+    preview: bool = False,
 ):
     row = found(
         await db.scalar(
@@ -343,5 +359,5 @@ async def download(
 
     async with mutation(db):
         return await files.create_domain_download_url(
-            row.file_id, actor=actor, authorize=authorized
+            row.file_id, actor=actor, authorize=authorized, preview=preview
         )

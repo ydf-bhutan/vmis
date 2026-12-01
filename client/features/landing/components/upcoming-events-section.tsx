@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
+  eventBannerUrl,
   listPublicEvents,
   type PublicEventSummary,
 } from "@/features/events/api/public-events-api"
+import { EventBannerBackground } from "@/features/events/components/event-banner-background"
 import {
   eventDateKey,
   eventDateParts,
@@ -54,41 +56,40 @@ function UpcomingEventCard({
     timeZoneName: "short",
   })
   const eventPath = `/dashboard/volunteer-events/${encodeURIComponent(event.id)}`
-  const href = signedIn
-    ? eventPath
-    : `/login?${new URLSearchParams({ next: eventPath })}`
-  const action = signedIn ? "View event" : "Sign in to participate"
+  const href = signedIn ? eventPath : `/events/${encodeURIComponent(event.id)}`
+  const action = "View event"
 
   return (
     <li className="min-w-0">
-      <Card className="h-full gap-0 rounded-2xl border border-border py-0 shadow-none ring-0">
-        <CardHeader className="gap-4 px-5 pt-5 sm:px-6 sm:pt-6">
-          <div className="flex items-start justify-between gap-4">
-            <div
-              aria-hidden="true"
-              className="flex size-15 shrink-0 flex-col items-center justify-center rounded-xl bg-secondary text-secondary-foreground"
-            >
-              <span className="text-2xl leading-none font-semibold tabular-nums">
-                {day}
-              </span>
-              <span className="mt-1 text-xs leading-none font-medium">
-                {month}
-              </span>
-            </div>
+      <Card className="h-full gap-0 overflow-hidden rounded-xl border border-border py-0 shadow-none ring-0">
+        <div className="relative h-36 overflow-hidden">
+          <EventBannerBackground imageUrl={eventBannerUrl(event.banner_url)} />
+          <div
+            aria-hidden="true"
+            className="absolute top-3 left-3 flex size-11 flex-col items-center justify-center rounded-lg bg-background/90 text-center shadow-sm"
+          >
+            <span className="text-[10px] leading-none font-semibold uppercase">
+              {month}
+            </span>
+            <span className="text-lg leading-tight font-semibold tabular-nums">
+              {day}
+            </span>
+          </div>
+        </div>
+        <CardHeader className="gap-3 px-4 pt-4">
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="secondary">{event.event_type_name}</Badge>
             <Badge variant="outline">
               {formatLabels[event.participation_format]}
             </Badge>
           </div>
           <div className="[overflow-wrap:anywhere]">
-            <p className="text-sm text-muted-foreground">
-              {event.event_type_name}
-            </p>
-            <h3 className="mt-1 text-xl leading-snug font-semibold tracking-tight">
+            <h3 className="text-lg leading-snug font-semibold tracking-tight">
               {event.title}
             </h3>
           </div>
         </CardHeader>
-        <CardContent className="flex-1 px-5 pt-4 pb-5 sm:px-6">
+        <CardContent className="flex-1 px-4 pt-3 pb-4">
           <div className="flex items-start gap-2 text-muted-foreground">
             <CalendarDays
               aria-hidden="true"
@@ -123,7 +124,7 @@ function UpcomingEventCard({
             </span>
           </p>
         </CardContent>
-        <CardFooter className="bg-card px-5 py-4 sm:px-6">
+        <CardFooter className="bg-card px-4 py-3">
           <Button
             variant="outline"
             nativeButton={false}
@@ -162,15 +163,20 @@ export function UpcomingEventsSection({
       )
     ).values(),
   ].slice(0, directory ? undefined : 3)
-  const grid = "mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+  const grid = cn(
+    "grid gap-5 sm:grid-cols-2 lg:grid-cols-3",
+    !directory && "mt-10"
+  )
 
   return (
     <section
       id="upcoming-events"
       aria-labelledby="upcoming-events-title"
       className={cn(
-        "scroll-mt-24 border-b border-border bg-[#fff7ec] px-4 py-16 text-foreground sm:px-6 sm:py-20 lg:px-8 lg:py-24",
-        directory && "bg-[#fffdfa]"
+        "scroll-mt-24 border-b border-border px-4 text-foreground sm:px-6 lg:px-8",
+        directory
+          ? "bg-[#fffdfa] py-10 sm:py-14"
+          : "bg-[#fff7ec] py-16 sm:py-20 lg:py-24"
       )}
     >
       <div className="mx-auto w-full max-w-7xl">
@@ -195,7 +201,7 @@ export function UpcomingEventsSection({
           <div role="status" className={grid}>
             <span className="sr-only">Loading upcoming events</span>
             {[0, 1, 2].map((index) => (
-              <Skeleton key={index} className="h-72 rounded-2xl" />
+              <Skeleton key={index} className="h-88 rounded-xl" />
             ))}
           </div>
         ) : items.length ? (

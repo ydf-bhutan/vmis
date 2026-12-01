@@ -51,7 +51,7 @@ async def test_programme_evidence_uses_live_reporting_scope_without_saved_report
     )
 
 
-async def test_programme_report_routes_and_private_pdf_access(workflow):
+async def test_programme_report_routes_and_private_pdf_access(workflow, monkeypatch):
     w = workflow
     school = await organization(w)
     await approve_coordinator(w, school["id"])
@@ -85,6 +85,7 @@ async def test_programme_report_routes_and_private_pdf_access(workflow):
     assert not await call(w, "GET", f"{base}?view=admin")
     await call(w, "GET", f"{base}?view=admin", as_user="applicant", expected=403)
     await call(w, "GET", f"{base}/{first['id']}/download?view=admin", expected=404)
+    await call(w, "GET", f"{base}/{first['id']}/download?view=admin&preview=true", expected=404)
     await call(
         w,
         "GET",
@@ -94,6 +95,18 @@ async def test_programme_report_routes_and_private_pdf_access(workflow):
     await call(
         w, "GET", f"{base}/{first['id']}/download?view=mine", as_user="applicant"
     )
+    signed = w["storage"].generate_presigned_get_url
+    dispositions = []
+
+    async def record_disposition(bucket, key, disposition, ttl, **kwargs):
+        dispositions.append(disposition)
+        return await signed(bucket, key, disposition, ttl, **kwargs)
+
+    monkeypatch.setattr(w["storage"], "generate_presigned_get_url", record_disposition)
+    await call(
+        w, "GET", f"{base}/{first['id']}/download?view=mine&preview=true", as_user="applicant"
+    )
+    assert dispositions[0].startswith("inline;")
     await call(
         w, "POST", f"{base}/{first['id']}/forward", as_user="applicant", expected=403
     )
@@ -107,6 +120,11 @@ async def test_programme_report_routes_and_private_pdf_access(workflow):
     )
     inbox = await call(w, "GET", f"{base}?view=admin")
     assert {row["id"] for row in inbox} == {first["id"], second["id"], summary["id"]}
+    filtered = await call(
+        w, "GET", f"{base}?view=admin&kind=YVIA_PROGRESS&search=programme"
+    )
+    assert [row["id"] for row in filtered] == [first["id"]]
+    assert not await call(w, "GET", f"{base}?view=admin&search=%25")
     assert (
         next(row for row in inbox if row["id"] == second["id"])["forwarded_in_id"]
         == summary["id"]

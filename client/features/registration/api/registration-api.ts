@@ -228,6 +228,7 @@ export function uploadDocument(
   purpose:
     | "GUARDIAN_CONSENT"
     | "PORTFOLIO_EVIDENCE"
+    | "PROGRAMME_REPORT_PDF"
     | "ORGANIZATION_REGISTRATION_CERTIFICATE"
     | "COORDINATOR_DOCUMENT",
   ownerId: string,

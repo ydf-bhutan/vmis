@@ -153,6 +153,7 @@ describe("workspace navigation", () => {
     expect(settings.items.map((item) => item.href)).toEqual([
       "/dashboard/assistant-settings",
       "/dashboard/onboarding-settings",
+      "/dashboard/report-routing",
       "/dashboard/portfolio-review-settings",
     ])
     for (const item of settings.items) {
@@ -161,7 +162,12 @@ describe("workspace navigation", () => {
       ).toBe(false)
       expect(navigationItemVisible(item, new Set(), false)).toBe(false)
       expect(
-        navigationItemVisible(item, new Set(item.permissions), false)
+        navigationItemVisible(
+          item,
+          new Set(item.permissions),
+          false,
+          new Set(["ADMIN"])
+        )
       ).toBe(true)
       expect(navigationItemActive(item.href, item)).toBe(true)
     }
@@ -228,58 +234,39 @@ describe("workspace navigation", () => {
     expect(personalizeItem(item, new Set(["testimonials.read_all"]))).toBe(item)
   })
 
-  it("shows the role-specific report pages between communication and administration", () => {
+  it("shows reporting tools according to role and grants", () => {
     const reportIndex = navigationGroups.findIndex(
       (group) => group.id === "reports"
     )
     expect(navigationGroups[reportIndex - 1].id).toBe("communication")
     expect(navigationGroups[reportIndex + 1].id).toBe("administration")
-    const itemsFor = (role: string) =>
+    const itemsFor = (role: string, ...grants: string[]) =>
       navigationGroups[reportIndex].items
         .filter((item) =>
           navigationItemVisible(
             item,
-            new Set(["reports.read"]),
+            new Set(["reports.read", ...grants]),
             false,
             new Set([role])
           )
         )
         .map((item) => item.label)
 
-    expect(itemsFor("ADMIN")).toEqual([
-      "Reports Overview",
-      "Volunteer Reports",
-      "Event & Activity Reports",
-      "School & Institution Reports",
-      "Skills & Achievements",
-      "Cluster & Dzongkhag Reports",
-      "System Reports",
-    ])
-    expect(itemsFor("DZONGKHAG_COORDINATOR")).toEqual([
-      "Report Overview",
-      "Cluster Reports",
-      "My Reports",
-    ])
-    expect(itemsFor("CLUSTER_COORDINATOR")).toEqual([
-      "Report Overview",
-      "My Reports",
-    ])
-    expect(itemsFor("VOLUNTEER")).toEqual([])
-  })
-
-  it("uses the most privileged reports menu for multi-role accounts", () => {
-    const reportItems = navigationGroups.find(
-      (group) => group.id === "reports"
-    )!.items
-    const visible = reportItems.filter((item) =>
-      navigationItemVisible(
-        item,
-        new Set(["reports.read"]),
-        false,
-        new Set(["ADMIN", "CLUSTER_COORDINATOR"])
+    expect(
+      itemsFor("ADMIN", "reports.receive_all", "reports.configure_routing")
+    ).toEqual(["Programme reports", "Report submissions"])
+    expect(
+      itemsFor(
+        "DZONGKHAG_COORDINATOR",
+        "reports.receive_district",
+        "reports.configure_routing"
       )
-    )
-    expect(visible).toHaveLength(7)
-    expect(visible.every((item) => item.reportRole === "ADMIN")).toBe(true)
+    ).toEqual(["Programme reports", "Report submissions"])
+    expect(itemsFor("CLUSTER_COORDINATOR", "reports.submit_cluster")).toEqual([
+      "Programme reports",
+      "Report submissions",
+    ])
+    expect(itemsFor("CLUSTER_COORDINATOR")).toEqual(["Programme reports"])
+    expect(itemsFor("VOLUNTEER")).toEqual([])
   })
 })

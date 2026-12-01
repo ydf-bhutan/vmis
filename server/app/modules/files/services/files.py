@@ -479,6 +479,7 @@ class FileService:
                 "GUARDIAN_CONSENT",
                 "PORTFOLIO_EVIDENCE",
                 "COORDINATOR_DOCUMENT",
+                "PROGRAMME_REPORT_PDF",
             } or file.detected_mime_type not in {
                 "application/pdf",
                 "image/jpeg",
