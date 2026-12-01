@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.files.routers.dependencies import get_file_service
 from app.modules.files.schemas import DownloadResponse
@@ -16,6 +16,7 @@ from app.modules.onboarding.services.common import (
     get_actor,
     mutation,
 )
+from app.modules.onboarding.services.review_policy import get_programme_settings
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import (
     Organization,
@@ -56,7 +57,7 @@ async def request_logo(
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_programme_settings),
 ):
     row = found(
         await repo.get(db, OrganizationRegistrationRequest, request_id),

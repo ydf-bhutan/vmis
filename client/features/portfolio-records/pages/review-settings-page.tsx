@@ -172,7 +172,7 @@ function PolicyEditor({
           return (
             <section
               key={kind}
-              className="space-y-5 rounded-xl border bg-card p-5"
+              className="space-y-4 border-b pb-7"
               aria-labelledby={`${id}-heading`}
             >
               <div className="flex items-center gap-2">
@@ -184,7 +184,7 @@ function PolicyEditor({
                   {kind === "SKILL" ? "Skills" : "Achievements"}
                 </h2>
               </div>
-              <div className="flex items-start justify-between gap-5">
+              <div className="flex items-start justify-between gap-5 rounded-xl border bg-card p-4 sm:p-5">
                 <div className="space-y-1">
                   <Label htmlFor={`${id}-verification`}>
                     Require verification
@@ -213,32 +213,34 @@ function PolicyEditor({
                 />
               </div>
               {policy.verification_required && (
-                <RegistrationField
-                  name={`${id}-reviewer`}
-                  label="Send verification requests to"
-                  value={policy.review_destination}
-                  onChange={(_, destination) =>
-                    setValues((v) => ({
-                      policies: v.policies.map((p) =>
-                        p.kind === kind
-                          ? {
-                              ...p,
-                              review_destination:
-                                destination as ReviewDestination,
-                            }
-                          : p
-                      ),
-                    }))
-                  }
-                  options={destinations}
-                  description={
-                    destinations.find(
-                      (d) => d.value === policy.review_destination
-                    )?.description
-                  }
-                  disabled={disabled}
-                  required
-                />
+                <div className="rounded-xl border bg-card p-4 sm:p-5">
+                  <RegistrationField
+                    name={`${id}-reviewer`}
+                    label="Send verification requests to"
+                    value={policy.review_destination}
+                    onChange={(_, destination) =>
+                      setValues((v) => ({
+                        policies: v.policies.map((p) =>
+                          p.kind === kind
+                            ? {
+                                ...p,
+                                review_destination:
+                                  destination as ReviewDestination,
+                              }
+                            : p
+                        ),
+                      }))
+                    }
+                    options={destinations}
+                    description={
+                      destinations.find(
+                        (d) => d.value === policy.review_destination
+                      )?.description
+                    }
+                    disabled={disabled}
+                    required
+                  />
+                </div>
               )}
             </section>
           )
