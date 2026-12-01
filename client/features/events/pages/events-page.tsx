@@ -196,8 +196,8 @@ function EventsContent() {
     participation_format: appliedFilters.participationFormat,
     start_at_from: localDateTimeToIso(appliedFilters.startAtFrom),
     start_at_to: localDateTimeToIso(appliedFilters.startAtTo),
-    sort_by: "start_at" as const,
-    sort_order: "asc" as const,
+    sort_by: "created_at" as const,
+    sort_order: "desc" as const,
   }
   const eventsQuery = useEvents(filters)
   const summaryQuery = useEventSummary()

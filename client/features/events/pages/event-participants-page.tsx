@@ -780,7 +780,7 @@ function EventParticipantsContent({
                   variant="outline"
                   onClick={() => {
                     setSearch("")
-                    setRegistrationStatus("ALL")
+                    setRegistrationStatus("REGISTERED")
                     setAttendance("ALL")
                     setSessionId("ALL")
                     setAttendanceView("ALL")

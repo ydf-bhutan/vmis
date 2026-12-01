@@ -98,6 +98,7 @@ export function EventFormRequirementsStep({
           </Label>
           <Calendar
             id="registration-deadline"
+            futureYears={1}
             value={localDatePart(values.registrationClosesAt)}
             timeValue={localTimePart(values.registrationClosesAt, "")}
             timeLabel="Registration deadline time"
@@ -233,9 +234,14 @@ export function EventFormRequirementsStep({
             { value: "FEMALE", label: "Female" },
             { value: "MALE", label: "Male" },
             { value: "OTHER", label: "Other" },
+            { value: "PREFER_NOT_TO_SAY", label: "Prefer not to say" },
           ]}
         >
-          <SelectTrigger id="gender-eligibility" className="w-full bg-card">
+          <SelectTrigger
+            id="gender-eligibility"
+            aria-invalid={Boolean(fieldErrors.gender)}
+            className="w-full bg-card"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -243,8 +249,10 @@ export function EventFormRequirementsStep({
             <SelectItem value="FEMALE">Female</SelectItem>
             <SelectItem value="MALE">Male</SelectItem>
             <SelectItem value="OTHER">Other</SelectItem>
+            <SelectItem value="PREFER_NOT_TO_SAY">Prefer not to say</SelectItem>
           </SelectContent>
         </Select>
+        {fieldErrors.gender && <FieldError>{fieldErrors.gender}</FieldError>}
       </div>
       <div className="space-y-4 rounded-lg border bg-card px-4 py-3">
         <div className="flex items-center justify-between">
@@ -257,6 +265,10 @@ export function EventFormRequirementsStep({
           <Switch
             id="allowance"
             checked={values.allowance}
+            aria-invalid={Boolean(fieldErrors.allowance)}
+            aria-describedby={
+              fieldErrors.allowance ? "allowance-error" : undefined
+            }
             onCheckedChange={(checked) => {
               update("allowance", checked)
               if (!checked) {
@@ -348,6 +360,9 @@ export function EventFormRequirementsStep({
           </div>
         )}
       </div>
+      {fieldErrors.allowance && (
+        <FieldError id="allowance-error">{fieldErrors.allowance}</FieldError>
+      )}
       <div className="space-y-2">
         <Label>Required skills</Label>
         <p className="text-xs text-muted-foreground">
@@ -463,6 +478,9 @@ export function EventFormRequirementsStep({
             description="There are currently no active skills to select for this event."
             className="flex-none gap-2 p-4 py-5 sm:py-5 [&_[data-slot=empty-header]]:gap-1 [&_[data-slot=empty-icon]]:mb-0"
           />
+        )}
+        {fieldErrors.skillIds && (
+          <FieldError>{fieldErrors.skillIds}</FieldError>
         )}
       </div>
     </div>

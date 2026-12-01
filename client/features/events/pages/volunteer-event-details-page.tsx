@@ -75,6 +75,7 @@ import {
   getMyEventCertificate,
   previewMyEventCertificate,
   registerForEvent,
+  joinEventWaitlist,
   scanEventAttendance,
   submitEventFeedback,
   type EventAttendanceScanResult,
@@ -252,16 +253,32 @@ function VolunteerEventDetailsContent({
   )
   const registrationMutation = useMutation({
     mutationFn: async (
-      input: { action: "REGISTER" } | { action: "WITHDRAW"; reason: string }
+      input:
+        | { action: "REGISTER" }
+        | { action: "WAITLIST" }
+        | { action: "LEAVE_WAITLIST" }
+        | { action: "WITHDRAW"; reason: string }
     ) => {
-      if (input.action === "REGISTER") await registerForEvent(eventId)
-      else await cancelMyEventRegistration(eventId, input.reason)
+      if (input.action === "REGISTER") return registerForEvent(eventId)
+      if (input.action === "WAITLIST") return joinEventWaitlist(eventId)
+      if (input.action === "LEAVE_WAITLIST") {
+        await cancelMyEventRegistration(eventId)
+        return { status: "LEFT_WAITLIST" as const }
+      }
+      await cancelMyEventRegistration(eventId, input.reason)
+      return { status: "WITHDRAWN" as const }
     },
-    onSuccess: async (_result, input) => {
+    onSuccess: async (result, input) => {
       toast.success(
         input.action === "REGISTER"
           ? "Your registration is confirmed."
-          : "You withdrew from the event."
+          : input.action === "WAITLIST"
+            ? result.status === "WAITLISTED"
+              ? "You joined the event waitlist."
+              : "A place was available, so your registration is confirmed."
+            : input.action === "LEAVE_WAITLIST"
+              ? "You left the event waitlist."
+              : "You withdrew from the event."
       )
       if (input.action === "WITHDRAW") {
         setWithdrawDialogOpen(false)
@@ -326,25 +343,68 @@ function VolunteerEventDetailsContent({
         <Skeleton className="h-96 w-full" />
       </main>
     )
-  if (query.isError || !event)
+  if (query.isError || !event) {
+    const unavailable =
+      !query.isError ||
+      (query.error instanceof ApiError &&
+        (query.error.status === 403 || query.error.status === 404))
     return (
-      <main className="mx-auto max-w-5xl p-5 sm:p-8">
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<Link href="/dashboard/volunteer-events" />}
-        >
-          <ArrowLeft className="mr-2 size-4" />
-          Back to events
-        </Button>
-        <p role="alert" className="mt-5 text-destructive">
-          {query.error?.message ||
-            "This event is unavailable or outside your audience."}
-        </p>
+      <main className="flex min-h-[70vh] items-center justify-center px-5 py-12 sm:px-8">
+        <div className="flex w-full max-w-4xl flex-col items-center text-center">
+          <Badge
+            variant="outline"
+            className="h-auto border-primary-button/25 bg-accent px-3 py-1 text-primary-text uppercase"
+          >
+            {unavailable ? "Event unavailable" : "Unable to load event"}
+          </Badge>
+          <div
+            aria-hidden="true"
+            className="my-6 flex w-full items-center gap-4 sm:my-8 sm:gap-8"
+          >
+            <span className="h-px flex-1 bg-linear-to-r from-transparent to-primary-button/30" />
+            <span className="text-[7rem] leading-none font-semibold tracking-[-0.08em] text-primary-button select-none sm:text-[11rem]">
+              {unavailable ? "404" : "?"}
+            </span>
+            <span className="h-px flex-1 bg-linear-to-l from-transparent to-primary-button/30" />
+          </div>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            {unavailable
+              ? "This event is not available."
+              : "We couldn’t load this event."}
+          </h1>
+          <p className="mt-4 max-w-xl text-sm leading-7 text-muted-foreground sm:text-base">
+            {unavailable
+              ? "The event may have been removed, or you may no longer have access to it. Browse other events to find one you can join."
+              : "Something went wrong while loading the event. Please try again."}
+          </p>
+          <div className="mt-7 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row">
+            <Button
+              size="lg"
+              nativeButton={false}
+              render={<Link href="/dashboard/volunteer-events" />}
+              className="w-full sm:w-auto"
+            >
+              <ArrowLeft aria-hidden="true" />
+              Back to events
+            </Button>
+            {!unavailable && (
+              <Button
+                size="lg"
+                variant="outline"
+                className="w-full sm:w-auto"
+                onClick={() => void query.refetch()}
+              >
+                Try again
+              </Button>
+            )}
+          </div>
+        </div>
       </main>
     )
+  }
 
   const registered = event.current_user_registration_status === "REGISTERED"
+  const waitlisted = event.current_user_registration_status === "WAITLISTED"
   const participated =
     registered && event.current_user_attendance_status === "PRESENT"
   const completed = event.status === "COMPLETED" || event.status === "ARCHIVED"
@@ -366,13 +426,15 @@ function VolunteerEventDetailsContent({
       ? "Participated"
       : registered
         ? "Registered"
-        : event.current_user_registration_status === "CANCELLED"
-          ? "Withdrawn"
-          : event.status === "COMPLETED" || event.status === "ARCHIVED"
-            ? "Completed"
-            : event.status === "FULL"
-              ? "Full"
-              : "Registration open"
+        : waitlisted
+          ? "Waitlisted"
+          : event.current_user_registration_status === "CANCELLED"
+            ? "Withdrawn"
+            : event.status === "COMPLETED" || event.status === "ARCHIVED"
+              ? "Completed"
+              : event.status === "FULL"
+                ? "Full"
+                : "Registration open"
   const attendanceSession = attendanceIntent?.sessionId
     ? event.sessions.find(
         (session) => session.id === attendanceIntent.sessionId
@@ -385,7 +447,7 @@ function VolunteerEventDetailsContent({
   const checkedInAt = attendanceStatus?.check_in_at ?? null
   const checkedOutAt = attendanceStatus?.check_out_at ?? null
   const registrationOpen =
-    event.status === "OPEN" &&
+    (event.status === "OPEN" || event.status === "FULL") &&
     Boolean(
       event.registration_closes_at &&
       new Date(event.registration_closes_at) >= new Date()
@@ -393,7 +455,7 @@ function VolunteerEventDetailsContent({
     Boolean(event.end_at && new Date(event.end_at) > new Date())
   const canWithdraw =
     access.can("registrations.cancel") &&
-    registered &&
+    (registered || waitlisted) &&
     !participated &&
     (!event.start_at || new Date(event.start_at) > new Date())
   const spotsLeft =
@@ -772,6 +834,7 @@ function VolunteerEventDetailsContent({
                       FEMALE: "Female",
                       MALE: "Male",
                       OTHER: "Other",
+                      PREFER_NOT_TO_SAY: "Prefer not to say",
                     }[event.allowed_gender]
                   }
                 </p>
@@ -1063,6 +1126,31 @@ function VolunteerEventDetailsContent({
                     </Button>
                   )}
                 </>
+              ) : waitlisted ? (
+                <>
+                  <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                    <StatusBadge>Waitlisted</StatusBadge>
+                    <p className="font-medium">You’re on the waitlist</p>
+                    <p className="text-sm text-muted-foreground">
+                      We’ll let you know when your place in this event is
+                      confirmed.
+                    </p>
+                  </div>
+                  {canWithdraw && (
+                    <Button
+                      variant="destructive"
+                      className="w-full"
+                      disabled={registrationMutation.isPending}
+                      onClick={() =>
+                        registrationMutation.mutate({
+                          action: "LEAVE_WAITLIST",
+                        })
+                      }
+                    >
+                      Leave waitlist
+                    </Button>
+                  )}
+                </>
               ) : (
                 <>
                   <div className="flex items-center justify-between border-b pb-3">
@@ -1082,7 +1170,7 @@ function VolunteerEventDetailsContent({
                     <p className="text-xs text-muted-foreground">
                       Registration closes
                     </p>
-                    <p className="mt-1 text-sm text-primary">
+                    <p className="mt-1 text-sm text-foreground">
                       {formatEventDate(
                         event.registration_closes_at,
                         event.timezone_name
@@ -1177,9 +1265,7 @@ function VolunteerEventDetailsContent({
                     event.current_user_audience_matches && (
                       <Button
                         className="w-full"
-                        disabled={
-                          registrationMutation.isPending || spotsLeft === 0
-                        }
+                        disabled={registrationMutation.isPending}
                         onClick={async () => {
                           const result = await onboarding.refetch()
                           if (!result.data) {
@@ -1194,12 +1280,17 @@ function VolunteerEventDetailsContent({
                             setRequirementsOpen(true)
                             return
                           }
-                          registrationMutation.mutate({ action: "REGISTER" })
+                          registrationMutation.mutate({
+                            action: spotsLeft === 0 ? "WAITLIST" : "REGISTER",
+                          })
                         }}
                       >
-                        {event.current_user_registration_status === "CANCELLED"
-                          ? "Register again"
-                          : "Register for event"}
+                        {spotsLeft === 0
+                          ? "Join waitlist"
+                          : event.current_user_registration_status ===
+                              "CANCELLED"
+                            ? "Register again"
+                            : "Register for event"}
                       </Button>
                     )}
                   {registrationOpen && !event.current_user_audience_matches && (

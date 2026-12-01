@@ -31,7 +31,11 @@ from sqlalchemy.orm import selectinload
 
 from app.core.config import Settings, get_settings
 from app.modules.announcements.services.sanitizer import sanitize_html
-from app.modules.coordinators.services.scope import area_scope, organization_scope
+from app.modules.coordinators.services.scope import (
+    area_descendants,
+    area_scope,
+    organization_scope,
+)
 from app.modules.event_types.models.event_type import EventType
 from app.modules.events import repositories as repo
 from app.modules.events.models import (
@@ -63,8 +67,8 @@ from app.modules.events.repositories import (
     event_report_participant_counts,
     get_event,
     participant_counts,
-    registered_event_ids,
     user_event_registration,
+    user_registration_statuses_by_event,
     volunteer_opportunities,
 )
 from app.modules.events.schemas import (
@@ -224,6 +228,27 @@ def _registration_result(registration: EventRegistration) -> EventRegistrationRe
     )
 
 
+async def _waitlist_position(
+    db: AsyncSession, event_id: uuid.UUID, user_id: uuid.UUID
+) -> int | None:
+    registration = await user_event_registration(db, event_id, user_id)
+    if registration is None or registration.status != "WAITLISTED":
+        return None
+    ahead = await db.scalar(
+        select(func.count(EventRegistration.id)).where(
+            EventRegistration.event_id == event_id,
+            EventRegistration.status == "WAITLISTED",
+            EventRegistration.waitlisted_at.is_not(None),
+            (EventRegistration.waitlisted_at < registration.waitlisted_at)
+            | (
+                (EventRegistration.waitlisted_at == registration.waitlisted_at)
+                & (EventRegistration.id < registration.id)
+            ),
+        )
+    )
+    return (ahead or 0) + 1
+
+
 def _participant_read(registration: EventRegistration) -> EventRegistrationRead:
     volunteer = registration.volunteer
     profile = volunteer.profile
@@ -341,7 +366,7 @@ async def list_volunteer_opportunities(
         participation_format=participation_format,
     )
     counts = await participant_counts(db, [event.id for event in opportunities])
-    registered_ids = await registered_event_ids(
+    registration_statuses = await user_registration_statuses_by_event(
         db, [event.id for event in opportunities], user_id
     )
     saved_ids = await repo.saved_event_ids(
@@ -366,7 +391,10 @@ async def list_volunteer_opportunities(
                     "venue_name": _rich_text(event.venue_name),
                     "capacity": event.capacity,
                     "registered_count": registered_count,
-                    "current_user_registered": event.id in registered_ids,
+                    "current_user_registered": registration_statuses.get(event.id)
+                    == "REGISTERED",
+                    "current_user_waitlisted": registration_statuses.get(event.id)
+                    == "WAITLISTED",
                     "is_saved": event.id in saved_ids,
                     "audience_matches": True,
                     "status": status,
@@ -472,6 +500,11 @@ async def volunteer_event_detail(
         **event_data.model_dump(exclude={"meeting_link", "audience_users"}),
         meeting_link=_registered_meeting_link(event, registration),
         current_user_registration_status=registration.status if registration else None,
+        current_user_waitlist_position=(
+            await _waitlist_position(db, event.id, user_id)
+            if registration and registration.status == "WAITLISTED"
+            else None
+        ),
         current_user_audience_matches=audience_matches,
         current_user_attendance_status=(
             registration.attendance_status if registration else None
@@ -526,13 +559,20 @@ async def register_for_event(
     user_id: uuid.UUID,
     *,
     settings: Settings | None = None,
+    join_waitlist: bool = False,
 ) -> EventRegistrationResult:
     event = await get_event(db, event_id, lock=True)
     if event is None or event.published_at is None or event.cancelled_at is not None:
         raise HTTPException(404, "Event is not available for registration")
     registration = await user_event_registration(db, event_id, user_id)
     if registration and registration.status == "REGISTERED":
+        if join_waitlist:
+            raise HTTPException(409, "You are already registered for this event")
         return _registration_result(registration)
+    if registration and registration.status == "WAITLISTED":
+        if join_waitlist:
+            return _registration_result(registration)
+        raise HTTPException(409, "You are already on the waitlist")
     if not await _volunteer_audience_matches(db, event, user_id):
         raise HTTPException(404, "Event is not available for registration")
     now = datetime.now(UTC)
@@ -559,11 +599,12 @@ async def register_for_event(
         or (event.max_age is not None and eligibility_result.age > event.max_age)
     ):
         raise HTTPException(422, "You do not meet this event's age requirements")
-    if event.allowed_gender != "ALL" and (
-        profile is None
-        or profile.gender is None
-        or profile.gender.value != event.allowed_gender
-    ):
+    gender_matches = (
+        profile is not None
+        and profile.gender is not None
+        and profile.gender.value == event.allowed_gender
+    )
+    if event.allowed_gender != "ALL" and not gender_matches:
         raise HTTPException(422, "You do not meet this event's gender requirements")
     registered_count = await db.scalar(
         select(func.count(EventRegistration.id)).where(
@@ -571,14 +612,17 @@ async def register_for_event(
             EventRegistration.status == "REGISTERED",
         )
     )
-    if event.capacity is not None and (registered_count or 0) >= event.capacity:
+    is_full = event.capacity is not None and (registered_count or 0) >= event.capacity
+    if is_full and not join_waitlist:
         raise HTTPException(409, "This event is full")
+    join_waitlist = join_waitlist and is_full
     if registration:
-        registration.status = "REGISTERED"
+        registration.status = "WAITLISTED" if join_waitlist else "REGISTERED"
         registration.attendance_status = "NOT_MARKED"
         registration.attendance_review_required = False
         registration.attendance_review_resolved = False
         registration.registered_at = now
+        registration.waitlisted_at = now if join_waitlist else None
         registration.cancelled_at = None
         registration.cancellation_reason = None
         registration.check_in_at = None
@@ -588,15 +632,113 @@ async def register_for_event(
             event_id=event_id,
             volunteer_user_id=user_id,
             registered_at=now,
+            status="WAITLISTED" if join_waitlist else "REGISTERED",
+            waitlisted_at=now if join_waitlist else None,
         )
         db.add(registration)
+    if join_waitlist:
+        await db.flush()
+        await _notify_recipients(
+            db,
+            NotificationSend(
+                type="EVENT_WAITLISTED",
+                category="EVENT",
+                title="Added to event waitlist",
+                body=f'You joined the waitlist for "{event.title}".',
+                recipient_ids=[user_id],
+                channels=["IN_APP", "EMAIL"],
+                email_subject=f"You joined the waitlist: {event.title}"[:200],
+                email_body=f'You joined the waitlist for "{event.title}". We will notify you if a place opens.',
+                idempotency_key=f"event-waitlist:{event.id}:{user_id}:{now.isoformat()}",
+            ),
+            [user_id],
+        )
     await db.commit()
     await db.refresh(registration)
     return _registration_result(registration)
 
 
+async def _promote_next_waitlisted(
+    db: AsyncSession, event: Event, settings: Settings
+) -> None:
+    now = datetime.now(UTC)
+    while True:
+        registration = await db.scalar(
+            select(EventRegistration)
+            .where(
+                EventRegistration.event_id == event.id,
+                EventRegistration.status == "WAITLISTED",
+                EventRegistration.waitlisted_at.is_not(None),
+            )
+            .order_by(EventRegistration.waitlisted_at, EventRegistration.id)
+            .limit(1)
+            .with_for_update()
+        )
+        if registration is None:
+            return
+        uid = registration.volunteer_user_id
+        eligible = await _volunteer_audience_matches(db, event, uid)
+        if eligible:
+            result = await eligibility.calculate(db, settings, uid)
+            profile = await db.get(UserProfile, uid)
+            eligible = result.eligible_for_participation and not (
+                result.age is not None
+                and (
+                    (event.min_age is not None and result.age < event.min_age)
+                    or (event.max_age is not None and result.age > event.max_age)
+                )
+            )
+            if event.allowed_gender != "ALL":
+                eligible = eligible and bool(
+                    profile
+                    and profile.gender
+                    and profile.gender.value == event.allowed_gender
+                )
+        if not eligible:
+            registration.status = "CANCELLED"
+            registration.cancelled_at = now
+            registration.waitlisted_at = None
+            registration.cancellation_reason = (
+                "No longer eligible when a place became available"
+            )
+            await db.flush()
+            continue
+        registration.status = "REGISTERED"
+        registration.registered_at = now
+        registration.waitlisted_at = None
+        registration.cancelled_at = None
+        registration.cancellation_reason = None
+        registration.attendance_status = "NOT_MARKED"
+        registration.attendance_review_required = False
+        registration.attendance_review_resolved = False
+        registration.check_in_at = None
+        registration.check_out_at = None
+        await _notify_recipients(
+            db,
+            NotificationSend(
+                type="EVENT_WAITLIST_PROMOTED",
+                category="EVENT",
+                title="A place opened for you",
+                body=f'You are now registered for "{event.title}" from the waitlist.',
+                recipient_ids=[uid],
+                channels=["IN_APP", "EMAIL"],
+                email_subject=f"A place opened: {event.title}"[:200],
+                email_body=f'You are now registered for "{event.title}". Your place was confirmed from the waitlist.',
+                action_path=f"/dashboard/volunteer-events/{event.id}",
+                idempotency_key=f"event-waitlist-promoted:{event.id}:{registration.id}:{now.isoformat()}",
+            ),
+            [uid],
+        )
+        return
+
+
 async def cancel_my_registration(
-    db: AsyncSession, event_id: uuid.UUID, user_id: uuid.UUID, reason: str
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    user_id: uuid.UUID,
+    reason: str | None,
+    *,
+    settings: Settings | None = None,
 ) -> None:
     event = await get_event(db, event_id, lock=True)
     if event is None:
@@ -606,6 +748,11 @@ async def cancel_my_registration(
         raise HTTPException(404, "Registration not found")
     if registration.status == "CANCELLED":
         return
+    was_registered = registration.status == "REGISTERED"
+    if was_registered and not reason:
+        raise HTTPException(
+            422, "A reason is required to withdraw a confirmed registration"
+        )
     if event.start_at and event.start_at <= datetime.now(UTC):
         raise HTTPException(
             409, "Registration cannot be cancelled after the event starts"
@@ -613,6 +760,10 @@ async def cancel_my_registration(
     registration.status = "CANCELLED"
     registration.cancelled_at = datetime.now(UTC)
     registration.cancellation_reason = reason
+    registration.waitlisted_at = None
+    await db.flush()
+    if was_registered and event.status == "OPEN" and event.cancelled_at is None:
+        await _promote_next_waitlisted(db, event, settings or get_settings())
     await db.commit()
 
 
@@ -1668,7 +1819,7 @@ def _attendance_qr_pdf(
     commands.append(
         f"BT /F2 16 Tf {x:.2f} {action_y:.2f} Td {_pdf_literal(action_label)} Tj ET"
     )
-    footer = "Scan with your phone camera or the VMIS app."
+    footer = "Scan with the VMIS application."
     footer_x = (page_width - len(footer) * 10 * 0.5) / 2
     commands.append(
         f"q {code_size} 0 0 {code_size} {left:.2f} {bottom:.2f} cm /Im1 Do Q"
@@ -1720,21 +1871,14 @@ def _attendance_qr_pdf(
 def _attendance_qr_code(
     event: Event, action: str, session: EventSession | None = None
 ) -> EventAttendanceQrCode:
-    payload_data = {
-        "type": "VMIS_EVENT_ATTENDANCE",
-        "version": 1,
-        "event_id": str(event.id),
-        "action": action,
-    }
+    header = 2 | (1 if action == "CHECK_OUT" else 0) | (4 if session else 0)
+    token_data = bytes([header]) + event.id.bytes
     if session is not None:
-        payload_data["session_id"] = str(session.id)
-    payload = json.dumps(payload_data, separators=(",", ":"))
-    token = (
-        base64.urlsafe_b64encode(payload.encode("utf-8")).decode("ascii").rstrip("=")
-    )
+        token_data += session.id.bytes
+    token = base64.urlsafe_b64encode(token_data).decode("ascii").rstrip("=")
     attendance_url = (
         f"{get_settings().frontend_url.rstrip('/')}/dashboard/volunteer-events/"
-        f"{event.id}?attendance={token}"
+        f"{event.id}?a={token}"
     )
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_H)
     qr.add_data(attendance_url)
@@ -1902,12 +2046,40 @@ async def scan_event_attendance(
                 parsed_url.path,
                 flags=re.IGNORECASE,
             )
-            encoded = parse_qs(parsed_url.query).get("attendance", [None])[0]
-            if route_match is None or not encoded:
+            query = parse_qs(parsed_url.query)
+            compact = query.get("a", [None])[0]
+            encoded = query.get("attendance", [None])[0]
+            if route_match is None or not (compact or encoded):
                 raise ValueError
-            raw_payload = base64.urlsafe_b64decode(
-                encoded + "=" * ((4 - len(encoded) % 4) % 4)
-            ).decode("utf-8")
+            if compact:
+                if (
+                    re.fullmatch(r"[A-Za-z0-9_-]{23}|[A-Za-z0-9_-]{44}", compact)
+                    is None
+                ):
+                    raise ValueError
+                token_data = base64.urlsafe_b64decode(
+                    compact + "=" * ((4 - len(compact) % 4) % 4)
+                )
+                header = token_data[0]
+                if header not in {2, 3, 6, 7} or len(token_data) != (
+                    33 if header & 4 else 17
+                ):
+                    raise ValueError
+                compact_payload = {
+                    "type": "VMIS_EVENT_ATTENDANCE",
+                    "version": 1,
+                    "event_id": str(uuid.UUID(bytes=token_data[1:17])),
+                    "action": "CHECK_OUT" if header & 1 else "CHECK_IN",
+                }
+                if header & 4:
+                    compact_payload["session_id"] = str(
+                        uuid.UUID(bytes=token_data[17:33])
+                    )
+                raw_payload = json.dumps(compact_payload)
+            else:
+                raw_payload = base64.urlsafe_b64decode(
+                    encoded + "=" * ((4 - len(encoded) % 4) % 4)
+                ).decode("utf-8")
         else:
             route_match = None
         payload = json.loads(raw_payload)
@@ -2441,6 +2613,7 @@ async def list_my_participation(
         items.append(
             EventMyParticipationRead(
                 event_id=event.id,
+                registration_status=registration.status,
                 event_title=event.title,
                 event_description=_rich_text(event.description),
                 event_type_name=event.event_type.name,
@@ -3330,7 +3503,16 @@ async def get_submission_policy(
         (
             await db.execute(
                 select(Organization.id, Organization.name)
-                .where(Organization.id.in_(organization_scope(actor_id)))
+                .join(
+                    OrganizationType,
+                    OrganizationType.id == Organization.organization_type_id,
+                )
+                .where(
+                    Organization.status == "ACTIVE",
+                    OrganizationType.is_active.is_(True),
+                    Organization.id.in_(organization_scope(actor_id))
+                    | Organization.location_id.in_(area_descendants(actor_id)),
+                )
                 .order_by(Organization.name, Organization.id)
             )
         )
@@ -3340,7 +3522,7 @@ async def get_submission_policy(
     if not areas and not organizations:
         raise HTTPException(403, "An active coordinator assignment is required")
     return EventSubmissionPolicy(
-        submission_mode="DIRECT_PUBLISH",
+        submission_mode="APPROVAL_REQUIRED" if areas else "DIRECT_PUBLISH",
         organizations=[EventCatalogItem.model_validate(row) for row in organizations],
         dzongkhags=[EventCatalogItem.model_validate(row) for row in areas],
         restricted=True,
@@ -3354,12 +3536,17 @@ def _assigned_event_audience(
 ) -> tuple[list[uuid.UUID], list[uuid.UUID]]:
     organizations = [row.id for row in policy.organizations]
     dzongkhags = [row.id for row in policy.dzongkhags]
-    if len(organizations) + len(dzongkhags) == 1:
+    selected_organizations = [
+        item for item in organizations if item in organization_ids
+    ]
+    selected_dzongkhags = [item for item in dzongkhags if item in dzongkhag_ids]
+    if selected_organizations or selected_dzongkhags:
+        return selected_organizations, selected_dzongkhags
+    if len(organizations) == 1 and not dzongkhags:
         return organizations, dzongkhags
-    return (
-        [item for item in organizations if item in organization_ids],
-        [item for item in dzongkhags if item in dzongkhag_ids],
-    )
+    if len(dzongkhags) == 1:
+        return [], dzongkhags
+    return [], []
 
 
 def _apply_audience_policy(
@@ -3367,9 +3554,21 @@ def _apply_audience_policy(
 ) -> EventDraftInput:
     if not policy.restricted:
         return data
-    organizations, dzongkhags = _assigned_event_audience(
-        policy, data.organization_ids, data.dzongkhag_ids
-    )
+    if policy.dzongkhags:
+        if data.visibility_scope == "ALL_VOLUNTEERS":
+            organizations, dzongkhags = [], [row.id for row in policy.dzongkhags]
+        else:
+            allowed_organizations = {row.id for row in policy.organizations}
+            organizations = [
+                item for item in data.organization_ids if item in allowed_organizations
+            ]
+            dzongkhags = []
+    else:
+        organizations, dzongkhags = _assigned_event_audience(
+            policy, data.organization_ids, data.dzongkhag_ids
+        )
+    if not organizations and not dzongkhags:
+        raise HTTPException(422, "Select at least one assigned event audience")
     return data.model_copy(
         update={
             "visibility_scope": "RESTRICTED",
@@ -4720,6 +4919,28 @@ async def review_event(
     event.status = "OPEN" if action == "APPROVED" else "REJECTED"
     if action == "APPROVED":
         event.published_at = now
+    decision_label = "approved" if action == "APPROVED" else "rejected"
+    notification_body = f'YDF {decision_label} your event "{event.title}".'
+    if action == "APPROVED":
+        notification_body += " It is now published."
+    if data.comment and data.comment.strip():
+        notification_body += f" Reviewer comment: {data.comment.strip()}"
+    await _notify_recipients(
+        db,
+        NotificationSend(
+            type=f"EVENT_{action}",
+            category="EVENT",
+            title=f"Event {decision_label} by YDF",
+            body=notification_body,
+            recipient_ids=[event.created_by_user_id],
+            channels=["IN_APP", "EMAIL"],
+            action_path=f"/dashboard/events/{event.id}",
+            email_subject=f"Event {decision_label}: {event.title}"[:200],
+            email_body=notification_body,
+            idempotency_key=f"event-review:{request.id}:{action.lower()}",
+        ),
+        [event.created_by_user_id],
+    )
     await db.commit()
     saved = await get_event(db, event_id)
     assert saved is not None
@@ -4741,6 +4962,34 @@ async def cancel_event(
     event.status = "CANCELLED"
     event.cancelled_at = datetime.now(UTC)
     event.cancellation_reason = data.reason
+    recipient_ids = list(
+        await db.scalars(
+            select(distinct(EventRegistration.volunteer_user_id)).where(
+                EventRegistration.event_id == event.id,
+                EventRegistration.status.in_(["REGISTERED", "WAITLISTED"]),
+            )
+        )
+    )
+    if recipient_ids:
+        reason = data.reason.strip()
+        if len(reason) > 9000:
+            reason = reason[:8999].rstrip() + "…"
+        notification_body = f'The event "{event.title}" was cancelled. Reason: {reason}'
+        await _notify_recipients(
+            db,
+            NotificationSend(
+                type="EVENT_CANCELLED",
+                category="EVENT",
+                title="Event cancelled",
+                body=notification_body,
+                recipient_ids=recipient_ids,
+                channels=["IN_APP", "EMAIL"],
+                email_subject=f"Event cancelled: {event.title}"[:200],
+                email_body=notification_body,
+                idempotency_key=f"event-cancelled:{event.id}",
+            ),
+            recipient_ids,
+        )
     await db.commit()
     saved = await get_event(db, event_id)
     assert saved is not None

@@ -422,7 +422,7 @@ async def list_my_participation(
         .join(EventType, EventType.id == Event.event_type_id)
         .where(
             EventRegistration.volunteer_user_id == user_id,
-            EventRegistration.status == "REGISTERED",
+            EventRegistration.status.in_(["REGISTERED", "WAITLISTED"]),
             Event.cancelled_at.is_(None),
             Event.published_at.is_not(None),
         )
@@ -439,7 +439,7 @@ async def list_my_participation(
     if period == "UPCOMING":
         query = query.where(Event.start_at > now, ~event_finished)
     elif period == "COMPLETED":
-        query = query.where(event_finished)
+        query = query.where(event_finished, EventRegistration.status == "REGISTERED")
     if search and search.strip():
         term = f"%{search.strip()}%"
         query = query.where(
@@ -463,7 +463,6 @@ async def my_participation_summary(
 ) -> tuple[int, int]:
     registration_scope = (
         EventRegistration.volunteer_user_id == user_id,
-        EventRegistration.status == "REGISTERED",
         Event.cancelled_at.is_(None),
         Event.published_at.is_not(None),
     )
@@ -473,6 +472,7 @@ async def my_participation_summary(
         .join(Event, Event.id == EventRegistration.event_id)
         .where(
             *registration_scope,
+            EventRegistration.status.in_(["REGISTERED", "WAITLISTED"]),
             Event.end_at > now,
             Event.status.not_in(("COMPLETED", "ARCHIVED")),
         )
@@ -491,6 +491,7 @@ async def my_participation_summary(
         )
         .where(
             *registration_scope,
+            EventRegistration.status == "REGISTERED",
             EventSession.end_at <= now,
             or_(
                 EventSessionAttendance.id.is_(None),
@@ -505,6 +506,7 @@ async def my_participation_summary(
         .join(Event, Event.id == EventRegistration.event_id)
         .where(
             *registration_scope,
+            EventRegistration.status == "REGISTERED",
             Event.end_at <= now,
             ~Event.sessions.any(),
             or_(
@@ -1026,18 +1028,17 @@ async def user_event_registration(
     )
 
 
-async def registered_event_ids(
+async def user_registration_statuses_by_event(
     db: AsyncSession, event_ids: list[uuid.UUID], user_id: uuid.UUID
-) -> set[uuid.UUID]:
+) -> dict[uuid.UUID, str]:
     if not event_ids:
-        return set()
-    return set(
+        return {}
+    return dict(
         (
-            await db.scalars(
-                select(EventRegistration.event_id).where(
+            await db.execute(
+                select(EventRegistration.event_id, EventRegistration.status).where(
                     EventRegistration.event_id.in_(event_ids),
                     EventRegistration.volunteer_user_id == user_id,
-                    EventRegistration.status == "REGISTERED",
                 )
             )
         ).all()
@@ -1060,6 +1061,7 @@ async def event_participants(
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .where(
             EventRegistration.event_id == event_id,
+            EventRegistration.status != "WAITLISTED",
             User.deleted_at.is_(None),
         )
     )
@@ -1190,6 +1192,7 @@ async def event_participant(
         .where(
             EventRegistration.event_id == event_id,
             EventRegistration.id == registration_id,
+            EventRegistration.status != "WAITLISTED",
             User.deleted_at.is_(None),
         )
         .options(selectinload(EventRegistration.volunteer).selectinload(User.profile))

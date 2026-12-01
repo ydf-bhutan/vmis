@@ -263,6 +263,9 @@ export function EventFormBasicsStep({
             </Button>
           </div>
         )}
+        {fieldErrors.bannerImage && (
+          <FieldError>{fieldErrors.bannerImage}</FieldError>
+        )}
       </div>
       <div className="space-y-3">
         {attachments.length <= 1 && (
@@ -315,6 +318,9 @@ export function EventFormBasicsStep({
               </div>
             ))}
           </div>
+        )}
+        {fieldErrors.attachments && (
+          <FieldError>{fieldErrors.attachments}</FieldError>
         )}
       </div>
     </div>

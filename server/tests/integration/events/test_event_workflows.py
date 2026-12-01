@@ -632,6 +632,10 @@ async def test_event_audience_and_onboarding_gate(events):
 
     district = await published_event(w, as_user="applicant")
     assert [item["id"] for item in district["audience_dzongkhags"]] == [w["area"]]
+    assert district["status"] == "PENDING_APPROVAL"
+    await flows.call(
+        w, "POST", f"/events/{district['id']}/review", {"decision": "APPROVE"}
+    )
     rows = await flows.call(w, "GET", "/events/opportunities", as_user="volunteer")
     assert district["id"] in {row["id"] for row in rows}
     assert scoped["id"] not in {row["id"] for row in rows}
@@ -665,6 +669,51 @@ async def test_event_audience_and_onboarding_gate(events):
         as_user="other_volunteer",
         expected=404,
     )
+
+
+async def test_waitlist_promotes_after_confirmed_volunteer_withdraws(events):
+    w = events
+    db = w["db"]
+    w["settings"].onboarding_consent_policy = "NONE"
+    w["settings"].onboarding_allow_independent_volunteers = True
+    profile = await db.get(UserProfile, w["users"]["other_volunteer"])
+    profile.nationality_country_id = uuid.UUID(w["country"])
+    profile.cid_status = "NO_CID"
+    await db.commit()
+
+    event = await published_event(w, audience={"capacity": 1})
+    path = f"/events/{event['id']}"
+    confirmed = await flows.call(
+        w, "POST", f"{path}/registrations", as_user="volunteer", expected=201
+    )
+    assert confirmed["status"] == "REGISTERED"
+    await flows.call(
+        w, "POST", f"{path}/registrations", as_user="other_volunteer", expected=409
+    )
+    queued = await flows.call(
+        w,
+        "POST",
+        f"{path}/registrations/waitlist",
+        as_user="other_volunteer",
+        expected=201,
+    )
+    assert queued["status"] == "WAITLISTED"
+    detail = await flows.call(
+        w, "GET", f"{path}/volunteer-view", as_user="other_volunteer"
+    )
+    assert detail["current_user_waitlist_position"] == 1
+    await flows.call(
+        w,
+        "DELETE",
+        f"{path}/registrations/me",
+        {"reason": "Unable to attend"},
+        as_user="volunteer",
+    )
+    detail = await flows.call(
+        w, "GET", f"{path}/volunteer-view", as_user="other_volunteer"
+    )
+    assert detail["current_user_registration_status"] == "REGISTERED"
+    assert detail["current_user_waitlist_position"] is None
 
 
 async def test_public_coordinator_publication_requires_live_appointment(events):

@@ -16,6 +16,7 @@ function Fixture() {
     values,
     search,
     setSearch,
+    fieldErrors: {},
     update: (key: string, value: string[]) =>
       setValues((current) => ({ ...current, [key]: value })),
     options: {

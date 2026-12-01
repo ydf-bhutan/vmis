@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { FieldError } from "@/components/ui/field"
 import { EmptyState } from "@/components/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -19,7 +20,7 @@ export function EventFormImpactStep({
 }: {
   context: EventFormStepContext
 }) {
-  const { values, options, update, search, setSearch } = context
+  const { values, options, update, search, setSearch, fieldErrors } = context
   function updateImpactSelection(
     key: "focusAreaIds" | "sdgIds" | "gnhPillarIds",
     ids: string[]
@@ -147,6 +148,7 @@ export function EventFormImpactStep({
                   "Select or search"
                 )}
                 aria-label={group.title}
+                aria-invalid={Boolean(fieldErrors[group.key])}
                 className="w-full bg-card"
               />
               <ComboboxContent className="max-w-[calc(100vw-2rem)]">
@@ -220,6 +222,9 @@ export function EventFormImpactStep({
                 </div>
               )}
             </Combobox>
+          )}
+          {fieldErrors[group.key] && (
+            <FieldError>{fieldErrors[group.key]}</FieldError>
           )}
         </div>
       ))}

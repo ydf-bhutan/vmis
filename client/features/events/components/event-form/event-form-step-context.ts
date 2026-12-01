@@ -23,6 +23,7 @@ export type EventFormStepContext = {
   onQuestionEditingChange: (editing: boolean) => void
   delegatedAudience: boolean
   restrictedAudience: boolean
+  dzongkhagCoordinator: boolean
   submissionPolicy?: EventSubmissionPolicy
   fieldErrors: FieldErrors
   update: <K extends keyof FormValues>(key: K, value: FormValues[K]) => void
@@ -47,7 +48,9 @@ export type EventFormStepContext = {
   organizationPage: number
   setOrganizationPage: Dispatch<SetStateAction<number>>
   selectedOrganizations: EventAudienceTarget[]
+  setSelectedOrganizations: Dispatch<SetStateAction<EventAudienceTarget[]>>
   selectedDzongkhags: EventAudienceTarget[]
+  setSelectedDzongkhags: Dispatch<SetStateAction<EventAudienceTarget[]>>
   toggleAudienceTarget: (
     key: "organizationIds" | "dzongkhagIds",
     row: EventAudienceTarget,

@@ -3200,6 +3200,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/events/{event_id}/registrations/waitlist",
+    "authenticated": true,
+    "all": [
+      "registrations.create"
+    ],
+    "any": [],
+    "endpoint": "app.modules.events.routers.events.join_event_waitlist",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/events/{event_id}/report",
     "authenticated": true,

@@ -820,6 +820,27 @@ async def register_for_event(
     )
 
 
+@router.post(
+    "/{event_id}/registrations/waitlist",
+    response_model=ApiResponse[EventRegistrationResult],
+    status_code=status.HTTP_201_CREATED,
+)
+async def join_event_waitlist(
+    event_id: uuid.UUID,
+    response: Response,
+    actor: User = Depends(require_permission("registrations.create")),
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[EventRegistrationResult]:
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse(
+        message="Joined event waitlist",
+        data=await service.register_for_event(
+            session, event_id, actor.id, settings=settings, join_waitlist=True
+        ),
+    )
+
+
 @router.delete("/{event_id}/registrations/me", response_model=ApiResponse[None])
 async def cancel_my_event_registration(
     event_id: uuid.UUID,
@@ -827,9 +848,12 @@ async def cancel_my_event_registration(
     response: Response,
     actor: User = Depends(require_permission("registrations.cancel")),
     session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> ApiResponse[None]:
     response.headers["Cache-Control"] = "no-store"
-    await service.cancel_my_registration(session, event_id, actor.id, data.reason)
+    await service.cancel_my_registration(
+        session, event_id, actor.id, data.reason, settings=settings
+    )
     return ApiResponse(message="Event registration cancelled", data=None)
 
 
