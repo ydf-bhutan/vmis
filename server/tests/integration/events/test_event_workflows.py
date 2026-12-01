@@ -171,12 +171,19 @@ async def test_public_event_detail_excludes_private_content_and_restricted_event
         w, "POST", f"/files/uploads/{uploaded['upload_session_id']}/complete"
     )
     event = await published_event(w, audience={"banner_file_id": uploaded["file_id"]})
+    await w["db"].execute(
+        update(Event)
+        .where(Event.id == uuid.UUID(event["id"]))
+        .values(venue_name="<p>Thimphu &amp; community venue</p>")
+    )
+    await w["db"].commit()
     path = f"/api/v1/public/events/{event['id']}"
     response = await w["client"].get(path)
     assert response.status_code == 200, response.text
     assert response.headers["Cache-Control"] == "no-store"
     data = response.json()["data"]
     assert data["description"] == "Learn and contribute together."
+    assert data["venue_name"] == "Thimphu & community venue"
     assert data["registration_open"] is True
     assert data["banner_url"]
     assert not {"meeting_link", "attachments", "banner_file_id"}.intersection(data)
