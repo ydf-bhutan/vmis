@@ -57,6 +57,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   "volunteer-consents": ["", ":id"],
   "organization-memberships": ["", ":id"],
   "onboarding-settings": [""],
+  "report-routing": [""],
   "assistant-settings": [""],
   "portfolio-review-settings": [""],
   feedback: ["", ":id"],
@@ -72,6 +73,9 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
     "submissions",
     "consolidated",
     "system",
+    "documents",
+    "documents/new",
+    "routing",
   ],
   "feedback-settings": [""],
   events: [
@@ -152,7 +156,21 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
     }
   switch (section) {
     case "reports":
+      if (parts[0] === "documents" && parts[1] === "new")
+        return { any: ["reports.submit_cluster", "reports.submit_district"] }
+      if (parts[0] === "documents")
+        return {
+          any: [
+            "reports.submit_cluster",
+            "reports.submit_district",
+            "reports.receive_district",
+            "reports.receive_all",
+          ],
+        }
+      if (parts[0] === "routing") return { all: ["reports.configure_routing"] }
       return { all: ["reports.read"] }
+    case "report-routing":
+      return { all: ["reports.configure_routing"] }
     case "assistant-settings":
       return { all: ["assistant.settings.read"] }
     case "portfolio-review-settings":

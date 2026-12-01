@@ -298,6 +298,7 @@ export type EventOpportunity = {
 }
 export type VolunteerEventView = "ALL" | "DESIGNATED" | "SAVED"
 export type VolunteerEventDetail = EventRecord & {
+  participant_avatar_urls?: string[]
   current_user_registration_status:
     "REGISTERED" | "WAITLISTED" | "CANCELLED" | null
   current_user_waitlist_position: number | null

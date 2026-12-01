@@ -38,7 +38,7 @@ export type NavigationItem = {
   aliases?: readonly string[]
   publicCoordinatorOwner?: boolean
   membershipReview?: boolean
-  reportRole?: ReportingRole
+  reportRole?: ReportingRole | "any"
 }
 
 export type ReportingRole =
@@ -414,88 +414,23 @@ export const navigationGroups: NavigationGroup[] = [
     icon: FileText,
     items: [
       {
-        label: "Reports Overview",
+        label: "Programme reports",
         href: "/dashboard/reports",
         icon: FileText,
         permissions: reportNavigationPermissions,
-        reportRole: "ADMIN",
+        reportRole: "any",
       },
       {
-        label: "Volunteer Reports",
-        href: "/dashboard/reports/volunteers",
-        icon: UserRound,
-        permissions: reportNavigationPermissions,
-        reportRole: "ADMIN",
-      },
-      {
-        label: "Event & Activity Reports",
-        href: "/dashboard/reports/events",
-        icon: CalendarDays,
-        permissions: reportNavigationPermissions,
-        reportRole: "ADMIN",
-      },
-      {
-        label: "School & Institution Reports",
-        href: "/dashboard/reports/schools",
-        icon: GraduationCap,
-        permissions: reportNavigationPermissions,
-        reportRole: "ADMIN",
-      },
-      {
-        label: "Skills & Achievements",
-        href: "/dashboard/reports/skills",
-        icon: BadgeCheck,
-        permissions: reportNavigationPermissions,
-        reportRole: "ADMIN",
-      },
-      {
-        label: "Cluster & Dzongkhag Reports",
-        href: "/dashboard/reports/submissions",
-        icon: ClipboardList,
-        permissions: reportNavigationPermissions,
-        reportRole: "ADMIN",
-      },
-      {
-        label: "System Reports",
-        href: "/dashboard/reports/system",
-        icon: ClipboardList,
-        permissions: reportNavigationPermissions,
-        reportRole: "ADMIN",
-      },
-      {
-        label: "Report Overview",
-        href: "/dashboard/reports",
+        label: "Report submissions",
+        href: "/dashboard/reports/documents",
         icon: FileText,
-        permissions: reportNavigationPermissions,
-        reportRole: "DZONGKHAG_COORDINATOR",
-      },
-      {
-        label: "Cluster Reports",
-        href: "/dashboard/reports/clusters",
-        icon: Network,
-        permissions: reportNavigationPermissions,
-        reportRole: "DZONGKHAG_COORDINATOR",
-      },
-      {
-        label: "My Reports",
-        href: "/dashboard/reports/consolidated",
-        icon: FileText,
-        permissions: reportNavigationPermissions,
-        reportRole: "DZONGKHAG_COORDINATOR",
-      },
-      {
-        label: "Report Overview",
-        href: "/dashboard/reports",
-        icon: FileText,
-        permissions: reportNavigationPermissions,
-        reportRole: "CLUSTER_COORDINATOR",
-      },
-      {
-        label: "My Reports",
-        href: "/dashboard/reports/mine",
-        icon: ClipboardList,
-        permissions: reportNavigationPermissions,
-        reportRole: "CLUSTER_COORDINATOR",
+        permissions: [
+          "reports.submit_cluster",
+          "reports.submit_district",
+          "reports.receive_district",
+          "reports.receive_all",
+        ],
+        reportRole: "any",
       },
     ],
   },
@@ -549,6 +484,14 @@ export const navigationGroups: NavigationGroup[] = [
         permissions: ["onboarding.settings.read"],
         description: "Review routing and guardian consent requirements.",
         aliases: ["Review policy", "Membership settings", "Consent settings"],
+      },
+      {
+        label: "Report routing",
+        href: "/dashboard/report-routing",
+        icon: Settings2,
+        permissions: ["reports.configure_routing"],
+        reportRole: "ADMIN",
+        description: "Choose who receives new cluster reports.",
       },
       {
         label: "Skills & Achievement Verification",
@@ -626,7 +569,10 @@ export function navigationItemVisible(
     (!item.permissions ||
       item.permissions.some((code) => permissions.has(code))) &&
     (!item.membershipReview || membershipReview) &&
-    (!item.reportRole || item.reportRole === reportingRole(roleCodes))
+    (!item.reportRole ||
+      (item.reportRole === "any"
+        ? reportingRole(roleCodes) !== null
+        : item.reportRole === reportingRole(roleCodes)))
   )
 }
 

@@ -390,13 +390,13 @@ describe("dashboard home", () => {
       "CLUSTER_COORDINATOR",
       "Assigned Organizations / Institutions",
       "Community School",
-      "/dashboard/reports/mine",
+      "/dashboard/reports",
     ],
     [
       "DZONGKHAG_COORDINATOR",
       "Assigned Dzongkhags",
       "Thimphu",
-      "/dashboard/reports/clusters",
+      "/dashboard/reports",
     ],
   ])("prioritizes assigned work for %s", (role, heading, name, reportHref) => {
     state.roles = [role]

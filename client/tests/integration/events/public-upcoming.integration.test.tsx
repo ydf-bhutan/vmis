@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw/http"
 import { expect, it, vi } from "vitest"
 
 import { UpcomingEventsSection } from "@/features/landing/components/upcoming-events-section"
+import { PublicEventDetailsPage } from "@/features/events/pages/public-event-details-page"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
 
@@ -22,7 +23,7 @@ const event = {
   participation_format: "VIRTUAL",
 }
 
-it("shows event schedules to visitors, loads more, and links to sign-in with the event selected", async () => {
+it("shows event schedules to visitors, loads more, and links to public event details", async () => {
   server.use(
     http.get("*/api/v1/public/events", ({ request }) => {
       expect(request.headers.has("Authorization")).toBe(false)
@@ -47,13 +48,9 @@ it("shows event schedules to visitors, loads more, and links to sign-in with the
   )
   renderWithProviders(<UpcomingEventsSection directory />)
   const action = await screen.findByRole("button", {
-    name: "Sign in to participate: Community learning session",
+    name: "View event: Community learning session",
   })
-  const login = new URL(action.getAttribute("href")!, "https://vmis.invalid")
-  expect(login.pathname).toBe("/login")
-  expect(login.searchParams.get("next")).toBe(
-    `/dashboard/volunteer-events/${event.id}`
-  )
+  expect(action).toHaveAttribute("href", `/events/${event.id}`)
   expect(screen.getByText("Online")).toBeVisible()
   expect(screen.getByText("Register by", { exact: false })).toBeVisible()
   await userEvent.click(
@@ -61,6 +58,39 @@ it("shows event schedules to visitors, loads more, and links to sign-in with the
   )
   expect(await screen.findByText("Youth leadership workshop")).toBeVisible()
   expect(screen.getByText(event.title)).toBeVisible()
+})
+
+it("shows public event details and preserves the event through sign-in", async () => {
+  server.use(
+    http.get(`*/api/v1/public/events/${event.id}`, ({ request }) => {
+      expect(request.headers.has("Authorization")).toBe(false)
+      return HttpResponse.json({
+        success: true,
+        data: {
+          ...event,
+          description: "Practice project planning.",
+          venue_name: null,
+          min_age: 16,
+          max_age: null,
+          registration_open: true,
+        },
+      })
+    })
+  )
+  renderWithProviders(<PublicEventDetailsPage eventId={event.id} />)
+  expect(
+    await screen.findByRole("heading", { name: event.title })
+  ).toBeVisible()
+  expect(screen.getByText("Practice project planning.")).toBeVisible()
+  const action = screen.getByRole("button", { name: "Sign in to participate" })
+  const destination = new URL(
+    action.getAttribute("href")!,
+    "https://vmis.invalid"
+  )
+  expect(destination.pathname).toBe("/login")
+  expect(destination.searchParams.get("next")).toBe(
+    `/dashboard/volunteer-events/${event.id}`
+  )
 })
 
 it("keeps the home preview to three events and links to the public events page", async () => {

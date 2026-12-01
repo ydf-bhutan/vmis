@@ -13,7 +13,7 @@ VMIS event reports, registrations, attendance, coordinator assignments,
 Organizations / Institutions and geography. It does not introduce a second event,
 feedback, volunteer-profile or service-hour source of truth.
 
-The Reports navigation provides Programme reports, Report submissions and the administrator-only Report routing page. Programme reports includes an Overview tab for analysis and a Prepare a report tab with a link to the Resource Library.
+The Reports navigation provides Programme reports and Report submissions. Administrators configure Report routing under Settings. Programme reports includes an Overview tab for analysis and a Prepare a report tab with a link to the Resource Library. A coordinator's assignment is selected by default when there is exactly one available scope. Report submissions provides a paginated inbox with title search and a report type filter. Coordinators open a separate editor to upload a PDF.
 
 The overview uses Bhutan business dates and assigns events to periods by their start date. Attendance rates use verified present records divided by resolved present and absent records at completed events. The event table shows unresolved and unmarked attendance separately. Verified hours use verified service-hour records for completed events. Unique attendance counts each volunteer once per period. Comparisons count shared events under each linked area or Organization / Institution. The administrator's active-volunteer metric is a current snapshot and appears with new volunteer registrations only for the system-wide selection. Ratings use the standard five-point overall question where available, and feedback links and excerpts require access to the event's feedback.
 
@@ -23,7 +23,7 @@ Y-VIA preparation shows activities, recorded partners, outcomes and initiatives,
 
 Cluster coordinators can submit Y-VIA progress reports, UPSHIFT progress reports and UPSHIFT monthly check-ins for a live Organization / Institution assignment. Dzongkhag coordinators can submit an Annual Work Plan or a Dzongkhag summary and handle reports routed to their assigned Dzongkhags. Administrators receive forwarded and direct submissions from all scopes. The private PDF is the submitted document, so the workflow can accommodate template changes.
 
-Report routing supports cluster to Dzongkhag to administrator, or cluster directly to administrator. Dzongkhag submissions always go to administrators. A Dzongkhag coordinator can forward an incoming PDF on its own or send a summary PDF with selected source submissions from the same Dzongkhag and period. Existing PDFs retain their route when the setting changes. The backend checks assignment, operation permissions, ownership and routing before accepting a submission or issuing a PDF download URL.
+Report routing supports cluster to Dzongkhag to administrator, or cluster directly to administrator. Dzongkhag submissions always go to administrators. A Dzongkhag coordinator can forward an incoming PDF on its own or send a summary PDF with selected source submissions from the same Dzongkhag and period. Existing PDFs retain their route when the setting changes. The inbox opens PDFs in an inline viewer. The backend checks assignment, operation permissions, ownership and routing before accepting a submission or issuing a private PDF preview or download URL.
 
 Filters are server-side and exports include every matching authorized row rather
 than only the visible page. Attendance counts only active registrations marked

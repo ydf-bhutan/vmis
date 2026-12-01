@@ -67,6 +67,10 @@ export function ReportFiltersBar({
   options,
   onChange,
   showContextFilters = true,
+  scopeOnly = false,
+  showEventType = !scopeOnly,
+  fixedPeriod = false,
+  resetScope,
   showDzongkhag = true,
   showOrganization = true,
   showOrganizationType = false,
@@ -77,6 +81,10 @@ export function ReportFiltersBar({
   options?: ReportsOverview["options"]
   onChange: (next: ReportFilters) => void
   showContextFilters?: boolean
+  scopeOnly?: boolean
+  showEventType?: boolean
+  fixedPeriod?: boolean
+  resetScope?: Pick<ReportFilters, "organization_id" | "dzongkhag_id">
   showDzongkhag?: boolean
   showOrganization?: boolean
   showOrganizationType?: boolean
@@ -112,28 +120,30 @@ export function ReportFiltersBar({
       className="space-y-4 rounded-xl border bg-card p-4 sm:p-5"
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <div className="grid gap-2">
-          <Label htmlFor="report-period">Period</Label>
-          <Select
-            value={filters.period}
-            onValueChange={(value) =>
-              choosePeriod((value ?? "monthly") as ReportFilters["period"])
-            }
-          >
-            <SelectTrigger id="report-period" className="w-full">
-              <SelectValue>
-                {filters.period[0].toUpperCase() + filters.period.slice(1)}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {periods.map((period) => (
-                <SelectItem key={period} value={period}>
-                  {period[0].toUpperCase() + period.slice(1)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {!fixedPeriod && (
+          <div className="grid gap-2">
+            <Label htmlFor="report-period">Period</Label>
+            <Select
+              value={filters.period}
+              onValueChange={(value) =>
+                choosePeriod((value ?? "monthly") as ReportFilters["period"])
+              }
+            >
+              <SelectTrigger id="report-period" className="w-full">
+                <SelectValue>
+                  {filters.period[0].toUpperCase() + filters.period.slice(1)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {periods.map((period) => (
+                  <SelectItem key={period} value={period}>
+                    {period[0].toUpperCase() + period.slice(1)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <div className="grid gap-2">
           <Label htmlFor="report-period-value">
             {filters.period === "daily"
@@ -219,25 +229,31 @@ export function ReportFiltersBar({
                 onValue={(value) => set("organization_type_id", value)}
               />
             )}
-            <FilterSelect
-              label="Event category"
-              value={filters.event_type_id}
-              allLabel="All categories"
-              items={options?.event_types}
-              onValue={(value) => set("event_type_id", value)}
-            />
-            <FilterSelect
-              label="Volunteer gender"
-              value={filters.gender ?? ""}
-              allLabel="All genders"
-              items={[
-                { id: "MALE", label: "Male" },
-                { id: "FEMALE", label: "Female" },
-                { id: "OTHER", label: "Other" },
-                { id: "PREFER_NOT_TO_SAY", label: "Prefer not to say" },
-              ]}
-              onValue={(value) => set("gender", value)}
-            />
+            {showEventType && (
+              <FilterSelect
+                label="Event type"
+                value={filters.event_type_id}
+                allLabel="All event types"
+                items={options?.event_types}
+                onValue={(value) => set("event_type_id", value)}
+              />
+            )}
+            {!scopeOnly && (
+              <>
+                <FilterSelect
+                  label="Volunteer gender"
+                  value={filters.gender ?? ""}
+                  allLabel="All genders"
+                  items={[
+                    { id: "MALE", label: "Male" },
+                    { id: "FEMALE", label: "Female" },
+                    { id: "OTHER", label: "Other" },
+                    { id: "PREFER_NOT_TO_SAY", label: "Prefer not to say" },
+                  ]}
+                  onValue={(value) => set("gender", value)}
+                />
+              </>
+            )}
             {showVolunteerStatus && (
               <FilterSelect
                 label="Volunteer status"
@@ -293,7 +309,13 @@ export function ReportFiltersBar({
         <Button
           size="sm"
           variant="outline"
-          onClick={() => onChange(defaultReportFilters())}
+          onClick={() =>
+            onChange({
+              ...(fixedPeriod ? filters : defaultReportFilters()),
+              organization_id: resetScope?.organization_id ?? "",
+              dzongkhag_id: resetScope?.dzongkhag_id ?? "",
+            })
+          }
         >
           Clear filters
         </Button>
@@ -343,7 +365,7 @@ function activeFilters(
     ...selected(
       "event_type_id",
       filters.event_type_id,
-      "Event category",
+      "Event type",
       options?.event_types
     ),
     ...selected("gender", filters.gender, "Gender", [

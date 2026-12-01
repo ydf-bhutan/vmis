@@ -115,13 +115,9 @@ function DashboardContent() {
   const scopedLinks = [
     "/dashboard/volunteers",
     "/dashboard/organizations",
-    ...(district
-      ? [
-          "/dashboard/coordinators",
-          "/dashboard/reports/clusters",
-          "/dashboard/reports/consolidated",
-        ]
-      : ["/dashboard/reports/mine"]),
+    ...(district ? ["/dashboard/coordinators"] : []),
+    "/dashboard/reports",
+    "/dashboard/reports/documents",
     "/dashboard/event-calendar",
   ]
   const visibleLinks = navigation.searchGroups.flatMap((group) => group.items)

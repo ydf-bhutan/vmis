@@ -70,4 +70,31 @@ describe("dashboard page mounting", () => {
     expect(screen.getByText("Owned feedback")).toBeVisible()
     state.path = "/dashboard/users"
   })
+
+  it("uses dedicated reporting grants for submissions and routing", () => {
+    state.path = "/dashboard/reports/documents"
+    state.permissions = ["reports.receive_district"]
+    const { rerender } = render(
+      <DashboardRouteGate>
+        <p>Reporting tool</p>
+      </DashboardRouteGate>
+    )
+    expect(screen.getByText("Reporting tool")).toBeVisible()
+
+    state.path = "/dashboard/report-routing"
+    rerender(
+      <DashboardRouteGate>
+        <p>Reporting tool</p>
+      </DashboardRouteGate>
+    )
+    expect(screen.queryByText("Reporting tool")).not.toBeInTheDocument()
+    state.permissions = ["reports.configure_routing"]
+    rerender(
+      <DashboardRouteGate>
+        <p>Reporting tool</p>
+      </DashboardRouteGate>
+    )
+    expect(screen.getByText("Reporting tool")).toBeVisible()
+    state.path = "/dashboard/users"
+  })
 })

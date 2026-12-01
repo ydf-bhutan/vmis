@@ -16,6 +16,7 @@ import {
   FileText,
   MapPin,
   Share2,
+  UserRound,
 } from "lucide-react"
 import { toast } from "sonner"
 import { ApiError } from "@/lib/api/http"
@@ -37,6 +38,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarGroup,
+  AvatarGroupCount,
+  AvatarImage,
+} from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -97,6 +105,51 @@ import {
   EVENT_FEEDBACK_WORD_LIMITS,
   feedbackWordCount,
 } from "@/features/events/lib/event-feedback"
+
+function ParticipantAvatars({
+  count,
+  urls = [],
+}: {
+  count: number
+  urls?: string[]
+}) {
+  if (!count) return null
+  const visible = Math.min(count, 3)
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b pb-3">
+      <AvatarGroup aria-hidden="true">
+        {Array.from({ length: visible }, (_, index) => {
+          let src: string | undefined
+          if (urls[index]) {
+            try {
+              src = validateDownloadUrl(urls[index])
+            } catch {
+              // Keep the anonymous fallback if the image URL cannot be displayed.
+            }
+          }
+          return (
+            <Avatar key={index}>
+              {src && (
+                <AvatarImage src={src} alt="" referrerPolicy="no-referrer" />
+              )}
+              <AvatarFallback>
+                <UserRound className="size-4" />
+              </AvatarFallback>
+            </Avatar>
+          )
+        })}
+        {count > visible && (
+          <AvatarGroupCount className="text-xs font-medium">
+            +{count - visible}
+          </AvatarGroupCount>
+        )}
+      </AvatarGroup>
+      <p className="text-sm text-muted-foreground">
+        {count.toLocaleString()} {count === 1 ? "person" : "people"} registered
+      </p>
+    </div>
+  )
+}
 
 function CatalogBadges({ items }: { items: EventCatalogItem[] }) {
   return items.length ? (
@@ -1079,6 +1132,10 @@ function VolunteerEventDetailsContent({
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              <ParticipantAvatars
+                count={event.registered_count}
+                urls={event.participant_avatar_urls}
+              />
               {canGiveFeedback ? (
                 <div>
                   <p className="font-medium">
@@ -1148,12 +1205,14 @@ function VolunteerEventDetailsContent({
                         ? "Registration open"
                         : `${spotsLeft} spots available`}
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      {event.registered_count} registered
-                      {event.capacity === null
-                        ? ""
-                        : ` · ${event.capacity} total places`}
-                    </span>
+                    {(event.capacity !== null ||
+                      event.registered_count === 0) && (
+                      <span className="text-xs text-muted-foreground">
+                        {event.registered_count === 0 && "0 registered"}
+                        {event.capacity !== null &&
+                          `${event.registered_count === 0 ? " · " : ""}${event.capacity} total places`}
+                      </span>
+                    )}
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">
