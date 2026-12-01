@@ -36,6 +36,30 @@ PATHS = {
 
 def workflow_content(event: WorkflowEvent) -> tuple[str, str]:
     domain, _, action = event.topic.partition(".")
+    if action == "REVIEW_REQUIRED" and event.payload.get("psea_version") is not None:
+        return (
+            "VMIS: PSEA certificate awaiting review",
+            "Open the coordinator application to review the submitted certificate.",
+        )
+    if action.startswith("PSEA_"):
+        outcome = {
+            "PSEA_APPROVED": "approved",
+            "PSEA_REVISION_REQUESTED": "needs changes",
+            "PSEA_REJECTED": "rejected",
+        }[action]
+        return (
+            f"VMIS: PSEA certificate {outcome}",
+            "Open your coordinator application to see the decision and next steps.",
+        )
+    if (
+        domain == "coordinator_application"
+        and action == "APPROVED"
+        and event.payload.get("psea_required")
+    ):
+        return (
+            "VMIS: Coordinator application approved",
+            "Your application is approved. Open My coordinator applications to submit your PSEA certificate.",
+        )
     label = LABELS[domain]
     outcome = action.lower().replace("_", " ")
     return (
@@ -111,9 +135,13 @@ async def dispatch_event(
                 action_path=(
                     f"/dashboard/organization-memberships/{event.payload['entity_id']}"
                     if domain == "organization_membership"
+                    else f"/dashboard/coordinator-applications/{event.payload['entity_id']}"
+                    if event.payload.get("psea_version") is not None
                     else PATHS[domain]
                 )
                 if action == "REVIEW_REQUIRED"
+                else f"/dashboard/my-coordinator-applications/{event.payload['entity_id']}"
+                if action.startswith("PSEA_")
                 else owner_workflow_path(domain, str(event.payload["entity_id"])),
                 channels=["IN_APP"],
                 recipient_ids=[user.id for user in recipients],

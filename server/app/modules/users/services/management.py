@@ -10,14 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
-from app.modules.auth.models import AccountActionToken, AuthSession
+from app.modules.auth.models import AuthSession
 from app.modules.auth.repositories.account_actions import (
     invalidate_account_action_tokens,
 )
-from app.modules.auth.services.account_link_tokens import token_for
-from app.modules.auth.services.security import hash_password, hash_refresh_token
-from app.modules.emails.schemas import EmailEnqueue
-from app.modules.emails.services import EmailService
+from app.modules.auth.services.account_links import queue_account_link
+from app.modules.auth.services.security import hash_password
 from app.modules.onboarding.models import AuditLog
 from app.modules.permissions.repositories.permissions import (
     get_user_permission_codes,
@@ -183,27 +181,12 @@ async def _issue_account_link(
     settings: Settings,
 ) -> AccessLinkRead:
     await invalidate_account_action_tokens(session, user.id)
-    token_id = uuid.uuid4()
-    raw_token = token_for(token_id, settings)
-    session.add(
-        AccountActionToken(
-            id=token_id,
-            user_id=user.id,
-            token_hash=hash_refresh_token(raw_token),
-            purpose=purpose,
-            expires_at=datetime.now(UTC)
-            + timedelta(hours=settings.account_action_token_hours),
-        )
-    )
-    await session.flush()
-    await EmailService(session).enqueue(
-        EmailEnqueue(
-            recipient_email=user.email,
-            recipient_user_id=user.id,
-            template_name="ACCOUNT_ACTION",
-            context={"token_id": str(token_id)},
-            idempotency_key=f"account-action:{token_id}",
-        )
+    await queue_account_link(
+        session,
+        user,
+        purpose,
+        settings,
+        timedelta(hours=settings.account_action_token_hours),
     )
     return AccessLinkRead(purpose=purpose, sent_to=user.email)
 

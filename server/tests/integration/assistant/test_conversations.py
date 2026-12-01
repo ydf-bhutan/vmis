@@ -582,6 +582,12 @@ async def test_conversation_lease_rejects_concurrent_turn_and_fences_stale_write
                 ("interrupted", None),
                 ("complete", "Durable"),
             ]
+            interrupted, completed = page.items
+            assert interrupted.submitted_at is not None
+            assert interrupted.answered_at is None
+            assert completed.submitted_at is not None
+            assert completed.answered_at is not None
+            assert completed.submitted_at <= completed.answered_at
     finally:
         async with factory() as db:
             await db.execute(delete(User).where(User.id == owner.id))

@@ -91,6 +91,7 @@ async def append_shortlist_turn(
     permissions: list[str] | None = None,
     organization_id: uuid.UUID | None = None,
     hide_prompt: bool = False,
+    elapsed: timedelta = timedelta(),
 ) -> None:
     """Append a completed workflow turn within the caller's transaction."""
     if ref.create:
@@ -129,6 +130,8 @@ async def append_shortlist_turn(
             position=row.last_turn,
             prompt=prompt.replace("\x00", ""),
             answer=answer.replace("\x00", ""),
+            submitted_at=now - elapsed,
+            answered_at=now,
             evidence=evidence,
         )
     )
@@ -169,6 +172,7 @@ async def begin_turn(
             id=data.turn_id,
             position=conversation.last_turn,
             prompt=data.content,
+            submitted_at=now,
         )
     )
     await db.commit()
@@ -197,6 +201,7 @@ async def finish_turn(
         turn = await db.get(Turn, (conversation.id, data.turn_id))
         assert turn is not None
         turn.answer = answer.replace("\x00", "")
+        turn.answered_at = now
         turn.evidence = evidence
         conversation.updated_at = now
     if compaction and compaction.through > conversation.summarized_through:
@@ -212,11 +217,19 @@ async def finish_turn(
 
 
 async def list_conversations(
-    db: AsyncSession, owner_id: uuid.UUID, limit: int, cursor: str | None
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    limit: int,
+    cursor: str | None,
+    search: str = "",
 ) -> ConversationPage:
     query = select(Conversation.id, Conversation.title, Conversation.updated_at).where(
         Conversation.owner_id == owner_id
     )
+    if search.strip():
+        query = query.where(
+            Conversation.title.icontains(search.strip(), autoescape=True)
+        )
     if cursor:
         try:
             stamp, raw_id = base64.urlsafe_b64decode(cursor).decode().split("|")
@@ -251,6 +264,14 @@ async def list_conversations(
             f"{last.updated_at.isoformat()}|{last.id}".encode()
         ).decode()
     return ConversationPage(items=items, next_cursor=next_cursor)
+
+
+async def rename_conversation(
+    db: AsyncSession, owner_id: uuid.UUID, conversation_id: uuid.UUID, title: str
+) -> None:
+    conversation = await owned_conversation(db, owner_id, conversation_id, lock=True)
+    conversation.title = title
+    await db.commit()
 
 
 @dataclass(frozen=True)
@@ -462,6 +483,8 @@ async def read_turns(
                 else turn.prompt,
                 answer=None if restricted else turn.answer,
                 status=cast("SavedTurnStatus", status),
+                submitted_at=turn.submitted_at,
+                answered_at=turn.answered_at,
                 shortlist=None
                 if restricted
                 else (turn.evidence or {}).get("shortlist"),

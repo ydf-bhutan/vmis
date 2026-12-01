@@ -28,6 +28,7 @@ GROUPS = {
         "consent.review_scoped": "Review guardian consent in assigned areas|volunteers.consents.read_scoped volunteers.consents.verify volunteers.consents.request_revision volunteers.consents.reject",
         "coordinators.review": "Review coordinator applications|coordinators.applications.read_all coordinators.applications.approve coordinators.applications.reject coordinators.applications.request_revision",
         "coordinators.assignments_view": "View coordinator assignments|coordinators.assignments.read",
+        "coordinators.assignments_view_scoped": "View Cluster Coordinators in assigned Dzongkhags|coordinators.assignments.read_scoped",
         "coordinators.assignments_edit": "Appoint and reassign coordinators|coordinators.assignments.manage",
         "portfolio.review_all": "Review skills and achievements system-wide|portfolio_records.read_all portfolio_records.review_all",
         "portfolio.review_scoped": "Review skills and achievements for assigned volunteers|portfolio_records.read_scoped portfolio_records.review_scoped",

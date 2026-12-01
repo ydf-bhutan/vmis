@@ -5,7 +5,6 @@ from app.modules.onboarding.services.common import emit, mutation, now
 from app.modules.users.models import User
 
 from . import repositories as repo
-from .models import ShortlistSelectionRun
 from .models import VolunteerShortlist as Shortlist
 from .models import VolunteerShortlistMember as Member
 
@@ -85,12 +84,6 @@ async def change_members(db, actor, identifier, data, *, add, kind="volunteer"):
         check_version(row, data.version)
         if row.status != "ACTIVE":
             raise HTTPException(409, "Restore this shortlist before changing members")
-        if await db.scalar(
-            select(ShortlistSelectionRun.id).where(
-                ShortlistSelectionRun.shortlist_id == row.id
-            )
-        ):
-            raise HTTPException(409, "Automatic selection membership is locked")
         ids = set(data.volunteer_ids)
         # Lock target users in deterministic order, then re-read current scope.
         await db.scalars(

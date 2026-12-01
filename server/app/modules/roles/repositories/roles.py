@@ -5,6 +5,7 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.modules.coordinators.eligibility import effective_account_roles
 from app.modules.permissions.catalog import PERMISSION_GROUPS
 from app.modules.permissions.models import Permission
 from app.modules.roles.defaults import LEGACY_ROLE_CODES
@@ -53,15 +54,7 @@ def audience_role_available():
 async def audience_role_ids(
     session: AsyncSession, user_id: uuid.UUID
 ) -> set[uuid.UUID]:
-    account_roles = (
-        select(UserRole.role_id)
-        .join(Role, Role.id == UserRole.role_id)
-        .where(
-            UserRole.user_id == user_id,
-            Role.is_active.is_(True),
-            (UserRole.expires_at.is_(None)) | (UserRole.expires_at > func.now()),
-        )
-    )
+    account_roles = effective_account_roles(user_id, datetime.now(UTC), Role.id)
     volunteer_audience = select(Role.id).where(
         Role.code == "VOLUNTEER",
         exists(

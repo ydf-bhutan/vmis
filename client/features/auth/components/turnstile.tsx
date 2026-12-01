@@ -5,7 +5,12 @@ import Script from "next/script"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 
 type TurnstileAction =
-  "signup" | "login" | "verification_session" | "email_code"
+  | "signup"
+  | "login"
+  | "verification_session"
+  | "email_code"
+  | "password_recovery"
+  | "set_password"
 export type GetTurnstileToken = (
   action: TurnstileAction
 ) => Promise<string | undefined>

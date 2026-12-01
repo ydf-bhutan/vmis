@@ -441,7 +441,6 @@ async def stream_events(
                         409, "The conversation changed. Reopen it to continue."
                     )
         outcome = "complete"
-        yield _event("done", {})
     except HTTPException as exc:
         outcome = "conversation_error"
         detail = exc.detail
@@ -504,3 +503,6 @@ async def stream_events(
                 output_size,
                 first_answer_ms,
             )
+    # The client can start a shortlist turn immediately after receiving done.
+    if outcome == "complete":
+        yield _event("done", {})

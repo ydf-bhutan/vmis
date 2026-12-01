@@ -1,22 +1,35 @@
 """Save shortlist activity in the owner's Vimo transcript."""
 
+from datetime import timedelta
+
 from app.modules.assistant.services.conversations import append_shortlist_turn
 
 from .intent import IntentRequest, ShortlistIntent
 from .schemas import SelectionCriteria, SelectionSummary, ShortlistChatRef
 
 
-def required_permissions(criteria: SelectionCriteria) -> list[str]:
+def required_permissions(criteria: SelectionCriteria, ranking=()) -> list[str]:
     permissions = []
     if criteria.skill_id is not None:
         permissions.append("skills.read")
-    if criteria.min_hours is not None or criteria.max_hours is not None:
+    if (
+        criteria.min_hours is not None
+        or criteria.max_hours is not None
+        or criteria.min_events is not None
+        or set(ranking) & {"verified_hours", "attended_events", "event_threshold"}
+    ):
         permissions.append("hours.read")
     return permissions
 
 
 async def save_interpretation(
-    db, actor, shortlist_id, data: IntentRequest, result: ShortlistIntent
+    db,
+    actor,
+    shortlist_id,
+    data: IntentRequest,
+    result: ShortlistIntent,
+    *,
+    elapsed: timedelta = timedelta(),
 ):
     if data.history is None:
         return
@@ -27,9 +40,17 @@ async def save_interpretation(
         max_hours=result.max_hours,
     )
     details: dict = {"kind": "criteria"}
-    permissions = required_permissions(criteria)
-    answer = result.question or "Shortlist criteria updated."
-    if result.outcome == "match":
+    permissions = required_permissions(criteria, result.ranking)
+    answer = result.reply or result.question
+    if not answer:
+        answer = (
+            "You can review the matches before saving this selection."
+            if result.review_requested
+            else "The current shortlist requirements are shown below."
+        )
+    if result.outcome == "inform":
+        details["kind"] = "note"
+    elif result.outcome == "match":
         details["intent"] = result.model_dump(mode="json")
         details["labels"] = {
             **result.additional_labels,
@@ -37,17 +58,7 @@ async def save_interpretation(
             **({"min_hours": result.min_hours} if result.min_hours is not None else {}),
             **({"max_hours": result.max_hours} if result.max_hours is not None else {}),
         }
-        if (
-            not result.question
-            and result.method == "draw"
-            and result.capacity is not None
-        ):
-            answer = (
-                f"Shortlist criteria updated. Random draw for {result.capacity} places."
-            )
-        elif not result.question and result.method == "all":
-            answer = "Shortlist criteria updated. Select all eligible volunteers."
-    elif result.hours_to_clarify or result.skill_options or result.choose_catalog_skill:
+    else:
         if result.hours_to_clarify:
             permissions.append("hours.read")
         if result.skill_options or result.choose_catalog_skill:
@@ -75,6 +86,7 @@ async def save_interpretation(
         permissions=permissions,
         organization_id=criteria.organization_id,
         hide_prompt=data.hide_history_prompt,
+        elapsed=elapsed,
     )
     await db.commit()
 
@@ -86,6 +98,7 @@ async def save_confirmation(
     ref: ShortlistChatRef | None,
     run: SelectionSummary,
     criteria: SelectionCriteria,
+    ranking=(),
 ) -> SelectionSummary:
     if ref is not None:
         await append_shortlist_turn(
@@ -96,7 +109,7 @@ async def save_confirmation(
             prompt="Run selection",
             answer="Selection saved.",
             details={"kind": "selection", "run": run.model_dump(mode="json")},
-            permissions=required_permissions(criteria),
+            permissions=required_permissions(criteria, ranking),
             organization_id=criteria.organization_id,
         )
     return run

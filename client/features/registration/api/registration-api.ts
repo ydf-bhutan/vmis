@@ -56,30 +56,33 @@ export async function registrationRequest<T>(
   }
 }
 
-export async function ownRecords<T>(path: string): Promise<T[]> {
+export async function ownRecords<T>(
+  path: string,
+  filters: Record<string, string> = {}
+): Promise<T[]> {
   const token = getAccessToken() ?? (await refreshAccessToken())
   const rows: T[] = []
   for (let page = 1; page <= 100; page++) {
+    const params = new URLSearchParams({
+      ...filters,
+      page: String(page),
+      page_size: "100",
+    })
+    const url = `/api/v1${path}?${params}`
     let result: PaginatedApiResponse<T>
     try {
-      result = await apiRequest<PaginatedApiResponse<T>>(
-        `/api/v1${path}?page=${page}&page_size=100`,
-        {
-          headers: {
-            Authorization: `Bearer ${await checkOwner(getAccessToken() ?? token)}`,
-          },
-        }
-      )
+      result = await apiRequest<PaginatedApiResponse<T>>(url, {
+        headers: {
+          Authorization: `Bearer ${await checkOwner(getAccessToken() ?? token)}`,
+        },
+      })
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error
-      result = await apiRequest<PaginatedApiResponse<T>>(
-        `/api/v1${path}?page=${page}&page_size=100`,
-        {
-          headers: {
-            Authorization: `Bearer ${await checkOwner(await refreshAccessToken())}`,
-          },
-        }
-      )
+      result = await apiRequest<PaginatedApiResponse<T>>(url, {
+        headers: {
+          Authorization: `Bearer ${await checkOwner(await refreshAccessToken())}`,
+        },
+      })
     }
     rows.push(...result.data)
     if (!result.meta.has_next) return rows

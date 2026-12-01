@@ -12,6 +12,7 @@ from app.modules.assistant.schemas import (
     AssistantSettingsUpdate,
     ChatRequest,
     ConversationPage,
+    ConversationRename,
     PersistentChatRequest,
     TurnPage,
 )
@@ -93,12 +94,13 @@ async def list_conversations(
     response: Response,
     limit: int = Query(25, ge=1, le=50),
     cursor: str | None = Query(None, max_length=160),
+    search: str = Query("", max_length=120),
     actor: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "no-store"
     return ApiResponse(
-        data=await conversations.list_conversations(db, actor.id, limit, cursor)
+        data=await conversations.list_conversations(db, actor.id, limit, cursor, search)
     )
 
 
@@ -118,6 +120,17 @@ async def read_turns(
     return ApiResponse(
         data=await conversations.read_turns(db, actor, conversation_id, limit, before)
     )
+
+
+@router.patch("/assistant/conversations/{conversation_id}", status_code=204)
+async def rename_conversation(
+    conversation_id: uuid.UUID,
+    data: ConversationRename,
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await conversations.rename_conversation(db, actor.id, conversation_id, data.title)
+    return Response(status_code=204)
 
 
 @router.delete("/assistant/conversations/{conversation_id}", status_code=204)

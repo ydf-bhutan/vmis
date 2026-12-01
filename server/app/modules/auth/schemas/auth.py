@@ -30,6 +30,10 @@ class TokenData(BaseModel):
     expires_in: int
 
 
+class PasswordRecoveryRequest(BaseModel):
+    email: EmailStr
+
+
 class SetPasswordRequest(BaseModel):
     token: str = Field(min_length=32, max_length=256)
     password: str = Field(min_length=12, max_length=128)

@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { postLoginPath } from "@/features/auth/lib/login-return"
@@ -23,15 +24,20 @@ export function GuestGate({
   authenticatedDestination = "/dashboard",
   followLoginReturn = false,
   pendingFallback,
+  redirectMessage = "You’re already signed in.",
+  clearTokenOnRedirect = false,
 }: {
   children: ReactNode
   authenticatedDestination?:
     | "/dashboard"
+    | "/dashboard/settings/security"
     | "/dashboard/profile"
     | `/dashboard/profile?application=${keyof typeof coordinatorApplicationPaths}`
     | (typeof coordinatorApplicationPaths)[keyof typeof coordinatorApplicationPaths]
   pendingFallback?: ReactNode
   followLoginReturn?: boolean
+  redirectMessage?: string
+  clearTokenOnRedirect?: boolean
 }) {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -50,7 +56,17 @@ export function GuestGate({
         })
         if (cancelled) return
         if (!user?.id) throw new Error("The session response was invalid.")
+        if (clearTokenOnRedirect) {
+          const url = new URL(window.location.href)
+          url.searchParams.delete("token")
+          window.history.replaceState(
+            null,
+            "",
+            url.pathname + url.search + url.hash
+          )
+        }
         setAdmission({ status: "redirecting" })
+        toast.info(redirectMessage, { id: "already-signed-in" })
         router.replace(
           followLoginReturn ? postLoginPath() : authenticatedDestination
         )
@@ -73,9 +89,11 @@ export function GuestGate({
     }
   }, [
     attempt,
+    clearTokenOnRedirect,
     authenticatedDestination,
     followLoginReturn,
     queryClient,
+    redirectMessage,
     router,
   ])
 
@@ -108,7 +126,7 @@ export function GuestGate({
     )
   }
 
-  if (pendingFallback) return pendingFallback
+  if (pendingFallback && admission.status === "checking") return pendingFallback
 
   return (
     <main
@@ -116,7 +134,7 @@ export function GuestGate({
       className="grid min-h-svh place-items-center text-sm text-muted-foreground"
     >
       {admission.status === "redirecting"
-        ? "Opening your dashboard…"
+        ? "You’re already signed in. Opening your account…"
         : "Checking your session…"}
     </main>
   )

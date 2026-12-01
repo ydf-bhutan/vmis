@@ -15,6 +15,50 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({}),
 }))
 
+it("uses the read-only directory for the scoped grant", async () => {
+  const origin = "https://api.vmis.test/api/v1"
+  const scoped = vi.fn(({ request }: { request: Request }) => {
+    const search = new URL(request.url).searchParams.get("search")
+    return HttpResponse.json({
+      data: search
+        ? []
+        : [
+            {
+              id: "appointment",
+              full_name: "Pema Dorji",
+              organization_name: "Community School",
+              started_at: "2026-01-01T00:00:00Z",
+            },
+          ],
+      meta: { total_items: search ? 0 : 1 },
+    })
+  })
+  const global = vi.fn(() => HttpResponse.json({}, { status: 403 }))
+  setAccessToken("synthetic-scoped-access")
+  server.use(
+    http.get(`${origin}/auth/me`, () =>
+      HttpResponse.json({
+        data: {
+          id: "area-coordinator",
+          permissions: ["coordinators.assignments.read_scoped"],
+        },
+      })
+    ),
+    http.get(`${origin}/admin/coordinators/scoped`, scoped),
+    http.get(`${origin}/admin/coordinators`, global)
+  )
+  const user = userEvent.setup()
+  renderWithProviders(<CoordinatorsPage />)
+  const table = await screen.findByRole("table")
+  expect(within(table).getByText("Pema Dorji")).toBeVisible()
+  expect(within(table).getByText("Community School")).toBeVisible()
+  expect(screen.queryByRole("tab")).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Add Coordinator" })).toBeNull()
+  await user.type(screen.getByPlaceholderText(/Search by coordinator/), "Paro")
+  expect(await screen.findByText("No matching coordinators")).toBeVisible()
+  expect(global).not.toHaveBeenCalled()
+})
+
 it("opens the public directory inside Coordinators and links to profile preview", async () => {
   const user = userEvent.setup()
   const origin = "https://api.vmis.test/api/v1"

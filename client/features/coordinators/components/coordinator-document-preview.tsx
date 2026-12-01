@@ -15,14 +15,16 @@ export function CoordinatorDocumentPreview({
   id,
   supportingFileId,
   pseaFileId,
+  initialKind = "supporting",
   version,
 }: {
   id: string
   supportingFileId: string | null
   pseaFileId: string | null
+  initialKind?: "supporting" | "psea"
   version: string | number
 }) {
-  const [kind, setKind] = useState<"supporting" | "psea">("supporting")
+  const [kind, setKind] = useState(initialKind)
   if (!supportingFileId && !pseaFileId)
     return (
       <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">

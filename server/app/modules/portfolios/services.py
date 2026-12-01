@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.modules.coordinators.eligibility import effective_account_roles
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
@@ -28,7 +29,7 @@ from app.modules.portfolios.schemas import (
     PortfolioVolunteerHours,
     ProfileOrganizationSetup,
 )
-from app.modules.roles.models import Role, UserRole
+from app.modules.roles.models import Role
 from app.modules.service_hours.contributions import (
     coordinator_totals,
     has_coordinator_contributions,
@@ -133,14 +134,9 @@ async def portfolio_view(
     roles = (
         (
             await db.execute(
-                select(Role.id, Role.code, Role.name)
-                .join(UserRole, UserRole.role_id == Role.id)
-                .where(
-                    UserRole.user_id == user.id,
-                    Role.is_active.is_(True),
-                    (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now()),
-                )
-                .order_by(Role.name)
+                effective_account_roles(
+                    user.id, now(), Role.id, Role.code, Role.name
+                ).order_by(Role.name)
             )
         )
         .mappings()

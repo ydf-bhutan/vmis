@@ -13,8 +13,12 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useManagementQuery } from "@/features/management/hooks/use-management-mutation"
 import { listSelectionResults } from "../api/shortlists-api"
-import type { SelectionRun } from "../types"
-import { SelectionReport } from "./auto-selection"
+import {
+  waitlistedCount,
+  type RankingSignal,
+  type SelectionRun,
+} from "../types"
+import { rankingDescription, SelectionReport } from "./auto-selection"
 
 export function SelectionChatResult({
   id,
@@ -26,14 +30,30 @@ export function SelectionChatResult({
   return (
     <div className="grid min-w-0 gap-3">
       <h3 className="font-medium">Selection saved</h3>
+      {!!run.ranking?.length && (
+        <p className="text-sm">
+          Ranked by {rankingDescription(run.ranking, run.preference_labels)}.
+        </p>
+      )}
+      {run.algorithm === "rank-delegated-tenure-v1" && (
+        <p className="text-sm">
+          Tied places went to the earliest enrolled volunteers. Record order
+          resolved matching enrollment dates.
+        </p>
+      )}
+      {run.algorithm === "rank-user-choice-v1" && (
+        <p className="text-sm">You chose who filled the tied places.</p>
+      )}
+      {run.algorithm === "rank-mixed-ties-v1" && (
+        <p className="text-sm">
+          You chose some tied places and used enrollment order for the others.
+        </p>
+      )}
       <SelectionReport id={id} run={run} />
       <Tabs defaultValue="selected">
         <TabsList aria-label="Selection results">
           <TabsTrigger value="selected">Selected</TabsTrigger>
-          <TabsTrigger
-            value="waitlist"
-            disabled={run.eligible_count === run.selected_count}
-          >
+          <TabsTrigger value="waitlist" disabled={waitlistedCount(run) === 0}>
             Waitlist
           </TabsTrigger>
         </TabsList>
@@ -68,7 +88,8 @@ function ResultPage({
       group,
       page,
     ],
-    queryFn: ({ signal }) => listSelectionResults(id, group, page, signal, run.id),
+    queryFn: ({ signal }) =>
+      listSelectionResults(id, group, page, signal, run.id),
   })
 
   if (results.isPending) return <p role="status">Loading volunteers...</p>
@@ -120,6 +141,15 @@ function ResultPage({
                       {person.username}
                     </span>
                   )}
+                  {!!run.ranking?.length && (
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {run.ranking
+                        .map((signal) =>
+                          evidenceText(signal, person.evidence?.[signal])
+                        )
+                        .join(" · ")}
+                    </div>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
@@ -155,4 +185,22 @@ function ResultPage({
       )}
     </div>
   )
+}
+
+function evidenceText(signal: RankingSignal, value: string | null | undefined) {
+  if (signal === "verified_hours")
+    return value === null || value === undefined
+      ? "No verified hours on record"
+      : `${value} verified hours`
+  if (signal === "attended_events")
+    return `${value ?? 0} attended events on record`
+  if (signal === "preferred_location")
+    return value == null
+      ? "Location unavailable"
+      : value === "true"
+        ? "Preferred location"
+        : "Outside preferred location"
+  return value === "true"
+    ? "Met preferred event count"
+    : "Below preferred event count"
 }

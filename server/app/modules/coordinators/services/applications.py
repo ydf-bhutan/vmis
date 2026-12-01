@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.modules.coordinators import repositories as repo
+from app.modules.coordinators.eligibility import assignment_in_term
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
@@ -18,7 +19,7 @@ from app.modules.coordinators.schemas import (
     CoordinatorApplicationUpdate,
 )
 from app.modules.coordinators.services import drafts
-from app.modules.coordinators.services.assignments import create_assignment
+from app.modules.coordinators.services.assignments import create_assignment, ensure_role
 from app.modules.coordinators.services.scope import validate_area
 from app.modules.files.services import FileService
 from app.modules.onboarding.services.common import (
@@ -92,6 +93,8 @@ async def history(
                 "psea_certificate_file_id": str(row.psea_certificate_file_id)
                 if row.psea_certificate_file_id
                 else None,
+                "psea_status": row.psea_status,
+                "psea_version": row.psea_version,
             },
         )
     )
@@ -104,11 +107,20 @@ async def history(
         recipient=row.applicant_user_id,
         data={
             "from": previous,
-            "to": row.status,
+            "to": row.psea_status if action.startswith("PSEA_") else row.status,
             "application_type": row.application_type,
+            "psea_version": row.psea_version,
+            **(
+                {"psea_required": True}
+                if action == "APPROVED" and row.psea_certificate_file_id is None
+                else {}
+            ),
         },
     )
-    if action in {"SUBMITTED", "RESUBMITTED"}:
+    psea_review_required = action == "PSEA_SUBMITTED" or (
+        action == "APPROVED" and row.psea_status == "PENDING"
+    )
+    if action in {"SUBMITTED", "RESUBMITTED"} or psea_review_required:
         from app.modules.onboarding.models import WorkflowEvent
 
         db.add(
@@ -117,6 +129,11 @@ async def history(
                 payload={
                     "entity_id": str(row.id),
                     "application_type": row.application_type,
+                    **(
+                        {"psea_version": row.psea_version}
+                        if psea_review_required
+                        else {}
+                    ),
                 },
             )
         )
@@ -206,7 +223,6 @@ async def submit(
             )
         target = await validate_target(db, actor, data)
         await attach(files, actor, data.supporting_file_id)
-        await attach(files, actor, data.psea_certificate_file_id)
         values = data.model_dump(exclude={"draft_id", "draft_version"})
         if data.application_type == "ORGANIZATION":
             values["organization_id"] = target
@@ -244,15 +260,112 @@ async def edit(
                 422,
                 "Organization affiliation applies only to organization applications",
             )
-        if values.get("psea_certificate_file_id"):
-            await files.promote_file(
-                actor,
-                values["psea_certificate_file_id"],
-                allowed_purposes={"COORDINATOR_DOCUMENT"},
-            )
         if "supporting_file_id" in values:
             await attach(files, actor, values["supporting_file_id"])
         changes(row, values)
+    return row
+
+
+async def submit_psea(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    identifier: uuid.UUID,
+    file_id: uuid.UUID,
+    files: FileService,
+) -> Application:
+    async with mutation(db):
+        await lock_users(db, actor.user_id)
+        row = await owned(db, actor, identifier, lock=True)
+        await require_submission_owner(
+            db, row.applicant_user_id, "Coordinator application"
+        )
+        if row.status != "APPROVED":
+            raise HTTPException(409, "Submit your PSEA certificate after approval.")
+        if row.psea_certificate_file_id == file_id and row.psea_status == "PENDING":
+            return row
+        if row.psea_status not in {None, "REVISION_REQUIRED"}:
+            raise HTTPException(409, "This PSEA certificate cannot be replaced.")
+        if row.psea_certificate_file_id == file_id:
+            raise HTTPException(422, "Upload a revised PSEA certificate.")
+        if file_id == row.supporting_file_id:
+            raise HTTPException(
+                422, "Upload the PSEA certificate as a separate document."
+            )
+        file = await files.promote_file(
+            actor, file_id, allowed_purposes={"COORDINATOR_DOCUMENT"}
+        )
+        if file.detected_mime_type != "application/pdf":
+            raise HTTPException(422, "The PSEA certificate must be a PDF.")
+        row.psea_certificate_file_id = file_id
+        row.psea_status = "PENDING"
+        row.psea_review_comment = None
+        row.psea_version = (row.psea_version or 0) + 1
+        await history(db, actor, row, "PSEA_SUBMITTED")
+    return row
+
+
+async def review_psea(
+    db: AsyncSession,
+    actor: WorkflowActor,
+    identifier: uuid.UUID,
+    target: str,
+    version: int,
+    comment: str | None,
+) -> Application:
+    permission, action = {
+        "APPROVED": ("approve", "PSEA_APPROVED"),
+        "REVISION_REQUIRED": ("request_revision", "PSEA_REVISION_REQUESTED"),
+        "REJECTED": ("reject", "PSEA_REJECTED"),
+    }[target]
+    actor.require("coordinators.applications.read_all")
+    actor.require(f"coordinators.applications.{permission}")
+    require_comment(target, comment)
+    existing = found(
+        await org_repo.get(db, Application, identifier), "Coordinator application"
+    )
+    async with mutation(db):
+        await lock_users(db, actor.user_id, existing.applicant_user_id)
+        row = found(
+            await org_repo.get(db, Application, identifier, lock=True),
+            "Coordinator application",
+        )
+        await require_submission_owner(
+            db, row.applicant_user_id, "Coordinator application"
+        )
+        if row.applicant_user_id == actor.user_id:
+            raise HTTPException(
+                403, "Another reviewer must review your PSEA certificate."
+            )
+        if (
+            row.status != "APPROVED"
+            or row.psea_status != "PENDING"
+            or row.psea_version != version
+        ):
+            raise HTTPException(
+                409, "This PSEA submission has changed. Refresh before reviewing it."
+            )
+        row.psea_status = target
+        row.psea_review_comment = comment
+        if target == "APPROVED":
+            assignment_model, role_code = (
+                (OCA, "CLUSTER_COORDINATOR")
+                if row.application_type == "ORGANIZATION"
+                else (ACA, "DZONGKHAG_COORDINATOR")
+            )
+            applicant_id = row.applicant_user_id
+            if (
+                applicant_id is not None
+                and await db.scalar(
+                    select(assignment_model.id).where(
+                        assignment_model.source_application_id == row.id,
+                        assignment_model.user_id == applicant_id,
+                        assignment_in_term(assignment_model, now()),
+                    )
+                )
+                is not None
+            ):
+                await ensure_role(db, actor, applicant_id, role_code)
+        await history(db, actor, row, action, comment, previous="PENDING")
     return row
 
 

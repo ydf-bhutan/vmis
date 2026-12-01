@@ -24,7 +24,8 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      { source: "/join", destination: "/register", permanent: false },
+      { source: "/join", destination: "/signup", permanent: false },
+      { source: "/register", destination: "/signup", permanent: false },
       {
         source: "/apply/cluster-coordinator",
         destination: "/register/cluster-coordinator",

@@ -54,6 +54,9 @@ NOTIFY_ACTIONS = {
     "REJECTED",
     "CANCELLED",
     "PUBLISHED",
+    "PSEA_APPROVED",
+    "PSEA_REVISION_REQUESTED",
+    "PSEA_REJECTED",
 }
 
 
@@ -97,7 +100,15 @@ async def reviewer_page(
         | None,
         await db.get(ENTITIES[entity_type], identifier),
     )
-    if entity is None or entity.status != "PENDING":
+    psea_version = event.payload.get("psea_version")
+    if psea_version is not None and isinstance(entity, CoordinatorApplication):
+        if (
+            entity.status != "APPROVED"
+            or entity.psea_status != "PENDING"
+            or entity.psea_version != psea_version
+        ):
+            return [], None, False
+    elif entity is None or entity.status != "PENDING":
         return [], None, False
     if isinstance(entity, (OrganizationRegistrationRequest, CoordinatorApplication)):
         owner = entity.applicant_user_id
@@ -299,6 +310,14 @@ async def reviewer_page(
         roles[user.id].add(role)
     result = []
     for uid, user in users.items():
+        if psea_version is not None:
+            from app.modules.permissions.repositories import get_user_permission_codes
+
+            if uid == owner or not {
+                "coordinators.applications.read_all",
+                "coordinators.applications.approve",
+            }.issubset(await get_user_permission_codes(db, uid)):
+                continue
         actor = WorkflowActor(
             uid,
             frozenset(effective_permissions(permissions[uid])),

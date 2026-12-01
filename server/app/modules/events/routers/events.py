@@ -861,7 +861,12 @@ async def event_participants(
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
     await service.require_event_visible(
-        session, event, actor.id, is_admin=is_admin, can_review=can_review
+        session,
+        event,
+        actor.id,
+        is_admin=is_admin,
+        can_review=can_review,
+        read_only=True,
     )
     participants, meta = await service.list_event_participants(
         session,
@@ -902,7 +907,12 @@ async def export_event_participants(
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
     await service.require_event_visible(
-        session, event, actor.id, is_admin=is_admin, can_review=can_review
+        session,
+        event,
+        actor.id,
+        is_admin=is_admin,
+        can_review=can_review,
+        read_only=True,
     )
     content = await service.export_event_participants(
         session,
@@ -962,7 +972,12 @@ async def event_session_attendance_summary(
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
     await service.require_event_visible(
-        session, event, actor.id, is_admin=is_admin, can_review=can_review
+        session,
+        event,
+        actor.id,
+        is_admin=is_admin,
+        can_review=can_review,
+        read_only=True,
     )
     summary = await service.event_session_attendance_summary(session, event, session_id)
     return ApiResponse(
@@ -994,7 +1009,12 @@ async def get_event_participant(
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
     await service.require_event_visible(
-        session, event, actor.id, is_admin=is_admin, can_review=can_review
+        session,
+        event,
+        actor.id,
+        is_admin=is_admin,
+        can_review=can_review,
+        read_only=True,
     )
     participant = await service.read_event_participant(session, event, registration_id)
     await _attach_participant_avatar_url(session, participant, file_actor, files)
@@ -1106,7 +1126,12 @@ async def list_session_attendance_attachments(
         raise HTTPException(403, "Missing required permission: events.read")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
     await service.require_event_visible(
-        session, event, actor.id, is_admin=is_admin, can_review=can_review
+        session,
+        event,
+        actor.id,
+        is_admin=is_admin,
+        can_review=can_review,
+        read_only=True,
     )
     rows = await session.execute(
         select(EventSessionFile, File)
@@ -1270,7 +1295,12 @@ async def get_session_attendance_file_download_url(
         raise HTTPException(403, "Missing required permission: events.read")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
     await service.require_event_visible(
-        session, event, actor.id, is_admin=is_admin, can_review=can_review
+        session,
+        event,
+        actor.id,
+        is_admin=is_admin,
+        can_review=can_review,
+        read_only=True,
     )
 
     async def is_session_attendance_file(file_row: File) -> bool:
@@ -1499,7 +1529,12 @@ async def get_event(
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
     await service.require_event_visible(
-        session, event, actor.id, is_admin=is_admin, can_review=can_review
+        session,
+        event,
+        actor.id,
+        is_admin=is_admin,
+        can_review=can_review,
+        read_only=True,
     )
     (
         registered_count,
@@ -1633,7 +1668,12 @@ async def get_event_report_attachment_download_url(
         raise HTTPException(404, "Event report attachment not found")
     is_admin, can_review = await service.event_visibility_context(session, user.id)
     await service.require_event_visible(
-        session, event, user.id, is_admin=is_admin, can_review=can_review
+        session,
+        event,
+        user.id,
+        is_admin=is_admin,
+        can_review=can_review,
+        read_only=True,
     )
 
     async def is_event_report_attachment(file: File) -> bool:
@@ -1723,7 +1763,12 @@ async def get_event_attendance_qrs(
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await service.event_visibility_context(session, actor.id)
     await service.require_event_visible(
-        session, event, actor.id, is_admin=is_admin, can_review=can_review
+        session,
+        event,
+        actor.id,
+        is_admin=is_admin,
+        can_review=can_review,
+        read_only=True,
     )
     return ApiResponse(
         message="Event attendance QR codes retrieved successfully",

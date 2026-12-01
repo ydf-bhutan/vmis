@@ -16,16 +16,31 @@ import {
   InputGroupAddon,
   InputGroupTextarea,
 } from "@/components/ui/input-group"
-import { VimoCompanion } from "@/features/assistant/components/vimo-companion"
+import { VimoIcon } from "@/features/assistant/components/vimo-icon"
+import {
+  VimoReply,
+  VimoThinking,
+} from "@/features/assistant/components/vimo-reply"
 import { SkillPicker } from "@/features/portfolio-records/components/skill-picker"
 import { ApiError } from "@/lib/api/http"
 import {
   interpretShortlistRequest,
   type ClarificationAnswers,
 } from "../api/shortlists-api"
-import type { SelectionRun, ShortlistChatHistory } from "../types"
+import type {
+  RankingPreferences,
+  RankingSignal,
+  SelectionPolicy,
+  SelectionRun,
+  ShortlistChatHistory,
+} from "../types"
 import type { ShortlistKind } from "../lib/routes"
-import { AutoSelection, CriteriaList } from "./auto-selection"
+import {
+  AutoSelection,
+  CriteriaList,
+  rankingDescription,
+  type SelectionReviewHandle,
+} from "./auto-selection"
 import { SelectionChatResult } from "./selection-chat-result"
 
 export type VimoProposal = {
@@ -35,6 +50,11 @@ export type VimoProposal = {
   skill?: { id: string; name: string }
   method?: SelectionRun["method"]
   capacity?: number
+  waitlistCapacity?: number
+  ranking?: RankingSignal[]
+  preferences?: RankingPreferences
+  preferenceLabels?: Record<string, string>
+  reviewRequested?: boolean
   additionalCriteria?: Record<string, string>
   additionalLabels?: Record<string, string>
   needsInput?: boolean
@@ -66,15 +86,26 @@ export type ShortlistClarification = {
 }
 
 type Turn =
-  | { role: "user" | "assistant"; content: string; hidden?: boolean; proposal?: VimoProposal }
+  | {
+      role: "user" | "assistant"
+      content: string
+      hidden?: boolean
+      proposal?: VimoProposal
+    }
   | { role: "result"; run: SelectionRun }
 
-function proposalCriteria(proposal: VimoProposal | null): Record<string, string> {
+function proposalCriteria(
+  proposal: VimoProposal | null
+): Record<string, string> {
   return {
     ...proposal?.additionalCriteria,
     ...(proposal?.skill ? { skill_id: proposal.skill.id } : {}),
-    ...(proposal?.minHours !== undefined ? { min_hours: proposal.minHours } : {}),
-    ...(proposal?.maxHours !== undefined ? { max_hours: proposal.maxHours } : {}),
+    ...(proposal?.minHours !== undefined
+      ? { min_hours: proposal.minHours }
+      : {}),
+    ...(proposal?.maxHours !== undefined
+      ? { max_hours: proposal.maxHours }
+      : {}),
   }
 }
 
@@ -112,7 +143,20 @@ function ProposedCriteria({
           <li>Select all eligible volunteers</li>
         )}
         {selection && proposal.capacity !== undefined && (
-          <li>Random draw for {proposal.capacity} places</li>
+          <li>Rank matches for {proposal.capacity} places</li>
+        )}
+        {selection && proposal.waitlistCapacity !== undefined && (
+          <li>
+            {proposal.waitlistCapacity === 0
+              ? "No waitlist"
+              : `Up to ${proposal.waitlistCapacity} on the waitlist`}
+          </li>
+        )}
+        {!!proposal.ranking?.length && (
+          <li>
+            Priority:{" "}
+            {rankingDescription(proposal.ranking, proposal.preferenceLabels)}
+          </li>
         )}
         {Object.keys(labels).length === 0 && !proposal.assignmentType && (
           <li>All active {kind}s in your scope</li>
@@ -122,14 +166,24 @@ function ProposedCriteria({
   )
 }
 
-export function shortlistProposal(intent: Awaited<ReturnType<typeof interpretShortlistRequest>>): VimoProposal {
+export function shortlistProposal(
+  intent: Awaited<ReturnType<typeof interpretShortlistRequest>>
+): VimoProposal {
   return {
     assignmentType: intent.assignment_type ?? undefined,
     minHours: intent.min_hours ?? undefined,
     maxHours: intent.max_hours ?? undefined,
-    skill: intent.skill_id && intent.skill_name ? { id: intent.skill_id, name: intent.skill_name } : undefined,
+    skill:
+      intent.skill_id && intent.skill_name
+        ? { id: intent.skill_id, name: intent.skill_name }
+        : undefined,
     method: intent.method ?? undefined,
     capacity: intent.capacity ?? undefined,
+    waitlistCapacity: intent.waitlist_capacity ?? undefined,
+    ranking: intent.ranking,
+    preferences: intent.preferences,
+    preferenceLabels: intent.preference_labels,
+    reviewRequested: intent.review_requested,
     additionalCriteria: intent.additional_criteria,
     additionalLabels: intent.additional_labels,
     needsInput: intent.needs_input,
@@ -149,7 +203,6 @@ export function VimoShortlistSearch({
   existingRun,
   onChat,
   onClose,
-  motionEnabled,
   embedded = false,
   initialRequest = "",
   chatRef,
@@ -160,10 +213,12 @@ export function VimoShortlistSearch({
   shownRunId,
   initialClarification,
   initialUnresolved = false,
+  initialPreview,
+  onGeneralRequest,
+  allowEvidenceRanking,
 }: ShortlistSearch & {
   onChat?: () => void
   onClose?: () => void
-  motionEnabled: boolean
   embedded?: boolean
   initialRequest?: string
   chatRef?: Ref<ShortlistChatHandle>
@@ -178,26 +233,48 @@ export function VimoShortlistSearch({
   shownRunId?: string
   initialClarification?: ShortlistClarification
   initialUnresolved?: boolean
+  initialPreview?: SelectionPolicy
+  onGeneralRequest?: (text: string) => boolean
+  allowEvidenceRanking?: boolean
 }) {
   const [input, setInput] = useState(initialRequest)
   const composerId = useId()
   const [unresolved, setUnresolved] = useState(initialUnresolved)
-  const [busy, setBusy] = useState(false)
-  const [proposal, setProposal] = useState<VimoProposal | null>(initialProposal ?? null)
-  const [clarification, setClarification] = useState<ShortlistClarification | null>(initialClarification ?? null)
+  const [startedAt, setStartedAt] = useState<number>()
+  const busy = startedAt !== undefined
+  const [proposal, setProposal] = useState<VimoProposal | null>(
+    initialProposal ?? null
+  )
+  const [clarification, setClarification] =
+    useState<ShortlistClarification | null>(initialClarification ?? null)
   const [turns, setTurns] = useState<Turn[]>([])
   const [completedRun, setRun] = useState<SelectionRun>()
-  const [originalRun] = useState(existingRun?.id === shownRunId ? undefined : existingRun)
+  const [originalRun] = useState(
+    existingRun?.id === shownRunId ? undefined : existingRun
+  )
   const [initialHistoryId] = useState(() => crypto.randomUUID())
   const run = completedRun ?? existingRun
   const [reviewMethod, setReviewMethod] = useState<
     SelectionRun["method"] | "draft" | null
-  >(null)
+  >(
+    initialPreview || (initialProposal?.reviewRequested && !initialUnresolved)
+      ? "draft"
+      : null
+  )
+  const [resumePreview, setResumePreview] = useState(initialPreview)
+  const selectionReview = useRef<SelectionReviewHandle>(null)
   const reviewing = reviewMethod !== null
   const pending = useRef<AbortController | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const chatEnd = useRef<HTMLDivElement>(null)
   const initialStarted = useRef(false)
+  const [failedTurn, setFailedTurn] = useState<{
+    request: string
+    answer?: ClarificationAnswers
+    answerLabel?: string
+    initial: boolean
+    message: string
+  }>()
   const example =
     kind === "coordinator"
       ? "Find cluster coordinators with at least 20 verified hours."
@@ -215,14 +292,15 @@ export function VimoShortlistSearch({
   )
   useEffect(() => {
     chatEnd.current?.scrollIntoView?.({ block: "nearest" })
-  }, [turns, proposal, clarification, run, reviewing])
+  }, [turns, proposal, clarification, run, reviewing, busy])
 
   const find = useCallback(
     async (
       answer?: ClarificationAnswers,
       answerLabel?: string,
       text?: string,
-      initial = false
+      initial = false,
+      retry = false
     ) => {
       const requestText = answer
         ? clarification?.request
@@ -230,60 +308,113 @@ export function VimoShortlistSearch({
       if (pending.current || !requestText) return
       const answers = answer ? { ...clarification?.answers, ...answer } : {}
       if (!answer) {
-        setClarification(null)
         setInput("")
       }
-      if (!answer || answerLabel)
+      if (!retry && !history && (!answer || answerLabel))
         setTurns((current) => {
           const content = answerLabel ?? requestText
           const last = current.at(-1)
-          if (embedded && !answer && content === initialRequest && last?.role === "user" && last.content === content) return current
-          return [...current, {
-            role: "user",
-            content,
-            hidden: hideInitialTurn && !answer && content === initialRequest && current.length === 0,
-          }]
+          if (
+            embedded &&
+            !answer &&
+            content === initialRequest &&
+            last?.role === "user" &&
+            last.content === content
+          )
+            return current
+          return [
+            ...current,
+            {
+              role: "user",
+              content,
+              hidden:
+                hideInitialTurn &&
+                !answer &&
+                content === initialRequest &&
+                current.length === 0,
+            },
+          ]
         })
       const controller = new AbortController()
       pending.current = controller
-      setBusy(true)
+      setFailedTurn(undefined)
+      setStartedAt(performance.now())
       try {
-        const reference = history?.reference(initial ? initialHistoryId : undefined)
+        const reference = history?.reference(
+          initial && !retry ? initialHistoryId : undefined
+        )
         const intent = await interpretShortlistRequest(
           id,
           kind,
           requestText,
           controller.signal,
           answers,
-          ...(embedded ? [{
-            conversational: true,
-            unresolved_followup: unresolved,
-            history: reference,
-            hide_history_prompt: initial && hideInitialTurn,
-            reply_text: answerLabel,
-            draft: proposal ? {
-              criteria: proposalCriteria(proposal),
-              allow_unfiltered: proposal.allowUnfiltered,
-              ...(proposal.method ? { method: proposal.method, capacity: proposal.capacity ?? null } : {}),
-            } : undefined,
-          }] : [])
+          ...(embedded
+            ? [
+                {
+                  conversational: true,
+                  unresolved_followup: unresolved,
+                  pending_request: clarification?.request,
+                  pending_question: clarification?.question,
+                  history: reference,
+                  hide_history_prompt: initial && hideInitialTurn,
+                  reply_text: answerLabel,
+                  draft: proposal
+                    ? {
+                        criteria: proposalCriteria(proposal),
+                        allow_unfiltered: proposal.allowUnfiltered,
+                        ranking: proposal.ranking,
+                        preferences: proposal.preferences,
+                        waitlist_capacity: proposal.waitlistCapacity,
+                        ...(proposal.method
+                          ? {
+                              method: proposal.method,
+                              capacity: proposal.capacity ?? null,
+                            }
+                          : {}),
+                      }
+                    : undefined,
+                },
+              ]
+            : [])
         )
-        if (reference) history?.saved(reference)
         if (controller.signal.aborted) return
+        if (intent.outcome === "general") {
+          if (!history) setTurns((current) => current.slice(0, -1))
+          if (!onGeneralRequest?.(requestText)) setInput(requestText)
+          return
+        }
+        if (reference) history?.saved(reference)
+        if (intent.outcome === "inform") {
+          const reply = intent.reply
+          if (!history && reply)
+            setTurns((current) => [
+              ...current,
+              { role: "assistant", content: reply },
+            ])
+          return
+        }
+        setReviewMethod(null)
+        setResumePreview(undefined)
         const unresolvedIntent = intent.outcome !== "match"
-        const question = intent.question ?? "Please clarify the shortlist criteria."
+        const question =
+          intent.question ?? "Please clarify the shortlist criteria."
         setUnresolved(unresolvedIntent)
-        const accepted = unresolvedIntent ? undefined : shortlistProposal(intent)
-        setTurns((current) => [
-          ...current,
-          { role: "assistant", content: unresolvedIntent ? question : intent.question ?? "", proposal: accepted },
-        ])
-        if (
-          intent.outcome === "clarify" &&
-          (intent.hours_to_clarify ||
-            intent.skill_options?.length ||
-            intent.choose_catalog_skill)
-        ) {
+        const accepted = unresolvedIntent
+          ? undefined
+          : shortlistProposal(intent)
+        if (!history)
+          setTurns((current) => [
+            ...current,
+            {
+              role: "assistant",
+              content: unresolvedIntent
+                ? question
+                : (intent.reply ?? intent.question ?? ""),
+              proposal: accepted,
+            },
+          ])
+        if (intent.outcome !== "match") {
           setClarification({
             request: requestText,
             amount: intent.hours_to_clarify,
@@ -295,45 +426,82 @@ export function VimoShortlistSearch({
           return
         }
         setClarification(null)
-        if (unresolvedIntent) {
-          setInput(requestText)
-          return
-        }
         setProposal(accepted ?? null)
         if (intent.review_requested && selection && !intent.needs_input)
           setReviewMethod("draft")
       } catch (error) {
         if (!controller.signal.aborted) {
-          setUnresolved(true)
-          setTurns((current) => [
-            ...current,
-            {
-              role: "assistant",
-              content: error instanceof ApiError ? error.message : "Couldn't complete the request. Try again.",
-            },
-          ])
-          if (!answer) setInput(requestText)
+          setFailedTurn({
+            request: requestText,
+            answer,
+            answerLabel,
+            initial,
+            message:
+              error instanceof ApiError
+                ? error.message
+                : "Couldn't complete that request.",
+          })
         }
       } finally {
         if (pending.current === controller) {
           pending.current = null
-          if (!controller.signal.aborted) setBusy(false)
+          if (!controller.signal.aborted) setStartedAt(undefined)
         }
       }
     },
-    [clarification, embedded, hideInitialTurn, history, id, initialHistoryId, initialRequest, input, kind, proposal, selection, unresolved]
+    [
+      clarification,
+      embedded,
+      hideInitialTurn,
+      history,
+      id,
+      initialHistoryId,
+      initialRequest,
+      input,
+      kind,
+      onGeneralRequest,
+      proposal,
+      selection,
+      unresolved,
+    ]
   )
+
+  const retryTurn = useCallback(() => {
+    if (!failedTurn) return
+    void find(
+      failedTurn.answer,
+      failedTurn.answerLabel,
+      failedTurn.request,
+      failedTurn.initial,
+      true
+    )
+  }, [failedTurn, find])
 
   const submitCriteria = useCallback(
     (value = input) => {
       if (
         busy ||
-        reviewing ||
         (run && !selection) ||
         !value.trim() ||
-        value.trim().length > 300
+        value.trim().length > 2000
       )
         return false
+      const isRetry = /^(?:please )?(?:retry|try again)[.!]?$/i.test(
+        value.trim()
+      )
+      if (failedTurn && isRetry) {
+        retryTurn()
+        return true
+      }
+      if (selectionReview.current?.submit(value.trim())) {
+        setInput("")
+        return true
+      }
+      if (clarification && isRetry) {
+        setInput("")
+        void find(clarification.answers, value.trim())
+        return true
+      }
       if (clarification?.amount) {
         const text = value.trim().toLowerCase()
         const option = hourOptions.find(
@@ -354,39 +522,50 @@ export function VimoShortlistSearch({
       void find(undefined, undefined, value)
       return true
     },
-    [busy, clarification, find, input, reviewing, run, selection]
+    [busy, clarification, failedTurn, find, input, retryTurn, run, selection]
   )
 
   useImperativeHandle(chatRef, () => ({ submit: submitCriteria }), [
     submitCriteria,
   ])
   useEffect(() => {
-    onComposerState?.({ busy, disabled: reviewing, active: !run || !!selection })
-  }, [busy, onComposerState, reviewing, run, selection])
+    onComposerState?.({ busy, disabled: false, active: !run || !!selection })
+  }, [busy, onComposerState, run, selection])
   useEffect(
-    () => () => onComposerState?.({ busy: false, disabled: false, active: false }),
+    () => () =>
+      onComposerState?.({ busy: false, disabled: false, active: false }),
     [onComposerState]
   )
   useEffect(() => {
-    if (embedded && initialRequest && !initialStarted.current && (!run || selection)) {
-      initialStarted.current = true
-      void find(undefined, undefined, initialRequest, true)
+    if (
+      embedded &&
+      initialRequest &&
+      !initialStarted.current &&
+      (!run || selection)
+    ) {
+      // Let React finish the mount before starting an admitted request.
+      const timer = window.setTimeout(() => {
+        initialStarted.current = true
+        void find(undefined, undefined, initialRequest, true)
+      }, 0)
+      return () => window.clearTimeout(timer)
     }
   }, [embedded, find, initialRequest, run, selection])
 
   const criteria = proposalCriteria(proposal)
   const criteriaLabels = proposalLabels(proposal)
-  const canReview = !!selection && !!proposal &&
+  const canReview =
+    !!selection &&
+    !!proposal &&
     (!embedded || (!!proposal.method && !proposal.needsInput))
-  const showCurrentProposal = !!proposal && !reviewing && !busy &&
-    (!clarification || canReview)
-  const needsMethod =
+  const showCurrentProposal =
+    !!proposal && !reviewing && !busy && (!clarification || canReview)
+  const needsSelectionInput =
     !!selection &&
     !!proposal?.needsInput &&
     !unresolved &&
     !clarification &&
-    (!proposal.method ||
-      (proposal.method === "draw" && proposal.capacity === undefined)) &&
+    (!proposal.method || proposal.method === "ranked") &&
     (Object.keys(criteria).length > 0 || proposal.allowUnfiltered)
 
   return (
@@ -415,9 +594,14 @@ export function VimoShortlistSearch({
           </div>
         </div>
       )}
-      {!turns.length && !run && !proposal && !clarification && embedded ? null : !turns.length && !run && !embedded ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-6 text-center sm:px-7">
-          <VimoCompanion compact motionEnabled={motionEnabled} />
+      {!turns.length &&
+      !run &&
+      !proposal &&
+      !clarification &&
+      !busy &&
+      embedded ? null : !turns.length && !run && !embedded ? (
+        <div className="flex min-h-0 flex-1 [scrollbar-width:none] flex-col items-center justify-center overflow-y-auto px-4 py-6 text-center sm:px-7 [&::-webkit-scrollbar]:hidden">
+          <VimoIcon className="size-12" />
           <h3 className="mt-2 text-2xl font-medium tracking-tight">
             Who are you looking for?
           </h3>
@@ -443,7 +627,7 @@ export function VimoShortlistSearch({
           className={
             embedded
               ? "min-w-0 space-y-3 pt-3"
-              : "min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-7"
+              : "min-h-0 flex-1 [scrollbar-width:none] space-y-3 overflow-y-auto px-4 py-4 sm:px-7 [&::-webkit-scrollbar]:hidden"
           }
         >
           <div
@@ -452,7 +636,11 @@ export function VimoShortlistSearch({
             className="grid gap-3 text-sm"
           >
             {originalRun && (
-              <SelectionChatResult key={originalRun.id} id={id} run={originalRun} />
+              <SelectionChatResult
+                key={originalRun.id}
+                id={id}
+                run={originalRun}
+              />
             )}
             {turns.map((turn, index) =>
               turn.role === "result" ? (
@@ -460,29 +648,53 @@ export function VimoShortlistSearch({
               ) : turn.hidden ? null : (
                 <div
                   key={index}
-                  className={turn.role === "user"
-                    ? "max-w-[85%] justify-self-end rounded-2xl bg-muted px-4 py-2 wrap-anywhere"
-                    : "min-w-0 space-y-2 wrap-anywhere"}
+                  className={
+                    turn.role === "user"
+                      ? "max-w-[85%] justify-self-end rounded-2xl bg-muted px-4 py-2 wrap-anywhere"
+                      : "min-w-0 space-y-2 wrap-anywhere"
+                  }
                 >
                   {turn.content && (
                     <p>
-                      <span className="sr-only">{turn.role === "user" ? "You: " : "Vimo: "}</span>
+                      <span className="sr-only">
+                        {turn.role === "user" ? "You: " : "Vimo: "}
+                      </span>
                       {turn.content}
                     </p>
                   )}
-                  {turn.proposal && !(showCurrentProposal && index === turns.length - 1) && (
-                    <div className="space-y-2 rounded-lg border p-3">
-                      <ProposedCriteria proposal={turn.proposal} kind={kind} selection={!!selection} />
-                    </div>
-                  )}
+                  {turn.proposal &&
+                    !(showCurrentProposal && index === turns.length - 1) && (
+                      <div className="space-y-2 rounded-lg border p-3">
+                        <ProposedCriteria
+                          proposal={turn.proposal}
+                          kind={kind}
+                          selection={!!selection}
+                        />
+                      </div>
+                    )}
                 </div>
               )
             )}
           </div>
           {busy && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Checking your criteria...
-            </p>
+            <VimoReply>
+              <VimoThinking startedAt={startedAt} />
+            </VimoReply>
+          )}
+          {!busy && failedTurn && (
+            <VimoReply>
+              <div role="alert" className="space-y-2">
+                <p className="wrap-anywhere">{failedTurn.message}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={retryTurn}
+                >
+                  Retry shortlist request
+                </Button>
+              </div>
+            </VimoReply>
           )}
           {!busy && clarification?.chooseCatalogSkill && (
             <div className="max-w-sm">
@@ -538,10 +750,15 @@ export function VimoShortlistSearch({
             )}
           {proposal && showCurrentProposal && (
             <div className="space-y-2 rounded-lg border p-3 text-sm">
-              <ProposedCriteria proposal={proposal} kind={kind} selection={!!selection} />
+              <ProposedCriteria
+                proposal={proposal}
+                kind={kind}
+                selection={!!selection}
+              />
               {canReview && unresolved && (
                 <p className="text-muted-foreground">
-                  Your latest change is unresolved. Review will use the criteria shown here.
+                  Your latest change is unresolved. Review will use the criteria
+                  shown here.
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
@@ -564,33 +781,40 @@ export function VimoShortlistSearch({
                     size="sm"
                     onClick={() => setReviewMethod("draft")}
                   >
-                    {unresolved ? "Review current criteria" : "Review selection"}
+                    {unresolved
+                      ? "Review current criteria"
+                      : "Review selection"}
                   </Button>
                 )}
-                {needsMethod && (
+                {needsSelectionInput && (
                   <>
+                    {!proposal.method && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setReviewMethod("all")}
+                      >
+                        Review all eligible volunteers
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="sm"
-                      onClick={() => setReviewMethod("all")}
+                      variant={proposal.method ? "default" : "outline"}
+                      onClick={() => setReviewMethod("ranked")}
                     >
-                      Select all eligible volunteers
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setReviewMethod("draw")}
-                    >
-                      Set draw size
+                      {!proposal.method
+                        ? "Rank for limited places"
+                        : proposal.capacity === undefined
+                          ? "Enter number of places"
+                          : "Set ranking priorities"}
                     </Button>
                   </>
                 )}
               </div>
               {kind === "volunteer" && !selection && (
                 <p className="text-muted-foreground">
-                  Choose an empty, active volunteer shortlist to run a
-                  selection.
+                  Choose an active volunteer shortlist to run a selection.
                 </p>
               )}
             </div>
@@ -598,25 +822,61 @@ export function VimoShortlistSearch({
           {selection && proposal && reviewing && (
             <div className="rounded-lg border p-3 text-sm">
               <AutoSelection
+                key={`${selection.version}:${reviewMethod}:${JSON.stringify(proposal)}`}
                 inline
                 id={id}
                 version={selection.version}
                 previousRunId={run?.id}
                 history={history}
+                reviewRef={selectionReview}
+                allowEvidenceRanking={allowEvidenceRanking}
+                restoredPolicy={
+                  resumePreview?.version === selection.version
+                    ? resumePreview
+                    : reviewMethod === "draft" &&
+                        proposal.method &&
+                        proposal.method !== "draw" &&
+                        !unresolved &&
+                        (proposal.method === "all" || proposal.capacity)
+                      ? {
+                          version: selection.version,
+                          ...(run ? { previous_run_id: run.id } : {}),
+                          criteria,
+                          method: proposal.method,
+                          capacity: proposal.capacity ?? null,
+                          waitlist_capacity: proposal.waitlistCapacity,
+                          ranking: proposal.ranking ?? [],
+                          ...(proposal.preferences
+                            ? { preferences: proposal.preferences }
+                            : {}),
+                          rationale: "",
+                        }
+                      : undefined
+                }
                 criteria={criteria}
                 criteriaLabels={criteriaLabels}
                 draft={
                   reviewMethod === "draft"
                     ? proposal
-                    : { method: reviewMethod ?? undefined }
+                    : reviewMethod === "ranked"
+                      ? { ...proposal, method: "ranked" }
+                      : { method: reviewMethod ?? undefined }
                 }
                 disabled={false}
-                onDismissDraft={() => setReviewMethod(null)}
+                onDismissDraft={() => {
+                  setReviewMethod(null)
+                  setResumePreview(undefined)
+                }}
                 onApplied={(result) => {
                   setRun(result)
                   setProposal(null)
                   setReviewMethod(null)
-                  setTurns((current) => [...current, { role: "result", run: result }])
+                  setResumePreview(undefined)
+                  if (!history)
+                    setTurns((current) => [
+                      ...current,
+                      { role: "result", run: result },
+                    ])
                   selection.onApplied(result)
                 }}
               />
@@ -625,7 +885,7 @@ export function VimoShortlistSearch({
           <div ref={chatEnd} />
         </div>
       )}
-      {!embedded && (!run || selection) && !reviewing && (
+      {!embedded && (!run || selection) && (
         <form
           id={composerId}
           className={
@@ -667,7 +927,7 @@ export function VimoShortlistSearch({
             <InputGroupTextarea
               ref={composer}
               value={input}
-              maxLength={300}
+              maxLength={2000}
               disabled={busy}
               aria-label="Shortlist criteria"
               placeholder={

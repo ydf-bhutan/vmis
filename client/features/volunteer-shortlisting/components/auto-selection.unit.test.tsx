@@ -10,11 +10,14 @@ vi.mock("../api/shortlists-api", () => ({
   applySelection: vi.fn(),
   downloadSelectionReport: vi.fn(),
 }))
+vi.mock("@/features/users/hooks/use-current-user", () => ({
+  useCurrentUser: () => ({ data: { id: "owner" } }),
+}))
 
-it("reviews the server's full-pool counts before applying the confirmed draw", async () => {
+it("reviews full-pool counts before applying the ranked selection", async () => {
   const completed = {
     id: "run",
-    method: "draw" as const,
+    method: "ranked" as const,
     eligible_count: 53,
     selected_count: 20,
     capacity: 20,
@@ -42,6 +45,7 @@ it("reviews the server's full-pool counts before applying the confirmed draw", a
   )
   const user = userEvent.setup()
   await user.click(screen.getByRole("button", { name: "Auto-select" }))
+  await user.click(screen.getByRole("radio", { name: "Rank volunteers" }))
   await user.type(screen.getByLabelText("Number of places"), "20")
   await user.click(screen.getByRole("button", { name: "Preview selection" }))
   expect(
@@ -53,17 +57,20 @@ it("reviews the server's full-pool counts before applying the confirmed draw", a
   await user.click(screen.getByRole("button", { name: "Run selection" }))
   const policy = {
     version: 4,
-    method: "draw",
+    method: "ranked",
     capacity: 20,
     criteria: { skill_id: "skill" },
     rationale: "",
+    ranking: [],
   }
   expect(previewSelection).toHaveBeenCalledWith("shortlist", policy)
   expect(applySelection).toHaveBeenCalledWith(
     "shortlist",
     policy,
     expect.any(String),
-    "preview-digest"
+    "preview-digest",
+    undefined,
+    undefined
   )
   expect(onApplied).toHaveBeenCalledWith(completed)
 })

@@ -206,6 +206,21 @@ migration history intact.
 Seed the configured administrator/RBAC, organization types and reviewed Bhutan
 hierarchy with `app.seeders.seed_rbac`, `app.seeders.seed_organization_types` and
 `app.seeders.seed_bhutan_locations`; the geography seeder also loads countries.
+Use `uv run python -m app.seeders.seed_reference_catalogs` to insert the bundled
+SDGs, GNH pillars, focus areas, qualifications, achievement categories, event
+types, Organization / Institution types, resource categories and skills. Existing
+conflicting records are retained. The database release runs this seed when
+`VMIS_SEED_REFERENCE_DATA=true`.
+
+The same release option seeds the Bhutan school and institution roster after
+geography and catalog data. To seed just the roster against an already prepared
+database, run `uv run python -m app.seeders.seed_reference_institutions` from
+`server/`. Each institution uses its deepest supported location in the Bhutan
+hierarchy. Campus point matches use the
+[NSDI Education Centers](https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0)
+and [NSDI Chiwog Boundary](https://nsdi.systems.gov.bt/server/rest/services/Hosted/Boundary_Files/FeatureServer/3)
+layers. The [roster](../server/app/seeders/data/reference_institutions.json)
+records the sources and the names that still require review before insertion.
 Run `alembic check` and the schema-integrity integration tests against the result.
 Database resets do not delete objects from private file storage.
 

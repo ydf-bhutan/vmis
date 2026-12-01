@@ -14,10 +14,7 @@ import {
   Check,
   Copy,
   History,
-  LoaderCircle,
   MessageSquarePlus,
-  Pause,
-  Play,
   Square,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -25,13 +22,11 @@ import { cn } from "cn"
 import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import {
   Accordion,
   AccordionItem,
@@ -52,11 +47,11 @@ import {
   AlertDialogPortal,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { useReducedMotionPreference } from "@/hooks/use-reduced-motion-preference"
 import { useAssistantSession } from "./assistant-session"
 import { AssistantMarkdown } from "./assistant-markdown"
 import { AssistantShortlisting } from "./assistant-shortlisting"
-import { VimoCompanion } from "./vimo-companion"
+import { VimoIcon } from "./vimo-icon"
+import { VimoReply, VimoThinking } from "./vimo-reply"
 import { ConversationHistory } from "./conversation-history"
 import {
   shortlistProposal,
@@ -101,14 +96,14 @@ const reportLabels = {
 export function AssistantWorkspace({
   compact = false,
   actions,
+  visible = true,
 }: {
   compact?: boolean
   actions?: ReactNode
+  visible?: boolean
 }) {
   const {
     assistant,
-    motionEnabled,
-    setMotionEnabled,
     prompt,
     setPrompt,
     resetOpen,
@@ -136,30 +131,49 @@ export function AssistantWorkspace({
     busy: false,
     disabled: false,
     active: false,
+    shortlistId: undefined as string | undefined,
   })
   const updateShortlistComposer = useCallback(
-    (state: { busy: boolean; disabled: boolean; active: boolean }) => {
+    (state: {
+      busy: boolean
+      disabled: boolean
+      active: boolean
+      shortlistId: string | undefined
+    }) => {
       setShortlistComposer(state)
     },
     []
   )
-  const reducedMotion = useReducedMotionPreference()
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [dismissedShortlisting, setDismissedShortlisting] = useState<{
+    conversationId: string
+    markerId: string | undefined
+  } | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
+  const [shortlistComposerHost, setShortlistComposerHost] =
+    useState<HTMLDivElement | null>(null)
   const conversation = useRef<HTMLDivElement>(null)
   const followResponse = useRef(true)
   const olderAnchor = useRef<{ height: number; top: number } | null>(null)
   const lastContent = assistant.messages.at(-1)?.content
-  const lastMessage = assistant.messages.at(-1)
-  const replayStep =
-    lastMessage?.capability === "volunteer_shortlisting"
-      ? lastMessage.shortlist
-      : undefined
-  const replaySteps = replayStep
-    ? assistant.messages.flatMap((message) =>
-        message.shortlist?.id === replayStep.id ? [message.shortlist] : []
-      )
-    : []
+  const shortlistMarker = assistant.messages.findLastIndex(
+    (message) =>
+      message.capability === "volunteer_shortlisting" &&
+      message.status === "complete"
+  )
+  const markerId = assistant.messages[shortlistMarker]?.id
+  const shortlistingDismissed =
+    !shortlistContext &&
+    dismissedShortlisting?.conversationId === assistant.conversationId &&
+    dismissedShortlisting.markerId === markerId
+  const replayId =
+    shortlistContext ??
+    assistant.messages.findLast((message) => message.shortlist)?.shortlist?.id
+  const replaySteps = assistant.messages.flatMap((message) =>
+    message.shortlist && message.shortlist.id === replayId
+      ? [message.shortlist]
+      : []
+  )
   const lastRunIndex = replaySteps.findLastIndex((step) => !!step.run)
   const replayIntent = replaySteps
     .slice(lastRunIndex + 1)
@@ -177,8 +191,6 @@ export function AssistantWorkspace({
   const shortlistActive = !activeReport && shortlistComposer.active
   const shortlistBlocked =
     !activeReport && (shortlistComposer.busy || shortlistComposer.disabled)
-  const clearShortlistOverlay = assistant.clearShortlistOverlay
-  useEffect(() => clearShortlistOverlay, [clearShortlistOverlay])
 
   useLayoutEffect(() => {
     const element = conversation.current
@@ -215,7 +227,12 @@ export function AssistantWorkspace({
     assistant.reset()
     setPendingShortlistRequest(null)
     setShortlistContext(null)
-    setShortlistComposer({ busy: false, disabled: false, active: false })
+    setShortlistComposer({
+      busy: false,
+      disabled: false,
+      active: false,
+      shortlistId: undefined,
+    })
     setPrompt("")
     setCopiedId(null)
     setResetOpen(false)
@@ -235,23 +252,17 @@ export function AssistantWorkspace({
     assistant.selectConversation(id)
     setPendingShortlistRequest(null)
     setShortlistContext(null)
-    setShortlistComposer({ busy: false, disabled: false, active: false })
+    setShortlistComposer({
+      busy: false,
+      disabled: false,
+      active: false,
+      shortlistId: undefined,
+    })
     setCopiedId(null)
     followResponse.current = true
     setHistoryOpen(false)
   }
-  const historyList = (
-    <ConversationHistory
-      ownerId={assistant.ownerId}
-      open={historyOpen}
-      currentId={assistant.conversationId}
-      busy={assistant.busy}
-      onSelect={selectConversation}
-      onDelete={(id) => {
-        if (id === assistant.conversationId) reset()
-      }}
-    />
-  )
+  const conversationBusy = assistant.busy || shortlistBlocked
 
   return (
     <section
@@ -265,59 +276,55 @@ export function AssistantWorkspace({
             compact ? "px-3" : "px-4 sm:px-7"
           )}
         >
-          <h1 className="truncate text-sm font-semibold">Vimo</h1>
-          <div className="flex shrink-0 items-center gap-1">
-            <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-              <SheetTrigger
-                render={<Button variant="ghost" size="icon-sm" />}
+          <h1 className="sr-only">Vimo</h1>
+          <div className="flex min-w-0 items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={conversationBusy}
+              onClick={() => {
+                setHistoryOpen(false)
+                if (prompt.trim()) setResetOpen(true)
+                else reset()
+              }}
+            >
+              <MessageSquarePlus aria-hidden="true" />
+              New chat
+            </Button>
+            <Popover
+              open={historyOpen && visible}
+              onOpenChange={setHistoryOpen}
+            >
+              <PopoverTrigger
+                render={<Button variant="ghost" size="sm" />}
                 aria-label="Conversation history"
                 title="Conversation history"
               >
-                <History />
-              </SheetTrigger>
-              <SheetContent side="left" className="w-[min(20rem,85vw)]! gap-0">
-                <SheetHeader>
-                  <SheetTitle>Conversations</SheetTitle>
-                  <SheetDescription className="sr-only">
-                    Browse your saved Vimo conversations.
-                  </SheetDescription>
-                </SheetHeader>
-                {historyList}
-              </SheetContent>
-            </Sheet>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={
-                motionEnabled
-                  ? "Pause companion animation"
-                  : "Enable companion animation"
-              }
-              aria-pressed={motionEnabled && !reducedMotion}
-              disabled={reducedMotion === true}
-              onClick={() => setMotionEnabled((value) => !value)}
-            >
-              {motionEnabled ? (
-                <Pause className="size-3.5" />
-              ) : (
-                <Play className="size-3.5" />
-              )}
-            </Button>
-            <Button
-              variant="ghost"
-              size={compact ? "icon-sm" : "sm"}
-              aria-label="New conversation"
-              title="New conversation"
-              disabled={assistant.busy}
-              onClick={() => (prompt.trim() ? setResetOpen(true) : reset())}
-            >
-              <MessageSquarePlus className="size-4" />
-              <span className={compact ? "sr-only" : "hidden sm:inline"}>
-                New chat
-              </span>
-            </Button>
-            {actions}
+                <History aria-hidden="true" />
+                History
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                sideOffset={8}
+                className="max-h-[min(28rem,var(--available-height))] w-[min(23rem,calc(100vw-1.5rem))]"
+              >
+                <PopoverTitle className="sr-only">
+                  Conversation history
+                </PopoverTitle>
+                <ConversationHistory
+                  ownerId={assistant.ownerId}
+                  open={historyOpen && visible}
+                  currentId={assistant.conversationId}
+                  busy={conversationBusy}
+                  onSelect={selectConversation}
+                  onDelete={(id) => {
+                    if (id === assistant.conversationId) reset()
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
           </div>
+          <div className="flex shrink-0 items-center gap-1">{actions}</div>
         </div>
         <div
           ref={conversation}
@@ -332,7 +339,7 @@ export function AssistantWorkspace({
           aria-live="polite"
           aria-relevant="additions"
           aria-busy={assistant.busy || assistant.loading}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-7"
+          className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto overscroll-contain px-4 sm:px-7 [&::-webkit-scrollbar]:hidden"
         >
           {(assistant.loading &&
             !assistant.messages.length &&
@@ -359,7 +366,7 @@ export function AssistantWorkspace({
             </div>
           ) : !assistant.messages.length && !shortlistContext ? (
             <div className="mx-auto flex min-h-full max-w-[720px] flex-col items-center justify-center py-6 text-center">
-              <VimoCompanion motionEnabled={motionEnabled} compact={compact} />
+              <VimoIcon className={compact ? "size-12" : "size-14"} />
               <h2
                 className={cn(
                   "mt-2 font-medium tracking-tight",
@@ -419,7 +426,7 @@ export function AssistantWorkspace({
                   </Button>
                 </div>
               )}
-              {assistant.messages.map((message, index) =>
+              {assistant.messages.map((message) =>
                 message.role === "user" ? (
                   message.hidden ? null : (
                     <article
@@ -433,125 +440,115 @@ export function AssistantWorkspace({
                     </article>
                   )
                 ) : (
-                  <article
+                  <VimoReply
                     key={message.id}
-                    aria-label="Assistant response"
-                    className="flex min-w-0 gap-3"
+                    startedAt={
+                      message.status === "streaming" && message.content
+                        ? message.startedAt
+                        : undefined
+                    }
+                    durationMs={message.durationMs}
                   >
-                    <VimoCompanion
-                      state={
-                        message.status === "streaming" ? "working" : "complete"
-                      }
-                      compact
-                      motionEnabled={motionEnabled}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold">Vimo</p>
-                      {message.thinking && (
-                        <Accordion>
-                          <AccordionItem value="thinking">
-                            <AccordionTrigger className="text-muted-foreground">
-                              Thinking
-                            </AccordionTrigger>
-                            <AccordionContent>
-                              <AssistantMarkdown
-                                content={message.thinking}
-                                className="text-muted-foreground"
-                              />
-                            </AccordionContent>
-                          </AccordionItem>
-                        </Accordion>
-                      )}
-                      {message.content ? (
-                        <AssistantMarkdown
-                          content={message.content}
-                          className="mt-2"
-                        />
-                      ) : message.status === "streaming" ? (
-                        <p
-                          role="status"
-                          className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"
-                        >
-                          <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />
-                          Thinking…
-                        </p>
-                      ) : null}
-                      {message.status === "complete" && message.content && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="mt-2"
-                          aria-label="Copy assistant response"
-                          onClick={() => void copy(message.id, message.content)}
-                        >
-                          {copiedId === message.id ? <Check /> : <Copy />}
-                        </Button>
-                      )}
-                      {message.shortlist?.run && (
-                        <SelectionChatResult
-                          id={message.shortlist.id}
-                          run={message.shortlist.run}
-                        />
-                      )}
-                      {message.shortlist?.labels && (
-                        <CriteriaList labels={message.shortlist.labels} />
-                      )}
-                      {message.capability === "volunteer_shortlisting" &&
-                        message.status === "complete" &&
-                        index === assistant.messages.length - 1 &&
-                        !shortlistContext &&
-                        !activeReport && (
-                          <AssistantShortlisting
-                            key={assistant.conversationId}
-                            history={shortlistHistory}
-                            initialShortlistId={replayStep?.id}
-                            initialProposal={
-                              replayIntent
-                                ? shortlistProposal(replayIntent)
-                                : undefined
-                            }
-                            initialClarification={replayClarification}
-                            initialUnresolved={
-                              !!latestCriteriaStep && !latestCriteriaStep.intent
-                            }
-                            shownRunId={replaySteps[lastRunIndex]?.run?.id}
-                            chatRef={
-                              !shortlistContext &&
-                              index === assistant.messages.length - 1
-                                ? shortlistChat
-                                : undefined
-                            }
-                            onComposerState={
-                              !shortlistContext &&
-                              index === assistant.messages.length - 1
-                                ? updateShortlistComposer
-                                : undefined
-                            }
-                            initialRequest={
-                              !shortlistContext &&
-                              index === assistant.messages.length - 1 &&
-                              pendingShortlistRequest ===
-                                assistant.messages[index - 1]?.content.trim()
-                                ? assistant.messages[index - 1]?.content
-                                : undefined
-                            }
-                            motionEnabled={motionEnabled}
-                          />
-                        )}
-                    </div>
-                  </article>
+                    {message.status === "complete" && message.thinking && (
+                      <Accordion>
+                        <AccordionItem value="thinking">
+                          <AccordionTrigger className="text-muted-foreground">
+                            Thinking details
+                          </AccordionTrigger>
+                          <AccordionContent>
+                            <AssistantMarkdown
+                              content={message.thinking}
+                              className="text-muted-foreground"
+                            />
+                          </AccordionContent>
+                        </AccordionItem>
+                      </Accordion>
+                    )}
+                    {message.content ? (
+                      <AssistantMarkdown
+                        content={message.content}
+                        className="mt-2"
+                      />
+                    ) : message.status === "streaming" ? (
+                      <VimoThinking startedAt={message.startedAt} />
+                    ) : null}
+                    {message.status === "complete" && message.content && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="mt-2"
+                        aria-label="Copy assistant response"
+                        onClick={() => void copy(message.id, message.content)}
+                      >
+                        {copiedId === message.id ? <Check /> : <Copy />}
+                      </Button>
+                    )}
+                    {message.shortlist?.run && (
+                      <SelectionChatResult
+                        id={message.shortlist.id}
+                        run={message.shortlist.run}
+                      />
+                    )}
+                    {message.shortlist?.labels &&
+                      !(
+                        shortlistActive &&
+                        message.shortlist.id ===
+                          shortlistComposer.shortlistId &&
+                        latestCriteriaStep?.intent &&
+                        message.shortlist === latestCriteriaStep
+                      ) && <CriteriaList labels={message.shortlist.labels} />}
+                  </VimoReply>
                 )
               )}
-              {shortlistContext && !activeReport && (
-                <AssistantShortlisting
-                  key={`${assistant.conversationId}:${shortlistContext}`}
-                  history={shortlistHistory}
-                  initialShortlistId={shortlistContext}
-                  chatRef={shortlistChat}
-                  onComposerState={updateShortlistComposer}
-                  motionEnabled={motionEnabled}
-                />
-              )}
+              {(shortlistContext ||
+                (shortlistMarker >= 0 && !shortlistingDismissed)) &&
+                !activeReport && (
+                  <AssistantShortlisting
+                    key={`${assistant.conversationId}:${shortlistContext ?? "general"}`}
+                    history={shortlistHistory}
+                    initialShortlistId={replayId}
+                    initialProposal={
+                      replayIntent ? shortlistProposal(replayIntent) : undefined
+                    }
+                    initialClarification={replayClarification}
+                    initialUnresolved={
+                      !!latestCriteriaStep && !latestCriteriaStep.intent
+                    }
+                    initialPreview={
+                      replaySteps.findLast((step) => step.kind !== "note")
+                        ?.policy
+                    }
+                    shownRunId={replaySteps[lastRunIndex]?.run?.id}
+                    initialRequest={
+                      !replayId &&
+                      pendingShortlistRequest ===
+                        assistant.messages[shortlistMarker - 1]?.content.trim()
+                        ? (pendingShortlistRequest ?? undefined)
+                        : undefined
+                    }
+                    chatRef={shortlistChat}
+                    onComposerState={updateShortlistComposer}
+                    onGeneralRequest={(text) => assistant.send(text)}
+                    composerHost={shortlistComposerHost}
+                    workspaceVisible={visible}
+                    busy={assistant.busy || shortlistBlocked}
+                    onDismiss={() => {
+                      setDismissedShortlisting({
+                        conversationId: assistant.conversationId,
+                        markerId,
+                      })
+                      setShortlistContext(null)
+                      setShortlistComposer({
+                        busy: false,
+                        disabled: false,
+                        active: false,
+                        shortlistId: undefined,
+                      })
+                      setPendingShortlistRequest(null)
+                      requestAnimationFrame(() => composer.current?.focus())
+                    }}
+                  />
+                )}
               {assistant.notice && (
                 <div
                   role="status"
@@ -596,6 +593,7 @@ export function AssistantWorkspace({
               </Button>
             </div>
           )}
+          <div ref={setShortlistComposerHost} className="mb-2 empty:hidden" />
           <form onSubmit={send} aria-label="Message the assistant">
             <Label htmlFor="assistant-message" className="sr-only">
               Your message
@@ -607,7 +605,7 @@ export function AssistantWorkspace({
                 value={prompt}
                 onChange={(event) => setPrompt(event.target.value)}
                 placeholder="Ask Vimo…"
-                maxLength={shortlistActive ? 300 : 2000}
+                maxLength={2000}
                 disabled={assistant.busy || composerBlocked || shortlistBlocked}
                 className="px-4 pt-4 text-base leading-6 md:text-sm"
                 onKeyDown={(event) => {

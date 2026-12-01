@@ -5,7 +5,6 @@ import { useAssistant } from "../hooks/use-assistant"
 import type { ReportContext } from "../api/chat-stream"
 
 function useSessionState(ownerId?: string) {
-  const [motionEnabled, setMotionEnabled] = useState(true)
   const [prompt, setPrompt] = useState("")
   const [resetOpen, setResetOpen] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
@@ -20,8 +19,6 @@ function useSessionState(ownerId?: string) {
   const assistant = useAssistant(ownerId, () => setReportContext(null))
   return {
     assistant,
-    motionEnabled,
-    setMotionEnabled,
     prompt,
     setPrompt,
     resetOpen,

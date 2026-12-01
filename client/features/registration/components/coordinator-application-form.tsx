@@ -60,7 +60,6 @@ import type {
 const draftFileFields = {
   organizationSupporting: "organization_supporting_file_id",
   expressionOfInterest: "supporting_file_id",
-  pseaCertificate: "psea_certificate_file_id",
 } as const
 
 export function CoordinatorApplicationForm({
@@ -76,7 +75,6 @@ export function CoordinatorApplicationForm({
   const [documents, setDocuments] = useState<ApplicationDocuments>({
     organizationSupporting: null,
     expressionOfInterest: null,
-    pseaCertificate: null,
   })
   const [savedFiles, setSavedFiles] = useState<SavedApplicationFiles>({})
   const [busy, setBusy] = useState(false)
@@ -225,9 +223,6 @@ export function CoordinatorApplicationForm({
             expressionOfInterest:
               "Add your expression of interest / appointment letter.",
           }
-        : {}),
-      ...(!documents.pseaCertificate && !savedFiles.pseaCertificate
-        ? { pseaCertificate: "Add your PSEA test certificate." }
         : {}),
     }
   }
@@ -401,7 +396,6 @@ export function CoordinatorApplicationForm({
             : null,
         reason: draft.reason.trim(),
         supporting_file_id: stored.supporting_file_id,
-        psea_certificate_file_id: stored.psea_certificate_file_id,
       })
       setSaved(result)
       await queryClient.invalidateQueries({
@@ -671,7 +665,7 @@ export function CoordinatorApplicationForm({
               file={documents.expressionOfInterest}
               savedFileName={savedFiles.expressionOfInterest?.name}
               onRemoveSaved={() => removeSavedFile("expressionOfInterest")}
-              helpText="Your document is saved privately when you save this draft."
+              helpText=""
               error={errors.expressionOfInterest}
               onChange={(file) => {
                 setDocuments((previous) => ({
@@ -681,27 +675,6 @@ export function CoordinatorApplicationForm({
                 setErrors((previous) => ({
                   ...previous,
                   expressionOfInterest: undefined,
-                }))
-              }}
-              disabled={busy}
-            />
-            <DocumentUpload
-              id="pseaCertificate"
-              label="PSEA test certificate"
-              required
-              error={errors.pseaCertificate}
-              file={documents.pseaCertificate}
-              savedFileName={savedFiles.pseaCertificate?.name}
-              onRemoveSaved={() => removeSavedFile("pseaCertificate")}
-              helpText="Your document is saved privately when you save this draft."
-              onChange={(file) => {
-                setDocuments((previous) => ({
-                  ...previous,
-                  pseaCertificate: file,
-                }))
-                setErrors((previous) => ({
-                  ...previous,
-                  pseaCertificate: undefined,
                 }))
               }}
               disabled={busy}

@@ -1,33 +1,71 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.coordinators.eligibility import (
+    effective_account_roles,
+    effective_role_code,
+)
 from app.modules.permissions.catalog import PERMISSION_GROUPS, effective_permissions
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
+
+# Grant individual operations only. Several permission groups also expand to writes.
+PSEA_PENDING_READ_OPERATIONS = frozenset(
+    {
+        "coordinators.assignments.read_scoped",
+        "events.read",
+        "organizations.read_scoped",
+        "organizations.memberships.read_scoped",
+        "organizations.requests.read_scoped",
+        "portfolio_records.read_scoped",
+        "volunteers.consents.read_scoped",
+        "volunteers.read_scoped",
+    }
+)
 
 
 async def get_user_permission_codes(
     session: AsyncSession, user_id: uuid.UUID
 ) -> set[str]:
     now = datetime.now(UTC)
-    rows = await session.scalars(
+    effective_grants = (
+        effective_account_roles(user_id, now, Permission.code)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(Permission.is_active.is_(True), Permission.code.in_(PERMISSION_GROUPS))
+        .distinct()
+    )
+    pending_grants = (
         select(Permission.code)
         .join(RolePermission, RolePermission.permission_id == Permission.id)
         .join(Role, Role.id == RolePermission.role_id)
         .join(UserRole, UserRole.role_id == Role.id)
         .where(
             UserRole.user_id == user_id,
+            Role.code.in_({"CLUSTER_COORDINATOR", "DZONGKHAG_COORDINATOR"}),
             Role.is_active.is_(True),
+            effective_role_code(Role.code, user_id, now) == "USER",
+            (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now),
             Permission.is_active.is_(True),
             Permission.code.in_(PERMISSION_GROUPS),
-            (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now),
         )
         .distinct()
     )
-    return effective_permissions(set(rows.all()))
+    # Keep the two sources separate so pending grants never get expanded into writes.
+    grants = await session.execute(
+        effective_grants.add_columns(literal(True)).union_all(
+            pending_grants.add_columns(literal(False))
+        )
+    )
+    full, pending = set(), set()
+    for code, full_access in grants:
+        (full if full_access else pending).add(code)
+    return effective_permissions(full) | (
+        effective_permissions(pending) & PSEA_PENDING_READ_OPERATIONS
+    )
 
 
 async def user_has_active_role(
@@ -40,14 +78,8 @@ async def user_has_active_role(
     current_time = now or datetime.now(UTC)
     return bool(
         await session.scalar(
-            select(UserRole.user_id)
-            .join(Role, Role.id == UserRole.role_id)
-            .where(
-                UserRole.user_id == user_id,
-                Role.code == role_code,
-                Role.is_active.is_(True),
-                (UserRole.expires_at.is_(None)) | (UserRole.expires_at > current_time),
-            )
+            effective_account_roles(user_id, current_time, Role.id)
+            .where(Role.code == role_code)
             .limit(1)
         )
     )

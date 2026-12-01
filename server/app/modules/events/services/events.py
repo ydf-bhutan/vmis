@@ -2972,7 +2972,7 @@ async def read_event_report(
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await event_visibility_context(db, actor_id)
     await require_event_visible(
-        db, event, actor_id, is_admin=is_admin, can_review=can_review
+        db, event, actor_id, is_admin=is_admin, can_review=can_review, read_only=True
     )
     report = await repo.get_event_report(db, event_id)
     return event_report_read(report) if report else None
@@ -3034,7 +3034,7 @@ async def export_event_report(
         raise HTTPException(404, "Event not found")
     is_admin, can_review = await event_visibility_context(db, actor_id)
     await require_event_visible(
-        db, event, actor_id, is_admin=is_admin, can_review=can_review
+        db, event, actor_id, is_admin=is_admin, can_review=can_review, read_only=True
     )
     report = await repo.get_event_report(db, event_id)
     if report is None:
@@ -3583,6 +3583,7 @@ async def require_event_visible(
     *,
     is_admin: bool,
     can_review: bool,
+    read_only: bool = False,
 ) -> None:
     pending_change_request = any(
         request.request_type == "CHANGE" and request.status == "PENDING"
@@ -3595,7 +3596,9 @@ async def require_event_visible(
         is_admin
         or event.created_by_user_id == actor_id
         or reviewer_visible
-        or await repo.co_managed_event_ids(db, actor_id, [event.id])
+        or await repo.co_managed_event_ids(
+            db, actor_id, [event.id], read_only=read_only
+        )
     ):
         raise HTTPException(404, "Event not found")
 

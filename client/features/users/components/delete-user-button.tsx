@@ -152,9 +152,10 @@ export function DeleteUserButton({
             <AlertDialogTitle>Delete user account?</AlertDialogTitle>
             <AlertDialogDescription>
               Delete {user.fullName} ({user.email}) from user management and
-              revoke access. Their submissions will leave review queues and be
-              retained with audit records. This account cannot be reactivated.
-              Your reason will be retained in Audit Logs.
+              revoke access. Any active coordinator assignments will end. Their
+              submissions will leave review queues and be retained with audit
+              records. This account cannot be reactivated. Your reason will be
+              retained in Audit Logs.
             </AlertDialogDescription>
             <form
               onSubmit={(event) => void submit(event)}

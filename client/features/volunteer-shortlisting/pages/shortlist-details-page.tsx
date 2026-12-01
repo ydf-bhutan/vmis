@@ -219,11 +219,8 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
     .map((row) => row.user_id)
   const archived = detail.data?.status === "ARCHIVED"
   const selection = detail.data?.selection ?? completedSelection
-  const membershipLocked = archived || !!selection
-  const canAutoSelect =
-    kind === "volunteer" &&
-    !membershipLocked &&
-    detail.data?.volunteer_count === 0
+  const membershipLocked = archived
+  const canAutoSelect = kind === "volunteer" && !archived
   const selectionCriteria = Object.fromEntries(
     Array.from(params).filter(([key]) =>
       [
@@ -342,7 +339,9 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                       {detail.data.purpose}
                     </p>
                   )}
-                  {selection && <SelectionReport id={id} run={selection} />}
+                  {kind === "volunteer" && (
+                    <SelectionReport id={id} version={detail.data.version} />
+                  )}
                   {archived && !selection && (
                     <p role="status" className="text-sm text-muted-foreground">
                       This shortlist is read-only. Restore it to add or remove
@@ -426,6 +425,8 @@ function Details({ id, kind }: { id: string; kind: ShortlistKind }) {
                   <AutoSelection
                     id={id}
                     version={detail.data.version}
+                    previousRunId={selection?.id}
+                    allowEvidenceRanking={canHours}
                     criteria={selectionCriteria}
                     criteriaLabels={selectionLabels}
                     disabled={

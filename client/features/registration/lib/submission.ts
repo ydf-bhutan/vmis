@@ -6,6 +6,7 @@ import {
 import type {
   OrganizationRequest,
   Application,
+  ApplicationSummary,
   Membership,
 } from "@/features/registration/types/api"
 
@@ -115,36 +116,34 @@ export async function submitApplication(
         error.status === 409 ||
         (error.status === 404 && Boolean(payload.draft_id)))
     ) {
-      const match = (
-        await ownRecords<Application>("/me/coordinator-applications")
-      ).find(
-        (row) =>
+      const summaries = await ownRecords<ApplicationSummary>(
+        "/me/coordinator-applications",
+        {
+          status: "PENDING",
+          application_type: String(payload.application_type),
+        }
+      )
+      for (const summary of summaries) {
+        const row = await registrationRequest<Application>(
+          `/me/coordinator-applications/${summary.id}`
+        )
+        if (
           row.status === "PENDING" &&
           row.application_type === payload.application_type &&
-          [
-            "reason",
-            "designation",
-            "organization_affiliation_confirmed",
-            "registration_certificate_file_id",
-            "registration_status",
-            "registration_exemption_reason",
-            "year_of_establishment",
-            "acronym",
-            "website_url",
-            "vision",
-            "mission",
-            "psea_certificate_file_id",
-          ].every(
-            (key) => row[key as keyof Application] === (payload[key] ?? null)
-          ) &&
+          row.reason === payload.reason &&
+          row.designation === (payload.designation ?? null) &&
+          row.organization_affiliation_confirmed ===
+            (payload.organization_affiliation_confirmed ?? null) &&
+          row.supporting_file_id === payload.supporting_file_id &&
           (payload.organization_id
             ? row.organization_id === payload.organization_id
             : payload.organization_registration_request_id
               ? row.organization_registration_request_id ===
                 payload.organization_registration_request_id
               : row.administrative_area_id === payload.administrative_area_id)
-      )
-      if (match) return match
+        )
+          return row
+      }
     }
     throw error
   }

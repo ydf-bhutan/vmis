@@ -176,7 +176,7 @@ export function Header({
               <Button
                 size="default"
                 nativeButton={false}
-                render={<Link href="/register" />}
+                render={<Link href="/signup" />}
                 className="bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
               >
                 Sign up
@@ -277,7 +277,7 @@ export function Header({
                       nativeButton={false}
                       render={
                         <Link
-                          href="/register"
+                          href="/signup"
                           onClick={() => setMenuOpen(false)}
                         />
                       }

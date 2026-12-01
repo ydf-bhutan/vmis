@@ -50,8 +50,11 @@ to its canonical record can be completed afterward.
 
 **Cluster Coordinator:** create a basic User account or sign in to the existing account;
 verify email when required; complete personal/designation details; select an approved
-organization or request one; review and submit reason/experience/supporting letter/
-PSEA certificate. Missing-organization application references the owned proposal.
+organization or request one, then submit the reason and supporting letter.
+Approval reserves the appointment. Submit the PSEA certificate through My
+coordinator applications for review. Applicants can view assigned records while they wait. Management actions unlock only when a reviewer approves the certificate. Changes requested allow the applicant to upload a revised certificate. Rejection closes the certificate review.
+Reports, account administration and coordinator assistant tools require clearance.
+A missing-organization application references the owned proposal.
 Organization and coordinator approval remain separate. Existing Volunteers retain
 their account/role. New applicants gain no coordinator role or assignment on submission.
 
@@ -103,7 +106,11 @@ keyboard selection and a compact mobile layout.
 | POST /api/v1/me/volunteer-registration | Idempotently add VOLUNTEER to the authenticated ACTIVE account. Cannot grant coordinator privileges or revive an expired Volunteer role. |
 | PATCH /api/v1/me/profile | Existing endpoint extended with nullable marital_status, qualification, address_text. |
 | PATCH /api/v1/me/volunteer-profile | Saves programme details. |
-| Coordinator application create/edit/read | Separate optional psea_certificate_file_id, with owned PRIVATE READY COORDINATOR_DOCUMENT validation and historical references. |
+| Coordinator application create/edit/read | Create and edit accept the supporting letter. Reads return a nullable PSEA attachment and preserve historical certificates. |
+| GET /api/v1/me/coordinator-applications | Paginated applicant table summaries. Supports status and application type filters. Returns the ID, type, status, submission date, whether a PSEA certificate exists, and its review status. |
+| GET /api/v1/me/coordinator-applications/{id} | Full application and action history for the authenticated owner. A missing or non-owned application returns 404. |
+| PUT /api/v1/me/coordinator-applications/{id}/psea-certificate | The applicant can submit an owned private PDF for review or replace it after changes are requested. |
+| POST /api/v1/admin/coordinator-applications/{id}/psea-certificate/{action} | Authorized reviewers can approve, request revision, or reject the current certificate version. A reason is required for revisions and rejection. |
 | GET /api/v1/coordinator-applications/{id}/supporting-document-url?document_kind=psea | Existing download endpoint extended; current applicant or authorized Admin only. Default remains supporting letter. |
 
 No review/approval workflow or global role assignment API is changed. Existing

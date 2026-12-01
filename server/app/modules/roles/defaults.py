@@ -44,6 +44,7 @@ DEFAULT_GRANTS = {
     "DZONGKHAG_COORDINATOR": COORDINATOR_PERMISSIONS
     | {
         "events.coordinators",
+        "coordinators.assignments_view_scoped",
         "organizations.proposals_scoped",
         "accounts.view",
         "accounts.manage",

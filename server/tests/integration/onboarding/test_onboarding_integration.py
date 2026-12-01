@@ -14,6 +14,7 @@ from app.modules.coordinators.models import (
 from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.files.models import File
+from app.modules.locations.models import Location
 from app.modules.onboarding.models import AuditLog
 from app.modules.onboarding.services.common import now
 from app.modules.onboarding.services.email_verification import token_for
@@ -27,6 +28,7 @@ from app.modules.users.models import User
 from app.modules.volunteers.models import VolunteerConsentAction
 from app.seeders.seed_organization_types import seed as seed_types
 from tests.support.onboarding import (
+    BASE,
     application,
     approve_coordinator,
     call,
@@ -35,6 +37,53 @@ from tests.support.onboarding import (
     organization,
     ready_document,
 )
+
+
+async def test_own_application_summaries_and_detail_are_separate(workflow):
+    w = workflow
+    org = await organization(w)
+    submitted = await application(w, org["id"])
+    area = await application(w, area=True)
+    path = "/me/coordinator-applications"
+    headers = w["headers"]["applicant"]
+
+    page_ids = []
+    for page in (1, 2):
+        response = await w["client"].get(
+            BASE + path, params={"page": page, "page_size": 1}, headers=headers
+        )
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["meta"]["total_items"] == 2
+        assert len(result["data"]) == 1
+        summary = result["data"][0]
+        assert set(summary) == {
+            "id",
+            "application_type",
+            "status",
+            "submitted_at",
+            "has_psea_certificate",
+            "psea_status",
+        }
+        assert summary["has_psea_certificate"] is False
+        page_ids.append(summary["id"])
+    assert set(page_ids) == {submitted["id"], area["id"]}
+
+    filtered = await call(
+        w,
+        "GET",
+        path + "?status=PENDING&application_type=ORGANIZATION",
+        as_user="applicant",
+    )
+    assert [row["id"] for row in filtered] == [submitted["id"]]
+    assert await call(w, "GET", path, as_user="volunteer") == []
+
+    detail_path = f"{path}/{submitted['id']}"
+    detail = await call(w, "GET", detail_path, as_user="applicant")
+    assert detail["reason"] == submitted["reason"]
+    assert detail["supporting_file_id"] == submitted["supporting_file_id"]
+    assert detail["actions"]
+    await call(w, "GET", detail_path, as_user="volunteer", expected=404)
 
 
 async def test_missing_organization_and_coordinator_are_separate_approvals(workflow):
@@ -410,9 +459,6 @@ async def test_application_revision_rejection_cancellation_and_duplicates(workfl
             "supporting_file_id": await ready_document(
                 w, "applicant", "COORDINATOR_DOCUMENT"
             ),
-            "psea_certificate_file_id": await ready_document(
-                w, "applicant", "COORDINATOR_DOCUMENT"
-            ),
         },
         as_user="applicant",
         expected=409,
@@ -509,6 +555,76 @@ async def test_dzongkhag_application_rejects_other_geography_and_grants_scope(wo
         f"/admin/administrative-area-coordinator-assignments/{assignment.id}/deactivate",
     )
     assert not assignment.is_active and assignment.ended_at
+
+
+async def test_dzongkhag_coordinator_directory_is_read_only_and_local(workflow):
+    w = workflow
+    w["settings"].onboarding_allow_manual_coordinator_assignment = True
+    child_location = await w["db"].scalar(
+        select(Location.id)
+        .where(Location.parent_id == uuid.UUID(w["area"]), Location.is_active.is_(True))
+        .order_by(Location.id)
+        .limit(1)
+    )
+    other_location = await w["db"].scalar(
+        select(Location.id).where(
+            Location.country_id == uuid.UUID(w["country"]), Location.name == "Paro"
+        )
+    )
+    assert child_location and other_location
+    assignments = []
+    for name, location in [
+        ("Assigned Dzongkhag School", child_location),
+        ("Outside Dzongkhag School", other_location),
+    ]:
+        org = await call(
+            w,
+            "POST",
+            "/admin/organizations",
+            {
+                "name": name,
+                "organization_type_id": w["type"],
+                "location_id": str(location),
+                "registration_status": "NOT_REGISTERED",
+            },
+            expected=201,
+        )
+        assignments.append(
+            await call(
+                w,
+                "POST",
+                f"/admin/organizations/{org['id']}/coordinators/{w['users']['other_applicant']}/assign",
+                {},
+            )
+        )
+    row = await application(w, area=True)
+    await call(w, "POST", f"/admin/coordinator-applications/{row['id']}/approve", {})
+
+    path = "/admin/coordinators/scoped"
+    results = await call(w, "GET", path, as_user="applicant")
+    assert [(r["id"], r["organization_name"]) for r in results] == [
+        (assignments[0]["id"], "Assigned Dzongkhag School")
+    ]
+    assert set(results[0]) == {"id", "organization_name", "full_name", "started_at"}
+    assert await call(w, "GET", f"{path}?search=Outside", as_user="applicant") == []
+    await call(w, "GET", path, as_user="other_applicant", expected=403)
+    await call(w, "GET", "/admin/coordinators", as_user="applicant", expected=403)
+    await call(
+        w,
+        "GET",
+        f"/admin/coordinators/{w['users']['other_applicant']}",
+        as_user="applicant",
+        expected=403,
+    )
+    area_assignment = await w["db"].scalar(
+        select(ACA.id).where(ACA.user_id == w["users"]["applicant"])
+    )
+    await call(
+        w,
+        "POST",
+        f"/admin/administrative-area-coordinator-assignments/{area_assignment}/deactivate",
+    )
+    await call(w, "GET", path, as_user="applicant", expected=403)
 
 
 async def test_membership_primary_and_scope_verification(workflow):
@@ -1026,9 +1142,6 @@ async def test_unverified_applicant_and_required_document_are_policy_gates(workf
         w, "POST", "/coordinator-applications", body, as_user="applicant", expected=422
     )
     body["supporting_file_id"] = await ready_document(
-        w, "applicant", "COORDINATOR_DOCUMENT"
-    )
-    body["psea_certificate_file_id"] = await ready_document(
         w, "applicant", "COORDINATOR_DOCUMENT"
     )
     await call(

@@ -18,10 +18,7 @@ from app.modules.announcements.schemas import (
     ScheduleInput,
 )
 from app.modules.announcements.services import announcements as service
-from app.modules.coordinators.models import (
-    AdministrativeAreaCoordinatorAssignment,
-    OrganizationCoordinatorAssignment,
-)
+from app.modules.coordinators.services.scope import area_scope, organization_scope
 from app.modules.files.models import File
 from app.modules.files.policies.access import FileActor
 from app.modules.files.routers.dependencies import (
@@ -69,30 +66,8 @@ async def actor_scope(files: FileService, actor: FileActor):
             )
         ).all()
     )
-    organization_ids.update(
-        (
-            await db.scalars(
-                select(OrganizationCoordinatorAssignment.organization_id).where(
-                    OrganizationCoordinatorAssignment.user_id == actor.user_id,
-                    OrganizationCoordinatorAssignment.is_active.is_(True),
-                    OrganizationCoordinatorAssignment.ended_at.is_(None),
-                )
-            )
-        ).all()
-    )
-    location_ids = set(
-        (
-            await db.scalars(
-                select(
-                    AdministrativeAreaCoordinatorAssignment.administrative_area_id
-                ).where(
-                    AdministrativeAreaCoordinatorAssignment.user_id == actor.user_id,
-                    AdministrativeAreaCoordinatorAssignment.is_active.is_(True),
-                    AdministrativeAreaCoordinatorAssignment.ended_at.is_(None),
-                )
-            )
-        ).all()
-    )
+    organization_ids.update((await db.scalars(organization_scope(actor.user_id))).all())
+    location_ids = set((await db.scalars(area_scope(actor.user_id))).all())
     profile_location = await db.scalar(
         select(UserProfile.location_id).where(UserProfile.user_id == actor.user_id)
     )

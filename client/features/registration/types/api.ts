@@ -62,6 +62,15 @@ export type OrganizationRequest = SavedRecord &
     phone: string | null
     supporting_file_id: string | null
   }
+export type PseaStatus =
+  "PENDING" | "APPROVED" | "REVISION_REQUIRED" | "REJECTED"
+
+export type ApplicationSummary = SavedRecord & {
+  application_type: Application["application_type"]
+  submitted_at: string
+  has_psea_certificate: boolean
+  psea_status: PseaStatus | null
+}
 export type Application = SavedRecord & {
   application_type: "ORGANIZATION" | "ADMINISTRATIVE_AREA"
   organization_id: string | null
@@ -71,7 +80,10 @@ export type Application = SavedRecord & {
   designation: string | null
   organization_affiliation_confirmed: boolean | null
   supporting_file_id: string
-  psea_certificate_file_id: string
+  psea_certificate_file_id: string | null
+  psea_status: PseaStatus | null
+  psea_review_comment: string | null
+  psea_version: number
   submitted_at?: string
   updated_at?: string
   review_comment?: string | null

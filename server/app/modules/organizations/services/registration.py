@@ -95,7 +95,12 @@ async def review_scope(
         or await db.scalar(
             select(Request.id).where(
                 Request.id == row.id,
-                Request.location_id.in_(area_descendants(actor.user_id)),
+                Request.location_id.in_(
+                    area_descendants(
+                        actor.user_id,
+                        read_only=permission == "organizations.requests.read_scoped",
+                    )
+                ),
             )
         )
         is None

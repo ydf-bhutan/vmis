@@ -2,7 +2,6 @@
 
 import uuid
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -14,17 +13,38 @@ from app.shared import PaginationParams
 @pytest.mark.asyncio
 async def test_effective_permission_query_filters_inactive_and_expired_grants():
     db = AsyncMock()
-    db.scalars.return_value = SimpleNamespace(all=lambda: ["events.organize"])
+    db.execute.return_value = [("events.organize", True)]
 
     codes = await permissions.get_user_permission_codes(db, uuid.uuid4())
 
     assert codes == {"events.organize", "events.read", "events.create", "events.update"}
-    sql = str(db.scalars.call_args.args[0])
+    sql = str(db.execute.call_args.args[0])
     assert "roles.is_active IS true" in sql
     assert "permissions.is_active IS true" in sql
     assert "user_roles.expires_at IS NULL" in sql
     assert "user_roles.expires_at >" in sql
     assert "DISTINCT" in sql
+
+
+@pytest.mark.asyncio
+async def test_pending_coordinator_grants_only_allowlisted_read_operations():
+    db = AsyncMock()
+    db.execute.return_value = [
+        ("account.self_service", True),
+        ("events.organize", False),
+        ("consent.review_scoped", False),
+        ("organizations.members_scoped", False),
+        ("reports.view", False),
+        ("assistant.shortlisting.use", False),
+    ]
+    assert await permissions.get_user_permission_codes(db, uuid.uuid4()) == {
+        "account.self_service",
+        "profile.read",
+        "profile.update",
+        "events.read",
+        "volunteers.consents.read_scoped",
+        "organizations.memberships.read_scoped",
+    }
 
 
 @pytest.mark.asyncio

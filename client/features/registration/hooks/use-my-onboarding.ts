@@ -4,7 +4,11 @@ import { useQuery } from "@tanstack/react-query"
 import { authenticatedApiRequest } from "@/lib/api/authenticated-request"
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
-import type { Application, OnboardingStatus } from "../types/api"
+import type {
+  Application,
+  ApplicationSummary,
+  OnboardingStatus,
+} from "../types/api"
 import type { SavedApplicationDraft } from "../types/coordinator-application"
 
 export function useMyApplicationDrafts() {
@@ -55,10 +59,32 @@ export function useMyApplications(
       filters.applicationType,
     ],
     queryFn: ({ signal }) =>
-      authenticatedApiRequest<PaginatedApiResponse<Application>>(
+      authenticatedApiRequest<PaginatedApiResponse<ApplicationSummary>>(
         `/api/v1/me/coordinator-applications?${params}`,
         { signal }
       ),
+    enabled: Boolean(user?.id),
+  })
+}
+
+export function myApplicationKey(
+  userId: string | undefined,
+  applicationId: string
+) {
+  return ["my-coordinator-application", userId, applicationId] as const
+}
+
+export function useMyApplication(applicationId: string) {
+  const { data: user } = useCurrentUser()
+  return useQuery({
+    queryKey: myApplicationKey(user?.id, applicationId),
+    queryFn: async ({ signal }) =>
+      (
+        await authenticatedApiRequest<ApiResponse<Application>>(
+          `/api/v1/me/coordinator-applications/${encodeURIComponent(applicationId)}`,
+          { signal }
+        )
+      ).data,
     enabled: Boolean(user?.id),
   })
 }

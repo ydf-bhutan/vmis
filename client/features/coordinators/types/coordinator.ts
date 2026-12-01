@@ -40,10 +40,18 @@ export type CoordinatorDetail = {
   organization_assignments: Assignment[]
   administrative_area_assignments: Assignment[]
 }
+export type ScopedClusterCoordinator = {
+  id: string
+  full_name: string
+  organization_name: string
+  started_at: string
+}
 export type ApplicationFilters = PaginationParams & {
   applicant_user_id?: string
   search?: string
   status?: string
+  review_status?: string
+  psea_status?: string
   application_type?: string
   organization_id?: string
   administrative_area_id?: string

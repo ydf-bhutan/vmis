@@ -108,7 +108,7 @@ export const dashboardPageShapes: Record<string, readonly string[]> = {
   portfolio: ["", "edit", "participation"],
   settings: ["", "edit", "security", "avatar", "volunteer"],
   "participation-setup": [""],
-  "my-coordinator-applications": ["", "cluster", "dzongkhag"],
+  "my-coordinator-applications": ["", "cluster", "dzongkhag", ":id"],
   "my-organizations": [
     "",
     "organization",
@@ -208,6 +208,13 @@ export function dashboardRouteAccess(pathname: string): RouteAccess | null {
     case "my-public-coordinator-profile":
       return { self: true }
     case "coordinators":
+      if (parts.length === 0)
+        return {
+          any: [
+            "coordinators.assignments.read",
+            "coordinators.assignments.read_scoped",
+          ],
+        }
       return {
         all: create
           ? [

@@ -20,6 +20,7 @@ from app.modules.coordinators.services.scope import (
     live_assignment,
     role_exists,
 )
+from app.modules.events.models import EventRegistration
 from app.modules.locations.models import Location
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.service_hours.models import (
@@ -187,6 +188,8 @@ def filtered_candidates(
     qualification_id=None,
     min_age=None,
     max_age=None,
+    gender=None,
+    min_events=None,
     require_hours_evidence=False,
 ):
     stmt = candidates(actor, kind, assignment_type).outerjoin(
@@ -194,16 +197,12 @@ def filtered_candidates(
     )
     if country_id:
         stmt = stmt.where(UserProfile.country_id == country_id)
+    if gender is not None:
+        stmt = stmt.where(UserProfile.gender == gender)
+    if min_events is not None:
+        stmt = stmt.where(attended_events() >= min_events)
     if location_id:
-        descendants = (
-            select(Location.id).where(Location.id == location_id).cte(recursive=True)
-        )
-        descendants = descendants.union(
-            select(Location.id).join(
-                descendants, Location.parent_id == descendants.c.id
-            )
-        )
-        stmt = stmt.where(UserProfile.location_id.in_(select(descendants.c.id)))
+        stmt = stmt.where(location_matches(location_id))
     if organization_id:
         stmt = stmt.where(
             exists(
@@ -234,6 +233,34 @@ def filtered_candidates(
     return stmt
 
 
+def location_matches(location_id):
+    descendants = (
+        select(Location.id).where(Location.id == location_id).cte(recursive=True)
+    )
+    descendants = descendants.union(
+        select(Location.id).join(descendants, Location.parent_id == descendants.c.id)
+    )
+    return UserProfile.location_id.in_(select(descendants.c.id))
+
+
+def attended_events():
+    registration = EventRegistration
+    return (
+        select(func.count(func.distinct(registration.event_id)))
+        .where(
+            registration.volunteer_user_id == User.id,
+            registration.status == "REGISTERED",
+            registration.attendance_status == "PRESENT",
+            or_(
+                registration.attendance_review_required.is_(False),
+                registration.attendance_review_resolved.is_(True),
+            ),
+        )
+        .correlate(User)
+        .scalar_subquery()
+    )
+
+
 async def list_candidates(
     db,
     actor,
@@ -253,6 +280,8 @@ async def list_candidates(
     qualification_id=None,
     min_age=None,
     max_age=None,
+    gender=None,
+    min_events=None,
 ):
     member = exists(
         select(Member.volunteer_user_id).where(
@@ -272,6 +301,8 @@ async def list_candidates(
         qualification_id=qualification_id,
         min_age=min_age,
         max_age=max_age,
+        gender=gender,
+        min_events=min_events,
     )
     if search:
         stmt = stmt.where(

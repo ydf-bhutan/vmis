@@ -1,60 +1,49 @@
-import Link from "next/link"
-import { ArrowLeft, BookOpen } from "lucide-react"
+﻿"use client"
 
-import { Badge } from "@/components/ui/badge"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+
 import { Button } from "@/components/ui/button"
+import { publicPageFont } from "@/features/landing/public-page-font"
+import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 
 export function NotFoundContent() {
+  const pathname = usePathname()
+  const user = useCurrentUser()
+  const inDashboard =
+    pathname === "/dashboard" || pathname.startsWith("/dashboard/")
+
   return (
-    <main className="-mt-20 flex min-h-svh bg-background px-4 pt-32 pb-12 text-foreground sm:px-6 sm:pt-36 lg:px-8">
-      <div className="mx-auto flex w-full max-w-4xl flex-col items-center justify-center text-center">
-        <Badge
-          variant="outline"
-          className="h-auto border-primary-button/25 bg-accent px-3 py-1 text-primary-text uppercase"
-        >
-          Error 404
-        </Badge>
-
-        <div
-          aria-hidden="true"
-          className="my-6 flex w-full items-center gap-4 sm:my-8 sm:gap-8"
-        >
-          <span className="h-px flex-1 bg-linear-to-r from-transparent to-primary-button/30" />
-          <p className="text-[8rem] leading-none font-semibold tracking-[-0.08em] text-primary-button select-none sm:text-[12rem] lg:text-[15rem]">
-            404
-          </p>
-          <span className="h-px flex-1 bg-linear-to-l from-transparent to-primary-button/30" />
-        </div>
-
-        <div className="max-w-2xl">
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">
-            Sorry, that page could not be found.
-          </h1>
-          <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[#625950] sm:text-base">
-            The page may have moved, the address may be incorrect, or the link
-            may no longer be available.
-          </p>
-          <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
+    <main
+      className={`${publicPageFont.variable} flex min-h-[calc(100svh-7rem)] items-center bg-background px-5 py-16 text-foreground sm:px-8`}
+    >
+      <div className="mx-auto w-full max-w-2xl text-center">
+        <p className="text-sm font-medium text-primary-text">404</p>
+        <h1 className="mt-4 font-[family-name:var(--font-public-heading)] text-4xl leading-tight font-semibold text-balance sm:text-5xl">
+          Page not found
+        </h1>
+        <p className="mx-auto mt-5 max-w-md text-base leading-7 text-muted-foreground">
+          The link may be outdated, or the address may have been entered
+          incorrectly.
+        </p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          {inDashboard && user.data?.id && (
             <Button
-              size="lg"
+              className="min-h-11 px-5"
               nativeButton={false}
-              render={<Link href="/" />}
-              className="w-full sm:w-auto"
+              render={<Link href="/dashboard" />}
             >
-              <ArrowLeft aria-hidden="true" />
-              Go back home
+              Go to dashboard
             </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              nativeButton={false}
-              render={<Link href="/resources" />}
-              className="w-full bg-background sm:w-auto"
-            >
-              <BookOpen aria-hidden="true" />
-              Browse resources
-            </Button>
-          </div>
+          )}
+          <Button
+            className="min-h-11 px-5"
+            variant={inDashboard && user.data?.id ? "outline" : "default"}
+            nativeButton={false}
+            render={<Link href="/" />}
+          >
+            Go to home page
+          </Button>
         </div>
       </div>
     </main>

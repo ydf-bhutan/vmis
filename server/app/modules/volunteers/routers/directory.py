@@ -91,7 +91,9 @@ async def directory(
         min_hours=min_hours,
         max_hours=max_hours,
     )
-    statement = authorized(actor).outerjoin(UserProfile, UserProfile.user_id == User.id)
+    statement = authorized(actor, read_only=True).outerjoin(
+        UserProfile, UserProfile.user_id == User.id
+    )
     statement = apply_person_filters(
         statement,
         today=business_today(),
@@ -123,7 +125,7 @@ async def directory(
             await db.scalar(
                 select(Organization.id).where(
                     Organization.id == organization_id,
-                    managed_organization_scope(actor.user_id),
+                    managed_organization_scope(actor.user_id, read_only=True),
                 )
             )
             is None
@@ -204,7 +206,7 @@ async def detail(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    user = await db.scalar(authorized(actor).where(User.id == user_id))
+    user = await db.scalar(authorized(actor, read_only=True).where(User.id == user_id))
     if user is None:
         raise HTTPException(
             403,
@@ -249,7 +251,10 @@ async def volunteer_avatar(
     db: AsyncSession = Depends(get_db),
     files: FileService = Depends(get_file_service),
 ):
-    if await db.scalar(authorized(actor).where(User.id == user_id)) is None:
+    if (
+        await db.scalar(authorized(actor, read_only=True).where(User.id == user_id))
+        is None
+    ):
         raise HTTPException(
             403,
             "This user is outside your authorized scope or has not enrolled as a volunteer",

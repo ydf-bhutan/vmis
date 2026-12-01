@@ -21,6 +21,7 @@ export function usePortfolio(target?: {
         ? getStaffPortfolio(target.kind, target.userId, signal)
         : getMyPortfolio(signal),
     enabled: Boolean(user?.id),
+    refetchOnWindowFocus: target ? true : "always",
     retry: false,
   })
 }

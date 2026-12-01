@@ -32,17 +32,19 @@ def coordinator_subject(user_id):
     )
 
 
-def scoped_records(actor: WorkflowActor):
+def scoped_records(actor: WorkflowActor, *, read_only: bool = False):
     """Live primary affiliation first, then current area; coordinators need admin review."""
     primary = exists(
         select(Membership.id).where(
             Membership.user_id == Record.user_id,
             Membership.status == "ACTIVE",
             Membership.is_primary.is_(True),
-            Membership.organization_id.in_(organization_scope(actor.user_id)),
+            Membership.organization_id.in_(
+                organization_scope(actor.user_id, read_only=read_only)
+            ),
         )
     )
-    areas = area_descendants(actor.user_id)
+    areas = area_descendants(actor.user_id, read_only=read_only)
     area_affiliation = exists(
         select(Membership.id)
         .join(Organization, Organization.id == Membership.organization_id)
@@ -73,7 +75,9 @@ def scoped_records(actor: WorkflowActor):
     )
 
 
-def access_scope(actor: WorkflowActor, *, review: bool = False):
+def access_scope(
+    actor: WorkflowActor, *, review: bool = False, read_only: bool = False
+):
     if (
         f"portfolio_records.{'review_all' if review else 'read_all'}"
         in actor.permissions
@@ -81,7 +85,7 @@ def access_scope(actor: WorkflowActor, *, review: bool = False):
         return Record.user_id != actor.user_id if review else literal(True)
     permission = f"portfolio_records.{'review_scoped' if review else 'read_scoped'}"
     actor.require(permission)
-    return scoped_records(actor)
+    return scoped_records(actor, read_only=read_only and not review)
 
 
 def visible(actor: WorkflowActor, *, owner: bool):
@@ -90,7 +94,9 @@ def visible(actor: WorkflowActor, *, owner: bool):
         .join(User, User.id == Record.user_id)
         .where(
             User.deleted_at.is_(None),
-            Record.user_id == actor.user_id if owner else access_scope(actor),
+            Record.user_id == actor.user_id
+            if owner
+            else access_scope(actor, read_only=True),
         )
     )
 

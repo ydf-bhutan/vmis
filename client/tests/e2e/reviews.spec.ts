@@ -46,7 +46,7 @@ test("guardian consent review clears the minor's eligibility blocker", async ({
   expect((await eligibility(minor)).eligible_for_participation).toBe(true)
 })
 
-test("coordinator approval grants a role and target assignment together", async ({
+test("coordinator approval reserves the target while PSEA submission is pending", async ({
   page,
 }, info) => {
   const candidate = await signIn(page, info, "candidate")
@@ -86,8 +86,13 @@ test("coordinator approval grants a role and target assignment together", async 
     organization_assignments: { scope_name: string; is_active: boolean }[]
   }>(await requestAs(page.request, "GET", "/me/portfolio", updated))
   expect(portfolio.roles).toContainEqual(
-    expect.objectContaining({ code: "CLUSTER_COORDINATOR" })
+    expect.objectContaining({ code: "USER" })
   )
+  expect(
+    (
+      await requestAs(page.request, "GET", "/coordinator/volunteers", updated)
+    ).status()
+  ).toBe(200)
   expect(portfolio.organization_assignments).toContainEqual(
     expect.objectContaining({
       scope_name: scenarioName("E2E Appointment School", info),

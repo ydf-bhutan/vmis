@@ -1,6 +1,7 @@
 import json
 import uuid
 from contextlib import nullcontext
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -9,6 +10,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.modules.assistant.providers import ProviderConfig
+from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.volunteer_shortlists import agent
 from app.modules.volunteer_shortlists.intent import (
     CriteriaDraft,
@@ -40,7 +42,7 @@ def catalog(*skills):
 def context(db, client):
     return agent.Context(
         db,
-        SimpleNamespace(user_id=uuid.uuid4(), permissions=PERMISSIONS),
+        WorkflowActor(uuid.uuid4(), PERMISSIONS, frozenset(), True),
         "volunteer",
         None,
         SimpleNamespace(http=client, redis=None),
@@ -76,6 +78,8 @@ async def test_free_form_request_uses_model_proposal_to_resolve_real_catalog_and
     def handle(request):
         wire = request.content.decode()
         assert prompt in wire
+        assert "Technical workshop" in wire
+        assert "Help participants build their first app" in wire
         assert str(FIRST_AID) not in wire
         assert str(CODING) not in wire
         return model_response(
@@ -95,7 +99,11 @@ async def test_free_form_request_uses_model_proposal_to_resolve_real_catalog_and
                     "request": IntentRequest(request=prompt, conversational=True),
                     "prior": prior,
                 },
-                context=context(db, client),
+                context=replace(
+                    context(db, client),
+                    shortlist_name="Technical workshop",
+                    shortlist_purpose="Help participants build their first app",
+                ),
             )
         )["result"]
 
@@ -103,10 +111,10 @@ async def test_free_form_request_uses_model_proposal_to_resolve_real_catalog_and
     assert (result.skill_id, result.min_hours, result.method, result.capacity) == (
         CODING,
         "20",
-        "draw",
+        "ranked",
         3,
     )
-    assert not result.review_requested
+    assert result.review_requested
     assert "coding" in str(db.execute.call_args.args[0].compile().params)
 
 
@@ -131,6 +139,176 @@ async def test_common_personal_identifiers_never_reach_provider(monkeypatch, tex
     )["result"]
     assert result.outcome == "unsupported"
     active_provider.assert_not_awaited()
+
+
+async def test_screenshot_followups_keep_hours_and_route_account_questions(monkeypatch):
+    provider = AsyncMock()
+    monkeypatch.setattr(agent, "active_provider", provider)
+
+    async def labels(_db, _actor, criteria):
+        return {
+            key: str(value)
+            for key, value in criteria.model_dump(
+                mode="json", exclude_none=True
+            ).items()
+        }
+
+    monkeypatch.setattr(agent.selection, "criteria_labels", labels)
+    prior = CriteriaDraft(criteria=SelectionCriteria(min_hours=10))
+    for prompt in (
+        "can you also add gender. Only select males",
+        "select best 2",
+        "proceed.",
+    ):
+        result = (
+            await agent.graph.ainvoke(
+                {
+                    "request": IntentRequest(request=prompt, conversational=True),
+                    "prior": prior,
+                },
+                context=context(catalog(), None),
+            )
+        )["result"]
+        assert result.outcome == "match"
+        assert result.min_hours == "10"
+        assert result.additional_criteria == {"gender": "MALE"}
+        prior = CriteriaDraft(
+            criteria=SelectionCriteria(
+                min_hours=result.min_hours, **result.additional_criteria
+            ),
+            method=result.method,
+            capacity=result.capacity,
+            ranking=result.ranking,
+        )
+    assert result.review_requested and prior.method == "ranked" and prior.capacity == 2
+    result = (
+        await agent.graph.ainvoke(
+            {
+                "request": IntentRequest(
+                    request="how can i change my password", conversational=True
+                ),
+                "prior": prior,
+            },
+            context=context(catalog(), None),
+        )
+    )["result"]
+    assert result.outcome == "general"
+    provider.assert_not_awaited()
+
+
+async def test_hours_followup_acknowledges_the_change_without_repeating_selection_method(
+    monkeypatch,
+):
+    organization = uuid.uuid4()
+    monkeypatch.setattr(
+        agent, "active_provider", AsyncMock(return_value=(PROVIDER, None))
+    )
+    monkeypatch.setattr(
+        agent,
+        "interpret",
+        AsyncMock(return_value=ProposedIntent(outcome="match", min_hours="20")),
+    )
+    monkeypatch.setattr(
+        agent.selection,
+        "criteria_labels",
+        AsyncMock(
+            return_value={
+                "min_hours": "20",
+                "organization_id": "Gyalpozhing College of Information Technology",
+            }
+        ),
+    )
+    result = (
+        await agent.graph.ainvoke(
+            {
+                "request": IntentRequest(
+                    request="they should have atleast 20 hiurs", conversational=True
+                ),
+                "prior": CriteriaDraft(
+                    criteria=SelectionCriteria(organization_id=organization),
+                    method="all",
+                ),
+            },
+            context=context(catalog(), None),
+        )
+    )["result"]
+    assert result.reply == "I'll look for volunteers with at least 20 verified hours."
+    assert result.additional_criteria == {"organization_id": str(organization)}
+    assert result.method == "all"
+
+
+async def test_missing_selection_method_explains_both_available_choices(monkeypatch):
+    monkeypatch.setattr(
+        agent, "active_provider", AsyncMock(return_value=(PROVIDER, None))
+    )
+    monkeypatch.setattr(
+        agent,
+        "interpret",
+        AsyncMock(return_value=ProposedIntent(outcome="match", min_hours="20")),
+    )
+    monkeypatch.setattr(
+        agent.selection, "criteria_labels", AsyncMock(return_value={"min_hours": "20"})
+    )
+    result = (
+        await agent.graph.ainvoke(
+            {
+                "request": IntentRequest(
+                    request="at least 20 hours", conversational=True
+                )
+            },
+            context=context(catalog(), None),
+        )
+    )["result"]
+    assert result.needs_input
+    assert result.question == (
+        "Would you like to include everyone who matches, or rank volunteers for a limited "
+        "number of places? You can also tell me how many you need."
+    )
+    assert result.reply.endswith(result.question)
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "i want 2 volunteers. and then 3 waitlist",
+        "can select 2 and have 3 waitlist",
+        "Yes. 2 volunteers and 3 alternative",
+        "Pick two volunteers and three alternates",
+    ],
+)
+async def test_waitlist_followups_preserve_institution_without_inference(
+    monkeypatch, prompt
+):
+    provider = AsyncMock()
+    monkeypatch.setattr(agent, "active_provider", provider)
+    organization = uuid.uuid4()
+    monkeypatch.setattr(
+        agent.selection,
+        "criteria_labels",
+        AsyncMock(
+            return_value={
+                "organization_id": "Gyalpozhing College of Information Technology"
+            }
+        ),
+    )
+    prior = CriteriaDraft(criteria=SelectionCriteria(organization_id=organization))
+    ctx = context(catalog(), None)
+    for text, expected in (("what is the difference", "inform"), (prompt, "match")):
+        result = (
+            await agent.graph.ainvoke(
+                {
+                    "request": IntentRequest(request=text, conversational=True),
+                    "prior": prior,
+                },
+                context=ctx,
+            )
+        )["result"]
+        assert result.outcome == expected
+    assert (result.capacity, result.waitlist_capacity) == (2, 3)
+    assert result.additional_criteria == {"organization_id": str(organization)}
+    assert result.review_requested
+    assert result.ranking == ["verified_hours"]
+    provider.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -246,8 +424,8 @@ async def test_explicit_decimal_maximum_is_preserved(text, expected_hours):
 async def test_unqualified_hours_clarify_even_if_model_assumes_a_bound():
     intent = await resolve_proposal(
         catalog(),
-        IntentRequest(request="Draw two volunteers with 18 verified hours."),
-        ProposedIntent(outcome="match", min_hours="18.0", method="draw", capacity=2),
+        IntentRequest(request="Pick two volunteers with 18 verified hours."),
+        ProposedIntent(outcome="match", min_hours="18.0", method="ranked", capacity=2),
         "volunteer",
         PERMISSIONS,
         None,
@@ -260,7 +438,7 @@ async def test_unqualified_hours_clarify_even_if_model_assumes_a_bound():
     [
         ("Include all matching volunteers.", "match", "all"),
         ("Select everyone using a random draw.", "clarify", None),
-        ("Do not select everyone.", "match", "draw"),
+        ("Do not select everyone.", "match", "ranked"),
     ],
 )
 async def test_select_all_uses_explicit_request_with_conflict_guard(

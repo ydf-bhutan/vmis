@@ -210,6 +210,8 @@ async def set_password_from_account_token(
         )
     user.password_hash = await run_in_threadpool(hash_password, password)
     user.password_changed_at = now
+    user.failed_login_attempts = 0
+    user.locked_until = None
     if action.purpose == "INVITATION":
         user.status = UserStatus.ACTIVE
         user.email_verified_at = user.email_verified_at or now

@@ -28,17 +28,26 @@ class CoordinatorApplication(IdentityTimestamps, ReviewFields, Base):
     supporting_file_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("files.id", ondelete="RESTRICT")
     )
-    psea_certificate_file_id: Mapped[uuid.UUID] = mapped_column(
+    psea_certificate_file_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey(
             "files.id",
             ondelete="RESTRICT",
             name="coordinator_applications_psea_certificate_file_id_fkey",
         )
     )
+    psea_status: Mapped[str | None] = mapped_column(String(30))
+    psea_review_comment: Mapped[str | None] = mapped_column(String(2000))
+    psea_version: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     status: Mapped[str] = mapped_column(
         String(30), default="PENDING", server_default="PENDING"
     )
     __table_args__ = (
+        CheckConstraint(
+            "(psea_status IS NULL AND psea_certificate_file_id IS NULL AND psea_version = 0) OR "
+            "(psea_status IS NOT NULL AND psea_status IN ('PENDING','APPROVED','REVISION_REQUIRED','REJECTED') "
+            "AND psea_certificate_file_id IS NOT NULL AND psea_version > 0)",
+            name="ck_coordinator_psea_review_state",
+        ),
         CheckConstraint(
             "status IN ('PENDING','APPROVED','REVISION_REQUIRED','REJECTED','CANCELLED')",
             name="ck_coordinator_applications_status",

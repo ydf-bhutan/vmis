@@ -6,6 +6,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { userQueryKeys } from "@/features/users/api/query-keys"
+import { applicationKeys } from "@/features/coordinators/hooks/use-coordinators"
 import { getAccessToken } from "@/features/auth/lib/access-token"
 import { refreshAccessToken } from "@/features/auth/api/auth-api"
 import { ApiError, getApiBaseUrl } from "@/lib/api/http"
@@ -81,6 +83,18 @@ export function useNotificationStream() {
             queryKey: notificationKeys.all(owner),
             predicate: (query) => query.queryKey[2] !== "preferences",
           })
+          // A review notification can update the application and effective permissions.
+          void client.invalidateQueries({ queryKey: userQueryKeys.current() })
+          void client.invalidateQueries({
+            queryKey: [...userQueryKeys.all, "portfolio", owner, "me"],
+          })
+          void client.invalidateQueries({
+            queryKey: ["my-coordinator-applications", owner],
+          })
+          void client.invalidateQueries({
+            queryKey: ["my-coordinator-application", owner],
+          })
+          void client.invalidateQueries({ queryKey: applicationKeys.all })
         }, 250)
       }
     }

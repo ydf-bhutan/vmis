@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import (
     BaseModel,
+    ConfigDict,
     Field,
     SecretStr,
     StrictBool,
@@ -135,6 +136,11 @@ class ConversationRead(BaseModel):
     updated_at: datetime
 
 
+class ConversationRename(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=120, pattern=r"^[^\x00]*$")
+
+
 class ConversationPage(BaseModel):
     items: list[ConversationRead]
     next_cursor: str | None = None
@@ -148,6 +154,8 @@ class SavedTurn(BaseModel):
     prompt: str
     answer: str | None
     status: SavedTurnStatus
+    submitted_at: datetime | None = None
+    answered_at: datetime | None = None
     capability: Literal["volunteer_shortlisting"] | None = None
     shortlist: dict | None = None
     hide_prompt: bool = False

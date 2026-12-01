@@ -7,6 +7,7 @@ export function useCurrentUser() {
   return useQuery({
     queryKey: userQueryKeys.current(),
     queryFn: getCurrentUser,
+    refetchOnWindowFocus: "always",
     enabled: typeof window !== "undefined",
   })
 }

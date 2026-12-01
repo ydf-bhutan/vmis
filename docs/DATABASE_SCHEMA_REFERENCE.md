@@ -162,7 +162,7 @@ The cardinality column gives child rows per parent, followed by the referenced p
 | `coordinator_applications(applicant_user_id)` | `users(id)` | 0..N / 0..1 | SET NULL | NO ACTION |
 | `coordinator_applications(organization_id)` | `organizations(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
 | `coordinator_applications(organization_registration_request_id)` | `organization_registration_requests(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
-| `coordinator_applications(psea_certificate_file_id)` | `files(id)` | 0..N / 1 | RESTRICT | NO ACTION |
+| `coordinator_applications(psea_certificate_file_id)` | `files(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
 | `coordinator_applications(reviewed_by_user_id)` | `users(id)` | 0..N / 0..1 | SET NULL | NO ACTION |
 | `coordinator_applications(supporting_file_id)` | `files(id)` | 0..N / 1 | RESTRICT | NO ACTION |
 | `coordinator_service_actions(contribution_id)` | `coordinator_service_contributions(id)` | 0..N / 1 | RESTRICT | NO ACTION |

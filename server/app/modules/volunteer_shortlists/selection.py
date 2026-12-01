@@ -3,8 +3,6 @@
 import hashlib
 import hmac
 import json
-import secrets
-import uuid
 
 from fastapi import HTTPException
 from sqlalchemy import delete, func, insert, or_, select
@@ -34,6 +32,7 @@ from .schemas import (
     SelectionInput,
     SelectionPreview,
     SelectionSummary,
+    TieCandidate,
 )
 
 MAX_POOL = 5000
@@ -60,6 +59,7 @@ async def visible_results(db, actor, shortlist_id, run_id=None):
         raise HTTPException(404, "Selection results not found")
     criteria = SelectionCriteria.model_validate(run.criteria)
     validate_permissions(actor, criteria)
+    validate_ranking_permissions(actor, needs_participation_evidence(run.ranking))
     if criteria.organization_id is not None:
         await criteria_labels(db, actor, criteria)
     allowed = repo.candidates(actor).with_only_columns(User.id)
@@ -86,7 +86,13 @@ async def list_results(db, actor, shortlist_id, group, pagination, run_id=None):
         if group == "selected"
         else Result.position > run.selected_count
     )
-    return await paginate_mappings(db, statement.where(condition), pagination)
+    if group == "waitlist" and run.waitlist_capacity is not None:
+        statement = statement.where(
+            Result.position <= run.selected_count + run.waitlist_capacity
+        )
+    return await paginate_mappings(
+        db, statement.add_columns(Result.evidence).where(condition), pagination
+    )
 
 
 def validate_permissions(actor, criteria: SelectionCriteria):
@@ -98,6 +104,30 @@ def validate_permissions(actor, criteria: SelectionCriteria):
         min_age=criteria.min_age,
         max_age=criteria.max_age,
     )
+    validate_ranking_permissions(actor, criteria.min_events is not None)
+
+
+def validate_ranking_permissions(actor, evidence_required):
+    if evidence_required and "hours.read" not in actor.permissions:
+        raise HTTPException(
+            403, "You do not have access to volunteer participation evidence."
+        )
+
+
+def needs_participation_evidence(ranking):
+    return bool(set(ranking) & {"verified_hours", "attended_events", "event_threshold"})
+
+
+async def ranking_labels(db, actor, preferences):
+    labels = {}
+    if preferences.preferred_location_id is not None:
+        label = await criteria_labels(
+            db, actor, SelectionCriteria(location_id=preferences.preferred_location_id)
+        )
+        labels["preferred_location"] = label["location_id"]
+    if preferences.preferred_min_events is not None:
+        labels["event_threshold"] = str(preferences.preferred_min_events)
+    return labels
 
 
 async def criteria_labels(db, actor, criteria: SelectionCriteria) -> dict[str, str]:
@@ -106,7 +136,11 @@ async def criteria_labels(db, actor, criteria: SelectionCriteria) -> dict[str, s
     for key, value in criteria.model_dump(exclude_none=True).items():
         catalog = CATALOGS.get(key)
         if catalog is None:
-            labels[key] = str(value)
+            labels[key] = (
+                value.value.replace("_", " ").capitalize()
+                if key == "gender"
+                else str(value)
+            )
             continue
         identifier, name_column = catalog
         stmt = select(name_column).where(identifier == value)
@@ -119,53 +153,92 @@ async def criteria_labels(db, actor, criteria: SelectionCriteria) -> dict[str, s
     return labels
 
 
-async def require_empty(db, row, version):
-    services.check_version(row, version)
-    if row.status != "ACTIVE":
-        raise HTTPException(409, "Restore this shortlist before running selection")
-    if await db.scalar(
-        select(Member.volunteer_user_id).where(Member.shortlist_id == row.id).limit(1)
-    ):
-        raise HTTPException(409, "Automatic selection requires an empty shortlist")
-
-
-async def require_selection_base(db, row, data, current):
-    if current is None and data.previous_run_id is None:
-        await require_empty(db, row, data.version)
-        return
+def require_selection_base(row, data, current):
     services.check_version(row, data.version)
-    if row.status != "ACTIVE" or current is None or data.previous_run_id != current.id:
+    if row.status != "ACTIVE" or data.previous_run_id != (
+        current.id if current else None
+    ):
         raise HTTPException(
             409, "The saved shortlist changed. Reload before revising the selection."
         )
-    if (
-        SelectionCriteria.model_validate(current.criteria) == data.criteria
-        and current.method == data.method
-        and current.capacity == data.capacity
-    ):
+    if data.method == "draw":
         raise HTTPException(
-            422,
-            "Change the criteria or number of places before running a revised selection.",
+            422, "Use ranked selection or include everyone who qualifies."
         )
 
 
-def order_pool(ids: list[uuid.UUID], seed: bytes | None) -> list[uuid.UUID]:
-    if seed is None:
-        return sorted(ids)
-    return sorted(ids, key=lambda uid: (hmac.digest(seed, uid.bytes, "sha256"), uid))
+def resolution_digest(data: SelectionApply) -> str:
+    resolution = [data.delegate_tie, sorted(str(uid) for uid in data.tie_choices)]
+    if data.waitlist_tie_choices or data.delegate_waitlist_tie:
+        resolution.extend(
+            [data.delegate_waitlist_tie, sorted(map(str, data.waitlist_tie_choices))]
+        )
+    return hashlib.sha256(json.dumps(resolution).encode()).hexdigest()
+
+
+async def resolve_tie(db, ids, tied, places, choices, delegate):
+    if not tied:
+        if choices or delegate:
+            raise HTTPException(422, "The reviewed selection no longer has a tie.")
+        return ids, "evidence-rank-v1"
+    chosen = set(choices)
+    if delegate and not chosen:
+        ordered = list(
+            await db.scalars(
+                select(User.id)
+                .where(User.id.in_(tied))
+                .order_by(User.volunteer_enrolled_at.asc().nulls_last(), User.id)
+            )
+        )
+        algorithm = "rank-delegated-tenure-v1"
+    elif not delegate and len(chosen) == len(choices) == places and chosen <= set(tied):
+        ordered = [uid for uid in tied if uid in chosen] + [
+            uid for uid in tied if uid not in chosen
+        ]
+        algorithm = "rank-user-choice-v1"
+    else:
+        raise HTTPException(
+            422, "Choose who fills the tied places or delegate the decision."
+        )
+    first = ids.index(tied[0])
+    return ids[:first] + ordered + ids[first + len(tied) :], algorithm
+
+
+def cutoff_tie(records, cutoff):
+    if not 0 < cutoff < len(records) or records[cutoff - 1][1:] != records[cutoff][1:]:
+        return [], 0
+    scores = records[cutoff][1:]
+    start = next(i for i, row in enumerate(records) if row[1:] == scores)
+    return [row[0] for row in records[start:] if row[1:] == scores], cutoff - start
 
 
 async def evaluate(db, actor, row, data: SelectionInput):
     labels = await criteria_labels(db, actor, data.criteria)
+    validate_ranking_permissions(actor, needs_participation_evidence(data.ranking))
+    preferences = data.preferences
+    preference_labels = await ranking_labels(db, actor, preferences)
     stmt = repo.filtered_candidates(
         actor, **data.criteria.model_dump(), require_hours_evidence=True
     )
-    ids = list(
-        await db.scalars(
-            stmt.with_only_columns(User.id).order_by(User.id).limit(MAX_POOL + 1)
+    signals = {
+        "verified_hours": verified_participation_hours,
+        "attended_events": repo.attended_events,
+        "preferred_location": lambda: repo.location_matches(
+            preferences.preferred_location_id
+        ),
+        "event_threshold": lambda: (
+            repo.attended_events() >= preferences.preferred_min_events
+        ),
+    }
+    columns = [signals[key]() for key in data.ranking]
+    records = (
+        await db.execute(
+            stmt.with_only_columns(User.id, *columns)
+            .order_by(*(column.desc().nulls_last() for column in columns), User.id)
+            .limit(MAX_POOL + 1)
         )
-    )
-    if len(ids) > MAX_POOL:
+    ).all()
+    if len(records) > MAX_POOL:
         raise HTTPException(
             422,
             "Selection supports up to 5,000 eligible volunteers. Narrow the criteria.",
@@ -173,29 +246,99 @@ async def evaluate(db, actor, row, data: SelectionInput):
     policy = SelectionInput.model_validate(
         data.model_dump(include=set(SelectionInput.model_fields))
     )
+    serialized_policy = policy.model_dump(mode="json")
+    if policy.waitlist_capacity is None:
+        del serialized_policy["waitlist_capacity"]
+    ids = [record[0] for record in records]
     digest = hashlib.sha256(
         json.dumps(
-            [str(row.id), policy.model_dump(mode="json"), labels],
+            [str(row.id), serialized_policy, labels, preference_labels],
             sort_keys=True,
             separators=(",", ":"),
         ).encode()
     )
-    for uid in ids:
+    for uid, *scores in records:
         digest.update(uid.bytes)
-    return ids, SelectionPreview(
-        digest=digest.hexdigest(),
-        eligible_count=len(ids),
-        selected_count=min(data.capacity, len(ids))
-        if data.capacity is not None
-        else len(ids),
-        criteria_labels=labels,
+        if scores:
+            digest.update(json.dumps(scores, default=str).encode())
+    selected_count = (
+        min(data.capacity, len(ids)) if data.capacity is not None else len(ids)
+    )
+    remaining = len(ids) - selected_count
+    waitlisted = (
+        remaining
+        if data.waitlist_capacity is None
+        else min(data.waitlist_capacity, remaining)
+    )
+    tied, tie_places = (
+        cutoff_tie(records, selected_count) if data.method == "ranked" else ([], 0)
+    )
+    waitlist_tied, waitlist_places = (
+        cutoff_tie(records, selected_count + waitlisted)
+        if data.waitlist_capacity is not None and waitlisted
+        else ([], 0)
+    )
+    if waitlist_tied and waitlist_tied == tied:
+        waitlist_places -= tie_places
+    evidence = (
+        {
+            record[0]: {
+                signal: None if value is None else str(value).lower()
+                for signal, value in zip(data.ranking, record[1:], strict=True)
+            }
+            for record in records
+        }
+        if data.ranking
+        else {}
+    )
+    return (
+        ids,
+        tied,
+        waitlist_tied,
+        evidence,
+        SelectionPreview(
+            digest=digest.hexdigest(),
+            eligible_count=len(ids),
+            selected_count=selected_count,
+            waitlisted_count=waitlisted,
+            criteria_labels=labels,
+            ranking=data.ranking,
+            preference_labels=preference_labels,
+            tie_count=len(tied),
+            tie_places=tie_places,
+            waitlist_tie_count=len(waitlist_tied),
+            waitlist_tie_places=waitlist_places,
+        ),
     )
 
 
 async def preview(db, actor, shortlist_id, data: SelectionInput):
     row = await services.retrieve(db, actor, shortlist_id)
-    await require_selection_base(db, row, data, await get_run(db, row.id))
-    _, summary = await evaluate(db, actor, row, data)
+    require_selection_base(row, data, await get_run(db, row.id))
+    _, tied, waitlist_tied, _, summary = await evaluate(db, actor, row, data)
+
+    async def candidates_for(group):
+        if not group:
+            return []
+        candidates = (
+            await db.execute(
+                select(User.id, UserProfile.full_name, User.username)
+                .outerjoin(UserProfile, UserProfile.user_id == User.id)
+                .where(User.id.in_(group[:100]))
+                .order_by(UserProfile.full_name, User.username)
+            )
+        ).all()
+        return [
+            TieCandidate(id=uid, name=name or username, username=username)
+            for uid, name, username in candidates
+        ]
+
+    summary.tie_candidates = await candidates_for(tied)
+    summary.waitlist_tie_candidates = (
+        summary.tie_candidates
+        if waitlist_tied == tied
+        else await candidates_for(waitlist_tied)
+    )
     criteria = data.criteria
     missing = []
     if criteria.skill_id is not None:
@@ -210,6 +353,8 @@ async def preview(db, actor, shortlist_id, data: SelectionInput):
         missing.append(UserProfile.location_id.is_(None))
     if criteria.qualification_id is not None:
         missing.append(UserProfile.qualification_id.is_(None))
+    if criteria.gender is not None:
+        missing.append(UserProfile.gender.is_(None))
     if missing:
         summary.missing_evidence_count = (
             await db.scalar(
@@ -227,9 +372,24 @@ async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None)
     async with mutation(db):
         row = await services.retrieve(db, actor, shortlist_id, lock=True)
         validate_permissions(actor, data.criteria)
+        validate_ranking_permissions(actor, needs_participation_evidence(data.ranking))
         existing = await get_run(db, row.id, data.run_id)
         if existing is not None:
-            if hmac.compare_digest(existing.pool_digest, data.preview_digest):
+            decisions_match = (
+                hmac.compare_digest(existing.resolution_digest, resolution_digest(data))
+                if existing.resolution_digest
+                else not (
+                    data.tie_choices
+                    or data.delegate_tie
+                    or data.waitlist_tie_choices
+                    or data.delegate_waitlist_tie
+                )
+            )
+            if (
+                hmac.compare_digest(existing.pool_digest, data.preview_digest)
+                and decisions_match
+                and existing.waitlist_capacity == data.waitlist_capacity
+            ):
                 return await history.save_confirmation(
                     db,
                     actor,
@@ -237,11 +397,14 @@ async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None)
                     chat_ref,
                     SelectionSummary.model_validate(existing),
                     SelectionCriteria.model_validate(existing.criteria),
+                    existing.ranking,
                 )
             raise HTTPException(409, "This selection request was already used.")
         current_run = await get_run(db, row.id)
-        await require_selection_base(db, row, data, current_run)
-        ids, summary = await evaluate(db, actor, row, data)
+        require_selection_base(row, data, current_run)
+        ids, tied, waitlist_tied, evidence, summary = await evaluate(
+            db, actor, row, data
+        )
         if not hmac.compare_digest(summary.digest, data.preview_digest):
             raise HTTPException(
                 409, "The criteria or eligible pool changed. Preview again."
@@ -249,8 +412,35 @@ async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None)
         if not ids:
             raise HTTPException(422, "No volunteers meet these criteria")
 
-        seed = secrets.token_bytes(32) if data.method == "draw" else None
-        ordered = order_pool(ids, seed)
+        ordered = ids
+        algorithm = "uuid-order-v1"
+        if data.method == "ranked":
+            ordered, algorithm = await resolve_tie(
+                db, ids, tied, summary.tie_places, data.tie_choices, data.delegate_tie
+            )
+            primary = ordered[: summary.selected_count]
+            alternates = ordered[summary.selected_count :]
+            tie_group = set(waitlist_tied)
+            alternates, alternate_algorithm = await resolve_tie(
+                db,
+                alternates,
+                [uid for uid in alternates if uid in tie_group],
+                summary.waitlist_tie_places,
+                data.waitlist_tie_choices,
+                data.delegate_waitlist_tie,
+            )
+            ordered = primary + alternates
+            if waitlist_tied and not tied:
+                algorithm = alternate_algorithm
+            elif waitlist_tied and alternate_algorithm != algorithm:
+                algorithm = "rank-mixed-ties-v1"
+        elif (
+            data.tie_choices
+            or data.delegate_tie
+            or data.waitlist_tie_choices
+            or data.delegate_waitlist_tie
+        ):
+            raise HTTPException(422, "Tie choices apply only to ranked selection.")
         selected = ordered[: summary.selected_count]
         # Match the membership service's lock order and avoid racing account deletion.
         await db.scalars(
@@ -259,7 +449,7 @@ async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None)
             .order_by(User.id)
             .with_for_update()
         )
-        _, current = await evaluate(db, actor, row, data)
+        _, _, _, _, current = await evaluate(db, actor, row, data)
         if current.digest != summary.digest:
             raise HTTPException(409, "The eligible pool changed. Preview again.")
 
@@ -268,14 +458,18 @@ async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None)
             id=data.run_id,
             shortlist_id=row.id,
             method=data.method,
-            algorithm="hmac-sha256-v1" if seed else "uuid-order-v1",
+            algorithm=algorithm,
             capacity=data.capacity,
+            waitlist_capacity=data.waitlist_capacity,
             eligible_count=len(ids),
             selected_count=len(selected),
             criteria=data.criteria.model_dump(mode="json", exclude_none=True),
-            criteria_labels=summary.criteria_labels,
+            criteria_labels={**summary.criteria_labels, **summary.preference_labels},
+            ranking=data.ranking,
+            preferences=data.preferences.model_dump(mode="json", exclude_none=True),
             pool_digest=summary.digest,
-            seed=seed.hex() if seed else None,
+            resolution_digest=resolution_digest(data),
+            seed=None,
             shortlist_name=row.name,
             rationale=data.rationale,
             applied_at=applied_at,
@@ -285,12 +479,16 @@ async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None)
         await db.execute(
             insert(Result),
             [
-                {"run_id": run.id, "position": position, "volunteer_user_id": uid}
+                {
+                    "run_id": run.id,
+                    "position": position,
+                    "volunteer_user_id": uid,
+                    "evidence": evidence.get(uid, {}),
+                }
                 for position, uid in enumerate(ordered, 1)
             ],
         )
-        if current_run is not None:
-            await db.execute(delete(Member).where(Member.shortlist_id == row.id))
+        await db.execute(delete(Member).where(Member.shortlist_id == row.id))
         await db.execute(
             insert(Member),
             [
@@ -315,6 +513,7 @@ async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None)
                 "previous_run_id": str(current_run.id) if current_run else None,
                 "method": run.method,
                 "selected_count": run.selected_count,
+                "waitlist_capacity": run.waitlist_capacity,
                 "eligible_count": run.eligible_count,
             },
         )
@@ -325,4 +524,5 @@ async def apply(db, actor, shortlist_id, data: SelectionApply, *, chat_ref=None)
             chat_ref,
             SelectionSummary.model_validate(run),
             data.criteria,
+            data.ranking,
         )

@@ -128,9 +128,18 @@ def owner_workflow_path(domain: str, reference: str) -> str:
 
 
 def workflow_email(
-    domain: str, action: str, reference: str, frontend_url: str
+    domain: str,
+    action: str,
+    reference: str,
+    frontend_url: str,
+    *,
+    psea_required: bool = False,
+    psea_review: bool = False,
 ) -> EmailTemplate:
     label = WORKFLOW_LABELS[domain]
+    if psea_review or action.startswith("PSEA_"):
+        label = "PSEA certificate"
+        action = action.removeprefix("PSEA_")
     review = action == "REVIEW_REQUIRED"
     paragraphs: tuple[str, ...]
     if review:
@@ -184,6 +193,15 @@ def workflow_email(
         title = f"{label} {outcome}"
         title = title[0].upper() + title[1:]
         paragraphs = (body.format(label=label),)
+        if (
+            domain == "coordinator_application"
+            and action == "APPROVED"
+            and psea_required
+        ):
+            paragraphs = (
+                "Your coordinator application has been approved.",
+                "Open My coordinator applications in VMIS to submit your PSEA certificate.",
+            )
     return EmailTemplate(
         subject=f"VMIS: {title}",
         title=title,
@@ -193,9 +211,11 @@ def workflow_email(
         action_url=frontend_url.rstrip("/")
         + (
             f"{REVIEW_PATHS[domain]}/{quote(reference, safe='')}"
-            if review and domain == "organization_membership"
+            if review and (domain == "organization_membership" or psea_review)
             else REVIEW_PATHS[domain]
             if review
+            else f"/dashboard/my-coordinator-applications/{quote(reference, safe='')}"
+            if label == "PSEA certificate"
             else owner_workflow_path(domain, reference)
         ),
         action_label="Review submission" if review else "View update",

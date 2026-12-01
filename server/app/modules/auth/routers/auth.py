@@ -21,16 +21,19 @@ from app.modules.auth.schemas.auth import (
     MfaRecovery,
     MfaSetup,
     MfaState,
+    PasswordRecoveryRequest,
 )
 from app.modules.auth.services import mfa
 from app.modules.auth.services.auth import (
     authenticate_password,
+    client_ip,
     create_login_session,
     login,
     revoke_refresh,
     rotate_refresh,
     set_password_from_account_token,
 )
+from app.modules.auth.services.password_recovery import request_password_recovery
 from app.modules.auth.services.passwords import change_password
 from app.modules.auth.services.security import REFRESH_COOKIE_NAME
 from app.modules.auth.services.verification_session import (
@@ -51,7 +54,34 @@ from app.shared import ApiResponse
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 
-@router.post("/set-password", response_model=ApiResponse[None])
+@router.post(
+    "/forgot-password",
+    status_code=202,
+    response_model=ApiResponse[None],
+    dependencies=[Depends(require_turnstile("password_recovery"))],
+)
+async def forgot_password_endpoint(
+    data: PasswordRecoveryRequest,
+    request: Request,
+    response: Response,
+    session: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ApiResponse[None]:
+    await request_password_recovery(
+        session, settings, str(data.email), client_ip(request)
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse[None](
+        message="If this email is eligible, we’ll send a password reset link.",
+        data=None,
+    )
+
+
+@router.post(
+    "/set-password",
+    response_model=ApiResponse[None],
+    dependencies=[Depends(require_turnstile("set_password"))],
+)
 async def set_password_endpoint(
     data: SetPasswordRequest,
     session: AsyncSession = Depends(get_db),

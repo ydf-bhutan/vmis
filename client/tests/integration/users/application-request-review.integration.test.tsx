@@ -400,6 +400,58 @@ describe("coordinator document previews", () => {
   })
 })
 
+it.each([2, 0, undefined])(
+  "keeps PSEA approval on the certificate endpoint with version %s",
+  async (version) => {
+    status = "APPROVED"
+    let certificateStatus = "PENDING"
+    const record = () => ({
+      ...applicationRecord(),
+      psea_status: certificateStatus,
+      psea_version: version,
+    })
+    const applicationUrl = `${origin}/admin/coordinator-applications/application`
+    server.use(
+      http.get(applicationUrl, () => HttpResponse.json({ data: record() })),
+      http.post(
+        `${applicationUrl}/psea-certificate/approve`,
+        async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>
+          writes.push({ path: new URL(request.url).pathname, body })
+          certificateStatus = "APPROVED"
+          return HttpResponse.json({ data: record() })
+        }
+      )
+    )
+    const user = userEvent.setup()
+    renderReview("coordinator")
+    const label = "Approve certificate"
+    await user.click(await screen.findByRole("button", { name: label }))
+    const dialog = screen.getByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: label }))
+
+    if (!version) {
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Refresh the application to load the current certificate"
+      )
+      expect(writes).toEqual([])
+      return
+    }
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: label })
+      ).not.toBeInTheDocument()
+    )
+    expect(writes).toEqual([
+      {
+        path: new URL(`${applicationUrl}/psea-certificate/approve`).pathname,
+        body: { version },
+      },
+    ])
+  }
+)
+
 it("shows useful coordinator list details without the application statement", async () => {
   renderWithProviders(<CoordinatorApplicationsPage />)
   const table = await screen.findByRole("table")

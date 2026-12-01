@@ -29,6 +29,7 @@ import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-valu
 import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import type { LocationSummary } from "@/features/locations/types"
 import type { Assignment, Coordinator } from "../types/coordinator"
+import { ScopedClusterCoordinatorsPage } from "./scoped-cluster-coordinators-page"
 import {
   useCoordinators,
   useCoordinator,
@@ -70,12 +71,23 @@ export function CoordinatorsPage({
   showPublicDirectory = false,
   showShortlists = false,
 } = {}) {
+  const access = usePermissions()
   return (
-    <PermissionGate permissions="coordinators.assignments.read">
-      <CoordinatorsWorkspace
-        showPublicDirectory={showPublicDirectory}
-        showShortlists={showShortlists}
-      />
+    <PermissionGate
+      permissions={[
+        "coordinators.assignments.read",
+        "coordinators.assignments.read_scoped",
+      ]}
+      mode="any"
+    >
+      {access.can("coordinators.assignments.read") ? (
+        <CoordinatorsWorkspace
+          showPublicDirectory={showPublicDirectory}
+          showShortlists={showShortlists}
+        />
+      ) : (
+        <ScopedClusterCoordinatorsPage />
+      )}
     </PermissionGate>
   )
 }

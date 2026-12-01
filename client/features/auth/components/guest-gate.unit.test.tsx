@@ -4,14 +4,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api/http"
 import { GuestGate } from "./guest-gate"
 
-const { queryClient, navigation } = vi.hoisted(() => ({
+const { queryClient, navigation, toast } = vi.hoisted(() => ({
   queryClient: { fetchQuery: vi.fn() },
   navigation: { replace: vi.fn() },
+  toast: { info: vi.fn() },
 }))
+vi.mock("sonner", () => ({ toast }))
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => queryClient }))
 vi.mock("next/navigation", () => ({ useRouter: () => navigation }))
 beforeEach(() => {
   queryClient.fetchQuery.mockReset()
+  navigation.replace.mockReset()
+  toast.info.mockReset()
 })
 
 describe("GuestGate", () => {
@@ -44,6 +48,40 @@ describe("GuestGate", () => {
       expect(navigation.replace).toHaveBeenCalledWith("/dashboard")
     )
     expect(screen.queryByText("Registration form")).not.toBeInTheDocument()
+    expect(toast.info).toHaveBeenCalledWith("You’re already signed in.", {
+      id: "already-signed-in",
+    })
+  })
+
+  it("removes a recovery token before redirecting a signed-in user", async () => {
+    queryClient.fetchQuery.mockResolvedValue({ id: "existing-user" })
+    window.history.replaceState(
+      null,
+      "",
+      "/set-password?token=secret&source=email"
+    )
+    render(
+      <GuestGate
+        clearTokenOnRedirect
+        authenticatedDestination="/dashboard/settings/security"
+        redirectMessage="Sign out and reopen the email link."
+      >
+        Password form
+      </GuestGate>
+    )
+    await waitFor(() =>
+      expect(navigation.replace).toHaveBeenCalledWith(
+        "/dashboard/settings/security"
+      )
+    )
+    expect(window.location.search).toBe("?source=email")
+    expect(toast.info).toHaveBeenCalledWith(
+      "Sign out and reopen the email link.",
+      {
+        id: "already-signed-in",
+      }
+    )
+    expect(screen.queryByText("Password form")).not.toBeInTheDocument()
   })
 
   it("requires retry after a service failure instead of admitting a guest", async () => {

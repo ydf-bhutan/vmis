@@ -43,7 +43,7 @@ async def test_account_invitation_queues_only_reference_and_renders_valid_pendin
     session.add = captured.append
     enqueue = AsyncMock()
     monkeypatch.setattr(
-        "app.modules.users.services.management.EmailService.enqueue", enqueue
+        "app.modules.auth.services.account_links.EmailService.enqueue", enqueue
     )
     await _issue_account_link(session, user, "INVITATION", config)
     action = captured[0]

@@ -12,17 +12,13 @@ export type CoordinatorDraft = PersonalDraft &
   }
 export type ApplicationErrors = Partial<
   Record<
-    | keyof CoordinatorDraft
-    | "expressionOfInterest"
-    | "pseaCertificate"
-    | "registrationCertificate",
+    keyof CoordinatorDraft | "expressionOfInterest" | "registrationCertificate",
     string
   >
 >
 export type ApplicationDocuments = {
   organizationSupporting: File | null
   expressionOfInterest: File | null
-  pseaCertificate: File | null
 }
 
 export type SavedCoordinatorFields = Omit<
@@ -39,7 +35,6 @@ export type SavedApplicationDraft = {
   organization_request_id: string | null
   organization_supporting_file_id: string | null
   supporting_file_id: string | null
-  psea_certificate_file_id: string | null
   file_names: Record<string, string>
   file_purposes?: Record<string, string>
   updated_at: string

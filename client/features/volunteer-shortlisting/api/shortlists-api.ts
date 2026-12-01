@@ -5,12 +5,15 @@ import {
 import type { ApiResponse, PaginatedApiResponse } from "@/lib/api/types"
 import type {
   Candidate,
+  RankingSignal,
+  RankingPreferences,
   SelectionPolicy,
   SelectionPreview,
   SelectionRun,
   Shortlist,
   ShortlistChatRef,
   ShortlistInput,
+  TieResolution,
 } from "../types"
 import type { ShortlistKind } from "../lib/routes"
 
@@ -40,17 +43,22 @@ export async function interpretShortlistRequest(
     history?: ShortlistChatRef
     reply_text?: string
     hide_history_prompt?: boolean
+    pending_request?: string
+    pending_question?: string
     draft?: {
       criteria: Record<string, string>
       method?: SelectionRun["method"]
       capacity?: number | null
+      waitlist_capacity?: number
       allow_unfiltered?: boolean
+      ranking?: RankingSignal[]
+      preferences?: RankingPreferences
     }
   }
 ) {
   const result = await request<
     ApiResponse<{
-      outcome: "match" | "clarify" | "unsupported"
+      outcome: "match" | "clarify" | "unsupported" | "general" | "inform"
       assignment_type: "ORGANIZATION" | "ADMINISTRATIVE_AREA" | null
       skill_id: string | null
       skill_name: string | null
@@ -58,7 +66,9 @@ export async function interpretShortlistRequest(
       max_hours: string | null
       method: SelectionRun["method"] | null
       capacity: number | null
+      waitlist_capacity?: number | null
       question: string | null
+      reply?: string | null
       hours_to_clarify: string | null
       skill_options: { id: string; name: string }[]
       choose_catalog_skill?: boolean
@@ -67,6 +77,9 @@ export async function interpretShortlistRequest(
       needs_input?: boolean
       review_requested?: boolean
       allow_unfiltered?: boolean
+      ranking?: RankingSignal[]
+      preferences?: RankingPreferences
+      preference_labels?: Record<string, string>
     }>
   >(scoped(`${path(id)}/interpret`, kind), {
     method: "POST",
@@ -176,7 +189,11 @@ export const changeMembers = async (
     )
   ).data
 
-export async function previewSelection(id: string, policy: SelectionPolicy, history?: ShortlistChatRef) {
+export async function previewSelection(
+  id: string,
+  policy: SelectionPolicy,
+  history?: ShortlistChatRef
+) {
   return (
     await request<ApiResponse<SelectionPreview>>(
       `${path(id)}/selection/preview`,
@@ -193,7 +210,8 @@ export async function applySelection(
   policy: SelectionPolicy,
   runId: string,
   digest: string,
-  history?: ShortlistChatRef
+  history?: ShortlistChatRef,
+  tie?: TieResolution
 ) {
   return (
     await request<ApiResponse<SelectionRun>>(`${path(id)}/selection/apply`, {
@@ -203,15 +221,19 @@ export async function applySelection(
         run_id: runId,
         preview_digest: digest,
         history,
+        ...tie,
       }),
     })
   ).data
 }
 
 export const downloadSelectionReport = (id: string, runId?: string) =>
-  authenticatedApiBlobRequest(`${path(id)}/selection/report${runId ? `?${new URLSearchParams({ run_id: runId })}` : ""}`, {
-    cache: "no-store",
-  })
+  authenticatedApiBlobRequest(
+    `${path(id)}/selection/report?${new URLSearchParams(runId ? { run_id: runId } : { current: "true" })}`,
+    {
+      cache: "no-store",
+    }
+  )
 
 export function listSelectionResults(
   id: string,
@@ -227,6 +249,11 @@ export function listSelectionResults(
   })
   if (runId) query.set("run_id", runId)
   return request<
-    PaginatedApiResponse<{ position: number; name: string; username: string }>
+    PaginatedApiResponse<{
+      position: number
+      name: string
+      username: string
+      evidence?: Partial<Record<RankingSignal, string | null>>
+    }>
   >(`${path(id)}/selection/results?${query}`, { signal, cache: "no-store" })
 }

@@ -156,6 +156,23 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/admin/coordinator-applications/{application_id}/psea-certificate/{action}",
+    "authenticated": true,
+    "all": [
+      "coordinators.applications.read_all"
+    ],
+    "any": [
+      [
+        "coordinators.applications.approve",
+        "coordinators.applications.reject",
+        "coordinators.applications.request_revision"
+      ]
+    ],
+    "endpoint": "app.modules.coordinators.routers.applications.review_psea",
+    "policy": "permission-declared"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/admin/coordinator-applications/{application_id}/reject",
     "authenticated": true,
     "all": [
@@ -185,6 +202,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.coordinators.routers.assignments.list_coordinators",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/coordinators/scoped",
+    "authenticated": true,
+    "all": [
+      "coordinators.assignments.read_scoped"
+    ],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.assignments.list_scoped_cluster_coordinators",
     "policy": "permission-and-domain-scope"
   },
   {
@@ -1850,6 +1878,15 @@
     "policy": "owner-scoped"
   },
   {
+    "method": "PATCH",
+    "path": "/api/v1/assistant/conversations/{conversation_id}",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.assistant.router.rename_conversation",
+    "policy": "owner-scoped"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/assistant/conversations/{conversation_id}/turns",
     "authenticated": true,
@@ -1910,6 +1947,15 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.onboarding.routers.verification_session",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/forgot-password",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.auth.routers.auth.forgot_password_endpoint",
     "policy": "public-auth-or-reference"
   },
   {
@@ -3860,6 +3906,15 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.coordinators.routers.applications.cancel",
+    "policy": "authenticated-owner-or-role-workflow"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/coordinator-applications/{application_id}/psea-certificate",
+    "authenticated": true,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.coordinators.routers.applications.submit_psea",
     "policy": "authenticated-owner-or-role-workflow"
   },
   {

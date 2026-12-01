@@ -181,7 +181,9 @@ async def volunteer_portfolio(
     settings: Settings = Depends(get_settings),
 ):
     user = found(
-        await db.scalar(authorized_volunteers(actor).where(User.id == user_id)),
+        await db.scalar(
+            authorized_volunteers(actor, read_only=True).where(User.id == user_id)
+        ),
         "Volunteer",
     )
     return {"data": await portfolio_view(db, user, actor, settings)}
@@ -233,7 +235,9 @@ async def volunteer_event_experience(
     db: AsyncSession = Depends(get_db),
 ):
     found(
-        await db.scalar(authorized_volunteers(actor).where(User.id == user_id)),
+        await db.scalar(
+            authorized_volunteers(actor, read_only=True).where(User.id == user_id)
+        ),
         "Volunteer",
     )
     rows, meta = await list_experience(db, actor, user_id, kind, pagination, search)

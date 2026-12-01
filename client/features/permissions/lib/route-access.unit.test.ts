@@ -77,7 +77,13 @@ describe("dashboard route policy", () => {
 
   it("requires coordinator read access for public profile review routes", () => {
     const access = { all: ["coordinators.assignments.read"] }
-    expect(dashboardRouteAccess("/dashboard/coordinators")).toEqual(access)
+    expect(dashboardRouteAccess("/dashboard/coordinators")).toEqual({
+      any: [
+        "coordinators.assignments.read",
+        "coordinators.assignments.read_scoped",
+      ],
+    })
+    expect(dashboardRouteAccess("/dashboard/coordinators/id")).toEqual(access)
     expect(
       dashboardRouteAccess("/dashboard/coordinators/public-profiles/id")
     ).toEqual(access)
@@ -119,9 +125,9 @@ describe("dashboard route policy", () => {
       ).toEqual({ self: true })
     expect(
       dashboardRouteAccess(
-        "/dashboard/my-coordinator-applications/arbitrary-record"
+        "/dashboard/my-coordinator-applications/4afe8660-e3d6-403a-b9d9-7f016bdfd2b9"
       )
-    ).toBeNull()
+    ).toEqual({ self: true })
     expect(dashboardRouteAccess("/dashboard/resources")).toEqual({ self: true })
     expect(
       dashboardRouteAccess("/dashboard/feedback/owned-submission")

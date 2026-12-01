@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError } from "@/lib/api/http"
 import {
@@ -21,6 +21,8 @@ export type ChatMessage = ChatTurn & {
   id: string
   status: "complete" | "streaming" | "failed" | "stopped"
   thinking?: string
+  startedAt?: number
+  durationMs?: number
   capability?: AssistantCapability
   shortlist?: SavedShortlistStep
   hidden?: boolean
@@ -28,6 +30,8 @@ export type ChatMessage = ChatTurn & {
 
 function toMessages(turn: SavedTurn): [ChatMessage, ChatMessage] {
   const status = turn.status === "complete" ? "complete" : "stopped"
+  const elapsed =
+    Date.parse(turn.answered_at ?? "") - Date.parse(turn.submitted_at ?? "")
   const feedback = {
     complete: "",
     restricted:
@@ -50,6 +54,10 @@ function toMessages(turn: SavedTurn): [ChatMessage, ChatMessage] {
       status,
       capability: turn.capability ?? undefined,
       shortlist: turn.shortlist ?? undefined,
+      durationMs:
+        status === "complete" && Number.isFinite(elapsed) && elapsed > 0
+          ? elapsed
+          : undefined,
     },
   ]
 }
@@ -63,11 +71,6 @@ export function useAssistant(
     crypto.randomUUID()
   )
   const [saved, setSaved] = useState(false)
-  const [localShortlistTurns, setLocalShortlistTurns] = useState<string[]>([])
-  const clearShortlistOverlay = useCallback(
-    () => setLocalShortlistTurns([]),
-    []
-  )
   const currentConversation = useRef(conversationId)
   const [overlay, setOverlay] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
@@ -109,7 +112,6 @@ export function useAssistant(
         savedOverlay.status !== "restricted"))
   const messages = records
     .filter((turn) => !showOverlay || turn.id !== overlayId)
-    .filter((turn) => !localShortlistTurns.includes(turn.id))
     .flatMap((turn) => {
       const [prompt, reply] = toMessages(turn)
       return [
@@ -157,9 +159,21 @@ export function useAssistant(
     const current = ++generation.current
     const id = retryId ?? crypto.randomUUID()
     const assistantId = `${id}-reply`
+    const startedAt = performance.now()
     setOverlay([
-      { id, role: "user", content, status: "streaming" },
-      { id: assistantId, role: "assistant", content: "", status: "streaming" },
+      {
+        id,
+        role: "user",
+        content,
+        status: "streaming",
+      },
+      {
+        id: assistantId,
+        role: "assistant",
+        content: "",
+        status: "streaming",
+        startedAt,
+      },
     ])
     setBusy(true)
     setNotice("")
@@ -205,8 +219,14 @@ export function useAssistant(
         )
         if (generation.current !== current) return
         setSaved(true)
+        const durationMs = performance.now() - startedAt
         setOverlay((previous) =>
-          previous.map((message) => ({ ...message, status: "complete" }))
+          previous.map((message) => ({
+            ...message,
+            status: "complete",
+            startedAt: undefined,
+            durationMs: message.role === "assistant" ? durationMs : undefined,
+          }))
         )
         void client.invalidateQueries({ queryKey: turnsKey })
       } catch (error) {
@@ -289,7 +309,6 @@ export function useAssistant(
     currentConversation.current = id
     setConversationId(id)
     setSaved(exists)
-    setLocalShortlistTurns([])
     setOverlay([])
     setNotice("")
     setFailed(null)
@@ -298,9 +317,6 @@ export function useAssistant(
   function shortlistReference(
     id: string = crypto.randomUUID()
   ): ShortlistChatRef {
-    setLocalShortlistTurns((current) =>
-      current.includes(id) ? current : [...current, id]
-    )
     return { conversation_id: conversationId, turn_id: id, create: !saved }
   }
 
@@ -342,7 +358,6 @@ export function useAssistant(
     conversationId,
     shortlistReference,
     shortlistSaved,
-    clearShortlistOverlay,
     selectConversation: (id: string) => switchConversation(id, true),
   }
 }

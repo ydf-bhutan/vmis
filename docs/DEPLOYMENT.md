@@ -161,9 +161,15 @@ Security Policy must allow `https://challenges.cloudflare.com` for scripts and
 frames.
 
 The API checks signup, password sign-in, password-based verification sessions,
-and initial or repeated requests for an email verification code. It requires a
+initial or repeated requests for an email verification code, and self-service
+password reset requests, and password setup using invitation or recovery links. It requires a
 fresh token in the `X-Turnstile-Token` header for each protected request. Keep
 existing lockouts and verification code limits in place.
+
+Self-service password reset requires both Turnstile keys, `EMAIL_ENABLED=true`,
+a running email worker, and Redis. The existing email queue sends reset links
+that expire after 30 minutes. Configure trusted proxy forwarding so the API
+receives the client's IP for request limits.
 
 Current worker entry points from `server/`:
 

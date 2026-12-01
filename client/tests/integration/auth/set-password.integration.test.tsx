@@ -1,11 +1,19 @@
 import { screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw/http"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { SetPasswordForm } from "@/features/auth/components/set-password-form"
 import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
 import { apiOrigin } from "./fixtures"
+
+vi.mock("@/features/auth/components/turnstile", () => ({
+  useTurnstile: () => ({
+    ready: true,
+    getToken: async () => undefined,
+    widget: null,
+  }),
+}))
 
 describe("account-link form and HTTP transport", () => {
   it("scrubs the URL token and sends it only in the password request body", async () => {
@@ -56,7 +64,7 @@ describe("account-link form and HTTP transport", () => {
     expect(screen.queryByLabelText("New password")).not.toBeInTheDocument()
   })
 
-  it("renders an invalid account-link error and preserves entered passwords", async () => {
+  it("offers a recovery link when the account link is invalid", async () => {
     window.history.replaceState(
       null,
       "",
@@ -78,12 +86,12 @@ describe("account-link form and HTTP transport", () => {
       "synthetic-password"
     )
     await user.click(screen.getByRole("button", { name: "Save password" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Invalid or expired account token"
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "This link is invalid or has expired."
     )
-    expect(screen.getByLabelText("New password")).toHaveValue(
-      "synthetic-password"
-    )
-    expect(screen.getByRole("button", { name: "Save password" })).toBeEnabled()
+    expect(screen.queryByLabelText("New password")).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Request a reset link" })
+    ).toHaveAttribute("href", "/forgot-password")
   })
 })

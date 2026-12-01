@@ -1,107 +1,183 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Maximize2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
-import { useIsMobile } from "@/hooks/use-mobile"
-import { VimoAvatar } from "./vimo-companion"
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable"
+import { cn } from "cn"
+import { VimoIcon } from "./vimo-icon"
 import { AssistantWorkspace } from "./assistant-workspace"
 import { useAssistantSession } from "./assistant-session"
 
+const fullPage = "/dashboard/assistant"
+const launcherId = "vimo-launcher"
+const dockId = "vimo-dock"
+const desktopQuery = "(min-width: 64rem)"
+
+function subscribeToDesktop(onChange: () => void) {
+  const query = window.matchMedia(desktopQuery)
+  query.addEventListener("change", onChange)
+  return () => query.removeEventListener("change", onChange)
+}
+
 export function AssistantLauncher() {
-  const [open, setOpen] = useState(false)
   const pathname = usePathname()
-  const mobile = useIsMobile()
   const {
     openAssistant,
     setOpenAssistant,
-    setShortlistContext,
     setReportContext,
     pageReportContext,
   } = useAssistantSession()
-  if (pathname.replace(/\/+$/, "") === "/dashboard/assistant") return null
+  if (pathname.replace(/\/+$/, "") === fullPage) return null
 
   return (
-    <Sheet
-      open={open || openAssistant}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (!next) {
-          setOpenAssistant(false)
-          setShortlistContext(null)
-          setReportContext(null)
-        } else if (!openAssistant) {
-          setShortlistContext(null)
-          setReportContext(
-            pageReportContext?.pathname === pathname ? pageReportContext : null
-          )
-        }
+    <Button
+      id={launcherId}
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="gap-1 px-1.5"
+      aria-label="Ask Vimo"
+      aria-expanded={openAssistant}
+      aria-controls={dockId}
+      title="Ask Vimo"
+      onClick={() => {
+        setReportContext(
+          !openAssistant && pageReportContext?.pathname === pathname
+            ? pageReportContext
+            : null
+        )
+        setOpenAssistant(!openAssistant)
       }}
-      modal={mobile}
-      disablePointerDismissal={!mobile}
     >
-      <SheetTrigger
-        render={<Button variant="ghost" size="sm" className="gap-1 px-1.5" />}
-        aria-label="Ask Vimo"
-        title="Ask Vimo"
+      <VimoIcon className="size-7" />
+      <span className="hidden text-xs sm:inline">Ask Vimo</span>
+    </Button>
+  )
+}
+
+export function AssistantDockLayout({ children }: { children: ReactNode }) {
+  const pathname = usePathname()
+  const { openAssistant, setOpenAssistant, setReportContext } =
+    useAssistantSession()
+  const onFullPage = pathname.replace(/\/+$/, "") === fullPage
+  const visible = openAssistant && !onFullPage
+  const desktop = useSyncExternalStore(
+    subscribeToDesktop,
+    () => window.matchMedia(desktopQuery).matches,
+    () => false
+  )
+  const dock = useRef<HTMLElement>(null)
+  const wasVisible = useRef(false)
+
+  useEffect(() => {
+    if (visible) {
+      dock.current?.focus({ preventScroll: true })
+    } else if (wasVisible.current && !onFullPage) {
+      document.getElementById(launcherId)?.focus({ preventScroll: true })
+    }
+    wasVisible.current = visible
+  }, [visible, onFullPage])
+
+  function close() {
+    setOpenAssistant(false)
+    setReportContext(null)
+  }
+
+  return (
+    <ResizablePanelGroup
+      orientation="horizontal"
+      style={{ height: "auto", overflow: "clip" }}
+      className={cn(
+        "min-w-0 flex-1",
+        visible
+          ? "max-lg:[&>#vimo-chat-panel]:flex-1! max-lg:[&>#vimo-page-panel]:hidden!"
+          : "[&>#vimo-chat-panel]:hidden! [&>#vimo-page-panel]:flex-1!"
+      )}
+    >
+      <ResizablePanel
+        id="vimo-page-panel"
+        defaultSize="62%"
+        minSize="44%"
+        style={{ overflow: "visible" }}
       >
-        <VimoAvatar className="size-7" />
-        <span className="hidden text-xs sm:inline">Ask Vimo</span>
-      </SheetTrigger>
-      <SheetContent
-        className="h-dvh! w-full! gap-0 overflow-hidden sm:max-w-[520px]!"
-        showOverlay={mobile}
-        showCloseButton={false}
-      >
-        <SheetHeader className="sr-only">
-          <SheetTitle>Vimo assistant</SheetTitle>
-          <SheetDescription>
-            Chat with Vimo while keeping your current page open. Your
-            conversation continues on the full Vimo page.
-          </SheetDescription>
-        </SheetHeader>
-        <AssistantWorkspace
-          compact
-          actions={
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                nativeButton={false}
-                role="link"
-                render={<Link href="/dashboard/assistant" />}
-                onClick={() => {
-                  setOpen(false)
-                  setOpenAssistant(false)
-                  setReportContext(null)
-                }}
-                aria-label="Open full Vimo page"
-                title="Open full Vimo page"
-              >
-                <Maximize2 />
-              </Button>
-              <SheetClose
-                render={<Button variant="ghost" size="icon-sm" />}
-                aria-label="Close Vimo"
-                title="Close Vimo"
-              >
-                <X />
-              </SheetClose>
-            </>
-          }
+        <div data-slot="dashboard-content" className="min-w-0">
+          {children}
+        </div>
+      </ResizablePanel>
+      {visible && desktop && (
+        <ResizableHandle
+          withHandle
+          aria-label="Resize Vimo panel"
+          className="sticky top-14 z-10 h-[calc(100dvh-3.5rem)] shrink-0 self-start"
         />
-      </SheetContent>
-    </Sheet>
+      )}
+      <ResizablePanel
+        id="vimo-chat-panel"
+        defaultSize="38%"
+        minSize={280}
+        maxSize="56%"
+        style={{ overflow: "visible" }}
+      >
+        <aside
+          ref={dock}
+          id={dockId}
+          aria-label="Vimo assistant"
+          tabIndex={-1}
+          className={cn(
+            "sticky top-14 h-[calc(100dvh-3.5rem)] w-full min-w-0 bg-card outline-none",
+            visible ? "flex" : "hidden"
+          )}
+          onKeyDown={(event) => {
+            if (
+              event.key === "Escape" &&
+              !event.defaultPrevented &&
+              event.currentTarget.contains(event.target as Node)
+            ) {
+              event.preventDefault()
+              close()
+            }
+          }}
+        >
+          {!onFullPage && (
+            <AssistantWorkspace
+              compact
+              visible={visible}
+              actions={
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    nativeButton={false}
+                    render={<Link href={fullPage} />}
+                    onClick={close}
+                    aria-label="Open full Vimo page"
+                    title="Open full Vimo page"
+                  >
+                    <Maximize2 />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={close}
+                    aria-label="Close Vimo"
+                    title="Close Vimo"
+                  >
+                    <X />
+                  </Button>
+                </>
+              }
+            />
+          )}
+        </aside>
+      </ResizablePanel>
+    </ResizablePanelGroup>
   )
 }

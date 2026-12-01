@@ -11,6 +11,7 @@ import { ReviewContent } from "@/features/management/components/review-reason"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { CoordinatorDocumentPreview } from "@/features/coordinators/components/coordinator-document-preview"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
@@ -21,6 +22,7 @@ import {
   useApplications,
   useApplication,
   useReviewApplication,
+  useReviewPseaCertificate,
 } from "../hooks/use-coordinators"
 import { useOrganizationRequest } from "@/features/organization-requests/hooks/use-organization-requests"
 import { OrganizationRequestDetails } from "@/features/organization-requests/pages/organization-requests-page"
@@ -85,7 +87,7 @@ function ApplicationList() {
     query = useApplications({
       search: term,
       applicant_user_id: applicant?.id,
-      status,
+      review_status: status,
       application_type: type,
       organization_id: organization?.id,
       administrative_area_id: area?.id,
@@ -238,12 +240,18 @@ function ApplicationList() {
       <QueryState
         emptyIcon={Inbox}
         emptyTitle={
-          hasFilters ? "No matching records" : "No coordinator applications yet"
+          status === "PENDING"
+            ? "No records awaiting review"
+            : hasFilters
+              ? "No matching records"
+              : "No coordinator applications yet"
         }
         emptyMessage={
-          hasFilters
-            ? "No coordinator applications match the selected filters."
-            : "Submitted coordinator applications will appear here for review."
+          status === "PENDING"
+            ? "Applications and PSEA certificates that match your filters will appear here."
+            : hasFilters
+              ? "No coordinator applications match the selected filters."
+              : "Submitted coordinator applications will appear here for review."
         }
         emptyAction={
           hasFilters ? (
@@ -294,7 +302,17 @@ function ApplicationList() {
                 {formatDate(row.submitted_at)}
               </TableCell>
               <TableCell>
-                <WorkflowStatus status={row.status} />
+                {row.status === "APPROVED" && row.psea_status === "PENDING" ? (
+                  <StatusBadge>Pending PSEA review</StatusBadge>
+                ) : (
+                  <WorkflowStatus
+                    status={
+                      row.status === "APPROVED"
+                        ? (row.psea_status ?? "PENDING")
+                        : row.status
+                    }
+                  />
+                )}
               </TableCell>
               <TableCell>
                 <ActionMenu
@@ -322,6 +340,7 @@ export function CoordinatorApplicationDetails({
   const access = usePermissions(),
     query = useApplication(id),
     mutation = useReviewApplication(),
+    certificateMutation = useReviewPseaCertificate(),
     [showRequest, setShowRequest] = useState(false)
   const row = query.data,
     requestId = row?.organization_registration_request_id ?? ""
@@ -347,7 +366,7 @@ export function CoordinatorApplicationDetails({
       description="Review the applicant and documents, then record your decision."
       icon={UserRoundCheck}
       onClose={onClose}
-      pending={mutation.isPending}
+      pending={mutation.isPending || certificateMutation.isPending}
     >
       <QueryState
         loading={query.isPending}
@@ -358,9 +377,15 @@ export function CoordinatorApplicationDetails({
           <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)]">
             <section aria-label="Application documents" className="min-w-0">
               <CoordinatorDocumentPreview
+                key={row.psea_version}
                 id={id}
                 supportingFileId={row.supporting_file_id}
                 pseaFileId={row.psea_certificate_file_id}
+                initialKind={
+                  row.psea_status === "PENDING" && row.status === "APPROVED"
+                    ? "psea"
+                    : "supporting"
+                }
                 version={row.updated_at}
               />
             </section>
@@ -392,31 +417,79 @@ export function CoordinatorApplicationDetails({
                   {row.reason}
                 </p>
               </section>
-              {row.applicant_user_id !== currentUser.data?.id ? (
-                <ReviewActions
-                  key={row.id}
-                  compact
-                  heading="Application decision"
-                  positiveLabel="Approve application"
-                  status={row.status}
-                  prefix="coordinators.applications"
-                  pending={mutation.isPending}
-                  description={`Approving this application assigns the ${workflowLabel(row.application_type)} role and creates an active assignment for the target shown on this page.`}
-                  mutate={(action, comment) => {
-                    if (action === "verify")
-                      throw new Error("Invalid application action")
-                    return mutation.mutateAsync({
-                      id,
-                      action,
-                      comment: comment || undefined,
-                    })
-                  }}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Another reviewer must review your own application.
-                </p>
-              )}
+              {["PENDING", "REVISION_REQUIRED"].includes(row.status) &&
+                currentUser.data &&
+                (row.applicant_user_id !== currentUser.data.id ? (
+                  <ReviewActions
+                    key={row.id}
+                    compact
+                    heading="Application decision"
+                    positiveLabel="Approve application"
+                    status={row.status}
+                    prefix="coordinators.applications"
+                    pending={mutation.isPending}
+                    description="Approval reserves the assignment. Management access requires a separate PSEA certificate approval."
+                    mutate={(action, comment) => {
+                      if (action === "verify")
+                        throw new Error("Invalid application action")
+                      return mutation.mutateAsync({
+                        id,
+                        action,
+                        comment: comment || undefined,
+                      })
+                    }}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Another reviewer must review your own application.
+                  </p>
+                ))}
+              {row.status === "APPROVED" &&
+                (row.psea_status === "PENDING" &&
+                currentUser.data &&
+                row.applicant_user_id !== currentUser.data.id ? (
+                  <ReviewActions
+                    key={row.psea_version}
+                    compact
+                    heading="PSEA certificate decision"
+                    positiveLabel="Approve certificate"
+                    prefix="coordinators.applications"
+                    status={row.psea_status}
+                    pending={certificateMutation.isPending}
+                    description="Approve only after checking the submitted certificate. Approval unlocks management access for this assignment."
+                    mutate={(action, comment) => {
+                      if (action === "verify")
+                        throw new Error("Invalid certificate decision")
+                      return certificateMutation.mutateAsync({
+                        id,
+                        action,
+                        comment: comment || undefined,
+                        version: row.psea_version,
+                      })
+                    }}
+                  />
+                ) : (
+                  <section className="space-y-3 rounded-xl border bg-card p-5">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <h2 className="text-base font-semibold">
+                        PSEA certificate
+                      </h2>
+                      {row.psea_status && (
+                        <WorkflowStatus status={row.psea_status} />
+                      )}
+                    </div>
+                    {!row.psea_status && (
+                      <p className="text-sm text-muted-foreground">
+                        Awaiting applicant submission.
+                      </p>
+                    )}
+                    {row.psea_review_comment && (
+                      <p className="text-sm break-words whitespace-pre-wrap">
+                        {row.psea_review_comment}
+                      </p>
+                    )}
+                  </section>
+                ))}
               {requestId && (
                 <section className="space-y-3 rounded-xl border bg-card p-5">
                   <h2 className="text-base font-semibold">

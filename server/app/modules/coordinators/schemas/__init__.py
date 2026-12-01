@@ -18,7 +18,6 @@ class CoordinatorApplicationCreate(Input):
     organization_affiliation_confirmed: bool | None = None
     reason: Annotated[str, StringConstraints(min_length=1, max_length=4000)]
     supporting_file_id: uuid.UUID
-    psea_certificate_file_id: uuid.UUID
 
     @model_validator(mode="after")
     def target_shape(self) -> Self:
@@ -62,7 +61,27 @@ class CoordinatorApplicationUpdate(PatchInput):
         None
     )
     supporting_file_id: uuid.UUID | None = None
-    psea_certificate_file_id: uuid.UUID | None = None
+
+
+class CoordinatorPseaSubmission(Input):
+    psea_certificate_file_id: uuid.UUID
+
+
+PseaStatus = Literal["PENDING", "APPROVED", "REVISION_REQUIRED", "REJECTED"]
+
+
+class CoordinatorPseaReview(Input):
+    version: int = Field(ge=1)
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class CoordinatorApplicationSummary(Input):
+    id: uuid.UUID
+    application_type: str
+    status: str
+    submitted_at: datetime
+    has_psea_certificate: bool
+    psea_status: PseaStatus | None
 
 
 class CoordinatorApplicationResponse(Read):
@@ -75,7 +94,10 @@ class CoordinatorApplicationResponse(Read):
     organization_affiliation_confirmed: bool | None
     reason: str
     supporting_file_id: uuid.UUID
-    psea_certificate_file_id: uuid.UUID
+    psea_certificate_file_id: uuid.UUID | None
+    psea_status: PseaStatus | None
+    psea_review_comment: str | None
+    psea_version: int
     status: str
     submitted_at: datetime
     reviewed_by_user_id: uuid.UUID | None
@@ -115,3 +137,10 @@ class CoordinatorDetail(Input):
     roles: list[str]
     organization_assignments: list[AssignmentResponse]
     administrative_area_assignments: list[AssignmentResponse]
+
+
+class ScopedClusterCoordinator(Input):
+    id: uuid.UUID
+    full_name: str
+    organization_name: str
+    started_at: datetime

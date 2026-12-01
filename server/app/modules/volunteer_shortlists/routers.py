@@ -1,5 +1,7 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
+from time import monotonic
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -41,6 +43,7 @@ from .schemas import (
     CandidateRead,
     ChatSelectionApply,
     ChatSelectionPreview,
+    GenderCode,
     MembershipInput,
     SelectionPreview,
     SelectionResultRead,
@@ -148,19 +151,34 @@ async def interpret_request(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    started_at = monotonic()
     private(response)
-    await service.retrieve(db, actor, identifier, kind=kind)
+    shortlist = await service.retrieve(db, actor, identifier, kind=kind)
     await require_capability(db, Capability.SHORTLISTING, actor.permissions)
     await consume_request(db, settings, actor.user_id)
     result = await run_turn(
         Context(
-            db, actor, kind, settings, request.app.state.assistant_runtime, identifier
+            db,
+            actor,
+            kind,
+            settings,
+            request.app.state.assistant_runtime,
+            identifier,
+            shortlist.name,
+            shortlist.purpose,
         ),
         identifier,
         data,
     )
-    if kind == "volunteer":
-        await history.save_interpretation(db, actor, identifier, data, result)
+    if kind == "volunteer" and result.outcome != "general":
+        await history.save_interpretation(
+            db,
+            actor,
+            identifier,
+            data,
+            result,
+            elapsed=timedelta(seconds=monotonic() - started_at),
+        )
     return {"data": result}
 
 
@@ -195,10 +213,14 @@ async def preview_selection(
                 data.history,
                 identifier,
                 prompt="Preview selection",
-                answer=f"{result.eligible_count} eligible, {result.selected_count} selected, "
-                f"{result.eligible_count - result.selected_count} waitlisted.",
-                details={"kind": "preview", "labels": result.criteria_labels},
-                permissions=history.required_permissions(data.criteria),
+                answer=f"Preview: {result.selected_count} to select and "
+                f"{result.waitlisted_count} to waitlist out of {result.eligible_count} eligible.",
+                details={
+                    "kind": "preview",
+                    "labels": result.criteria_labels,
+                    "policy": data.model_dump(mode="json", exclude={"history"}),
+                },
+                permissions=history.required_permissions(data.criteria, data.ranking),
                 organization_id=data.criteria.organization_id,
             )
             await db.commit()
@@ -253,6 +275,7 @@ async def selection_report(
     identifier: uuid.UUID,
     request: Request,
     run_id: uuid.UUID | None = None,
+    current: bool = False,
     actor: WorkflowActor = Depends(access),
     db: AsyncSession = Depends(get_db),
 ):
@@ -265,7 +288,9 @@ async def selection_report(
         "",
         name="vimo-shortlist-report",
     ) as trace:
-        run_id, pdf = await report.download(db, actor, identifier, run_id)
+        run_id, pdf = await report.download(
+            db, actor, identifier, run_id, current=current
+        )
         if trace:
             observability.update(trace[0], output={"outcome": "rendered"})
     response = Response(
@@ -339,6 +364,8 @@ async def candidates(
     min_age: Annotated[int | None, Query(ge=0, le=120)] = None,
     max_age: Annotated[int | None, Query(ge=0, le=120)] = None,
     skill_id: uuid.UUID | None = None,
+    gender: GenderCode | None = None,
+    min_events: Annotated[int | None, Query(ge=1, le=10000)] = None,
     min_hours: Decimal | None = Query(None, ge=0, le=1000000, decimal_places=2),
     max_hours: Decimal | None = Query(None, ge=0, le=1000000, decimal_places=2),
     actor: WorkflowActor = Depends(access),
@@ -349,6 +376,10 @@ async def candidates(
     await service.retrieve(db, actor, identifier, kind=kind)
     if assignment_type is not None and kind != "coordinator":
         raise HTTPException(422, "Assignment type applies to coordinator shortlists")
+    if (gender is not None or min_events is not None) and kind != "volunteer":
+        raise HTTPException(422, "These criteria apply to volunteer shortlists")
+    if min_events is not None:
+        actor.require("hours.read")
     if organization_id is not None:
         if kind != "volunteer":
             raise HTTPException(
@@ -390,6 +421,8 @@ async def candidates(
         qualification_id=qualification_id,
         min_age=min_age,
         max_age=max_age,
+        gender=gender,
+        min_events=min_events,
     )
     return {"data": rows, "meta": meta}
 

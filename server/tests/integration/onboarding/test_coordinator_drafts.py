@@ -169,9 +169,6 @@ async def test_submission_consumes_only_current_owned_draft_and_does_not_grant_r
         "supporting_file_id": await ready_document(
             w, "applicant", "COORDINATOR_DOCUMENT"
         ),
-        "psea_certificate_file_id": await ready_document(
-            w, "applicant", "COORDINATOR_DOCUMENT"
-        ),
     }
     await call(
         w,

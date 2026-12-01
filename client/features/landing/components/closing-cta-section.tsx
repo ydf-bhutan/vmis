@@ -25,7 +25,7 @@ export function ClosingCtaSection() {
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
           <Button
             nativeButton={false}
-            render={<Link href="/register" />}
+            render={<Link href="/signup" />}
 
             className="w-full px-5 sm:w-auto"
           >

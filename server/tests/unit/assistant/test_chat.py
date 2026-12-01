@@ -81,7 +81,11 @@ async def test_chat_authenticates_and_streams_incremental_events(monkeypatch):
     response = await router.chat(
         request, ChatRequest(messages=[{"role": "user", "content": "Hi"}])
     )
-    frames = [frame async for frame in response.body_iterator]
+    frames = []
+    async for frame in response.body_iterator:
+        if frame.startswith("event: done"):
+            streaming.admission.release.assert_awaited_once()
+        frames.append(frame)
     assert [frame.splitlines()[0] for frame in frames] == [
         "event: start",
         "event: thinking",

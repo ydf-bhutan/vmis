@@ -1,0 +1,444 @@
+{
+  "sdgs": [
+    {
+      "goal_number": 7,
+      "name": "Affordable and Clean Energy",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 6,
+      "name": "Clean Water and Sanitation",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 13,
+      "name": "Climate Action",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 8,
+      "name": "Decent Work and Economic Growth",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 5,
+      "name": "Gender Equality",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 3,
+      "name": "Good Health and Well-being",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 9,
+      "name": "Industry, Innovation and Infrastructure",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 14,
+      "name": "Life Below Water",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 15,
+      "name": "Life on Land",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 1,
+      "name": "No Poverty",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 17,
+      "name": "Partnerships for the Goals",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 16,
+      "name": "Peace, Justice and Strong Institutions",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 4,
+      "name": "Quality Education",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 10,
+      "name": "Reduced Inequalities",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 12,
+      "name": "Responsible Consumption and Production",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 11,
+      "name": "Sustainable Cities and Communities",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "goal_number": 2,
+      "name": "Zero Hunger",
+      "description": null,
+      "is_active": true
+    }
+  ],
+  "gnh_pillars": [
+    {
+      "code": "ENVIRONMENTAL_CONSERVATION",
+      "name": "Environmental Conservation",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "GOOD_GOVERNANCE",
+      "name": "Good Governance",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "PRESERVATION_AND_PROMOTION_OF_CULTURE",
+      "name": "Preservation and Promotion of Culture",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "SUSTAINABLE_SOCIO_ECONOMIC_DEVELOPMENT",
+      "name": "Sustainable Socio-economic Development",
+      "description": null,
+      "is_active": true
+    }
+  ],
+  "focus_areas": [
+    {
+      "code": "ADVOCACY_CAMPAIGNS",
+      "name": "Advocacy Campaigns",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "CLIMATE_CHANGE_ENVIRONMENT_CONSERVATION",
+      "name": "Climate Change/ Environment Conservation",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "COMMUNITY_SERVICE",
+      "name": "Community Service",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "FUND_RAISING",
+      "name": "Fund Raising",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "HEALTH_AND_WELL_BEING",
+      "name": "Health and Well-Being",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "SKILLS_DEVELOPMENT",
+      "name": "Skills Development",
+      "description": null,
+      "is_active": true
+    }
+  ],
+  "qualifications": [
+    {
+      "name": "Bachelor's degree",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Certificate or diploma",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Higher secondary education",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Lower secondary education",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Middle secondary education",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Other",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Postgraduate degree",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Primary education",
+      "description": null,
+      "is_active": true
+    }
+  ],
+  "achievement_categories": [
+    {
+      "name": "Academic & learning",
+      "description": "Academic awards, completed courses and learning certificates.",
+      "entry_limit": 3,
+      "is_active": true
+    },
+    {
+      "name": "Arts & culture",
+      "description": "Creative work, cultural contributions and performance recognition.",
+      "entry_limit": 3,
+      "is_active": true
+    },
+    {
+      "name": "Community service",
+      "description": "Community contributions, social action and volunteering recognition.",
+      "entry_limit": 3,
+      "is_active": true
+    },
+    {
+      "name": "Innovation & technology",
+      "description": "Projects, competitions and technical accomplishments.",
+      "entry_limit": 3,
+      "is_active": true
+    },
+    {
+      "name": "Leadership",
+      "description": "Leadership roles, team guidance and youth representation.",
+      "entry_limit": 3,
+      "is_active": true
+    },
+    {
+      "name": "Sports",
+      "description": "Sporting participation, qualifications and competitive achievements.",
+      "entry_limit": 3,
+      "is_active": true
+    }
+  ],
+  "event_types": [
+    {
+      "name": "Adolescent Skills and Employability (UPSHIFT)",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Ethical Leadership and Mind Training",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Nurture a Tree Plantation",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Spiritual Program",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "The Golden Youth Award Campaign",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Walk the Talk-Heath Advocacy Campaign",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Youth Forums",
+      "description": null,
+      "is_active": true
+    }
+  ],
+  "organization_types": [
+    {
+      "code": "COLLEGE_UNIVERSITY",
+      "name": "College / University",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "COMMUNITY_GROUP",
+      "name": "Community Group",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "CSO_NGO",
+      "name": "CSO / NGO",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "OTHER",
+      "name": "Other",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "SCHOOL",
+      "name": "School",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "code": "YOUTH_GROUP",
+      "name": "Youth Group",
+      "description": null,
+      "is_active": true
+    }
+  ],
+  "resource_categories": [
+    {
+      "name": "Documents",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Videos",
+      "description": null,
+      "is_active": true
+    }
+  ],
+  "skills": [
+    {
+      "name": "Artificial intelligence",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Blockchain",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Cloud computing",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Coding.",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Communication",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Digital Literacy",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Emotional Intelligence",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Emotional Resiliency Skills",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Entrepreneurship",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Ethical Leadership and Mind Training",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Flexibility/Adaptability",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Global Citizenship",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Interpersonal Skills.",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Leadership",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Oral and written communications skills.",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Problem solving",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Professionalism and strong work ethic.",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "SHIFT",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Social Skills",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "Team-working",
+      "description": null,
+      "is_active": true
+    },
+    {
+      "name": "UPSHIFT",
+      "description": null,
+      "is_active": true
+    }
+  ]
+}

@@ -17,6 +17,7 @@ from app.modules.assistant.agent import model, runner, tools
 from app.modules.assistant.providers import ProviderConfig, ThinkingDelta
 from app.modules.assistant.schemas import ChatMessage
 from app.modules.assistant.services import observability, streaming
+from app.modules.onboarding.services.common import WorkflowActor
 from app.modules.volunteer_shortlists import agent as shortlist_agent
 from app.modules.volunteer_shortlists.intent import CriteriaDraft, IntentRequest
 from app.modules.volunteer_shortlists.schemas import SelectionCriteria
@@ -107,8 +108,8 @@ async def test_shortlist_followup_preserves_draft_and_exports_only_safe_spans(
     with tracer.turn(uuid.uuid4(), None, "private general chat", "", "") as trace:
         assert trace is None
     skill = uuid.uuid4()
-    actor = SimpleNamespace(
-        user_id=uuid.uuid4(), permissions=frozenset({"skills.read", "hours.read"})
+    actor = WorkflowActor(
+        uuid.uuid4(), frozenset({"skills.read", "hours.read"}), frozenset(), True
     )
     provider = ProviderConfig("ollama", "test-model", "http://localhost:11434", None)
     monkeypatch.setattr(
@@ -177,7 +178,7 @@ async def test_shortlist_followup_preserves_draft_and_exports_only_safe_spans(
             "20",
             expected_capacity,
         )
-        assert result.method == "draw"
+        assert result.method == "ranked"
         assert not result.needs_input
         assert result.additional_criteria == expected_extra
         tracer.client.flush()

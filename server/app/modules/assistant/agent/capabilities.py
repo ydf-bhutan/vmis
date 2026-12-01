@@ -41,11 +41,15 @@ SHORTLIST_FORBIDDEN = "You don't have access to volunteer shortlisting."
 SHORTLIST_PERMISSIONS = frozenset({"volunteers.read_all", "volunteers.read_scoped"})
 
 
+def is_guidance_request(prompt: str) -> bool:
+    return bool(_GUIDANCE.search(prompt))
+
+
 def is_shortlisting_request(prompt: str) -> bool:
     """Keep explicit selection criteria on the VMIS side before model routing."""
     selection_prompt = _MANAGE_SHORTLIST.sub("", prompt)
     return (
-        not _GUIDANCE.search(prompt)
+        not is_guidance_request(prompt)
         and bool(_SHORTLIST.search(selection_prompt))
         and (
             not _REPORTING.search(prompt)

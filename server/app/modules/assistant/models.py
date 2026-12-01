@@ -55,6 +55,8 @@ class AssistantConversationTurn(Base):
     position: Mapped[int]
     prompt: Mapped[str] = mapped_column(Text)
     answer: Mapped[str | None] = mapped_column(Text)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     evidence: Mapped[dict | None] = mapped_column(JSON)
     proposal_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("assistant_name_proposals.id", ondelete="SET NULL"), index=True
