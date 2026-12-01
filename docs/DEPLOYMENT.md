@@ -226,3 +226,9 @@ outside VMIS. A recovery code plus the password can restore sign-in or disable
 the old factor so a replacement can be enrolled. Support operators must verify
 identity using an approved account recovery process when both factors and all
 recovery codes are lost. There is no application-level support reset.
+
+## Presentation event seed
+
+For a test deployment, set `VMIS_SEED_PRESENTATION_EVENTS=true` in Coolify and deploy. The database release creates the remaining same-day [Demo] events using Asia/Thimphu time. An existing active administrator, an active event type, and SDGs 3, 4, 11, and 13 are required. Set `VMIS_SEED_REFERENCE_DATA=true` for the same release if the reference catalogs are missing. Set the presentation flag back to false after the release succeeds. Repeating the seed on the same day leaves existing demo events and registrations intact.
+
+The seed creates genuine published events and does not create volunteer registrations or attendance. Volunteers must satisfy the configured participation requirements, register, and have their attendance recorded or reviewed before submitting feedback. The regular notification worker and scheduler finalize attendance after an event ends.

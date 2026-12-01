@@ -349,56 +349,45 @@ function VolunteerEventDetailsContent({
       (query.error instanceof ApiError &&
         (query.error.status === 403 || query.error.status === 404))
     return (
-      <main className="flex min-h-[70vh] items-center justify-center px-5 py-12 sm:px-8">
-        <div className="flex w-full max-w-4xl flex-col items-center text-center">
-          <Badge
-            variant="outline"
-            className="h-auto border-primary-button/25 bg-accent px-3 py-1 text-primary-text uppercase"
-          >
-            {unavailable ? "Event unavailable" : "Unable to load event"}
-          </Badge>
-          <div
-            aria-hidden="true"
-            className="my-6 flex w-full items-center gap-4 sm:my-8 sm:gap-8"
-          >
-            <span className="h-px flex-1 bg-linear-to-r from-transparent to-primary-button/30" />
-            <span className="text-[7rem] leading-none font-semibold tracking-[-0.08em] text-primary-button select-none sm:text-[11rem]">
-              {unavailable ? "404" : "?"}
-            </span>
-            <span className="h-px flex-1 bg-linear-to-l from-transparent to-primary-button/30" />
-          </div>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            {unavailable
-              ? "This event is not available."
-              : "We couldn’t load this event."}
-          </h1>
-          <p className="mt-4 max-w-xl text-sm leading-7 text-muted-foreground sm:text-base">
-            {unavailable
-              ? "The event may have been removed, or you may no longer have access to it. Browse other events to find one you can join."
-              : "Something went wrong while loading the event. Please try again."}
-          </p>
-          <div className="mt-7 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row">
-            <Button
-              size="lg"
-              nativeButton={false}
-              render={<Link href="/dashboard/volunteer-events" />}
-              className="w-full sm:w-auto"
-            >
-              <ArrowLeft aria-hidden="true" />
-              Back to events
-            </Button>
-            {!unavailable && (
-              <Button
-                size="lg"
-                variant="outline"
-                className="w-full sm:w-auto"
-                onClick={() => void query.refetch()}
-              >
-                Try again
-              </Button>
-            )}
-          </div>
+      <main className="mx-auto w-full max-w-5xl space-y-6 p-5 sm:p-8">
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/dashboard/volunteer-events" />}
+        >
+          <ArrowLeft aria-hidden="true" />
+          Back to events
+        </Button>
+        <div>
+          <PageTitle icon={CalendarDays}>Event details</PageTitle>
         </div>
+        <Card>
+          <CardContent className="flex flex-col items-start gap-4 py-2">
+            <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+              <CalendarDays className="size-5" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-base font-semibold">
+                {unavailable ? "Event unavailable" : "Could not load event"}
+              </h2>
+              <p className="max-w-xl text-sm leading-6 text-muted-foreground">
+                {unavailable
+                  ? "This event may have been removed or you may no longer have access to it."
+                  : "There was a problem loading this event. Try again."}
+              </p>
+            </div>
+            {unavailable ? (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/volunteer-events" />}
+              >
+                Discover events
+              </Button>
+            ) : (
+              <Button onClick={() => void query.refetch()}>Try again</Button>
+            )}
+          </CardContent>
+        </Card>
       </main>
     )
   }
