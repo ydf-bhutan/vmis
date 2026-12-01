@@ -39,11 +39,14 @@ COORDINATOR_PERMISSIONS = USER_PERMISSIONS | {
     "catalogs.view",
 }
 DEFAULT_GRANTS = {
-    "ADMIN": set(PERMISSION_GROUPS),
-    "CLUSTER_COORDINATOR": COORDINATOR_PERMISSIONS,
+    "ADMIN": set(PERMISSION_GROUPS)
+    - {"reports.cluster", "reports.district", "reports.district_inbox"},
+    "CLUSTER_COORDINATOR": COORDINATOR_PERMISSIONS | {"reports.cluster"},
     "DZONGKHAG_COORDINATOR": COORDINATOR_PERMISSIONS
     | {
         "events.coordinators",
+        "reports.district",
+        "reports.district_inbox",
         "coordinators.assignments_view_scoped",
         "organizations.proposals_scoped",
         "accounts.view",

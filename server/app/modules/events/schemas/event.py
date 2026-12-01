@@ -437,6 +437,15 @@ class PublicEventSummary(BaseModel):
     timezone_name: str
     participation_format: Literal["IN_PERSON", "VIRTUAL", "HYBRID"]
     registration_closes_at: datetime
+    banner_url: str | None = None
+
+
+class PublicEventDetail(PublicEventSummary):
+    description: str | None
+    venue_name: str | None
+    min_age: int | None
+    max_age: int | None
+    registration_open: bool
 
 
 class EventRead(BaseModel):
@@ -787,6 +796,7 @@ class EventMyParticipationSummaryRead(BaseModel):
 
 
 class EventVolunteerDetailRead(EventRead):
+    participant_avatar_urls: list[str] = Field(default_factory=list)
     current_user_registration_status: (
         Literal["REGISTERED", "WAITLISTED", "CANCELLED"] | None
     )

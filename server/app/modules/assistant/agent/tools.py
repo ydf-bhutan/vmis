@@ -203,7 +203,7 @@ def create_capability_tools(
                     include_excerpt=include_excerpt,
                 )
             sources = dict(report_sources(result))
-            event_ids = {
+            event_ids = set(result.pop("_performance_event_ids", [])) | {
                 UUID(urlsplit(href).path.rsplit("/", 1)[1])
                 for href in sources
                 if href.startswith("/dashboard/events/")

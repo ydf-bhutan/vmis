@@ -7,8 +7,14 @@ Base path: `/api/v1/events`. All routes require an authenticated active account 
 `GET /api/v1/public/events` is anonymous and paginated. It lists upcoming,
 published events with an open registration window and the All Volunteers
 audience, in start-time order. Cards receive the event ID, title, type,
-participation format, schedule, time zone and registration deadline. Use the
-authenticated event detail and registration endpoints for participation.
+participation format, schedule, time zone, registration deadline and an optional
+short-lived URL for the current event banner.
+
+`GET /api/v1/public/events/{event_id}` lets guests view the public description,
+venue, age range, schedule and registration state for a published All Volunteers
+event before it ends. It excludes restricted events, private attachments and
+meeting links. Banner URLs are signed only for the current image on a publicly
+visible event. Guests sign in to check eligibility and register.
 
 ## Endpoints and permissions
 

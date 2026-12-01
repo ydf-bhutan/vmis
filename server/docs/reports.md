@@ -13,20 +13,17 @@ VMIS event reports, registrations, attendance, coordinator assignments,
 Organizations / Institutions and geography. It does not introduce a second event,
 feedback, volunteer-profile or service-hour source of truth.
 
-The role-specific sidebar exposes these reporting surfaces:
+The Reports navigation provides Programme reports, Report submissions and the administrator-only Report routing page. Programme reports includes an Overview tab for analysis and a Prepare a report tab with a link to the Resource Library.
 
-- Cluster Coordinator: Overview, Volunteer Reports, Event & Activity Reports,
-  School Reports, Skills & Achievements, and My Reports.
-- Dzongkhag Coordinator: Overview, Volunteer Reports, Event & Activity Reports,
-  School Reports, Skills & Achievements, Cluster Reports, and My Reports.
-- Administrator: Overview, Volunteer Reports, Event & Activity Reports,
-  School & Institution Reports, Skills & Achievements, Cluster & Dzongkhag
-  Reports, and System Reports.
+The overview uses Bhutan business dates and assigns events to periods by their start date. Attendance rates use verified present records divided by resolved present and absent records at completed events. The event table shows unresolved and unmarked attendance separately. Verified hours use verified service-hour records for completed events. Unique attendance counts each volunteer once per period. Comparisons count shared events under each linked area or Organization / Institution. The administrator's active-volunteer metric is a current snapshot and appears with new volunteer registrations only for the system-wide selection. Ratings use the standard five-point overall question where available, and feedback links and excerpts require access to the event's feedback.
 
-The Administrator's Cluster & Dzongkhag Reports page keeps both submission
-queues in tabs. The Dzongkhag Coordinator's My Reports page provides the
-consolidated report editor. Older route aliases remain available for existing
-links but are not duplicated in the sidebar.
+The overview and Vimo event performance lookups check both the active role and its live assignments. VMIS currently assigns one role per account. Vimo samples up to 12 completed events ordered by waitlist, capacity and resolved turnout for demand analysis. It can cite event links only when the caller can open them.
+
+Y-VIA preparation shows activities, recorded partners, outcomes and initiatives, and volunteer and coordinator registrations. It marks completed activities with missing reports. For UPSHIFT, select finalized session records for the relevant month to see recorded attendance, unique attendees and training hours. Training hours sum the durations recorded for the selected sessions. Annual Work Plan preparation shows a historical activity and participation baseline for the selected Dzongkhag. Each preparation view lists fields to complete manually.
+
+Cluster coordinators can submit Y-VIA progress reports, UPSHIFT progress reports and UPSHIFT monthly check-ins for a live Organization / Institution assignment. Dzongkhag coordinators can submit an Annual Work Plan or a Dzongkhag summary and handle reports routed to their assigned Dzongkhags. Administrators receive forwarded and direct submissions from all scopes. The private PDF is the submitted document, so the workflow can accommodate template changes.
+
+Report routing supports cluster to Dzongkhag to administrator, or cluster directly to administrator. Dzongkhag submissions always go to administrators. A Dzongkhag coordinator can forward an incoming PDF on its own or send a summary PDF with selected source submissions from the same Dzongkhag and period. Existing PDFs retain their route when the setting changes. The backend checks assignment, operation permissions, ownership and routing before accepting a submission or issuing a PDF download URL.
 
 Filters are server-side and exports include every matching authorized row rather
 than only the visible page. Attendance counts only active registrations marked
@@ -50,11 +47,7 @@ scope. This is distinct from verified event participation. Missing profile
 values and “Prefer not to say” remain separate categories; the report does not
 infer gender.
 
-The main sidebar presents the role-specific reporting hierarchy.
-The current authenticated-user contract exposes active role codes so the client
-can select one hierarchy deterministically; Administrator takes precedence for a
-multi-role account, followed by Dzongkhag Coordinator and School/Cluster
-Coordinator. School/Cluster report tracking is presented as **My Reports**.
+The current authenticated-user contract exposes active role codes. The overview prioritizes Administrator, then Dzongkhag Coordinator, then Cluster Coordinator when an account has several roles. The submission page exposes the inboxes and submission options authorized by the account's grants.
 Coordinator results are additionally constrained by live Organization /
 Institution or Dzongkhag assignments. Hidden sidebar links are not an
 authorization boundary: the server rejects report kinds outside the actor's

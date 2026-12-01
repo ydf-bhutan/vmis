@@ -78,6 +78,7 @@ class Activity(BaseModel):
     initiative: list[str]
     annexes: list[str]
     shared: bool
+    report_available: bool = True
 
 
 class PeriodEvidence(BaseModel):
@@ -89,6 +90,13 @@ class PeriodEvidence(BaseModel):
     cumulative_volunteers: int
     new_coordinators: int
     cumulative_coordinators: int
+    session_candidates: list["SessionCandidate"] = Field(default_factory=list)
+
+
+class SessionCandidate(BaseModel):
+    event_id: uuid.UUID
+    title: str
+    day: date
 
 
 class PeriodAttachment(BaseModel):
@@ -293,7 +301,9 @@ _REGISTRATIONS = text("""
 """)
 
 
-async def evidence(db: AsyncSession, key: PeriodKey, name: str) -> PeriodEvidence:
+async def evidence(
+    db: AsyncSession, key: PeriodKey, name: str, *, include_unreported: bool = False
+) -> PeriodEvidence:
     params = key.model_dump()
     rows = (await db.execute(_EVENTS, params)).mappings().all()
     if len(rows) > 500:
@@ -304,7 +314,7 @@ async def evidence(db: AsyncSession, key: PeriodKey, name: str) -> PeriodEvidenc
     totals = (await db.execute(_REGISTRATIONS, params)).mappings().one()
     activities = []
     for row in rows:
-        if row["report_id"] is None:
+        if row["report_id"] is None and not include_unreported:
             continue
         activities.append(
             Activity(
@@ -316,6 +326,7 @@ async def evidence(db: AsyncSession, key: PeriodKey, name: str) -> PeriodEvidenc
                 female=row["female"],
                 total=row["total"],
                 shared=row["shared"],
+                report_available=row["report_id"] is not None,
                 partners=_plain(row["activity_partners"]),
                 outcomes=_plain(row["activity_key_outcomes"]),
                 initiative=[
@@ -341,7 +352,7 @@ async def evidence(db: AsyncSession, key: PeriodKey, name: str) -> PeriodEvidenc
         organization=name,
         dzongkhags=sorted({name for row in rows for name in row["dzongkhags"]}),
         activities=activities,
-        missing_reports=len(rows) - len(activities),
+        missing_reports=sum(row["report_id"] is None for row in rows),
         **totals,
     )
 
@@ -400,6 +411,56 @@ async def _read(db, key: PeriodKey, organization, role: str, row) -> PeriodRepor
     )
 
 
+async def read_period_evidence(
+    db, actor: WorkflowActor, key: PeriodKey
+) -> PeriodEvidence:
+    organization = await programme_organization(db, actor, key.organization_id)
+    result = await evidence(db, key, organization.name, include_unreported=True)
+    rows = await db.execute(
+        text("""
+        SELECT e.id AS event_id, e.title,
+               min(s.session_date) AS day
+        FROM events e
+        JOIN event_organizations eo ON eo.event_id=e.id
+        JOIN event_sessions s ON s.event_id=e.id
+        WHERE eo.organization_id=:organization_id
+          AND s.session_date BETWEEN :date_from AND :date_to
+          AND e.attendance_finalized_at IS NOT NULL
+          AND (e.status='COMPLETED' OR (e.status='OPEN' AND e.end_at <= now()))
+          AND NOT EXISTS (SELECT 1 FROM event_organizations other
+                          WHERE other.event_id=e.id AND other.organization_id<>eo.organization_id)
+        GROUP BY e.id
+        ORDER BY day, e.id
+        LIMIT 501
+    """),
+        key.model_dump(),
+    )
+    result.session_candidates = [SessionCandidate(**row) for row in rows.mappings()]
+    if len(result.session_candidates) > 500:
+        raise HTTPException(422, "Choose a shorter period to view session evidence.")
+    return result
+
+
+def programme_organizations(actor: WorkflowActor):
+    actor.require("reports.read")
+    statement = select(Organization).where(Organization.status == "ACTIVE")
+    if _role(actor) != "ADMIN":
+        statement = statement.where(
+            Organization.id.in_(organization_scope(actor.user_id))
+            | Organization.location_id.in_(area_descendants(actor.user_id))
+        )
+    return statement
+
+
+async def programme_organization(db, actor: WorkflowActor, organization_id: uuid.UUID):
+    organization = await db.scalar(
+        programme_organizations(actor).where(Organization.id == organization_id)
+    )
+    if organization is None:
+        raise HTTPException(404, "Organization / Institution unavailable.")
+    return organization
+
+
 async def read_period(
     db,
     actor: WorkflowActor,
@@ -410,9 +471,7 @@ async def read_period(
     if report_id is None and role != "CLUSTER_COORDINATOR":
         raise HTTPException(422, "Choose a saved report from the report list.")
     row = (
-        await db.scalar(
-            select(YviaPeriodReport).where(*_condition(key, report_id))
-        )
+        await db.scalar(select(YviaPeriodReport).where(*_condition(key, report_id)))
         if report_id is not None
         else None
     )
@@ -554,9 +613,7 @@ async def download_attachment(
     files: FileService,
 ) -> DownloadResponse:
     _, role = await _organization(db, actor, key)
-    row = await db.scalar(
-        select(YviaPeriodReport).where(*_condition(key, report_id))
-    )
+    row = await db.scalar(select(YviaPeriodReport).where(*_condition(key, report_id)))
     if row is None or (role != "CLUSTER_COORDINATOR" and row.status == "DRAFT"):
         raise HTTPException(404, "Report document not found.")
     file_id = (row.narrative or {}).get("attachment_file_id")
@@ -588,7 +645,9 @@ async def delete_period(
 ) -> None:
     _, role = await _organization(db, actor, key)
     if role != "CLUSTER_COORDINATOR":
-        raise HTTPException(403, "Only the submitting Cluster Coordinator can delete this report.")
+        raise HTTPException(
+            403, "Only the submitting Cluster Coordinator can delete this report."
+        )
     async with mutation(db):
         row = await db.scalar(
             select(YviaPeriodReport)

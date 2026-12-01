@@ -24,10 +24,12 @@ from app.modules.coordinators.services.scope import area_scope
 from app.modules.events.models.event import Event, EventReport
 from app.modules.onboarding.services.common import WorkflowActor, get_actor
 from app.modules.organizations.models import Organization
+from app.modules.reports import programme_analytics
 from app.modules.reports import repositories as repo
 from app.modules.reports.annual_work_plan import business_today, read_plan
 from app.modules.reports.assistant_schemas import ReportContext, ReportQuestion, Window
 from app.modules.reports.models import UpshiftMonthlyReport, YviaPeriodReport
+from app.modules.reports.programme_schemas import ProgrammeAnalyticsQuery
 from app.modules.reports.schemas import ReportFilters
 from app.modules.reports.scope import report_scope
 from app.modules.reports.upshift import (
@@ -36,8 +38,13 @@ from app.modules.reports.upshift import (
     UpshiftInput,
     session_evidence,
 )
-from app.modules.reports.yvia_period import PeriodNarrative, _organizations
+from app.modules.reports.yvia_period import (
+    PeriodNarrative,
+    _organizations,
+    programme_organizations,
+)
 from app.modules.users.models import User
+from app.shared import PaginationParams
 
 MAX_EXCERPT_RECORDS = 4
 MAX_EXCERPT_LENGTH = 360
@@ -83,7 +90,7 @@ class ReportAccess:
     async def digest(self, db: AsyncSession) -> str:
         if self.scope.role == "ADMIN":
             return "v1:admin"
-        statement, _ = _organizations(self.actor)
+        statement = programme_organizations(self.actor)
         organizations = sorted(
             set(
                 await db.scalars(
@@ -125,7 +132,7 @@ async def report_access_is_current(
     access = await get_vimo_report_access(db, user)
     if access is None or await access.digest(db) != digest:
         return False
-    visible = await repo.visible_activity_ids(db, access.scope, event_ids)
+    visible = await programme_analytics.visible_event_ids(db, access.actor, event_ids)
     return len(visible) == len(event_ids)
 
 
@@ -184,7 +191,10 @@ async def filters_for(db, access, question: ReportQuestion, context, window):
         organization = None
     if question.all_organizations and not use_assigned_scope:
         values["organization_id"] = None
-    orgs, _ = _organizations(access.actor)
+    if question.dataset == "activity":
+        orgs = programme_organizations(access.actor)
+    else:
+        orgs, _ = _organizations(access.actor)
     if organization:
         values["organization_id"] = await resolve_option(
             db,
@@ -349,6 +359,44 @@ async def activity(db, access, question, filters, include_excerpt):
     if question.check_unusual:
         result["baseline"] = await usual_participation(db, filters, access.scope)
     if question.include_records:
+        performance = await programme_analytics.event_rows(
+            db,
+            access.actor,
+            ProgrammeAnalyticsQuery.model_validate(values, extra="ignore"),
+            PaginationParams(page=1, page_size=12),
+            demand=True,
+        )
+        await programme_analytics.add_event_links(db, access.actor, performance)
+        result["_performance_event_ids"] = [row.id for row in performance]
+        result["event_performance_sample"] = [
+            {
+                **row.model_dump(
+                    include={
+                        "title",
+                        "day",
+                        "capacity",
+                        "confirmed",
+                        "waitlisted",
+                        "present",
+                        "absent",
+                        "pending_review",
+                    }
+                ),
+                "unmarked": row.confirmed
+                - row.present
+                - row.absent
+                - row.pending_review,
+                "attendance_rate_resolved": round(
+                    100 * row.present / (row.present + row.absent), 1
+                )
+                if row.present + row.absent
+                else None,
+                "source": {"label": row.title, "href": row.event_href}
+                if row.event_href
+                else source("Programme reports", "reports"),
+            }
+            for row in performance
+        ]
         rows = await repo.activity_report_evidence(db, filters, access.scope)
         result["completed_activity_records_total"] = rows[0]["total"] if rows else 0
         result["completed_activity_records"] = [

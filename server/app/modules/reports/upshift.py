@@ -13,7 +13,12 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation
 from app.modules.reports.models import UpshiftMonthlyReport
-from app.modules.reports.yvia_period import Money, PeriodKey, _organization
+from app.modules.reports.yvia_period import (
+    Money,
+    PeriodKey,
+    _organization,
+    programme_organization,
+)
 
 Count = Annotated[int, Field(ge=0, le=1000000)]
 Hours = Annotated[Decimal, Field(ge=0, le=1000000, decimal_places=2)]
@@ -153,11 +158,23 @@ class SessionEvidence(BaseModel):
     training_hours: Decimal
 
 
+class ProgrammeSessionEvidence(SessionEvidence):
+    youth_engaged: int
+    male: int
+    female: int
+    session_count: int
+
+
 async def session_evidence(
-    db, actor: WorkflowActor, key: MonthKey, data: SessionEvidenceRequest
+    db,
+    actor: WorkflowActor,
+    key: MonthKey,
+    data: SessionEvidenceRequest,
+    *,
+    programme_detail: bool = False,
 ):
     period = key.period()
-    await _organization(db, actor, period)
+    await programme_organization(db, actor, period.organization_id)
     row = (
         (
             await db.execute(
@@ -173,16 +190,21 @@ async def session_evidence(
           SELECT es.* FROM event_sessions es JOIN eligible ON eligible.id=es.event_id
           WHERE es.session_date BETWEEN :date_from AND :date_to
         ), attendance AS (
-          SELECT es.id, er.id AS registration_id, sa.attendance_status, sa.attendance_review_required
+          SELECT er.volunteer_user_id, p.gender, sa.attendance_status, sa.attendance_review_required
           FROM sessions es
           JOIN event_registrations er ON er.event_id=es.event_id AND er.status='REGISTERED'
           JOIN users u ON u.id=er.volunteer_user_id AND u.deleted_at IS NULL
+          LEFT JOIN user_profiles p ON p.user_id=u.id
           LEFT JOIN event_session_attendance sa ON sa.event_session_id=es.id AND sa.registration_id=er.id
         )
         SELECT (SELECT count(DISTINCT event_id) FROM sessions) AS events_with_sessions,
                (SELECT coalesce(sum(service_hours),0) FROM sessions) AS training_hours,
+               (SELECT count(*) FROM sessions) AS session_count,
                count(*) AS sessions_expected,
-               count(*) FILTER (WHERE attendance_status='PRESENT' AND NOT attendance_review_required) AS sessions_present
+               count(*) FILTER (WHERE attendance_status='PRESENT' AND NOT attendance_review_required) AS sessions_present,
+               count(DISTINCT volunteer_user_id) FILTER (WHERE attendance_status='PRESENT' AND NOT attendance_review_required) AS youth_engaged,
+               count(DISTINCT volunteer_user_id) FILTER (WHERE attendance_status='PRESENT' AND NOT attendance_review_required AND gender='MALE') AS male,
+               count(DISTINCT volunteer_user_id) FILTER (WHERE attendance_status='PRESENT' AND NOT attendance_review_required AND gender='FEMALE') AS female
         FROM attendance
     """),
                 {**period.model_dump(), "events": data.events},
@@ -196,8 +218,9 @@ async def session_evidence(
             422,
             "Use activities for this Organization / Institution with finalized session attendance in the reporting month.",
         )
-    return SessionEvidence.model_validate(
-        {key: row[key] for key in SessionEvidence.model_fields}
+    response_model = ProgrammeSessionEvidence if programme_detail else SessionEvidence
+    return response_model.model_validate(
+        {key: row[key] for key in response_model.model_fields}
     )
 
 
