@@ -66,6 +66,7 @@ async def detail(files: FileService, event_id: UUID):
         raise HTTPException(404, "Event unavailable")
     values = dict(row)
     values["description"] = _plain(row.description) or None
+    values["venue_name"] = _plain(row.venue_name) or None
     return PublicEventDetail(
         **values,
         registration_open=row.registration_closes_at >= now,
