@@ -1,6 +1,7 @@
 """The Bhutan importer links workbook rows without persisting location codes."""
 
 import uuid
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -11,9 +12,11 @@ from app.modules.locations.schemas.location import LocationCreate
 from app.seeders.seed_bhutan_locations import upsert_locations
 
 
+@pytest.mark.parametrize("apply_reference_names", [False, True])
 @pytest.mark.asyncio
 async def test_seed_keys_resolve_existing_names_without_becoming_location_fields(
     monkeypatch,
+    apply_reference_names,
 ):
     country_id, type_id = uuid.uuid4(), uuid.uuid4()
     existing = Location(
@@ -26,6 +29,7 @@ async def test_seed_keys_resolve_existing_names_without_becoming_location_fields
         scalars=AsyncMock(return_value=SimpleNamespace(all=lambda: [existing])),
         add=Mock(),
         flush=AsyncMock(),
+        no_autoflush=nullcontext(),
     )
     monkeypatch.setattr(
         "app.seeders.seed_bhutan_locations.location_service.validate", AsyncMock()
@@ -44,9 +48,17 @@ async def test_seed_keys_resolve_existing_names_without_becoming_location_fields
         seed_codes=["SOURCE-1", "SOURCE-2"],
         aliases={"SOURCE-1": ["Existing spelling"]},
         resolved=resolved,
+        apply_reference_names=apply_reference_names,
     )
 
-    assert counts == {"created": 1, "updated": 0, "skipped": 1}
+    assert counts == {
+        "created": 1,
+        "updated": int(apply_reference_names),
+        "skipped": int(not apply_reference_names),
+    }
+    assert existing.name == (
+        "Canonical" if apply_reference_names else "Existing spelling"
+    )
     assert resolved["SOURCE-1"] is existing
     assert resolved["SOURCE-2"] is session.add.call_args.args[0]
     assert not hasattr(resolved["SOURCE-2"], "code")

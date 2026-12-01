@@ -26,7 +26,7 @@ export function useMyApplicationDrafts() {
   })
 }
 
-export function useMyOnboarding() {
+export function useMyOnboarding(enabled = true) {
   const { data: user } = useCurrentUser()
   return useQuery({
     queryKey: ["onboarding", user?.id],
@@ -37,7 +37,7 @@ export function useMyOnboarding() {
           { signal }
         )
       ).data,
-    enabled: Boolean(user?.id),
+    enabled: enabled && Boolean(user?.id),
   })
 }
 

@@ -66,6 +66,7 @@ def build_snapshot(path: Path, previous: BhutanDataset | None = None) -> BhutanD
     if len(summaries) != 20:
         raise ValueError("Summary must contain all 20 Dzongkhags")
     district_codes = {name: f"{i:02}" for i, name in enumerate(DISTRICTS, 1)}
+    old_districts = {d.code: d for d in previous.dzongkhags} if previous else {}
     districts = [
         {
             "code": district_codes[name],
@@ -76,15 +77,26 @@ def build_snapshot(path: Path, previous: BhutanDataset | None = None) -> BhutanD
         }
         for name in DISTRICTS
     ]
+    for district in districts:
+        if prior := old_districts.get(district["code"]):
+            district.update(name=prior.name, aliases=prior.aliases)
     # Codes are VMIS import identifiers, not official administrative codes.
     # Reuse committed codes on refresh; row sorting must not reassign identities.
     old_gewogs = (
-        {(g.parent_code, g.name.casefold()): g.code for g in previous.gewogs}
+        {
+            (g.parent_code, name.casefold()): g
+            for g in previous.gewogs
+            for name in [g.name, *g.aliases]
+        }
         if previous
         else {}
     )
     old_chiwogs = (
-        {(c.parent_code, c.name.casefold()): c.code for c in previous.chiwogs}
+        {
+            (c.parent_code, name.casefold()): c
+            for c in previous.chiwogs
+            for name in [c.name, *c.aliases]
+        }
         if previous
         else {}
     )
@@ -105,11 +117,13 @@ def build_snapshot(path: Path, previous: BhutanDataset | None = None) -> BhutanD
     gewog_codes = {}
     for district, name, count, _source in gewogs:
         parent = district_codes[district]
-        code = allocate(f"BT-G-{parent}", old_gewogs.get((parent, name.casefold())))
+        prior_gewog = old_gewogs.get((parent, name.casefold()))
+        code = allocate(f"BT-G-{parent}", prior_gewog.code if prior_gewog else None)
         gewog_records.append(
             {
                 "code": code,
-                "name": name,
+                "name": prior_gewog.name if prior_gewog else name,
+                "aliases": prior_gewog.aliases if prior_gewog else [],
                 "parent_code": parent,
                 "chiwog_count": int(count),
             }
@@ -118,11 +132,19 @@ def build_snapshot(path: Path, previous: BhutanDataset | None = None) -> BhutanD
     chiwog_records = []
     for district, gewog, name, _source in chiwogs:
         parent = gewog_codes[(district, gewog)]
+        prior_chiwog = old_chiwogs.get((parent, name.casefold()))
         code = allocate(
             f"BT-C-{parent.removeprefix('BT-G-')}",
-            old_chiwogs.get((parent, name.casefold())),
+            prior_chiwog.code if prior_chiwog else None,
         )
-        chiwog_records.append({"code": code, "name": name, "parent_code": parent})
+        chiwog_records.append(
+            {
+                "code": code,
+                "name": prior_chiwog.name if prior_chiwog else name,
+                "aliases": prior_chiwog.aliases if prior_chiwog else [],
+                "parent_code": parent,
+            }
+        )
     dataset = BhutanDataset.model_validate(
         {
             "schema_version": 2,
@@ -133,6 +155,9 @@ def build_snapshot(path: Path, previous: BhutanDataset | None = None) -> BhutanD
                 "sheets": ["Summary", "Gewogs", "Gewog_Chiwog"],
                 "prepared_on": "2026-10-08",
                 "reference_urls": sorted({r[3] for r in gewogs + chiwogs}),
+                "english_name_reference": previous.source.english_name_reference
+                if previous
+                else None,
             },
             "dzongkhags": districts,
             "gewogs": gewog_records,
@@ -149,8 +174,8 @@ def build_snapshot(path: Path, previous: BhutanDataset | None = None) -> BhutanD
                     f"Refresh changes existing {label} identities; review renames and retain their codes manually"
                 )
     # Both detail sheets and the summary must agree, not just the national totals.
-    if Counter(r[0] for r in gewogs) != Counter(
-        {d.name: d.gewog_count for d in dataset.dzongkhags}
+    if Counter(district_codes[r[0]] for r in gewogs) != Counter(
+        {d.code: d.gewog_count for d in dataset.dzongkhags}
     ):
         raise ValueError("Gewogs sheet disagrees with Summary")
     return dataset

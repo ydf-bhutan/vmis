@@ -37,10 +37,12 @@ they are not split into invented village records.
 
 The workbook identifies the Election Commission of Bhutan booklet as its rural
 source: <https://www.ecb.bt/namesofDemkhongs/NamesOfVillagesUnder1044Chiwogs.pdf>.
-This update reproduces the supplied workbook; it does not independently establish
-that every transliteration reflects the latest official name-change orders.
-Names and associations are retained exactly, apart from outer whitespace.
-Local-language names and coordinates are not invented.
+The supplied `Chiwogs_of_Bhutan.pdf` (2011 table, Wikipedia revision 1320201087)
+provides the English spellings. All 1,269 rows and their parent relationships
+were checked against the workbook. The 13 differing English names use the PDF
+spelling and retain the workbook spelling as a matching alias. This snapshot
+reflects the supplied historical reference. It contains no Dzongkha names or
+coordinates.
 
 The three VMIS types and two parent rules are:
 
@@ -58,7 +60,7 @@ Deletion leaves a system audit snapshot; `normalization` reports locations, rule
 and types removed. No other country hierarchy is changed.
 
 Two-character Dzongkhag source keys link rows within the checked-in snapshot.
-`Trashi Yangtse` uses key `16`, with `Trashiyangtse` recorded as a matching alias.
+`Trashiyangtse` uses key `16`, with `Trashi Yangtse` recorded as a matching alias.
 These keys are not stored on location records.
 
 Gewog keys (`BT-G-01-001`) and Chiwog keys (`BT-C-01-001-001`) are **VMIS seed
@@ -84,11 +86,17 @@ uv run python -m app.seeders.seed_bhutan_locations
 # Repeat: created=0 and updated=0 for every geography level.
 ```
 
+To apply the bundled English spellings to existing locations, include
+`--apply-reference-names` in the dry run and the subsequent seed command.
+The rename updates the matched location in place. Its UUID, parent and
+existing references are preserved.
+
 The dry run performs the same validation/import inside a transaction and rolls
 back all changes. A real run holds the country lock and commits all levels once.
-Invalid/ambiguous mappings, extras or incompatible type ordering roll back
-the entire import. Matched names, activity flags, UUIDs and references on the retained rural hierarchy are
-preserved. The unused legacy branches described above are removed explicitly.
+Invalid or ambiguous mappings, extras or incompatible type ordering roll back
+the entire import. The default run preserves matched names. Both modes preserve
+activity flags, UUIDs and references on the retained rural hierarchy. The
+unused legacy branches described above are removed explicitly.
 Inactive ancestors with missing
 active descendants fail rather than being silently reactivated.
 
@@ -100,7 +108,9 @@ $env:PYTHONPATH = '.'
 uv run python scripts/import_bhutan_workbook.py 'C:/path/Bhutan_Dzongkhag_Gewog_Thromde_Chiwog_Reference.xlsx'
 ```
 
-Review the JSON diff and provenance before applying. This adapter uses the
+Review the JSON diff and provenance before applying. On refresh, the adapter
+matches previous names and aliases to retain the reviewed English spellings,
+seed identifiers and PDF provenance. This adapter uses the
 `openpyxl` development dependency; routine seeding only reads committed JSON and
 needs neither Excel nor network access. No database migration is required: the
 existing country/type/parent foreign keys and sibling uniqueness constraints

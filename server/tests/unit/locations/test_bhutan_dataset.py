@@ -14,7 +14,7 @@ from scripts.import_bhutan_workbook import build_snapshot
 @pytest.fixture
 def workbook_path(tmp_path):
     data = read_dataset()
-    districts = {d.code: d.name for d in data.dzongkhags}
+    districts = {d.code: next(iter(d.aliases), d.name) for d in data.dzongkhags}
     gewogs = {g.code: g for g in data.gewogs}
     workbook = Workbook()
     summary = workbook.active
@@ -22,7 +22,12 @@ def workbook_path(tmp_path):
     summary.append(["Dzongkhag", "Gewogs", "Chiwogs", "Ignored urban reference"])
     for district in data.dzongkhags:
         summary.append(
-            [district.name, district.gewog_count, district.chiwog_count, "Ignored"]
+            [
+                districts[district.code],
+                district.gewog_count,
+                district.chiwog_count,
+                "Ignored",
+            ]
         )
     gewog_sheet = workbook.create_sheet("Gewogs")
     gewog_sheet.append(["Dzongkhag", "Gewog", "Chiwog_Count", "Source_URL"])
@@ -30,7 +35,7 @@ def workbook_path(tmp_path):
         gewog_sheet.append(
             [
                 districts[gewog.parent_code],
-                gewog.name,
+                next(iter(gewog.aliases), gewog.name),
                 gewog.chiwog_count,
                 data.source.reference_urls[0],
             ]
@@ -42,8 +47,8 @@ def workbook_path(tmp_path):
         chiwog_sheet.append(
             [
                 districts[gewog.parent_code],
-                gewog.name,
-                chiwog.name,
+                next(iter(gewog.aliases), gewog.name),
+                next(iter(chiwog.aliases), chiwog.name),
                 data.source.reference_urls[0],
             ]
         )
@@ -64,9 +69,9 @@ def test_snapshot_has_complete_rural_hierarchy():
     counts = Counter(c.parent_code for c in data.chiwogs)
     assert all(counts[g.code] == g.chiwog_count for g in data.gewogs)
     assert data.chiwogs[0].name == "Nangisphel Zangling Zhabjethang"
-    assert next(d for d in data.dzongkhags if d.code == "16").aliases == [
-        "Trashiyangtse"
-    ]
+    district = next(d for d in data.dzongkhags if d.code == "16")
+    assert district.name == "Trashiyangtse"
+    assert district.aliases == ["Trashi Yangtse"]
 
 
 @pytest.mark.parametrize(
@@ -104,10 +109,11 @@ def test_invalid_snapshot_rejected(change):
 
 def test_import_preserves_every_name_parent_and_summary(workbook_path):
     old = read_dataset()
-    new = build_snapshot(workbook_path)
+    new = build_snapshot(workbook_path, old)
     for level in ("dzongkhags", "gewogs", "chiwogs"):
         assert getattr(new, level) == getattr(old, level)
     assert new.source.sheets == ["Summary", "Gewogs", "Gewog_Chiwog"]
+    assert new.source.english_name_reference == old.source.english_name_reference
 
 
 def test_refresh_retains_codes_when_sheet_order_changes(workbook_path):

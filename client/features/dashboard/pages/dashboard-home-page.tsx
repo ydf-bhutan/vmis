@@ -6,79 +6,50 @@ import { PageTitle } from "@/components/page-title"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { cn } from "@/lib/utils"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { ParticipationStatus } from "@/features/registration/components/participation-status"
+import { useMyOnboarding } from "@/features/registration/hooks/use-my-onboarding"
 import { useRegistrationOptions } from "@/features/registration/hooks/use-registration-options"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
+import { DashboardAssignment } from "../components/dashboard-assignment"
 import {
+  CoordinatorNextStep,
+  VolunteerSetup,
+} from "../components/dashboard-next-step"
+import {
+  DashboardLink,
   DashboardPanel,
   ManagedEvents,
   RecentParticipation,
   ReviewQueues,
   ServiceHours,
+  UpcomingManagedEvents,
   UpcomingParticipation,
   VolunteerOpportunities,
 } from "../components/dashboard-overview"
 import { useNavigation } from "../hooks/use-navigation"
+import { reportingRole } from "../lib/navigation"
 
-const shortcutRoutes = [
-  "/dashboard/users",
-  "/dashboard/roles-permissions",
+const administrationLinks = [
+  "/dashboard/reports",
   "/dashboard/volunteers",
   "/dashboard/coordinators",
   "/dashboard/organizations",
-  "/dashboard/event-calendar",
+  "/dashboard/users",
+  "/dashboard/roles-permissions",
   "/dashboard/catalogs",
   "/dashboard/announcements",
+  "/dashboard/event-calendar",
   "/dashboard/organization-memberships",
 ]
 
 export function DashboardHomePage() {
   const access = usePermissions()
   const { data: user } = useCurrentUser()
-  const navigation = useNavigation()
-  const options = useRegistrationOptions()
-  const membershipReview =
-    options.data?.membership_requires_verification === true
-  const visibleLinks = navigation.searchGroups.flatMap((group) => group.items)
-  const shortcuts = shortcutRoutes.flatMap((href) => {
-    if (
-      href === "/dashboard/announcements" &&
-      !access.can("announcements.read")
-    )
-      return []
-    if (membershipReview && href === "/dashboard/organization-memberships")
-      return []
-    const item = visibleLinks.find((item) => item.href === href)
-    return item ? [item] : []
-  })
-
-  const managesEvents = access.can("events.read")
-  const showSchedule = access.can("activities.read")
-  const showProfile = access.can("profile.read")
-  const showHours = access.can("hours.read")
-  const hasOverview =
-    managesEvents ||
-    showSchedule ||
-    showProfile ||
-    showHours ||
-    shortcuts.length > 0 ||
-    access.can(
-      [
-        "coordinators.applications.read_all",
-        "organizations.requests.read_all",
-        "organizations.requests.read_scoped",
-        "volunteers.consents.read_all",
-        "volunteers.consents.read_scoped",
-      ],
-      "any"
-    ) ||
-    (membershipReview && access.can("organizations.memberships.read_scoped"))
 
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-7 lg:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-5">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-5">
         <div>
           <PageTitle icon={LayoutDashboard}>Dashboard</PageTitle>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -98,7 +69,7 @@ export function DashboardHomePage() {
               <Plus aria-hidden="true" /> Create event
             </Button>
           )}
-      </div>
+      </header>
 
       {access.isLoading ? (
         <div role="status" aria-label="Loading dashboard">
@@ -114,58 +85,142 @@ export function DashboardHomePage() {
           </AlertDescription>
         </Alert>
       ) : (
+        <DashboardContent />
+      )}
+    </main>
+  )
+}
+
+function DashboardContent() {
+  const access = usePermissions()
+  const { data: user } = useCurrentUser()
+  const navigation = useNavigation()
+  const options = useRegistrationOptions()
+  const profile = access.can("profile.read")
+  const onboarding = useMyOnboarding(profile)
+  const volunteer = onboarding.data?.volunteer
+  const enrolled = volunteer?.volunteer_role === true
+  const applications = onboarding.data?.coordinator_applications ?? []
+  const role = reportingRole(new Set(user?.role_codes ?? []))
+  const district = role === "DZONGKHAG_COORDINATOR"
+  const coordinator = district || role === "CLUSTER_COORDINATOR"
+  const managesEvents = access.can("events.read")
+  const showSchedule = access.can("activities.read")
+  const membershipReview =
+    options.data?.membership_requires_verification === true
+  const showSetup =
+    profile && access.can("profile.update") && !role && volunteer && !enrolled
+  const showParticipationStatus =
+    profile && (enrolled || onboarding.isError || onboarding.isPending)
+  const scopedLinks = [
+    "/dashboard/volunteers",
+    "/dashboard/organizations",
+    ...(district
+      ? [
+          "/dashboard/coordinators",
+          "/dashboard/reports/clusters",
+          "/dashboard/reports/consolidated",
+        ]
+      : ["/dashboard/reports/mine"]),
+    "/dashboard/event-calendar",
+  ]
+  const visibleLinks = navigation.searchGroups.flatMap((group) => group.items)
+  const shortcuts = (coordinator ? scopedLinks : administrationLinks).flatMap(
+    (href) => {
+      if (
+        href === "/dashboard/announcements" &&
+        !access.can("announcements.read")
+      )
+        return []
+      if (membershipReview && href === "/dashboard/organization-memberships")
+        return []
+      const item = visibleLinks.find((link) => link.href === href)
+      return item ? [item] : []
+    }
+  )
+
+  const operations = (
+    <>
+      <ReviewQueues membershipReview={membershipReview} />
+      {managesEvents && <ManagedEvents />}
+      {coordinator && managesEvents && <UpcomingManagedEvents />}
+    </>
+  )
+  return (
+    <div className="space-y-6">
+      {coordinator && profile && user?.id ? (
+        <DashboardAssignment accountId={user.id} district={district}>
+          {operations}
+        </DashboardAssignment>
+      ) : (
+        operations
+      )}
+
+      {profile && onboarding.data && (!role || applications.length > 0) && (
+        <CoordinatorNextStep applications={applications} />
+      )}
+
+      {showSetup && user?.id && (
+        <VolunteerSetup
+          accountId={user.id}
+          offerApplication={applications.length === 0}
+        />
+      )}
+
+      {shortcuts.length > 0 && (
+        <DashboardPanel title="Quick links" icon={Link2}>
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            {shortcuts.map((item) => (
+              <li key={item.href} className="min-w-0">
+                <Button
+                  variant="outline"
+                  nativeButton={false}
+                  role="link"
+                  className="h-auto min-h-9 w-full justify-start text-left whitespace-normal"
+                  render={<Link href={item.href} />}
+                >
+                  <item.icon aria-hidden="true" />
+                  <span className="flex-1">{item.label}</span>
+                  <ArrowRight
+                    className="text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </DashboardPanel>
+      )}
+
+      {enrolled ? (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid gap-5 empty:hidden">
+            {showSchedule && <UpcomingParticipation />}
+            {access.can("hours.read") && <ServiceHours />}
+            {showSchedule && <VolunteerOpportunities />}
+            {showSchedule && <RecentParticipation />}
+          </div>
+          {showParticipationStatus && <ParticipationStatus />}
+        </div>
+      ) : (
         <>
-          {managesEvents && <ManagedEvents />}
-          <ReviewQueues membershipReview={membershipReview} />
-          {(showSchedule || showProfile || showHours) && (
-            <div
-              className={cn(
-                "grid items-start gap-5",
-                showProfile &&
-                  (showSchedule || showHours) &&
-                  "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
-              )}
-            >
-              <div className="grid gap-5 empty:hidden">
-                {showSchedule && <VolunteerOpportunities />}
-                {showSchedule && <UpcomingParticipation />}
-                {showHours && <ServiceHours />}
-                {showSchedule && <RecentParticipation />}
-              </div>
-              {showProfile && <ParticipationStatus />}
-            </div>
-          )}
-          {shortcuts.length > 0 && (
-            <DashboardPanel title="Quick links" icon={Link2}>
-              <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                {shortcuts.map((item) => (
-                  <li key={item.href} className="min-w-0">
-                    <Button
-                      variant="outline"
-                      nativeButton={false}
-                      role="link"
-                      className="h-auto min-h-9 w-full justify-start text-left whitespace-normal"
-                      render={<Link href={item.href} />}
-                    >
-                      <item.icon aria-hidden="true" />
-                      <span className="flex-1">{item.label}</span>
-                      <ArrowRight
-                        className="text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </DashboardPanel>
-          )}
-          {!hasOverview && (
-            <p className="text-sm text-muted-foreground">
-              There are no dashboard items available for your account.
-            </p>
+          {showParticipationStatus && <ParticipationStatus />}
+          {showSchedule && !role && <VolunteerOpportunities />}
+          {profile && !showSetup && !showParticipationStatus && (
+            <DashboardLink href="/dashboard/profile">
+              View my profile
+            </DashboardLink>
           )}
         </>
       )}
-    </main>
+
+      {profile &&
+        !role &&
+        applications.some(({ status }) => status === "APPROVED") && (
+          <DashboardLink href="/dashboard/my-organizations">
+            View my Organizations / Institutions
+          </DashboardLink>
+        )}
+    </div>
   )
 }

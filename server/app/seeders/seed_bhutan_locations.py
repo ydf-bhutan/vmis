@@ -69,6 +69,7 @@ async def upsert_locations(
     seed_codes: list[str] | None = None,
     aliases: dict[str, list[str]] | None = None,
     resolved: dict[str, Location] | None = None,
+    apply_reference_names: bool = False,
 ) -> dict[str, int]:
     """Match imported locations by name within their type and parent.
 
@@ -108,8 +109,24 @@ async def upsert_locations(
             conflict(f"Seed names resolve to different existing locations: {data.name}")
         existing = next(iter(candidates.values()), None)
         if existing:
-            await location_service.validate(session, existing, country)
-            counts["skipped"] += 1
+            if apply_reference_names and existing.name != data.name:
+                del by_name[
+                    (
+                        data.location_type_id,
+                        data.parent_id,
+                        normalized_name(existing.name),
+                    )
+                ]
+                existing.name = data.name
+                with session.no_autoflush:
+                    await location_service.validate(session, existing, country)
+                by_name[
+                    (data.location_type_id, data.parent_id, normalized_name(data.name))
+                ] = existing
+                counts["updated"] += 1
+            else:
+                await location_service.validate(session, existing, country)
+                counts["skipped"] += 1
             row = existing
         else:
             row = Location(id=uuid.uuid4(), **data.model_dump())
@@ -126,7 +143,7 @@ async def upsert_locations(
     return counts
 
 
-async def seed(session: AsyncSession) -> dict:
+async def seed(session: AsyncSession, *, apply_reference_names: bool = False) -> dict:
     data = load_data()  # Reject invalid national totals, duplicates and orphans first.
     async with mutation(session):
         country_counts = await upsert_countries(session)
@@ -223,6 +240,7 @@ async def seed(session: AsyncSession) -> dict:
                 seed_codes=[r["code"] for r in records],
                 aliases={r["code"]: r["aliases"] for r in records},
                 resolved=resolved,
+                apply_reference_names=apply_reference_names,
             )
             rows = list(
                 (
@@ -236,13 +254,18 @@ async def seed(session: AsyncSession) -> dict:
             )
             if {r.id for r in rows} != {resolved[r["code"]].id for r in records}:
                 conflict(
-                    f"Existing Bhutan {key} conflict with the workbook; review extra or unmapped records"
+                    f"Existing Bhutan {key} conflict with the seed snapshot; review extra or unmapped records"
                 )
         return counts | {"normalization": normalization}
 
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--apply-reference-names",
+        action="store_true",
+        help="Rename unambiguously matched locations to the bundled English spelling",
+    )
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -262,13 +285,21 @@ async def main() -> None:
                     ) as session:
                         print(
                             "Bhutan geography (dry run, no changes saved):",
-                            await seed(session),
+                            await seed(
+                                session,
+                                apply_reference_names=args.apply_reference_names,
+                            ),
                         )
                 finally:
                     await transaction.rollback()
         else:
             async with factory() as session:
-                print("Bhutan geography:", await seed(session))
+                print(
+                    "Bhutan geography:",
+                    await seed(
+                        session, apply_reference_names=args.apply_reference_names
+                    ),
+                )
     finally:
         await get_engine().dispose()
 
