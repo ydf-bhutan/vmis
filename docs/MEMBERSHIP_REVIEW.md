@@ -40,9 +40,11 @@ Cluster coordinators can edit their assigned active Organization / Institution; 
 
 - Review destination: organization coordinator, with admin fallback, or admin only. Admin oversight remains available in either mode.
 - Whether new affiliations require approval or activate immediately.
+- Independent volunteering, email verification for coordinator applications, and manual coordinator assignments.
+- Dzongkhag coordinator access to Organization / Institution requests and guardian consent fallback when no eligible cluster coordinator is available.
 - Guardian-consent requirement: everyone, below an age threshold, or nobody; the threshold is bounded to 1–100 years.
 
-Read/update require `onboarding.settings.read` / `onboarding.settings.update`; the migration grants these to ADMIN. Settings are server-authoritative and versioned. Until the first save, environment settings supply defaults, including any legacy area-consent fallback. Saving selects the explicit coordinator/admin policy and disables that legacy area fallback. Existing requests are routed according to current policy; changing the approval requirement does not bulk-approve pending requests. Consent/eligibility requirements change on the next read or authoritative eligibility calculation, including event registration checks. Settings edits are audited without logging private applicant or guardian information.
+Read/update require `onboarding.settings.read` / `onboarding.settings.update`; the migration grants these to ADMIN. Settings are server-authoritative and versioned. Environment defaults apply until the corresponding policy is saved. Existing saved policies retain administrator-only consent fallback until an administrator chooses another option. Existing requests are routed according to current policy; changing the approval requirement does not bulk-approve pending requests. Consent/eligibility requirements change on the next read or authoritative eligibility calculation, including event registration checks. Settings edits are audited without logging private applicant or guardian information.
 
 ## API and validation contracts
 

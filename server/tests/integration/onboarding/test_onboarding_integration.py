@@ -1077,7 +1077,10 @@ async def test_area_consent_fallback_only_when_enabled_and_cluster_absent(workfl
     row = await consent(w, org["id"])
     path = f"/coordinator/volunteer-consents/{row['id']}"
     await call(w, "GET", path, as_user="applicant", expected=403)
-    w["settings"].onboarding_consent_fallback = "ADMIN_AND_AREA"
+    policy = await call(w, "GET", "/admin/onboarding-settings")
+    policy.pop("updated_at")
+    policy["consent_fallback"] = "ADMIN_AND_AREA"
+    await call(w, "PUT", "/admin/onboarding-settings", policy)
     assert (await call(w, "GET", path, as_user="applicant"))["id"] == row["id"]
     await approve_coordinator(w, org["id"], as_user="other_applicant")
     await call(w, "POST", path + "/verify", {}, as_user="applicant", expected=403)
@@ -1431,7 +1434,10 @@ async def test_area_proposal_delegation_remains_explicit_and_scoped(workflow):
     )
     path = f"/admin/organization-registration-requests/{request['id']}/approve"
     await call(w, "POST", path, {}, as_user="applicant", expected=403)
-    w["settings"].onboarding_area_can_review_organizations = True
+    policy = await call(w, "GET", "/admin/onboarding-settings")
+    policy.pop("updated_at")
+    policy["area_can_review_organizations"] = True
+    await call(w, "PUT", "/admin/onboarding-settings", policy)
     assert any(
         r["id"] == request["id"]
         for r in await call(
@@ -1527,9 +1533,26 @@ async def test_replace_assignment_is_atomic_and_obeys_saved_policy(workflow):
             "consent_age_threshold",
         )
     }
-    payload.update(allow_manual_coordinator_assignment=True)
+    payload.update(
+        allow_manual_coordinator_assignment=True,
+        allow_independent_volunteers=True,
+        require_verified_email_for_applications=False,
+        area_can_review_organizations=True,
+        consent_fallback="ADMIN_AND_AREA",
+    )
     saved = await call(w, "PUT", "/admin/onboarding-settings", payload)
     assert saved["allow_manual_coordinator_assignment"] is True
+    reloaded = await call(w, "GET", "/admin/onboarding-settings")
+    for key in (
+        "allow_independent_volunteers",
+        "require_verified_email_for_applications",
+        "area_can_review_organizations",
+        "consent_fallback",
+    ):
+        assert reloaded[key] == payload[key]
+    options = await call(w, "GET", "/onboarding/options")
+    assert options["allow_independent_volunteers"] is True
+    assert options["coordinator_email_verification_required"] is False
     path = f"/admin/organizations/{org['id']}/coordinators/{w['users']['applicant']}/assign"
     original = await call(w, "POST", path, {})
     replacement_path = (

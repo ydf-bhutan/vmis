@@ -20,15 +20,20 @@ FIELDS = {
     "consent_policy": "onboarding_consent_policy",
     "consent_age_threshold": "onboarding_consent_age_threshold",
     "allow_manual_coordinator_assignment": "onboarding_allow_manual_coordinator_assignment",
+    "allow_independent_volunteers": "onboarding_allow_independent_volunteers",
+    "require_verified_email_for_applications": "onboarding_require_verified_email_for_applications",
+    "area_can_review_organizations": "onboarding_area_can_review_organizations",
+    "consent_fallback": "onboarding_consent_fallback",
 }
 
 
-async def read_policy(db: AsyncSession, settings: Settings) -> ReviewPolicyRead:
-    row = await db.get(ReviewPolicy, 1, populate_existing=True)
+def policy_response(row: ReviewPolicy | None, settings: Settings) -> ReviewPolicyRead:
     return ReviewPolicyRead(
         **{
             key: getattr(row, key)
             if row and getattr(row, key) is not None
+            else "ADMIN"
+            if row and key == "consent_fallback"
             else getattr(settings, setting)
             for key, setting in FIELDS.items()
         },
@@ -37,13 +42,15 @@ async def read_policy(db: AsyncSession, settings: Settings) -> ReviewPolicyRead:
     )
 
 
+async def read_policy(db: AsyncSession, settings: Settings) -> ReviewPolicyRead:
+    return policy_response(
+        await db.get(ReviewPolicy, 1, populate_existing=True), settings
+    )
+
+
 async def effective_settings(db: AsyncSession, settings: Settings) -> Settings:
     policy = await read_policy(db, settings)
     updates = {setting: getattr(policy, key) for key, setting in FIELDS.items()}
-    # A saved runtime policy explicitly selects organization coordinators/admins.
-    # Keep the legacy area fallback only until administrators configure this policy.
-    if policy.version:
-        updates["onboarding_consent_fallback"] = "ADMIN"
     return settings.model_copy(update=updates)
 
 
@@ -65,7 +72,10 @@ async def update_policy(
                 id=1,
                 version=1,
                 updated_by_user_id=actor.user_id,
-                **{key: getattr(settings, setting) for key, setting in FIELDS.items()},
+                **(
+                    {key: getattr(settings, setting) for key, setting in FIELDS.items()}
+                    | {"consent_fallback": "ADMIN"}
+                ),
             )
             .on_conflict_do_nothing()
             .returning(ReviewPolicy.id)
@@ -100,14 +110,5 @@ async def update_policy(
             "UPDATED",
             data={"changed_fields": changed},
         )
-        result = ReviewPolicyRead(
-            **{
-                key: getattr(row, key)
-                if getattr(row, key) is not None
-                else getattr(settings, setting)
-                for key, setting in FIELDS.items()
-            },
-            version=row.version,
-            updated_at=row.updated_at,
-        )
+        result = policy_response(row, settings)
     return result

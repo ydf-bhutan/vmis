@@ -197,7 +197,7 @@ function SettingsEditor({ initial }: { initial: Settings }) {
         disabled={!canEdit || mutation.isPending}
         className="min-w-0 space-y-6 disabled:opacity-60"
       >
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 rounded-xl border bg-card p-4 sm:p-5">
           <div>
             <Label htmlFor="assistant-enabled">Enable Vimo chat</Label>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -210,7 +210,7 @@ function SettingsEditor({ initial }: { initial: Settings }) {
             onCheckedChange={(enabled) => setValues({ ...values, enabled })}
           />
         </div>
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2 rounded-xl border bg-card p-4 sm:p-5">
           <Label htmlFor="assistant-provider">Configure provider</Label>
           <p className="text-sm text-muted-foreground">
             Active provider:{" "}
@@ -269,7 +269,7 @@ function SettingsEditor({ initial }: { initial: Settings }) {
             </Select>
           </div>
         </div>
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2 rounded-xl border bg-card p-4 sm:p-5">
           <Label htmlFor="assistant-model">Model</Label>
           <Input
             id="assistant-model"
@@ -284,7 +284,7 @@ function SettingsEditor({ initial }: { initial: Settings }) {
           </p>
         </div>
         {editing !== "ollama" && (
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2 rounded-xl border bg-card p-4 sm:p-5">
             <Label htmlFor="assistant-api-key">API key</Label>
             <Input
               id="assistant-api-key"
@@ -336,7 +336,7 @@ function SettingsEditor({ initial }: { initial: Settings }) {
           disabled={!canEdit || mutation.isPending}
           className="grid gap-4 sm:grid-cols-2"
         >
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2 rounded-xl border bg-card p-4 sm:p-5">
             <Label htmlFor="vimo-daily-limit">Daily requests per user</Label>
             <Input
               id="vimo-daily-limit"
@@ -356,7 +356,7 @@ function SettingsEditor({ initial }: { initial: Settings }) {
               requests.
             </p>
           </div>
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2 rounded-xl border bg-card p-4 sm:p-5">
             <Label htmlFor="vimo-monthly-budget">
               Monthly inference budget (USD)
             </Label>
@@ -417,7 +417,10 @@ function SettingsEditor({ initial }: { initial: Settings }) {
         >
           <legend className="sr-only">System-wide Vimo capabilities</legend>
           {capabilities.map(({ key, label, access: description }) => (
-            <div key={key} className="flex items-start justify-between gap-4">
+            <div
+              key={key}
+              className="flex items-start justify-between gap-4 rounded-xl border bg-card p-4 sm:p-5"
+            >
               <div className="min-w-0 space-y-1">
                 <Label htmlFor={`vimo-capability-${key}`}>{label}</Label>
                 <p
@@ -458,7 +461,7 @@ function SettingsEditor({ initial }: { initial: Settings }) {
         </p>
       )}
       {canEdit && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-end gap-3 border-t pt-5">
           <Button
             type="submit"
             value={editing === values.provider ? "activate" : "save"}

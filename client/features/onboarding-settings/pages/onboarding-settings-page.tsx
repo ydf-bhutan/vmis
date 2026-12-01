@@ -28,6 +28,10 @@ const schema = z.object({
   consent_policy: z.enum(["ALL", "UNDER_AGE", "NONE"]),
   consent_age_threshold: z.number().int().min(1).max(100),
   allow_manual_coordinator_assignment: z.boolean(),
+  allow_independent_volunteers: z.boolean(),
+  require_verified_email_for_applications: z.boolean(),
+  area_can_review_organizations: z.boolean(),
+  consent_fallback: z.enum(["ADMIN", "ADMIN_AND_AREA"]),
 })
 type Policy = z.infer<typeof schema> & { updated_at?: string | null }
 const endpoint = "/api/v1/admin/onboarding-settings"
@@ -48,7 +52,7 @@ export function OnboardingSettingsPage() {
       <CatalogEditorSection
         title="Onboarding settings"
         icon={Settings2}
-        description="Manage coordinator assignments, membership reviews and guardian consent."
+        description="Manage volunteer requirements, coordinator applications and review routing."
         onClose={() => router.push("/dashboard")}
       >
         <QueryState
@@ -85,6 +89,7 @@ function PolicyEditor({ initial }: { initial: Policy }) {
         client.invalidateQueries({ queryKey: ["management"] }),
         client.invalidateQueries({ queryKey: ["users"] }),
         client.invalidateQueries({ queryKey: ["onboarding"] }),
+        client.invalidateQueries({ queryKey: ["onboarding-settings"] }),
       ])
     },
   })
@@ -113,12 +118,26 @@ function PolicyEditor({ initial }: { initial: Policy }) {
     >
       <fieldset
         disabled={!canEdit || mutation.isPending}
-        className="min-w-0 space-y-7 disabled:opacity-60"
+        className="min-w-0 space-y-8 disabled:opacity-60"
       >
         <section className="space-y-5">
-          <h2 className="text-base font-semibold">Coordinator assignments</h2>
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-1">
+          <h2 className="text-base font-semibold">
+            Coordinator applications and assignments
+          </h2>
+          <PolicySwitch
+            id="verified-application-email"
+            label="Require verified email"
+            description="Applicants must verify their email address before submitting a coordinator application."
+            checked={values.require_verified_email_for_applications}
+            onChange={(checked) =>
+              setValues({
+                ...values,
+                require_verified_email_for_applications: checked,
+              })
+            }
+          />
+          <div className="flex items-start justify-between gap-5 rounded-xl border bg-card p-4 sm:p-5">
+            <div className="max-w-[65ch] min-w-0 space-y-1">
               <Label htmlFor="manual-coordinators">
                 Allow manual coordinator assignments
               </Label>
@@ -143,33 +162,87 @@ function PolicyEditor({ initial }: { initial: Policy }) {
             />
           </div>
         </section>
-        <section className="space-y-4 border-t pt-6">
-          <h2 className="text-base font-semibold">Review routing</h2>
-          <Choice
-            label="Send membership and consent reviews to"
-            value={values.review_destination}
-            onChange={(value) =>
-              setValues({
-                ...values,
-                review_destination: value as Policy["review_destination"],
-              })
-            }
-            options={[
-              {
-                value: "COORDINATOR",
-                label: "Organization / Institution's cluster coordinator",
-              },
-              { value: "ADMIN", label: "Administrators" },
-            ]}
-          />
+        <section className="space-y-5 border-t pt-7">
+          <h2 className="text-base font-semibold">Volunteer eligibility</h2>
           <p className="text-sm text-muted-foreground">
-            Coordinator routing uses a current assignment to the requested
-            organization. When no eligible coordinator is available,
-            administrators are notified. Administrators retain oversight in
-            either mode.
+            Choose whether volunteers need an Organization / Institution
+            affiliation to participate.
           </p>
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-1">
+          <PolicySwitch
+            id="independent-volunteers"
+            label="Allow independent volunteers"
+            description="Volunteers can participate without an Organization / Institution affiliation when they meet the other eligibility requirements."
+            checked={values.allow_independent_volunteers}
+            onChange={(checked) =>
+              setValues({ ...values, allow_independent_volunteers: checked })
+            }
+          />
+        </section>
+        <section className="space-y-5 border-t pt-7">
+          <h2 className="text-base font-semibold">Review and approval</h2>
+          <p className="text-sm text-muted-foreground">
+            Choose who reviews requests and when approval is required.
+          </p>
+          <div className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
+            <Choice
+              label="Send membership and consent reviews to"
+              value={values.review_destination}
+              onChange={(value) =>
+                setValues({
+                  ...values,
+                  review_destination: value as Policy["review_destination"],
+                })
+              }
+              options={[
+                {
+                  value: "COORDINATOR",
+                  label: "Organization / Institution's cluster coordinator",
+                },
+                { value: "ADMIN", label: "Administrators" },
+              ]}
+            />
+            <p className="text-sm text-muted-foreground">
+              Coordinator routing uses a current assignment to the requested
+              Organization / Institution. Administrators retain oversight in
+              either mode.
+            </p>
+          </div>
+          {values.review_destination === "COORDINATOR" && (
+            <div className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
+              <Choice
+                label="Guardian consent fallback reviewer"
+                value={values.consent_fallback}
+                onChange={(value) =>
+                  setValues({
+                    ...values,
+                    consent_fallback: value as Policy["consent_fallback"],
+                  })
+                }
+                options={[
+                  { value: "ADMIN", label: "Administrators" },
+                  {
+                    value: "ADMIN_AND_AREA",
+                    label: "Administrators and Dzongkhag coordinators",
+                  },
+                ]}
+              />
+              <p className="text-sm text-muted-foreground">
+                Applies when no eligible cluster coordinator is available for
+                the volunteer.
+              </p>
+            </div>
+          )}
+          <PolicySwitch
+            id="area-organization-reviews"
+            label="Allow Dzongkhag coordinators to review Organization / Institution requests"
+            description="Coordinators can review requests within their assigned Dzongkhags when they have review permission."
+            checked={values.area_can_review_organizations}
+            onChange={(checked) =>
+              setValues({ ...values, area_can_review_organizations: checked })
+            }
+          />
+          <div className="flex items-start justify-between gap-5 rounded-xl border bg-card p-4 sm:p-5">
+            <div className="max-w-[65ch] min-w-0 space-y-1">
               <Label htmlFor="membership-verification">
                 Require membership approval
               </Label>
@@ -194,61 +267,66 @@ function PolicyEditor({ initial }: { initial: Policy }) {
             />
           </div>
         </section>
-        <section className="space-y-4 border-t pt-6">
+        <section className="space-y-5 border-t pt-7">
           <h2 className="text-base font-semibold">Guardian consent</h2>
-          <Choice
-            label="Consent requirement"
-            value={values.consent_policy}
-            onChange={(value) =>
-              setValues({
-                ...values,
-                consent_policy: value as Policy["consent_policy"],
-              })
-            }
-            options={[
-              { value: "ALL", label: "Required for all volunteers" },
-              {
-                value: "UNDER_AGE",
-                label: "Required below the configured age",
-              },
-              { value: "NONE", label: "Not required" },
-            ]}
-          />
-          {values.consent_policy === "UNDER_AGE" && (
-            <div className="max-w-xs space-y-2">
-              <Label htmlFor="consent-age">Consent required below age</Label>
-              <Input
-                id="consent-age"
-                type="number"
-                min={1}
-                max={100}
-                step={1}
-                required
-                value={
-                  Number.isNaN(values.consent_age_threshold)
-                    ? ""
-                    : values.consent_age_threshold
-                }
-                onChange={(event) =>
-                  setValues({
-                    ...values,
-                    consent_age_threshold: event.target.valueAsNumber,
-                  })
-                }
-              />
-            </div>
-          )}
           <p className="text-sm text-muted-foreground">
-            Consent follows the same review destination as memberships.
-            Membership acceptance does not automatically verify consent.
-            Eligibility always checks the current requirement.
+            Choose which volunteers must provide guardian consent before
+            participating.
           </p>
+          <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+            <Choice
+              label="Consent requirement"
+              value={values.consent_policy}
+              onChange={(value) =>
+                setValues({
+                  ...values,
+                  consent_policy: value as Policy["consent_policy"],
+                })
+              }
+              options={[
+                { value: "ALL", label: "Required for all volunteers" },
+                {
+                  value: "UNDER_AGE",
+                  label: "Required below the configured age",
+                },
+                { value: "NONE", label: "Not required" },
+              ]}
+            />
+            {values.consent_policy === "UNDER_AGE" && (
+              <div className="max-w-xs space-y-2">
+                <Label htmlFor="consent-age">Consent required below age</Label>
+                <Input
+                  id="consent-age"
+                  type="number"
+                  min={1}
+                  max={100}
+                  step={1}
+                  required
+                  value={
+                    Number.isNaN(values.consent_age_threshold)
+                      ? ""
+                      : values.consent_age_threshold
+                  }
+                  onChange={(event) =>
+                    setValues({
+                      ...values,
+                      consent_age_threshold: event.target.valueAsNumber,
+                    })
+                  }
+                />
+              </div>
+            )}
+            <p className="text-sm text-muted-foreground">
+              Consent follows the same review destination as memberships.
+              Membership acceptance does not automatically verify consent.
+              Eligibility always checks the current requirement.
+            </p>
+          </div>
         </section>
       </fieldset>
       <p className="text-sm text-muted-foreground">
-        Routing changes apply to access for current requests as well as new
-        submissions. Previously delivered notifications may still be visible;
-        opening them checks the current scope.
+        Changes to review routing apply to existing requests and new
+        submissions.
       </p>
       {error && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
@@ -263,12 +341,45 @@ function PolicyEditor({ initial }: { initial: Policy }) {
         </div>
       )}
       {canEdit && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-3 border-t pt-5">
           <Button type="submit" disabled={mutation.isPending}>
             {mutation.isPending ? "Saving…" : "Save settings"}
           </Button>
         </div>
       )}
     </form>
+  )
+}
+
+function PolicySwitch({
+  id,
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  id: string
+  label: string
+  description?: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <div className="flex items-start justify-between gap-5 rounded-xl border bg-card p-4 sm:p-5">
+      <div className="max-w-[65ch] min-w-0 space-y-1">
+        <Label htmlFor={id}>{label}</Label>
+        {description && (
+          <p id={`${id}-help`} className="text-sm text-muted-foreground">
+            {description}
+          </p>
+        )}
+      </div>
+      <Switch
+        id={id}
+        aria-describedby={description ? `${id}-help` : undefined}
+        checked={checked}
+        onCheckedChange={onChange}
+      />
+    </div>
   )
 }

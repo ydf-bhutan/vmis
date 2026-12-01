@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AwareDatetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.db.session import get_db
 from app.modules.coordinators.services.scope import area_descendants
 from app.modules.files.routers.dependencies import get_file_service
@@ -19,6 +19,7 @@ from app.modules.onboarding.services.common import (
     require_actor_permission,
     require_any_actor_permission,
 )
+from app.modules.onboarding.services.review_policy import get_programme_settings
 from app.modules.organizations import repositories as repo
 from app.modules.organizations.models import OrganizationRegistrationRequest
 from app.modules.organizations.schemas import (
@@ -189,7 +190,7 @@ async def admin_requests(
         )
     ),
     db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_programme_settings),
     pagination: PaginationParams = Depends(pagination_params),
 ):
     filters: dict[str, Any] = {
@@ -230,7 +231,7 @@ async def admin_request(
         )
     ),
     db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_programme_settings),
 ):
     row = found(
         await repo.get(db, OrganizationRegistrationRequest, request_id),
@@ -260,7 +261,7 @@ async def approve(
         require_actor_permission("organizations.requests.approve")
     ),
     db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_programme_settings),
 ):
     return {
         "data": await service.detail(
@@ -288,7 +289,7 @@ async def revise(
         require_actor_permission("organizations.requests.request_revision")
     ),
     db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_programme_settings),
 ):
     return {
         "data": await service.detail(
@@ -315,7 +316,7 @@ async def reject(
         require_actor_permission("organizations.requests.reject")
     ),
     db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_programme_settings),
 ):
     return {
         "data": await service.detail(
@@ -340,7 +341,7 @@ async def document(
     request_id: uuid.UUID,
     actor: WorkflowActor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_programme_settings),
     files: FileService = Depends(get_file_service),
 ):
     row = found(
