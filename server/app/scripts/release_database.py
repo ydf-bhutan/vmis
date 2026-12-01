@@ -15,6 +15,7 @@ from app.db.models import register_models
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserStatus
 from app.seeders.seed_bhutan_locations import seed as seed_geography
+from app.seeders.seed_presentation_events import seed as seed_presentation_events
 from app.seeders.seed_rbac import seed, seed_catalog
 from app.seeders.seed_reference_catalogs import seed as seed_reference_catalogs
 from app.seeders.seed_reference_institutions import seed as seed_reference_institutions
@@ -75,6 +76,18 @@ async def release_database(*, create_admin: bool, seed_reference: bool) -> None:
                 else:
                     await seed_catalog(session)
                     await session.commit()
+                if (
+                    os.environ.get("VMIS_SEED_PRESENTATION_EVENTS", "false").lower()
+                    == "true"
+                ):
+                    if admin is None:
+                        raise SystemExit(
+                            "Presentation events require an existing administrator. Run the release again after bootstrap."
+                        )
+                    print(
+                        "Presentation events created:",
+                        await seed_presentation_events(session, admin),
+                    )
         print("VMIS database is at Alembic head.")
     finally:
         await engine.dispose()
