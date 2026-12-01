@@ -182,3 +182,59 @@ class UpshiftMonthlyReport(IdentityTimestamps, Base):
         UniqueConstraint("organization_id", "month", name="uq_upshift_report_month"),
         CheckConstraint("extract(day FROM month) = 1", name="ck_upshift_report_month"),
     )
+
+
+class ProgrammeReport(IdentityTimestamps, Base):
+    __tablename__ = "programme_reports"
+
+    kind: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(200))
+    date_from: Mapped[date] = mapped_column(Date)
+    date_to: Mapped[date] = mapped_column(Date)
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT"), index=True
+    )
+    dzongkhag_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("locations.id", ondelete="RESTRICT"), index=True
+    )
+    submitted_by_user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("files.id", ondelete="RESTRICT"), unique=True
+    )
+    status: Mapped[str] = mapped_column(String(24), index=True)
+    forwarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    forwarded_in_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("programme_reports.id", ondelete="RESTRICT")
+    )
+
+    __table_args__ = (
+        CheckConstraint("date_from <= date_to", name="ck_programme_reports_period"),
+        CheckConstraint(
+            "kind IN ('YVIA_PROGRESS','UPSHIFT_PROGRESS','UPSHIFT_CHECK_IN','ANNUAL_WORK_PLAN','DISTRICT_SUMMARY')",
+            name="ck_programme_reports_kind",
+        ),
+        CheckConstraint(
+            "status IN ('WITH_DZONGKHAG','WITH_ADMIN')",
+            name="ck_programme_reports_status",
+        ),
+    )
+
+
+class ProgrammeReportRouting(Base):
+    __tablename__ = "programme_report_routing"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    mode: Mapped[str] = mapped_column(String(24))
+    version: Mapped[int] = mapped_column(Integer)
+
+    __table_args__ = (
+        CheckConstraint(
+            "id = 1 AND version >= 0", name="ck_programme_report_routing_identity"
+        ),
+        CheckConstraint(
+            "mode IN ('VIA_DZONGKHAG','DIRECT_TO_ADMIN')",
+            name="ck_programme_report_routing_mode",
+        ),
+    )

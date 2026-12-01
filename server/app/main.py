@@ -46,6 +46,7 @@ from app.modules.portfolio_records.routers import router as portfolio_records_ro
 from app.modules.portfolios.routers import router as portfolios_router
 from app.modules.public_coordinators.routers import router as public_coordinators_router
 from app.modules.qualifications.routers import router as qualifications_router
+from app.modules.reports.programme_routers import router as programme_reports_router
 from app.modules.reports.routers import router as reports_router
 from app.modules.resource_categories.routers import router as resource_categories_router
 from app.modules.resources.routers.public import router as public_resources_router
@@ -141,6 +142,7 @@ app.include_router(testimonials_router)
 app.include_router(resource_categories_router)
 app.include_router(resources_router)
 app.include_router(reports_router)
+app.include_router(programme_reports_router)
 app.include_router(public_resources_router)
 app.include_router(public_catalogs_router)
 app.include_router(qualifications_router)

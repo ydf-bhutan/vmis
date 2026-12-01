@@ -114,6 +114,12 @@ class UploadPolicyRegistry:
             frozenset({"application/pdf"}),
             {"application/pdf": frozenset({"pdf"})},
         )
+        self._policies["PROGRAMME_REPORT_PDF"] = UploadPolicy(
+            "PROGRAMME_REPORT_PDF",
+            min(10 * 1024**2, settings.file_max_upload_size_bytes),
+            frozenset({"application/pdf"}),
+            {"application/pdf": frozenset({"pdf"})},
+        )
         self._policies["RESOURCE_ATTACHMENT"] = UploadPolicy(
             "RESOURCE_ATTACHMENT",
             min(10 * 1024**2, settings.file_max_upload_size_bytes),

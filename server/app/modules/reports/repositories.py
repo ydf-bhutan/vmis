@@ -167,6 +167,12 @@ EVENT_SCOPE = f"""
           AND scope_oca.is_active
           AND scope_oca.started_at <= now()
           AND (scope_oca.ended_at IS NULL OR scope_oca.ended_at > now())
+          AND (scope_oca.source_application_id IS NULL OR EXISTS (
+            SELECT 1 FROM coordinator_applications app
+            WHERE app.id=scope_oca.source_application_id
+              AND app.applicant_user_id=scope_oca.user_id
+              AND app.status='APPROVED' AND app.psea_status='APPROVED'
+          ))
       )
     )
     OR (
@@ -180,6 +186,12 @@ EVENT_SCOPE = f"""
           AND scope_aca.is_active
           AND scope_aca.started_at <= now()
           AND (scope_aca.ended_at IS NULL OR scope_aca.ended_at > now())
+          AND (scope_aca.source_application_id IS NULL OR EXISTS (
+            SELECT 1 FROM coordinator_applications app
+            WHERE app.id=scope_aca.source_application_id
+              AND app.applicant_user_id=scope_aca.user_id
+              AND app.status='APPROVED' AND app.psea_status='APPROVED'
+          ))
       )
     )
   )

@@ -4765,6 +4765,132 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/programme-reports",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "reports.receive_all",
+        "reports.receive_district",
+        "reports.submit_cluster",
+        "reports.submit_district"
+      ]
+    ],
+    "endpoint": "app.modules.reports.programme_routers.list_reports",
+    "policy": "authenticated-permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/programme-reports",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "reports.submit_cluster",
+        "reports.submit_district"
+      ]
+    ],
+    "endpoint": "app.modules.reports.programme_routers.submit_report",
+    "policy": "authenticated-permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/programme-reports/analytics",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.programme_routers.get_analytics",
+    "policy": "authenticated-permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/programme-reports/evidence",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.programme_routers.get_evidence",
+    "policy": "authenticated-permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/programme-reports/options",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "reports.submit_cluster",
+        "reports.submit_district"
+      ]
+    ],
+    "endpoint": "app.modules.reports.programme_routers.get_options",
+    "policy": "authenticated-permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/programme-reports/routing",
+    "authenticated": true,
+    "all": [
+      "reports.configure_routing"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.programme_routers.get_routing",
+    "policy": "authenticated-permission-and-domain-scope"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/programme-reports/routing",
+    "authenticated": true,
+    "all": [
+      "reports.configure_routing"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.programme_routers.set_routing",
+    "policy": "authenticated-permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/programme-reports/session-evidence",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.programme_routers.get_programme_sessions",
+    "policy": "authenticated-permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/programme-reports/{report_id}/download",
+    "authenticated": true,
+    "all": [],
+    "any": [
+      [
+        "reports.receive_all",
+        "reports.receive_district",
+        "reports.submit_cluster",
+        "reports.submit_district"
+      ]
+    ],
+    "endpoint": "app.modules.reports.programme_routers.get_pdf",
+    "policy": "authenticated-permission-and-domain-scope"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/programme-reports/{report_id}/forward",
+    "authenticated": true,
+    "all": [
+      "reports.forward"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.programme_routers.forward",
+    "policy": "authenticated-permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/public/coordinators",
     "authenticated": false,
     "all": [],
@@ -4797,6 +4923,15 @@
     "all": [],
     "any": [],
     "endpoint": "app.modules.events.routers.public.list_public_events",
+    "policy": "public-auth-or-reference"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/public/events/{event_id}",
+    "authenticated": false,
+    "all": [],
+    "any": [],
+    "endpoint": "app.modules.events.routers.public.get_public_event",
     "policy": "public-auth-or-reference"
   },
   {

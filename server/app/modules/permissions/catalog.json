@@ -322,6 +322,66 @@
       "risk": "sensitive"
     },
     {
+      "code": "reports.submit_cluster",
+      "name": "Submit cluster reports",
+      "description": "Submit cluster reports.",
+      "module": "reports",
+      "module_name": "Reports",
+      "category": "Events & Reports",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "reports.submit_district",
+      "name": "Submit Dzongkhag reports",
+      "description": "Submit Dzongkhag reports.",
+      "module": "reports",
+      "module_name": "Reports",
+      "category": "Events & Reports",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "reports.receive_district",
+      "name": "Read reports routed to an assigned Dzongkhag",
+      "description": "Read reports routed to an assigned Dzongkhag.",
+      "module": "reports",
+      "module_name": "Reports",
+      "category": "Events & Reports",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "reports.forward",
+      "name": "Forward cluster reports to administrators",
+      "description": "Forward cluster reports to administrators.",
+      "module": "reports",
+      "module_name": "Reports",
+      "category": "Events & Reports",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "reports.receive_all",
+      "name": "Read administrator report inbox",
+      "description": "Read administrator report inbox.",
+      "module": "reports",
+      "module_name": "Reports",
+      "category": "Events & Reports",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "reports.configure_routing",
+      "name": "Configure programme report routing",
+      "description": "Configure programme report routing.",
+      "module": "reports",
+      "module_name": "Reports",
+      "category": "Events & Reports",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
       "code": "reports.read",
       "name": "View reports",
       "description": "View operational reports.",

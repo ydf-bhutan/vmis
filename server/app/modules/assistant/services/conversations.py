@@ -327,7 +327,7 @@ async def replay_access(
     report_events: set[str] = set()
     if any(recorded.get("report_scope") for recorded in evidence):
         from app.modules.reports.assistant import get_report_access
-        from app.modules.reports.repositories import visible_activity_ids
+        from app.modules.reports.programme_analytics import visible_event_ids
 
         report_access = await get_report_access(db, actor)
         if report_access:
@@ -338,8 +338,8 @@ async def replay_access(
                 if (turn.evidence or {}).get("report_scope") == report_scope
                 for event_id in ((turn.evidence or {}).get("report_events") or [])
             }
-            report_events = await visible_activity_ids(
-                db, report_access.scope, event_ids
+            report_events = await visible_event_ids(
+                db, report_access.actor, event_ids
             )
     referenced_guides = {
         guide_id

@@ -123,6 +123,7 @@ from app.modules.events.services.report_export import (
 )
 from app.modules.files.constants import GENERAL_PRIVATE_IMAGE, FileStatus
 from app.modules.files.models.file import File
+from app.modules.files.policies.access import FileActor
 from app.modules.focus_areas.models.focus_area import FocusArea
 from app.modules.gnh_pillars.models.gnh_pillar import GnhPillar
 from app.modules.locations.models.country import Country
@@ -523,6 +524,54 @@ async def volunteer_event_detail(
         ),
         current_user_feedback=feedback,
     )
+
+
+async def participant_avatar_candidates(
+    db: AsyncSession, event_id: uuid.UUID, actor: FileActor
+):
+    if not {"events.read", "registrations.read"}.issubset(actor.permissions):
+        return []
+    event = await get_event(db, event_id)
+    if event is None:
+        return []
+    try:
+        await require_event_visible(
+            db,
+            event,
+            actor.user_id,
+            is_admin="events.manage_all" in actor.permissions,
+            can_review="events.approve" in actor.permissions,
+            read_only=True,
+        )
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        return []
+
+    return (
+        await db.execute(
+            select(
+                EventRegistration.volunteer_user_id, UserProfile.profile_image_file_id
+            )
+            .select_from(EventRegistration)
+            .join(User, User.id == EventRegistration.volunteer_user_id)
+            .join(UserProfile, UserProfile.user_id == User.id)
+            .join(File, File.id == UserProfile.profile_image_file_id)
+            .where(
+                EventRegistration.event_id == event_id,
+                EventRegistration.status == "REGISTERED",
+                User.deleted_at.is_(None),
+                User.status == UserStatus.ACTIVE,
+                File.uploaded_by_user_id == User.id,
+                File.purpose == "USER_AVATAR",
+                File.status == FileStatus.READY,
+                File.is_temporary.is_(False),
+                File.deleted_at.is_(None),
+            )
+            .order_by(EventRegistration.registered_at, EventRegistration.id)
+            .limit(3)
+        )
+    ).all()
 
 
 async def require_volunteer_event_audience(

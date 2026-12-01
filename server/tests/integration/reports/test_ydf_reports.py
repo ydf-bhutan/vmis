@@ -20,6 +20,7 @@ from app.modules.coordinators.models import (
 from app.modules.event_types.models import EventType
 from app.modules.events.models import Event, EventRegistration, EventReport
 from app.modules.events.models.event import (
+    EventDzongkhag,
     EventOrganization,
     EventSession,
     EventSessionAttendance,
@@ -231,6 +232,8 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     final_reviewer = actor_for(admin, "ADMIN")
     event_id = str(event.id)
     outside_id = str(outside.id)
+    event_type_id = event_type.id
+    district_id = district.id
     app.dependency_overrides[get_actor] = lambda: actor
     root = "/api/v1/admin/reports"
     period = {
@@ -250,6 +253,23 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     assert evidence["activities"][0]["total"] == 1
     assert evidence["new_volunteers"] == 1 and evidence["cumulative_volunteers"] == 2
     assert evidence["new_coordinators"] == 1
+    programme = "/api/v1/programme-reports"
+    response = await api_client.get(f"{programme}/analytics", params=period)
+    assert response.status_code == 200, response.text
+    analytics = response.json()["data"]
+    assert analytics["completed_events"] == analytics["unique_volunteers"] == 1
+    assert (analytics["present"], analytics["absent"], analytics["pending_review"]) == (
+        1,
+        0,
+        1,
+    )
+    assert analytics["events"][0]["confirmed"] == 2
+    response = await api_client.post(
+        f"{programme}/session-evidence", params=month, json={"events": [event_id]}
+    )
+    assert response.status_code == 200, response.text
+    session_totals = response.json()["data"]
+    assert session_totals["youth_engaged"] == session_totals["session_count"] == 1
     monkeypatch.setattr(
         vimo, "active_provider", AsyncMock(return_value=(SimpleNamespace(), None))
     )
@@ -485,6 +505,8 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
     assert assigned_scope["totals"] == totals["totals"]
     assert totals["totals"]["verified_attendance"] == 1
     assert totals["totals"]["pending_attendance"] == 1
+    assert totals["event_performance_sample"][0]["present"] == 1
+    assert totals["event_performance_sample"][0]["pending_review"] == 1
     assert totals["comparison"]["change"]["unique_participants"] == 1
     assert totals["baseline"]["periods"] == 0
     assert totals["completed_activity_records"][0]["source"]["href"].endswith(
@@ -553,3 +575,39 @@ async def test_ydf_report_endpoints_work_with_live_assignments_and_disposable_po
         db_session, reporting, ReportQuestion(dataset="activity", window=context), None
     )
     assert revoked["totals"]["total_events"] == 0
+
+    # An assignment outside the district cannot expand the caller's active role.
+    outside_event = Event(
+        title="Activity at separately assigned school",
+        created_by_user_id=reviewer.user_id,
+        event_type_id=event_type_id,
+        status="COMPLETED",
+        start_at=event_time,
+        end_at=event_time + timedelta(hours=1),
+    )
+    db_session.add(outside_event)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            EventDzongkhag(event_id=uuid.UUID(event_id), dzongkhag_id=district_id),
+            EventOrganization(
+                event_id=outside_event.id, organization_id=uuid.UUID(outside_id)
+            ),
+            OrganizationCoordinatorAssignment(
+                user_id=reviewer.user_id,
+                organization_id=uuid.UUID(outside_id),
+                started_at=before,
+            ),
+        ]
+    )
+    await db_session.flush()
+    app.dependency_overrides[get_actor] = lambda: reviewer
+    response = await api_client.get(
+        f"{programme}/analytics",
+        params={
+            "date_from": period["date_from"],
+            "date_to": period["date_to"],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert {row["id"] for row in response.json()["data"]["events"]} == {event_id}

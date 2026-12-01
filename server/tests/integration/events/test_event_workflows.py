@@ -127,6 +127,7 @@ async def test_public_events_expose_only_upcoming_national_summaries(events):
         "timezone_name",
         "participation_format",
         "registration_closes_at",
+        "banner_url",
     }
     await flows.call(
         w,
@@ -135,6 +136,57 @@ async def test_public_events_expose_only_upcoming_national_summaries(events):
         as_user="anonymous",
         expected=401,
     )
+
+
+async def test_public_event_detail_excludes_private_content_and_restricted_events(
+    events,
+):
+    w = events
+    image = io.BytesIO()
+    Image.new("RGB", (32, 18), "orange").save(image, format="PNG")
+    content = image.getvalue()
+    uploaded = await flows.call(
+        w,
+        "POST",
+        "/files/uploads",
+        {
+            "filename": "event.png",
+            "content_type": "image/png",
+            "size_bytes": len(content),
+            "purpose": "GENERAL_PRIVATE_IMAGE",
+        },
+        expected=201,
+    )
+    upload = await w["db"].get(
+        FileUploadSession, uuid.UUID(uploaded["upload_session_id"])
+    )
+    w["storage"].put(
+        "vmis-private",
+        upload.upload_object_key,
+        content,
+        "image/png",
+        {"file-id": uploaded["file_id"]},
+    )
+    await flows.call(
+        w, "POST", f"/files/uploads/{uploaded['upload_session_id']}/complete"
+    )
+    event = await published_event(w, audience={"banner_file_id": uploaded["file_id"]})
+    path = f"/api/v1/public/events/{event['id']}"
+    response = await w["client"].get(path)
+    assert response.status_code == 200, response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    data = response.json()["data"]
+    assert data["description"] == "Learn and contribute together."
+    assert data["registration_open"] is True
+    assert data["banner_url"]
+    assert not {"meeting_link", "attachments", "banner_file_id"}.intersection(data)
+    await w["db"].execute(
+        update(Event)
+        .where(Event.id == uuid.UUID(event["id"]))
+        .values(visibility_scope="RESTRICTED")
+    )
+    await w["db"].commit()
+    assert (await w["client"].get(path)).status_code == 404
 
 
 async def test_admin_can_grant_and_revoke_event_coordinator_access(events):
@@ -698,10 +750,50 @@ async def test_waitlist_promotes_after_confirmed_volunteer_withdraws(events):
         expected=201,
     )
     assert queued["status"] == "WAITLISTED"
+    image = io.BytesIO()
+    Image.new("RGB", (24, 24), "orange").save(image, format="PNG")
+    avatar = await flows.call(
+        w,
+        "POST",
+        "/files/uploads",
+        {
+            "filename": "avatar.png",
+            "content_type": "image/png",
+            "size_bytes": len(image.getvalue()),
+            "purpose": "USER_AVATAR",
+        },
+        as_user="volunteer",
+        expected=201,
+    )
+    upload = await db.get(FileUploadSession, uuid.UUID(avatar["upload_session_id"]))
+    w["storage"].put(
+        "vmis-private",
+        upload.upload_object_key,
+        image.getvalue(),
+        "image/png",
+        {"file-id": avatar["file_id"]},
+    )
+    await flows.call(
+        w,
+        "POST",
+        f"/files/uploads/{avatar['upload_session_id']}/complete",
+        as_user="volunteer",
+    )
+    await flows.call(
+        w,
+        "PATCH",
+        "/me/avatar",
+        {"file_id": avatar["file_id"]},
+        as_user="volunteer",
+    )
+    roster_view = await flows.call(w, "GET", f"{path}/volunteer-view")
+    assert len(roster_view["participant_avatar_urls"]) == 1
     detail = await flows.call(
         w, "GET", f"{path}/volunteer-view", as_user="other_volunteer"
     )
     assert detail["current_user_waitlist_position"] == 1
+    assert detail["registered_count"] == 1
+    assert detail["participant_avatar_urls"] == []
     await flows.call(
         w,
         "DELETE",

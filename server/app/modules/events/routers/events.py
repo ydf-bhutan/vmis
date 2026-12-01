@@ -376,23 +376,38 @@ async def _attach_participant_avatar_url(
     file_actor: FileActor,
     files: FileService,
 ) -> None:
-    avatar_file_id = participant.avatar_file_id
+    participant.avatar_url = await _participant_avatar_url(
+        session,
+        participant.volunteer_user_id,
+        participant.avatar_file_id,
+        file_actor,
+        files,
+    )
+
+
+async def _participant_avatar_url(
+    session: AsyncSession,
+    volunteer_user_id: uuid.UUID,
+    avatar_file_id: uuid.UUID | None,
+    file_actor: FileActor,
+    files: FileService,
+) -> str | None:
     if avatar_file_id is None:
-        return
+        return None
     avatar_file = await session.get(File, avatar_file_id)
     if (
         avatar_file is None
-        or avatar_file.uploaded_by_user_id != participant.volunteer_user_id
+        or avatar_file.uploaded_by_user_id != volunteer_user_id
         or avatar_file.purpose != "USER_AVATAR"
         or avatar_file.is_temporary
         or avatar_file.deleted_at is not None
     ):
-        return
+        return None
 
     async def authorize(file: File) -> bool:
         return (
             file.id == avatar_file_id
-            and file.uploaded_by_user_id == participant.volunteer_user_id
+            and file.uploaded_by_user_id == volunteer_user_id
             and file.purpose == "USER_AVATAR"
             and not file.is_temporary
             and file.deleted_at is None
@@ -401,7 +416,7 @@ async def _attach_participant_avatar_url(
     download = await files.create_domain_download_url(
         avatar_file_id, actor=file_actor, authorize=authorize
     )
-    participant.avatar_url = download.download_url
+    return download.download_url
 
 
 @router.get("/options", response_model=ApiResponse[EventEditorOptions])
@@ -478,11 +493,26 @@ async def volunteer_event_detail(
     response: Response,
     actor: User = Depends(require_permission("activities.read")),
     session: AsyncSession = Depends(get_db),
+    file_actor: FileActor = Depends(get_file_actor),
+    files: FileService = Depends(get_file_service),
 ) -> ApiResponse[EventVolunteerDetailRead]:
     response.headers["Cache-Control"] = "no-store"
+    detail = await service.volunteer_event_detail(session, event_id, actor.id)
+    if detail.registered_count:
+        for user_id, file_id in await service.participant_avatar_candidates(
+            session, event_id, file_actor
+        ):
+            try:
+                url = await _participant_avatar_url(
+                    session, user_id, file_id, file_actor, files
+                )
+            except HTTPException:
+                continue
+            if url:
+                detail.participant_avatar_urls.append(url)
     return ApiResponse(
         message="Volunteer event details retrieved successfully",
-        data=await service.volunteer_event_detail(session, event_id, actor.id),
+        data=detail,
     )
 
 
