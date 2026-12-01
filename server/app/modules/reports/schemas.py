@@ -13,6 +13,12 @@ class ReportFilters(BaseModel):
     dzongkhag_id: uuid.UUID | None = None
     event_type_id: uuid.UUID | None = None
     event_status: str | None = None
+    gender: Literal["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] | None = None
+    volunteer_status: (
+        Literal["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"] | None
+    ) = None
+    organization_type_id: uuid.UUID | None = None
+    report_status: Literal["DRAFT", "SUBMITTED", "RETURNED", "APPROVED"] | None = None
 
 
 class Metric(BaseModel):
@@ -34,6 +40,28 @@ class AchievementTrendPoint(BaseModel):
     period: str
     skills: int = 0
     achievements: int = 0
+
+
+class GenderTrendPoint(BaseModel):
+    period: str
+    male: int = 0
+    female: int = 0
+
+
+class VolunteerTrendPoint(BaseModel):
+    period: str
+    volunteers: int = 0
+
+
+class TopVolunteerPoint(BaseModel):
+    name: str
+    events: int = 0
+
+
+class EventGenderPoint(BaseModel):
+    label: str
+    male: int = 0
+    female: int = 0
 
 
 class BreakdownPoint(BaseModel):
@@ -65,11 +93,14 @@ class ReportOptions(BaseModel):
     organizations: list[ReportOption]
     dzongkhags: list[ReportOption]
     event_types: list[ReportOption]
+    organization_types: list[ReportOption] = Field(default_factory=list)
 
 
 class ReportsOverview(BaseModel):
     filters: ReportFilters
     metrics: list[Metric]
+    volunteer_growth_trends: list[VolunteerTrendPoint] = Field(default_factory=list)
+    top_volunteers: list[TopVolunteerPoint] = Field(default_factory=list)
     trends: list[TrendPoint]
     events_by_category: list[BreakdownPoint]
     top_organizations: list[BreakdownPoint]
@@ -79,6 +110,10 @@ class ReportsOverview(BaseModel):
     reports_by_dzongkhag: list[BreakdownPoint]
     submission_trends: list[TrendPoint]
     participation_frequency: list[BreakdownPoint]
+    participation_by_gender: list[BreakdownPoint] = Field(default_factory=list)
+    volunteers_by_gender: list[BreakdownPoint] = Field(default_factory=list)
+    gender_participation_trends: list[GenderTrendPoint] = Field(default_factory=list)
+    event_participation_by_gender: list[EventGenderPoint] = Field(default_factory=list)
     verified_achievements: list[BreakdownPoint] = Field(default_factory=list)
     verified_achievement_trends: list[AchievementTrendPoint] = Field(
         default_factory=list

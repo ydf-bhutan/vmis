@@ -17,10 +17,10 @@ import type {
 } from "./types"
 import type { PaginatedApiResponse } from "@/lib/api/types"
 
-function query(values: Record<string, string | number>) {
+function query(values: Record<string, string | number | undefined>) {
   const params = new URLSearchParams()
   Object.entries(values).forEach(([key, value]) => {
-    if (value !== "") params.set(key, String(value))
+    if (value !== "" && value !== undefined) params.set(key, String(value))
   })
   return params.toString()
 }
@@ -35,6 +35,12 @@ export async function getReportsOverview(
       { signal }
     )
   ).data
+}
+
+export function exportReportsOverview(filters: ReportFilters) {
+  return authenticatedApiBlobRequest(
+    `/api/v1/admin/reports/overview/export.xlsx?${query(filters)}`
+  )
 }
 
 export function getReportRows(

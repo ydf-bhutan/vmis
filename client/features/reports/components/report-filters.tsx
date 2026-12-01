@@ -1,7 +1,9 @@
 "use client"
 
 import { useId } from "react"
+import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -53,6 +55,10 @@ export function defaultReportFilters(): ReportFilters {
     dzongkhag_id: "",
     event_type_id: "",
     event_status: "",
+    gender: "",
+    volunteer_status: "",
+    organization_type_id: "",
+    report_status: "",
   }
 }
 
@@ -61,11 +67,21 @@ export function ReportFiltersBar({
   options,
   onChange,
   showContextFilters = true,
+  showDzongkhag = true,
+  showOrganization = true,
+  showOrganizationType = false,
+  showReportStatus = false,
+  showVolunteerStatus = true,
 }: {
   filters: ReportFilters
   options?: ReportsOverview["options"]
   onChange: (next: ReportFilters) => void
   showContextFilters?: boolean
+  showDzongkhag?: boolean
+  showOrganization?: boolean
+  showOrganizationType?: boolean
+  showReportStatus?: boolean
+  showVolunteerStatus?: boolean
 }) {
   const currentYear = new Date().getFullYear()
   const selected =
@@ -95,26 +111,29 @@ export function ReportFiltersBar({
       aria-label="Report filters"
       className="space-y-4 rounded-xl border bg-card p-4 sm:p-5"
     >
-      <div
-        className="flex flex-wrap items-center gap-2"
-        role="group"
-        aria-label="Reporting period"
-      >
-        {periods.map((period) => (
-          <Button
-            key={period}
-            size="sm"
-            variant={filters.period === period ? "default" : "outline"}
-            aria-pressed={filters.period === period}
-            onClick={() => choosePeriod(period)}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid gap-2">
+          <Label htmlFor="report-period">Period</Label>
+          <Select
+            value={filters.period}
+            onValueChange={(value) =>
+              choosePeriod((value ?? "monthly") as ReportFilters["period"])
+            }
           >
-            {period[0].toUpperCase() + period.slice(1)}
-          </Button>
-        ))}
-      </div>
-      <div
-        className={`grid gap-4 sm:grid-cols-2 ${showContextFilters ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:max-w-sm"}`}
-      >
+            <SelectTrigger id="report-period" className="w-full">
+              <SelectValue>
+                {filters.period[0].toUpperCase() + filters.period.slice(1)}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {periods.map((period) => (
+                <SelectItem key={period} value={period}>
+                  {period[0].toUpperCase() + period.slice(1)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <div className="grid gap-2">
           <Label htmlFor="report-period-value">
             {filters.period === "daily"
@@ -173,20 +192,33 @@ export function ReportFiltersBar({
         </div>
         {showContextFilters && (
           <>
-            <FilterSelect
-              label="Dzongkhag"
-              value={filters.dzongkhag_id}
-              allLabel="All Dzongkhags"
-              items={options?.dzongkhags}
-              onValue={(value) => set("dzongkhag_id", value)}
-            />
-            <FilterSelect
-              label="Organization / Institution"
-              value={filters.organization_id}
-              allLabel="All Organizations / Institutions"
-              items={options?.organizations}
-              onValue={(value) => set("organization_id", value)}
-            />
+            {showDzongkhag && (
+              <FilterSelect
+                label="Dzongkhag"
+                value={filters.dzongkhag_id}
+                allLabel="All Dzongkhags"
+                items={options?.dzongkhags}
+                onValue={(value) => set("dzongkhag_id", value)}
+              />
+            )}
+            {showOrganization && (
+              <FilterSelect
+                label="Organization / Institution"
+                value={filters.organization_id}
+                allLabel="All Organizations / Institutions"
+                items={options?.organizations}
+                onValue={(value) => set("organization_id", value)}
+              />
+            )}
+            {showOrganizationType && (
+              <FilterSelect
+                label="Organization type"
+                value={filters.organization_type_id ?? ""}
+                allLabel="All types"
+                items={options?.organization_types}
+                onValue={(value) => set("organization_type_id", value)}
+              />
+            )}
             <FilterSelect
               label="Event category"
               value={filters.event_type_id}
@@ -195,27 +227,69 @@ export function ReportFiltersBar({
               onValue={(value) => set("event_type_id", value)}
             />
             <FilterSelect
-              label="Event status"
-              value={filters.event_status}
-              allLabel="Status"
+              label="Volunteer gender"
+              value={filters.gender ?? ""}
+              allLabel="All genders"
               items={[
-                "DRAFT",
-                "PENDING_APPROVAL",
-                "OPEN",
-                "REJECTED",
-                "COMPLETED",
-                "CANCELLED",
-                "ARCHIVED",
-              ].map((id) => ({
-                id,
-                label: id.replaceAll("_", " ").toLowerCase(),
-              }))}
-              onValue={(value) => set("event_status", value)}
+                { id: "MALE", label: "Male" },
+                { id: "FEMALE", label: "Female" },
+                { id: "OTHER", label: "Other" },
+                { id: "PREFER_NOT_TO_SAY", label: "Prefer not to say" },
+              ]}
+              onValue={(value) => set("gender", value)}
             />
+            {showVolunteerStatus && (
+              <FilterSelect
+                label="Volunteer status"
+                value={filters.volunteer_status ?? ""}
+                allLabel="All statuses"
+                items={["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"].map(
+                  (id) => ({
+                    id,
+                    label: id[0] + id.slice(1).toLowerCase(),
+                  })
+                )}
+                onValue={(value) => set("volunteer_status", value)}
+              />
+            )}
+            {showReportStatus && (
+              <FilterSelect
+                label="Report status"
+                value={filters.report_status ?? ""}
+                allLabel="All report statuses"
+                items={["DRAFT", "SUBMITTED", "RETURNED", "APPROVED"].map(
+                  (id) => ({ id, label: id[0] + id.slice(1).toLowerCase() })
+                )}
+                onValue={(value) => set("report_status", value)}
+              />
+            )}
           </>
         )}
       </div>
-      <div className="flex justify-end">
+      {activeFilters(filters, options, showVolunteerStatus).length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+          <span className="text-xs font-medium text-muted-foreground">
+            Active filters
+          </span>
+          {activeFilters(filters, options, showVolunteerStatus).map(
+            ({ key, label }) => (
+              <Badge key={key} variant="outline" className="h-7 gap-1.5 pr-1">
+                {label}
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={`Remove ${label} filter`}
+                  onClick={() => set(key, "")}
+                >
+                  <X />
+                </Button>
+              </Badge>
+            )
+          )}
+        </div>
+      )}
+      <div className="flex justify-end border-t pt-3">
         <Button
           size="sm"
           variant="outline"
@@ -226,6 +300,67 @@ export function ReportFiltersBar({
       </div>
     </section>
   )
+}
+
+function activeFilters(
+  filters: ReportFilters,
+  options?: ReportsOverview["options"],
+  showVolunteerStatus = true
+): { key: keyof ReportFilters; label: string }[] {
+  const selected = (
+    key: keyof ReportFilters,
+    value: string | undefined,
+    label: string,
+    items?: { id: string; label: string }[]
+  ) =>
+    value
+      ? [
+          {
+            key,
+            label: `${label}: ${items?.find((item) => item.id === value)?.label ?? value}`,
+          },
+        ]
+      : []
+  return [
+    ...selected(
+      "dzongkhag_id",
+      filters.dzongkhag_id,
+      "Dzongkhag",
+      options?.dzongkhags
+    ),
+    ...selected(
+      "organization_id",
+      filters.organization_id,
+      "Organization / Institution",
+      options?.organizations
+    ),
+    ...selected(
+      "organization_type_id",
+      filters.organization_type_id,
+      "Organization type",
+      options?.organization_types
+    ),
+    ...selected(
+      "event_type_id",
+      filters.event_type_id,
+      "Event category",
+      options?.event_types
+    ),
+    ...selected("gender", filters.gender, "Gender", [
+      { id: "MALE", label: "Male" },
+      { id: "FEMALE", label: "Female" },
+      { id: "OTHER", label: "Other" },
+      { id: "PREFER_NOT_TO_SAY", label: "Prefer not to say" },
+    ]),
+    ...(showVolunteerStatus
+      ? selected(
+          "volunteer_status",
+          filters.volunteer_status,
+          "Volunteer status"
+        )
+      : []),
+    ...selected("report_status", filters.report_status, "Report status"),
+  ]
 }
 
 function FilterSelect({

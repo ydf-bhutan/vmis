@@ -17,6 +17,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
   Table,
@@ -56,11 +63,18 @@ const narrativeFields = [
 
 export function ConsolidatedReportEditor({
   filters,
+  dzongkhags = [],
 }: {
   filters: ReportFilters
+  dzongkhags?: { id: string; label: string }[]
 }) {
   const queryClient = useQueryClient()
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [selectedDzongkhag, setSelectedDzongkhag] = useState("")
+  const dzongkhagId =
+    filters.dzongkhag_id ||
+    selectedDzongkhag ||
+    (dzongkhags.length === 1 ? dzongkhags[0].id : "")
   const [edits, setEdits] = useState<{
     key: string
     value: {
@@ -76,24 +90,22 @@ export function ConsolidatedReportEditor({
     queryKey: [
       "reports",
       "consolidated-preview",
-      filters.dzongkhag_id,
+      dzongkhagId,
       filters.date_from,
       filters.date_to,
     ],
     queryFn: ({ signal }) =>
       getConsolidatedPreview(
         {
-          dzongkhag_id: filters.dzongkhag_id,
+          dzongkhag_id: dzongkhagId,
           date_from: filters.date_from,
           date_to: filters.date_to,
         },
         signal
       ),
-    enabled: Boolean(
-      filters.dzongkhag_id && filters.date_from && filters.date_to
-    ),
+    enabled: Boolean(dzongkhagId && filters.date_from && filters.date_to),
   })
-  const editKey = `${filters.dzongkhag_id}:${filters.date_from}:${filters.date_to}:${preview.data?.existing_id ?? "new"}`
+  const editKey = `${dzongkhagId}:${filters.date_from}:${filters.date_to}:${preview.data?.existing_id ?? "new"}`
   const serverDraft = {
     title: preview.data?.title ?? "",
     activities: preview.data?.activities ?? "",
@@ -110,21 +122,26 @@ export function ConsolidatedReportEditor({
     await queryClient.invalidateQueries({ queryKey: ["reports"] })
   }
   const save = useMutation({
-    mutationFn: (workflow_action: "SAVE_DRAFT" | "SUBMIT") => {
-      const input: ConsolidatedReportInput = {
-        dzongkhag_id: filters.dzongkhag_id,
+    mutationFn: (submission: {
+      workflow_action: "SAVE_DRAFT" | "SUBMIT"
+      draft?: typeof draft
+    }) => {
+      const payload: ConsolidatedReportInput = {
+        dzongkhag_id: dzongkhagId,
         date_from: filters.date_from,
         date_to: filters.date_to,
-        ...draft,
-        workflow_action,
+        ...(submission.draft ?? draft),
+        workflow_action: submission.workflow_action,
       }
-      return saveConsolidatedReport(input, preview.data?.existing_id)
+      return saveConsolidatedReport(payload, preview.data?.existing_id)
     },
-    onSuccess: async (_data, action) => {
+    onSuccess: async (_data, input) => {
       toast.success(
-        action === "SUBMIT"
+        input.workflow_action === "SUBMIT"
           ? "Consolidated report submitted to the Administrator."
-          : "Draft consolidated report saved."
+          : preview.data?.existing_id
+            ? "Draft consolidated report saved."
+            : "Draft consolidated report created."
       )
       await refresh()
     },
@@ -146,15 +163,37 @@ export function ConsolidatedReportEditor({
       ),
   })
 
-  if (!filters.dzongkhag_id)
+  if (!dzongkhagId)
     return (
       <Card>
         <CardHeader>
           <CardTitle>Prepare a consolidated report</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Choose an assigned Dzongkhag for this reporting period.
+          </p>
         </CardHeader>
-        <CardContent className="text-sm text-muted-foreground">
-          Select a Dzongkhag to consolidate its submitted school and cluster
-          reports for this period.
+        <CardContent>
+          {dzongkhags.length ? (
+            <Select
+              value={selectedDzongkhag}
+              onValueChange={(value) => setSelectedDzongkhag(value ?? "")}
+            >
+              <SelectTrigger className="max-w-sm">
+                <SelectValue placeholder="Select a Dzongkhag" />
+              </SelectTrigger>
+              <SelectContent>
+                {dzongkhags.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No active Dzongkhag assignment is available for this account.
+            </p>
+          )}
         </CardContent>
       </Card>
     )
@@ -192,6 +231,22 @@ export function ConsolidatedReportEditor({
           {data.dzongkhag_name}, {data.date_from} to {data.date_to}. Counts use
           distinct source events and verified attendance records.
         </p>
+        {!data.existing_id && (
+          <Button
+            disabled={save.isPending}
+            onClick={() =>
+              save.mutate({
+                workflow_action: "SAVE_DRAFT",
+                draft: {
+                  ...draft,
+                  title: `${data.dzongkhag_name} report (${data.date_from} to ${data.date_to})`,
+                },
+              })
+            }
+          >
+            Create report
+          </Button>
+        )}
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -251,13 +306,13 @@ export function ConsolidatedReportEditor({
             <Button
               variant="outline"
               disabled={save.isPending}
-              onClick={() => save.mutate("SAVE_DRAFT")}
+              onClick={() => save.mutate({ workflow_action: "SAVE_DRAFT" })}
             >
               Save draft
             </Button>
             <Button
               disabled={save.isPending || data.stats.source_reports < 1}
-              onClick={() => save.mutate("SUBMIT")}
+              onClick={() => save.mutate({ workflow_action: "SUBMIT" })}
             >
               Submit to Administrator
             </Button>

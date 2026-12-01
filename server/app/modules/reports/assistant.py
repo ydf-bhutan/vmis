@@ -387,7 +387,7 @@ def upshift_record(report: UpshiftInput, include_excerpt: bool = False) -> dict:
         "implementation": "Implementation",
         "completed": "Completed",
     }
-    facts = {
+    facts: dict[str, object] = {
         "monthly_engaged": report.monthly_engaged.total,
         "cumulative_reached": report.cumulative_reached.total,
         "cumulative_trained": report.cumulative_trained.total,
@@ -556,7 +556,11 @@ async def program_reports(db, access, dataset, filters, include_excerpt, check_q
             )
         else:
             facts = yvia_record(row, expose_excerpt)
-            values.update(date_from=row.date_from, date_to=row.date_to)
+            values.update(
+                report_id=row.id,
+                date_from=row.date_from,
+                date_to=row.date_to,
+            )
         records.append(
             {
                 **facts,

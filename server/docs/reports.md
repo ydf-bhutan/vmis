@@ -44,6 +44,12 @@ registered volunteers for each Organization / Institution. Unresolved attendance
 reviews are excluded from the verified numerator, and entities without registered
 volunteers are omitted from rate comparisons.
 
+The Administrator overview includes a gender-wise distribution of all active,
+enrolled volunteers in the selected Organization / Institution or Dzongkhag
+scope. This is distinct from verified event participation. Missing profile
+values and “Prefer not to say” remain separate categories; the report does not
+infer gender.
+
 The main sidebar presents the role-specific reporting hierarchy.
 The current authenticated-user contract exposes active role codes so the client
 can select one hierarchy deterministically; Administrator takes precedence for a
@@ -92,12 +98,17 @@ workflows that use the supplied YDF templates.
   Completed events are grouped by their Bhutan start date. The report uses
   submitted or approved event reports and flags activities still missing one.
   Submission requires at least one source report. Shared activities show
-  event-wide verified attendance and are marked as shared. New and cumulative
+  event-wide verified attendance and are marked as shared. Multiple reports can
+  be created for the same Organization / Institution and reporting period. Each
+  saved report has its own ID, status, attachment and review history, and appears
+  as a separate row in the report table. New and cumulative
   registrations count distinct people by first recorded qualifying volunteer
   affiliation or coordinator assignment. Deleted accounts and records without
   the necessary enrollment or affiliation dates are excluded. Financial totals
   are entered for the period to avoid counting shared or recurring funding more
-  than once. Drafts are editable within the assigned Organization / Institution.
+  than once. Drafts are editable within the assigned Organization / Institution;
+  their submitting Cluster Coordinator can delete drafts and returned reports.
+  Reports under review or approved cannot be deleted.
   Submission snapshots the source activities and counts, then goes to Dzongkhag
   review and Administrator approval. Returning a report reopens it for editing.
   Draft and reviewed exports use the existing Y-VIA DOCX template. PDF conversion

@@ -1307,6 +1307,17 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/reports/overview/export.xlsx",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.export_overview_workbook",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/reports/system",
     "authenticated": true,
     "all": [
@@ -1427,6 +1438,17 @@
     "policy": "permission-and-domain-scope"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/admin/reports/yvia-period",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.remove_yvia_period",
+    "policy": "permission-and-domain-scope"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/admin/reports/yvia-period",
     "authenticated": true,
@@ -1446,6 +1468,17 @@
     ],
     "any": [],
     "endpoint": "app.modules.reports.routers.put_yvia_period",
+    "policy": "permission-and-domain-scope"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/reports/yvia-period/attachment/download-url",
+    "authenticated": true,
+    "all": [
+      "reports.read"
+    ],
+    "any": [],
+    "endpoint": "app.modules.reports.routers.get_yvia_period_attachment",
     "policy": "permission-and-domain-scope"
   },
   {

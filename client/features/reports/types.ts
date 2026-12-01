@@ -22,6 +22,10 @@ export type ReportFilters = {
   dzongkhag_id: string
   event_type_id: string
   event_status: string
+  gender?: string
+  volunteer_status?: string
+  organization_type_id?: string
+  report_status?: string
 }
 
 export type ReportMetric = {
@@ -35,6 +39,8 @@ export type ReportMetric = {
 export type ReportsOverview = {
   filters: ReportFilters
   metrics: ReportMetric[]
+  volunteer_growth_trends: { period: string; volunteers: number }[]
+  top_volunteers: { name: string; events: number }[]
   trends: {
     period: string
     registrations: number
@@ -49,6 +55,18 @@ export type ReportsOverview = {
   reports_by_dzongkhag: { label: string; value: number }[]
   submission_trends: ReportsOverview["trends"]
   participation_frequency: { label: string; value: number }[]
+  participation_by_gender: { label: string; value: number }[]
+  volunteers_by_gender: { label: string; value: number }[]
+  gender_participation_trends: {
+    period: string
+    male: number
+    female: number
+  }[]
+  event_participation_by_gender?: {
+    label: string
+    male: number
+    female: number
+  }[]
   verified_achievements: { label: string; value: number }[]
   verified_achievement_trends: {
     period: string
@@ -67,6 +85,7 @@ export type ReportsOverview = {
     organizations: { id: string; label: string }[]
     dzongkhags: { id: string; label: string }[]
     event_types: { id: string; label: string }[]
+    organization_types?: { id: string; label: string }[]
   }
 }
 
