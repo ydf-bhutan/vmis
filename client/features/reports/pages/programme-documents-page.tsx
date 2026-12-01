@@ -17,7 +17,13 @@ import {
 } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -39,10 +45,7 @@ import {
   ActionMenu,
   ReviewConfirmation,
 } from "@/features/management/components/workflow-ui"
-import {
-  formatDate,
-  managementError,
-} from "@/features/management/lib/workflow"
+import { formatDate, managementError } from "@/features/management/lib/workflow"
 import { PrivateDocumentPreview } from "@/features/management/components/private-document-preview"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
@@ -490,11 +493,18 @@ function Documents({
         </div>
       )}
       {preview && (
-        <Dialog open onOpenChange={(open) => { if (!open) setPreview(null) }}>
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPreview(null)
+          }}
+        >
           <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-5xl">
             <DialogHeader className="pr-8">
               <DialogTitle className="break-words">{preview.title}</DialogTitle>
-              <DialogDescription>{reportKinds[preview.kind]} · {preview.scope_name}</DialogDescription>
+              <DialogDescription>
+                {reportKinds[preview.kind]} · {preview.scope_name}
+              </DialogDescription>
             </DialogHeader>
             <PrivateDocumentPreview
               label="Report PDF"

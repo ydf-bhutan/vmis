@@ -23,7 +23,7 @@ Y-VIA preparation shows activities, recorded partners, outcomes and initiatives,
 
 Cluster coordinators can submit Y-VIA progress reports, UPSHIFT progress reports and UPSHIFT monthly check-ins for a live Organization / Institution assignment. Dzongkhag coordinators can submit an Annual Work Plan or a Dzongkhag summary and handle reports routed to their assigned Dzongkhags. Administrators receive forwarded and direct submissions from all scopes. The private PDF is the submitted document, so the workflow can accommodate template changes.
 
-Report routing supports cluster to Dzongkhag to administrator, or cluster directly to administrator. Dzongkhag submissions always go to administrators. A Dzongkhag coordinator can forward an incoming PDF on its own or send a summary PDF with selected source submissions from the same Dzongkhag and period. Existing PDFs retain their route when the setting changes. The backend checks assignment, operation permissions, ownership and routing before accepting a submission or issuing a PDF download URL.
+Report routing supports cluster to Dzongkhag to administrator, or cluster directly to administrator. Dzongkhag submissions always go to administrators. A Dzongkhag coordinator can forward an incoming PDF on its own or send a summary PDF with selected source submissions from the same Dzongkhag and period. Existing PDFs retain their route when the setting changes. The inbox opens PDFs in an inline viewer. The backend checks assignment, operation permissions, ownership and routing before accepting a submission or issuing a private PDF preview or download URL.
 
 Filters are server-side and exports include every matching authorized row rather
 than only the visible page. Attendance counts only active registrations marked

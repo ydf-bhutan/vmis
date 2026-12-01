@@ -152,7 +152,9 @@ async def get_pdf(
     files: FileService = Depends(get_file_service),
 ):
     return {
-        "data": await service.download(db, actor, report_id, view, files, preview=preview)
+        "data": await service.download(
+            db, actor, report_id, view, files, preview=preview
+        )
     }
 
 

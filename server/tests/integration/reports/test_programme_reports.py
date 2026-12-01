@@ -85,7 +85,9 @@ async def test_programme_report_routes_and_private_pdf_access(workflow, monkeypa
     assert not await call(w, "GET", f"{base}?view=admin")
     await call(w, "GET", f"{base}?view=admin", as_user="applicant", expected=403)
     await call(w, "GET", f"{base}/{first['id']}/download?view=admin", expected=404)
-    await call(w, "GET", f"{base}/{first['id']}/download?view=admin&preview=true", expected=404)
+    await call(
+        w, "GET", f"{base}/{first['id']}/download?view=admin&preview=true", expected=404
+    )
     await call(
         w,
         "GET",
@@ -104,7 +106,10 @@ async def test_programme_report_routes_and_private_pdf_access(workflow, monkeypa
 
     monkeypatch.setattr(w["storage"], "generate_presigned_get_url", record_disposition)
     await call(
-        w, "GET", f"{base}/{first['id']}/download?view=mine&preview=true", as_user="applicant"
+        w,
+        "GET",
+        f"{base}/{first['id']}/download?view=mine&preview=true",
+        as_user="applicant",
     )
     assert dispositions[0].startswith("inline;")
     await call(
