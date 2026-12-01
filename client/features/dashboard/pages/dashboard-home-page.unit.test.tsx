@@ -5,6 +5,8 @@ import { DashboardHomePage } from "./dashboard-home-page"
 
 const state = vi.hoisted(() => ({
   permissions: [] as string[],
+  roles: [] as string[],
+  assignments: [] as { id: string; name: string }[],
   accessPending: false,
   accessError: false,
   accessRefetch: vi.fn(),
@@ -19,10 +21,17 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock("@tanstack/react-query", () => ({
-  useQuery: () => ({ isEnabled: false }),
+  useQuery: ({ queryKey }: { queryKey: unknown[] }) => ({
+    isEnabled: false,
+    isSuccess: queryKey.includes("dashboard-assignment"),
+    data: queryKey.includes("dashboard-assignment")
+      ? { assignments: state.assignments, more: false }
+      : undefined,
+  }),
 }))
 vi.mock("@/features/events/hooks/use-events", () => ({
   useEventSummary: state.eventSummary,
+  useEvents: () => ({ data: { data: [] } }),
   useMyEventParticipation: (period: string) => ({
     data: {
       data: [
@@ -77,20 +86,25 @@ vi.mock("@/features/organization-memberships/hooks/use-memberships", () => ({
 
 vi.mock("@/features/users/hooks/use-current-user", () => ({
   useCurrentUser: () => ({
-    data: { id: "current-account", permissions: state.permissions },
+    data: {
+      id: "current-account",
+      permissions: state.permissions,
+      role_codes: state.roles,
+    },
     isPending: state.accessPending,
     isError: state.accessError,
     refetch: state.accessRefetch,
   }),
 }))
-vi.mock("@/features/registration/hooks/use-registration-directory", () => ({
-  useRegistrationDirectory: () => ({
+vi.mock("@/features/registration/hooks/use-registration-options", () => ({
+  useRegistrationOptions: () => ({
     data: {
-      policies: { membership_requires_verification: state.membershipReview },
+      membership_requires_verification: state.membershipReview,
     },
   }),
 }))
 vi.mock("@/features/registration/hooks/use-my-onboarding", () => ({
+  useMyApplicationDrafts: () => ({ data: [] }),
   useMyOnboarding: () => ({
     data: state.onboarding,
     isPending: state.onboardingPending,
@@ -107,6 +121,8 @@ beforeEach(() => {
   state.applications.mockReturnValue({ data: { meta: { total_items: 7 } } })
   state.consents.mockReturnValue({ data: { meta: { total_items: 8 } } })
   state.permissions = ["profile.read"]
+  state.roles = []
+  state.assignments = []
   state.accessPending = false
   state.accessError = false
   state.onboardingPending = false
@@ -175,6 +191,7 @@ describe("dashboard home", () => {
   })
 
   it("gives an administrator management links and optional volunteering without setup warnings", () => {
+    state.roles = ["ADMIN"]
     state.permissions = [
       "profile.read",
       "users.read",
@@ -339,8 +356,71 @@ describe("dashboard home", () => {
     render(<DashboardHomePage />)
     expect(screen.getByRole("link", { name: "User Accounts" })).toBeVisible()
     expect(
-      screen.queryByRole("link", { name: "View my applications" })
-    ).toBeVisible()
+      screen.getByRole("link", { name: "Update application" })
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/my-coordinator-applications/application-1"
+    )
+  })
+
+  it("shows the pending PSEA state without mounting event management", () => {
+    state.onboarding!.coordinator_applications = [
+      {
+        id: "application-1",
+        status: "APPROVED",
+        psea_status: "PENDING",
+      } as NonNullable<OnboardingStatus["coordinator_applications"]>[number],
+    ]
+    render(<DashboardHomePage />)
+    expect(screen.getByText("Certificate awaiting review")).toBeVisible()
+    expect(
+      screen.getByRole("link", { name: "View application" })
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/my-coordinator-applications/application-1"
+    )
+    expect(state.eventSummary).not.toHaveBeenCalled()
+    expect(
+      screen.queryByRole("link", { name: "Submit PSEA certificate" })
+    ).toBeNull()
+  })
+
+  it.each([
+    [
+      "CLUSTER_COORDINATOR",
+      "Assigned Organizations / Institutions",
+      "Community School",
+      "/dashboard/reports/mine",
+    ],
+    [
+      "DZONGKHAG_COORDINATOR",
+      "Assigned Dzongkhags",
+      "Thimphu",
+      "/dashboard/reports/clusters",
+    ],
+  ])("prioritizes assigned work for %s", (role, heading, name, reportHref) => {
+    state.roles = [role]
+    state.permissions = ["profile.read", "events.read", "reports.read"]
+    state.assignments = [{ id: "assignment", name }]
+    render(<DashboardHomePage />)
+    expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent(
+      heading
+    )
+    expect(screen.getByText(name)).toBeVisible()
+    expect(
+      screen
+        .getAllByRole("link")
+        .some((link) => link.getAttribute("href") === reportHref)
+    ).toBe(true)
+    expect(screen.queryByText("Your upcoming events")).toBeNull()
+  })
+
+  it("keeps scoped event requests idle when a coordinator has no live assignment", () => {
+    state.roles = ["DZONGKHAG_COORDINATOR"]
+    state.permissions = ["profile.read", "events.read"]
+    render(<DashboardHomePage />)
+    expect(screen.getByText("You have no current assignments.")).toBeVisible()
+    expect(state.eventSummary).not.toHaveBeenCalled()
   })
 
   it("keeps management available when participation data fails, with a working retry", () => {

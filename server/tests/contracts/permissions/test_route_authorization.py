@@ -25,6 +25,12 @@ GUARDED = [row for row in PRIVATE if row["all"] or row["any"]]
 
 
 def concrete_path(row):
+    if row["path"].endswith("/psea-certificate/{action}"):
+        return (
+            row["path"]
+            .replace("{application_id}", str(uuid.uuid4()))
+            .replace("{action}", "approve")
+        )
     return re.sub(
         r"\{([^}]+)\}",
         lambda match: "1" if match[1] == "part_number" else str(uuid.uuid4()),

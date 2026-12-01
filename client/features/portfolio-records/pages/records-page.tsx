@@ -122,7 +122,7 @@ function RecordsList({ staff }: { staff: boolean }) {
             setPage(1)
           }}
           options={[
-            { value: "all", label: "All statuses" },
+            { value: "all", label: "Status" },
             { value: "PENDING", label: "Awaiting review" },
             { value: "REVISION_REQUIRED", label: "Changes requested" },
             { value: "APPROVED", label: "Approved" },

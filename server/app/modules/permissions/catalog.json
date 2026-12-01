@@ -1642,6 +1642,16 @@
       "risk": "standard"
     },
     {
+      "code": "coordinators.assignments.read_scoped",
+      "name": "View Cluster Coordinators in assigned Dzongkhags",
+      "description": "Read current Cluster Coordinator appointments within assigned Dzongkhags.",
+      "module": "coordinators.assignments",
+      "module_name": "Coordinator appointments",
+      "category": "Organizations & coordination",
+      "active": true,
+      "risk": "standard"
+    },
+    {
       "code": "coordinators.assignments.manage",
       "name": "Manage coordinator appointments",
       "description": "Manage coordinator assignment lifecycle; manual grants require explicit policy.",
@@ -1817,6 +1827,36 @@
       "description": "Control verification requirements and reviewer routing for future skill and achievement submissions.",
       "module": "portfolio_records",
       "module_name": "Skills and achievements",
+      "category": "Organization & Administration",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "assistant.guidance.use",
+      "name": "Use Vimo platform guidance",
+      "description": "Search reviewed guides for workflows the user can access.",
+      "module": "assistant",
+      "module_name": "Vimo",
+      "category": "Organization & Administration",
+      "active": true,
+      "risk": "standard"
+    },
+    {
+      "code": "assistant.shortlisting.use",
+      "name": "Use Vimo volunteer shortlisting",
+      "description": "Interpret shortlist criteria in Vimo within the user's existing volunteer access scope.",
+      "module": "assistant",
+      "module_name": "Vimo",
+      "category": "Organization & Administration",
+      "active": true,
+      "risk": "sensitive"
+    },
+    {
+      "code": "assistant.reporting.use",
+      "name": "Use Vimo reporting",
+      "description": "Ask Vimo for report evidence or draft an overview within the user's existing reporting scope.",
+      "module": "assistant",
+      "module_name": "Vimo",
       "category": "Organization & Administration",
       "active": true,
       "risk": "sensitive"
@@ -2823,6 +2863,13 @@
         "coordinators.assignments.read"
       ],
       "description": "Read current and historical coordinator assignments.",
+      "risk": "standard"
+    },
+    {
+      "id": "coordinators.assignments.read_scoped",
+      "name": "View Cluster Coordinators in assigned Dzongkhags",
+      "codes": ["coordinators.assignments.read_scoped"],
+      "description": "Read current Cluster Coordinator appointments within assigned Dzongkhags.",
       "risk": "standard"
     },
     {

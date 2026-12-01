@@ -257,7 +257,7 @@ async function main() {
               {
                 id: country,
                 name: "Bhutan",
-                iso2: "BT",
+                is_bhutan: true,
                 structured_locations_enabled: true,
               },
             ]

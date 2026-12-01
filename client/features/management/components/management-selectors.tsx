@@ -16,9 +16,7 @@ import {
   useLocationPath,
 } from "@/features/locations/hooks/use-public-locations"
 import type { LocationSummary } from "@/features/locations/types"
-import {
-  useOrganization,
-} from "@/features/organizations/hooks/use-organizations"
+import { useOrganization } from "@/features/organizations/hooks/use-organizations"
 import {
   getManagedOrganizationOptions,
   getPublicOrganization,
@@ -126,6 +124,8 @@ export function LocationFilter({
   countryId,
   onCountryChange,
   structuredOnly = true,
+  countryLabel,
+  locationLabel,
 }: {
   value: LocationSummary | null
   onChange: (location: LocationSummary | null) => void
@@ -134,6 +134,8 @@ export function LocationFilter({
   countryId?: string
   onCountryChange?: (id: string) => void
   structuredOnly?: boolean
+  countryLabel?: string
+  locationLabel?: string
 }) {
   const [selectedCountry, setCountry] = useState("")
   const country = countryId ?? (selectedCountry || value?.country_id || "")
@@ -146,7 +148,9 @@ export function LocationFilter({
   return (
     <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:col-span-2">
       <CountrySelect
-        label={dzongkhag ? "Country (select Bhutan)" : "Country"}
+        label={
+          countryLabel ?? (dzongkhag ? "Country (select Bhutan)" : "Country")
+        }
         value={country}
         onValueChange={(id) => {
           setCountry(id)
@@ -163,7 +167,7 @@ export function LocationFilter({
         types={types.data}
         allowedTypeIds={allowed}
         disabled={disabled || !country || types.isPending || types.isError}
-        label={dzongkhag ? "Dzongkhag" : "Location"}
+        label={locationLabel ?? (dzongkhag ? "Dzongkhag" : "Location")}
       />
       <QueryState error={types.error} retry={() => void types.refetch()} />
     </div>

@@ -58,7 +58,7 @@ const statusLabels: Record<EventStatus, string> = {
 }
 
 const statuses = [
-  { value: "ALL", label: "All statuses" },
+  { value: "ALL", label: "Status" },
   ...Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
 ]
 

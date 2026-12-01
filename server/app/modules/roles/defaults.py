@@ -16,6 +16,7 @@ SYSTEM_ROLES = {
 }
 
 USER_PERMISSIONS = {
+    "assistant.guidance.use",
     "account.self_service",
     "files.own",
     "events.browse",
@@ -24,6 +25,8 @@ USER_PERMISSIONS = {
     "feedback.participate",
 }
 COORDINATOR_PERMISSIONS = USER_PERMISSIONS | {
+    "assistant.shortlisting.use",
+    "assistant.reporting.use",
     "organizations.scoped",
     "organizations.members_scoped",
     "volunteers.view_scoped",
@@ -41,6 +44,7 @@ DEFAULT_GRANTS = {
     "DZONGKHAG_COORDINATOR": COORDINATOR_PERMISSIONS
     | {
         "events.coordinators",
+        "coordinators.assignments_view_scoped",
         "organizations.proposals_scoped",
         "accounts.view",
         "accounts.manage",

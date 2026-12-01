@@ -85,7 +85,7 @@ async def test_concurrent_streams_respect_shared_capacity(
     monkeypatch.setattr(router, "get_current_user", fake_user)
     monkeypatch.setattr(agent_model, "stream_text", fake_provider)
     monkeypatch.setattr(agent_runner, "build_model", agent_model.VimoChatModel)
-    monkeypatch.setattr(agent_runner, "create_user_tools", lambda *_: [])
+    monkeypatch.setattr(agent_runner, "create_capability_tools", lambda *_: [])
     monkeypatch.setattr(
         app.state,
         "assistant_runtime",

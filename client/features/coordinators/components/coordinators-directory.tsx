@@ -80,7 +80,7 @@ export function CoordinatorsDirectory({
     <section
       id="directory"
       aria-labelledby="directory-title"
-      className="bg-[#fafaf9] px-5 py-20 text-[#29231d] sm:px-8 lg:py-24"
+      className="bg-[#fffdfa] px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto max-w-7xl">
         <div className="max-w-2xl">

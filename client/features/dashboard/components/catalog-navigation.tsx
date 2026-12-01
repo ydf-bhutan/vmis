@@ -3,6 +3,7 @@
 import { Fragment, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
+import { ChevronsUpDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Breadcrumb,
@@ -141,12 +142,13 @@ export function CatalogNavigation({
             >
               <ComboboxTrigger
                 ref={triggerRef}
+                className="[&>svg:last-child]:hidden"
                 aria-label={`Switch ${catalogCurrent ? "catalog" : groupLabel}, current: ${current.label}`}
                 aria-current="page"
                 render={
                   <Button
-                    variant="outline"
-                    className="w-full min-w-0 justify-between gap-2 bg-card px-2 sm:w-52 sm:px-3"
+                    variant="ghost"
+                    className="w-full min-w-0 justify-between gap-2 px-2 sm:w-52 sm:px-3"
                   />
                 }
               >
@@ -157,6 +159,10 @@ export function CatalogNavigation({
                   />
                   <span className="truncate">{current.label}</span>
                 </span>
+                <ChevronsUpDown
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
               </ComboboxTrigger>
               <ComboboxContent
                 initialFocus={searchRef}

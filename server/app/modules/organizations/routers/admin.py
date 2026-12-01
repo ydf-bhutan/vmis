@@ -157,7 +157,7 @@ async def deactivate_type(
 def _read_scope(actor: WorkflowActor):
     if "organizations.read" in actor.permissions:
         return None
-    return managed_organization_scope(actor.user_id)
+    return managed_organization_scope(actor.user_id, read_only=True)
 
 
 @router.get(

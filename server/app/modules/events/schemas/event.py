@@ -154,7 +154,13 @@ class EventDraftInput(BaseModel):
     capacity: int | None = Field(default=None, ge=1, le=50000)
     min_age: int | None = Field(default=None, ge=0, le=120)
     max_age: int | None = Field(default=None, ge=0, le=120)
-    allowed_gender: Literal["ALL", "FEMALE", "MALE", "OTHER"] = "ALL"
+    allowed_gender: Literal[
+        "ALL",
+        "FEMALE",
+        "MALE",
+        "OTHER",
+        "PREFER_NOT_TO_SAY",
+    ] = "ALL"
     allowance_provided: bool = False
     allowance_amount: Decimal | None = Field(
         default=None, gt=0, max_digits=10, decimal_places=2
@@ -398,7 +404,7 @@ class EventCancelInput(BaseModel):
 
 class EventWithdrawalInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    reason: str = Field(min_length=3, max_length=2000)
+    reason: str | None = Field(default=None, min_length=3, max_length=2000)
 
 
 class EventCatalogItem(BaseModel):
@@ -756,6 +762,7 @@ class EventMyFeedbackRead(BaseModel):
 
 class EventMyParticipationRead(BaseModel):
     event_id: uuid.UUID
+    registration_status: Literal["REGISTERED", "WAITLISTED"]
     event_title: str
     event_description: str | None
     event_type_name: str
@@ -780,7 +787,10 @@ class EventMyParticipationSummaryRead(BaseModel):
 
 
 class EventVolunteerDetailRead(EventRead):
-    current_user_registration_status: Literal["REGISTERED", "CANCELLED"] | None
+    current_user_registration_status: (
+        Literal["REGISTERED", "WAITLISTED", "CANCELLED"] | None
+    )
+    current_user_waitlist_position: int | None = None
     current_user_audience_matches: bool
     current_user_attendance_status: Literal["NOT_MARKED", "PRESENT", "ABSENT"] | None
     current_user_attendance_review_required: bool
@@ -803,6 +813,7 @@ class EventOpportunityRead(BaseModel):
     capacity: int | None
     registered_count: int
     current_user_registered: bool
+    current_user_waitlisted: bool
     is_saved: bool
     audience_matches: bool
     status: Literal["OPEN", "FULL", "COMPLETED", "ARCHIVED"]
@@ -821,7 +832,7 @@ class EventRegistrationRead(BaseModel):
     gender: str | None
     avatar_file_id: uuid.UUID | None = None
     avatar_url: str | None = None
-    status: str
+    status: Literal["REGISTERED", "CANCELLED"]
     attendance_status: str
     attendance_review_required: bool
     registered_at: datetime
@@ -857,7 +868,7 @@ class EventSessionAttendanceSummaryRead(BaseModel):
 class EventRegistrationResult(BaseModel):
     id: uuid.UUID
     event_id: uuid.UUID
-    status: str
+    status: Literal["REGISTERED", "WAITLISTED"]
     registered_at: datetime
 
 

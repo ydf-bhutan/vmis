@@ -10,14 +10,16 @@ import {
   Trophy,
   type LucideIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Progress } from "@/components/ui/progress"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { useApplications } from "@/features/coordinators/hooks/use-coordinators"
 import {
   useEventSummary,
+  useEvents,
   useMyEventParticipation,
   useMyEventParticipationSummary,
   useVolunteerOpportunities,
@@ -84,7 +86,7 @@ type QueryStatus = {
   refetch: () => Promise<unknown>
 }
 
-function DashboardData({
+export function DashboardData({
   query,
   children,
 }: {
@@ -187,6 +189,45 @@ export function ManagedEvents() {
   )
 }
 
+export function UpcomingManagedEvents() {
+  const [startAt] = useState(() => new Date().toISOString())
+  const query = useEvents({
+    page: 1,
+    page_size: 3,
+    status: "OPEN",
+    sort_by: "start_at",
+    sort_order: "asc",
+    start_at_from: startAt,
+  })
+  return (
+    <DashboardPanel title="Upcoming managed events" icon={CalendarDays}>
+      <DashboardData query={query}>
+        {query.data?.data.length ? (
+          <ul className="divide-y">
+            {query.data.data.map((event) => (
+              <li key={event.id} className="py-2.5 first:pt-0 last:pb-0">
+                <Link
+                  href={`/dashboard/events/${event.id}`}
+                  className="font-medium break-words hover:text-primary-text"
+                >
+                  {event.title}
+                </Link>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatEventDate(event.start_at, event.timezone_name)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No upcoming open events in your scope.
+          </p>
+        )}
+      </DashboardData>
+    </DashboardPanel>
+  )
+}
+
 const pending = { status: "PENDING", page: 1, page_size: 1 }
 
 function ReviewRow({
@@ -198,6 +239,8 @@ function ReviewRow({
   href: string
   query: QueryStatus & { data?: { meta: PaginationMeta } }
 }) {
+  if (!query.isPending && !query.isError && query.data?.meta.total_items === 0)
+    return null
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
       <Link
@@ -237,7 +280,11 @@ function ReviewRow({
 }
 
 function ApplicationReviews() {
-  const query = useApplications(pending)
+  const query = useApplications({
+    review_status: "PENDING",
+    page: 1,
+    page_size: 1,
+  })
   return (
     <ReviewRow
       label="Coordinator Applications"
@@ -299,12 +346,15 @@ export function ReviewQueues({
 
   return (
     <DashboardPanel title="Pending reviews" icon={ClipboardList}>
-      <ul className="divide-y">
+      <ul className="peer divide-y empty:hidden">
         {applications && <ApplicationReviews />}
         {organizations && <OrganizationReviews />}
         {memberships && <MembershipReviews />}
         {consents && <ConsentReviews global={globalConsent} />}
       </ul>
+      <p className="hidden text-sm text-muted-foreground peer-empty:block">
+        You’re caught up on these reviews.
+      </p>
     </DashboardPanel>
   )
 }
@@ -312,7 +362,11 @@ export function ReviewQueues({
 export function UpcomingParticipation() {
   const schedule = useMyEventParticipation("UPCOMING", "", 1, 3)
   const summary = useMyEventParticipationSummary()
-  const events = schedule.data?.data ?? []
+  const events = [...(schedule.data?.data ?? [])].sort(
+    (a, b) =>
+      Number(a.registration_status === "WAITLISTED") -
+      Number(b.registration_status === "WAITLISTED")
+  )
   const attendance = summary.data?.data.attendance_days_awaiting_confirmation
 
   return (
@@ -327,32 +381,56 @@ export function UpcomingParticipation() {
     >
       <DashboardData query={schedule}>
         {events.length ? (
-          <ul className="divide-y">
-            {events.map((event) => (
-              <li key={event.event_id} className="py-2.5 first:pt-0 last:pb-0">
-                <Link
-                  className="font-medium break-words underline-offset-4 hover:text-primary-text"
-                  href={`/dashboard/volunteer-events/${event.event_id}`}
+          <>
+            <ul className="divide-y">
+              {events.map((event) => (
+                <li
+                  key={event.event_id}
+                  className="py-2.5 first:pt-0 last:pb-0"
                 >
-                  {event.event_title}
-                </Link>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {formatEventDate(event.event_start_at, event.timezone_name)}
-                </p>
-                {event.venue_name && (
-                  <div
-                    className="mt-1 min-w-0 text-xs break-words text-muted-foreground [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-                    dangerouslySetInnerHTML={{ __html: event.venue_name }}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <Link
+                      className="font-medium break-words underline-offset-4 hover:text-primary-text"
+                      href={`/dashboard/volunteer-events/${event.event_id}`}
+                    >
+                      {event.event_title}
+                    </Link>
+                    <StatusBadge>
+                      {event.registration_status === "WAITLISTED"
+                        ? "Waitlisted"
+                        : "Registered"}
+                    </StatusBadge>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {formatEventDate(event.event_start_at, event.timezone_name)}
+                  </p>
+                  {event.venue_name && (
+                    <div
+                      className="mt-1 min-w-0 text-xs break-words text-muted-foreground [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                      dangerouslySetInnerHTML={{ __html: event.venue_name }}
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+            {events.every(
+              ({ registration_status }) => registration_status === "WAITLISTED"
+            ) && (
+              <div className="mt-3">
+                <DashboardLink href="/dashboard/volunteer-events">
+                  Discover events
+                </DashboardLink>
+              </div>
+            )}
+          </>
         ) : (
           <div className="space-y-2">
             <p className="text-muted-foreground">
               You have no upcoming registrations.
             </p>
+            <DashboardLink href="/dashboard/volunteer-events">
+              Discover events
+            </DashboardLink>
           </div>
         )}
       </DashboardData>
@@ -430,13 +508,17 @@ export function ServiceHours() {
 }
 
 export function VolunteerOpportunities() {
+  const [now] = useState(() => Date.now())
   const query = useVolunteerOpportunities("ALL", "")
   const events = (query.data?.pages[0]?.data ?? [])
     .filter(
       (event) =>
         event.status === "OPEN" &&
         event.audience_matches &&
-        !event.current_user_registered
+        !event.current_user_registered &&
+        !event.current_user_waitlisted &&
+        (!event.registration_closes_at ||
+          Date.parse(event.registration_closes_at) >= now)
     )
     .slice(0, 3)
 

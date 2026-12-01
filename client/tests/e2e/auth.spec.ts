@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test"
 
+import { api, apiResponse, signIn } from "./support"
+
 test("the login recovery link leads to the password recovery page", async ({
   page,
 }) => {
@@ -24,32 +26,21 @@ test("a guest is redirected when opening a protected page", async ({
   await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible()
 })
 
-test("a staging account stays signed in after a page reload", async ({
+test("login sets an HttpOnly refresh cookie and restores the browser session", async ({
   page,
-}) => {
-  const email = process.env.VMIS_E2E_EMAIL
-  const password = process.env.VMIS_E2E_PASSWORD
-  test.skip(
-    !process.env.VMIS_E2E_BASE_URL || !email || !password,
-    "Requires an isolated deployment and a verified synthetic account"
-  )
-  if (!email || !password) return
-
-  await page.goto("/login")
-  await page.getByLabel("Email", { exact: true }).fill(email)
-  await page.getByLabel("Password", { exact: true }).fill(password)
-  await page.getByRole("button", { name: "Login", exact: true }).click()
-  await expect(page).toHaveURL(/\/dashboard(?:\/|$)/)
+  context,
+}, testInfo) => {
+  await signIn(page, testInfo, "viewer")
+  const cookies = await context.cookies(api("/auth/refresh"))
+  expect(
+    cookies.some(({ name, httpOnly }) => name === "vmis_refresh" && httpOnly)
+  ).toBe(true)
   const [refresh] = await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/v1/auth/refresh" &&
-        response.request().method() === "POST"
-    ),
+    apiResponse(page, "POST", "/auth/refresh"),
     page.reload(),
   ])
-  expect(refresh.ok()).toBe(true)
-  await expect(page).toHaveURL(/\/dashboard(?:\/|$)/)
+  expect(refresh.status()).toBe(200)
+  await expect(page).toHaveURL(/\/dashboard\/?$/)
   await expect(
     page.getByRole("link", { name: "Forgot password?" })
   ).toHaveCount(0)

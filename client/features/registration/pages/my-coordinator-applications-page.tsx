@@ -1,7 +1,7 @@
 "use client"
 
 import { StatusBadge } from "@/components/ui/status-badge"
-import { useState, type FormEvent } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ClipboardList, EllipsisVertical } from "lucide-react"
@@ -12,8 +12,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { toast } from "sonner"
-import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
-import { CoordinatorDocumentPreview } from "@/features/coordinators/components/coordinator-document-preview"
 import { PageTitle } from "@/components/page-title"
 import { Button } from "@/components/ui/button"
 import { TableCell, TableRow } from "@/components/ui/table"
@@ -21,17 +19,12 @@ import {
   FilterBar,
   RecordsTable,
 } from "@/features/management/components/management-layout"
-import { OrganizationName } from "@/features/management/components/management-selectors"
 import {
   ActionMenu,
   Choice,
 } from "@/features/management/components/workflow-ui"
 import { useRouter } from "next/navigation"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Input } from "@/components/ui/input"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
   AlertDialog,
@@ -52,213 +45,31 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { coordinatorDetailsHref } from "@/features/portfolios/lib/profile-paths"
-import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { workflowLabel } from "@/features/management/lib/workflow"
+import { coordinatorDetailsHref } from "@/features/portfolios/lib/profile-paths"
 import {
   registrationRequest,
-  uploadDocument,
   setRegistrationOwner,
 } from "../api/registration-api"
-import { DocumentUpload } from "../components/document-upload"
 import {
   useMyApplications,
   useMyApplicationDrafts,
 } from "../hooks/use-my-onboarding"
-import { coordinatorApplicationPaths } from "../data/registration-paths"
+import {
+  coordinatorApplicationPaths,
+  myCoordinatorApplicationHref,
+} from "../data/registration-paths"
 import { useRegistrationDirectory } from "../hooks/use-registration-directory"
-import type { Application } from "../types/api"
 import type { SavedApplicationDraft } from "../types/coordinator-application"
 
-function formatDate(value?: string | null) {
-  if (!value) return null
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return null
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date)
-}
+import { formatApplicationDate as formatDate } from "../lib/format-application-date"
+import { useApplicationCancellation } from "./use-application-cancellation"
 
-function ApplicationCorrections({
-  application,
-  onSaved,
-  onClose,
-}: {
-  application: Application
-  onSaved: () => void
-  onClose: () => void
-}) {
-  const { data: user } = useCurrentUser()
-  const access = usePermissions()
-  const directory = useRegistrationDirectory()
-  const [designation, setDesignation] = useState(application.designation ?? "")
-  const [affiliation, setAffiliation] = useState(
-    application.organization_affiliation_confirmed === true
-  )
-  const [reason, setReason] = useState(application.reason)
-  const [supporting, setSupporting] = useState<File | null>(null)
-  const [psea, setPsea] = useState<File | null>(null)
-  const [savedUploads, setSavedUploads] = useState<Record<string, string>>({})
-  const mutation = useMutation({
-    mutationFn: async () => {
-      if (!user || !reason.trim())
-        throw new Error("Explain why you are applying before resubmitting.")
-      if (!supporting && !application.supporting_file_id)
-        throw new Error("Add your supporting letter.")
-      if (!psea && !application.psea_certificate_file_id)
-        throw new Error("Add your PSEA test certificate.")
-      setRegistrationOwner(user.id)
-      const path = `/me/coordinator-applications/${application.id}`
-      const current = await registrationRequest<Application>(path)
-      if (current.status === "PENDING") return current
-      const uploads = { ...savedUploads }
-      if (supporting && !uploads.supporting_file_id) {
-        uploads.supporting_file_id = await uploadDocument(
-          supporting,
-          "COORDINATOR_DOCUMENT",
-          user.id
-        )
-        setSavedUploads({ ...uploads })
-      }
-      if (psea && !uploads.psea_certificate_file_id) {
-        uploads.psea_certificate_file_id = await uploadDocument(
-          psea,
-          "COORDINATOR_DOCUMENT",
-          user.id
-        )
-        setSavedUploads({ ...uploads })
-      }
-      await registrationRequest(path, "PATCH", {
-        designation: designation.trim() || null,
-        ...(application.application_type === "ORGANIZATION"
-          ? { organization_affiliation_confirmed: affiliation ? true : null }
-          : {}),
-        reason: reason.trim(),
-        ...uploads,
-      })
-      return registrationRequest<Application>(`${path}/resubmit`, "POST")
-    },
-    onSuccess: () => {
-      toast.success("Application is awaiting review.")
-      onSaved()
-    },
-  })
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (!mutation.isPending) mutation.mutate()
-  }
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Correct the information requested by your reviewer. Existing documents
-        are kept unless you choose replacements. The application target stays
-        unchanged.
-      </p>
-      <div className="space-y-2">
-        <Label htmlFor="correction-designation">Designation</Label>
-        <Input
-          id="correction-designation"
-          value={designation}
-          maxLength={255}
-          onChange={(event) => setDesignation(event.target.value)}
-          disabled={mutation.isPending}
-        />
-      </div>
-      {application.application_type === "ORGANIZATION" && (
-        <div className="flex items-start gap-3">
-          <Checkbox
-            id="correction-affiliation"
-            checked={affiliation}
-            onCheckedChange={setAffiliation}
-            disabled={mutation.isPending}
-          />
-          <Label htmlFor="correction-affiliation">
-            I am a staff member or part of this Organization / Institution
-          </Label>
-        </div>
-      )}
-      <div className="space-y-2">
-        <Label htmlFor="correction-reason">Reason for applying</Label>
-        <Textarea
-          id="correction-reason"
-          value={reason}
-          maxLength={4000}
-          required
-          onChange={(event) => setReason(event.target.value)}
-          disabled={mutation.isPending}
-        />
-      </div>
-      {access.can("files.upload") && (
-        <>
-          <DocumentUpload
-            id="correction-supporting"
-            label="Replace supporting letter"
-            file={supporting}
-            onChange={(file) => {
-              setSupporting(file)
-              setSavedUploads((current) => {
-                const next = { ...current }
-                delete next.supporting_file_id
-                return next
-              })
-            }}
-            disabled={mutation.isPending}
-          />
-          <DocumentUpload
-            id="correction-psea"
-            label="Replace PSEA certificate"
-            file={psea}
-            onChange={(file) => {
-              setPsea(file)
-              setSavedUploads((current) => {
-                const next = { ...current }
-                delete next.psea_certificate_file_id
-                return next
-              })
-            }}
-            disabled={mutation.isPending}
-          />
-        </>
-      )}
-      {mutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {mutation.error.message}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          disabled={
-            mutation.isPending ||
-            !reason.trim() ||
-            directory.isPending ||
-            directory.isError
-          }
-        >
-          Save and resubmit
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={mutation.isPending}
-          onClick={onClose}
-        >
-          Keep for now
-        </Button>
-      </div>
-      {directory.isError && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void directory.refetch()}
-        >
-          Retry application options
-        </Button>
-      )}
-    </form>
-  )
+const pseaLabels = {
+  PENDING: "PSEA awaiting review",
+  APPROVED: "PSEA approved",
+  REVISION_REQUIRED: "PSEA changes requested",
+  REJECTED: "PSEA rejected",
 }
 
 export function MyCoordinatorApplicationsPage() {
@@ -276,9 +87,6 @@ export function MyCoordinatorApplicationsPage() {
   })
   const drafts = useMyApplicationDrafts()
   const client = useQueryClient()
-  const [editing, setEditing] = useState<string | null>(null)
-  const [viewing, setViewing] = useState<Application | null>(null)
-  const [cancelled, setCancelled] = useState<Application | null>(null)
   const [discarded, setDiscarded] = useState<SavedApplicationDraft | null>(null)
   const discard = useMutation({
     mutationFn: (draft: SavedApplicationDraft) => {
@@ -297,27 +105,8 @@ export function MyCoordinatorApplicationsPage() {
       toast.success("Draft discarded.")
     },
   })
-  async function refresh() {
-    await client.invalidateQueries({
-      queryKey: ["my-coordinator-applications"],
-    })
-    await client.invalidateQueries({ queryKey: ["onboarding"] })
-  }
-  const cancel = useMutation({
-    mutationFn: (id: string) => {
-      if (!user) throw new Error("Sign in again to continue.")
-      setRegistrationOwner(user.id)
-      return registrationRequest(
-        `/me/coordinator-applications/${id}/cancel`,
-        "POST"
-      )
-    },
-    onSuccess: async () => {
-      setCancelled(null)
-      await refresh()
-      toast.success("Application cancelled.")
-    },
-  })
+  const { cancellationDialog, requestCancellation } =
+    useApplicationCancellation()
   const activeFilters =
     Number(Boolean(statusFilter)) + Number(Boolean(typeFilter))
   const filteredDrafts = (drafts.data ?? []).filter(
@@ -364,148 +153,6 @@ export function MyCoordinatorApplicationsPage() {
       Apply as a coordinator
     </Button>
   )
-  if (viewing)
-    return (
-      <main className="mx-auto w-full max-w-[1500px] min-w-0 p-5 sm:p-7 lg:p-8">
-        <CatalogEditorSection
-          wide
-          title="Coordinator application"
-          description="View your submitted information and application status."
-          icon={ClipboardList}
-          onClose={() => {
-            setViewing(null)
-            setEditing(null)
-          }}
-        >
-          <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)]">
-            <CoordinatorDocumentPreview
-              id={viewing.id}
-              supportingFileId={viewing.supporting_file_id}
-              pseaFileId={viewing.psea_certificate_file_id}
-              version={viewing.updated_at ?? viewing.submitted_at ?? viewing.id}
-            />
-            <div className="min-w-0 space-y-6 rounded-xl border bg-card p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
-                <div>
-                  <h2 className="font-semibold">
-                    {viewing.application_type === "ORGANIZATION"
-                      ? "Cluster Coordinator"
-                      : "Dzongkhag Coordinator"}
-                  </h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {formatDate(viewing.submitted_at)
-                      ? `Submitted ${formatDate(viewing.submitted_at)}`
-                      : "Submitted for review"}
-                  </p>
-                </div>
-                <StatusBadge>{workflowLabel(viewing.status)}</StatusBadge>
-              </div>
-              {viewing.review_comment && (
-                <section className="space-y-1">
-                  <h3 className="text-sm font-semibold">Reviewer feedback</h3>
-                  <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
-                    {viewing.review_comment}
-                  </p>
-                </section>
-              )}
-              {editing === viewing.id ? (
-                <ApplicationCorrections
-                  application={viewing}
-                  onSaved={() => {
-                    setEditing(null)
-                    setViewing(null)
-                    void refresh()
-                  }}
-                  onClose={() => setEditing(null)}
-                />
-              ) : (
-                <>
-                  <section className="space-y-4">
-                    <h3 className="font-semibold">Application details</h3>
-                    <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
-                      <div className="space-y-1">
-                        <dt className="text-muted-foreground">
-                          {viewing.application_type === "ORGANIZATION"
-                            ? "Organization / Institution"
-                            : "Dzongkhag"}
-                        </dt>
-                        <dd>
-                          {viewing.application_type === "ORGANIZATION" ? (
-                            viewing.organization_id ? (
-                              <OrganizationName id={viewing.organization_id} />
-                            ) : (
-                              "Organization / Institution request pending"
-                            )
-                          ) : (
-                            (directory.data?.districts.find(
-                              (district) =>
-                                district.id === viewing.administrative_area_id
-                            )?.name ?? "Not available")
-                          )}
-                        </dd>
-                      </div>
-                      <div className="space-y-1">
-                        <dt className="text-muted-foreground">
-                          Designation / position
-                        </dt>
-                        <dd>{viewing.designation || "Not provided"}</dd>
-                      </div>
-                      {viewing.application_type === "ORGANIZATION" && (
-                        <div className="space-y-1">
-                          <dt className="text-muted-foreground">
-                            Organization / Institution affiliation
-                          </dt>
-                          <dd>
-                            {viewing.organization_affiliation_confirmed
-                              ? "Confirmed by applicant"
-                              : "Not indicated"}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                    <div className="space-y-1 text-sm">
-                      <h4 className="text-muted-foreground">
-                        Reason for applying
-                      </h4>
-                      <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">
-                        {viewing.reason}
-                      </p>
-                    </div>
-                  </section>
-                  {viewing.organization_registration_request_id &&
-                    !viewing.organization_id && (
-                      <p className="text-sm text-muted-foreground">
-                        This appointment depends on a separate Organization /
-                        Institution request being approved.
-                      </p>
-                    )}
-                  <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
-                    {["PENDING", "REVISION_REQUIRED"].includes(
-                      viewing.status
-                    ) && (
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setCancelled(viewing)
-                          setViewing(null)
-                        }}
-                      >
-                        Cancel application
-                      </Button>
-                    )}
-                    {viewing.status === "REVISION_REQUIRED" && (
-                      <Button onClick={() => setEditing(viewing.id)}>
-                        Make requested corrections
-                      </Button>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </CatalogEditorSection>
-      </main>
-    )
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-7 lg:p-8">
       <header>
@@ -638,7 +285,7 @@ export function MyCoordinatorApplicationsPage() {
               setPage(1)
             }}
             options={[
-              { value: "all", label: "All statuses" },
+              { value: "all", label: "Status" },
               { value: "DRAFT", label: "Draft" },
               { value: "PENDING", label: "Pending" },
               { value: "REVISION_REQUIRED", label: "Changes requested" },
@@ -747,42 +394,85 @@ export function MyCoordinatorApplicationsPage() {
                   {formatDate(application.submitted_at) ?? "?"}
                 </TableCell>
                 <TableCell>
-                  <StatusBadge>{workflowLabel(application.status)}</StatusBadge>
+                  <div className="flex flex-wrap gap-1.5">
+                    <StatusBadge>
+                      {application.status === "APPROVED"
+                        ? "Application approved"
+                        : workflowLabel(application.status)}
+                    </StatusBadge>
+                    {application.status === "APPROVED" && (
+                      <StatusBadge>
+                        {application.psea_status
+                          ? pseaLabels[application.psea_status]
+                          : "PSEA submission required"}
+                      </StatusBadge>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
+                  {["PENDING", "REVISION_REQUIRED"].includes(
+                    application.status
+                  ) ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Actions for application"
+                          />
+                        }
+                      >
+                        <EllipsisVertical aria-hidden="true" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        className="w-max min-w-48"
+                      >
+                        <DropdownMenuItem
+                          render={
+                            <Link
+                              href={myCoordinatorApplicationHref(
+                                application.id
+                              )}
+                            />
+                          }
+                        >
+                          {application.status === "APPROVED" &&
+                          (!application.has_psea_certificate ||
+                            application.psea_status === "REVISION_REQUIRED")
+                            ? "Submit PSEA certificate"
+                            : "View details"}
+                        </DropdownMenuItem>
+                        {["PENDING", "REVISION_REQUIRED"].includes(
+                          application.status
+                        ) && (
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() => requestCancellation(application.id)}
+                          >
+                            Cancel application
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      nativeButton={false}
                       render={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Actions for application"
+                        <Link
+                          href={myCoordinatorApplicationHref(application.id)}
                         />
                       }
                     >
-                      <EllipsisVertical aria-hidden="true" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-max min-w-48">
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setEditing(null)
-                          setViewing(application)
-                        }}
-                      >
-                        View details
-                      </DropdownMenuItem>
-                      {["PENDING", "REVISION_REQUIRED"].includes(
-                        application.status
-                      ) && (
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onClick={() => setCancelled(application)}
-                        >
-                          Cancel application
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                      {application.status === "APPROVED" &&
+                      (!application.has_psea_certificate ||
+                        application.psea_status === "REVISION_REQUIRED")
+                        ? "Submit PSEA certificate"
+                        : "View details"}
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
@@ -862,40 +552,7 @@ export function MyCoordinatorApplicationsPage() {
           </AlertDialogPopup>
         </AlertDialogPortal>
       </AlertDialog>
-      <AlertDialog
-        open={cancelled !== null}
-        onOpenChange={(open) => {
-          if (!open && !cancel.isPending) setCancelled(null)
-        }}
-      >
-        <AlertDialogPortal>
-          <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>Cancel this application?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This ends the current application. Your account and volunteer
-              participation remain available.
-            </AlertDialogDescription>
-            {cancel.isError && <p role="alert">{cancel.error.message}</p>}
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                disabled={cancel.isPending}
-                onClick={() => setCancelled(null)}
-              >
-                Keep application
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={cancel.isPending}
-                onClick={() => cancelled && cancel.mutate(cancelled.id)}
-              >
-                Cancel application
-              </Button>
-            </div>
-          </AlertDialogPopup>
-        </AlertDialogPortal>
-      </AlertDialog>
+      {cancellationDialog}
     </main>
   )
 }

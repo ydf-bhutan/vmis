@@ -115,7 +115,7 @@ async def test_capacity_checkout_awards_and_issuance_serialize(
     try:
         async with AsyncSession(integration_engine) as db:
             nationality = await db.scalar(
-                select(Country.id).where(Country.iso2 == "BT")
+                select(Country.id).where(Country.is_bhutan.is_(True))
             )
             assert nationality is not None
             db.add_all(

@@ -22,13 +22,6 @@ const reasons: Record<string, string> = {
 export function ParticipationStatus() {
   const query = useMyOnboarding()
   const volunteer = query.data?.volunteer
-  const applications = query.data?.coordinator_applications ?? []
-  const changesRequested = applications.some(
-    ({ status }) => status === "REVISION_REQUIRED"
-  )
-  const applicationPending = applications.some(
-    ({ status }) => status === "PENDING"
-  )
   const profileComplete =
     volunteer?.profile_complete ??
     !volunteer?.blocking_reasons.includes("PROFILE_INCOMPLETE")
@@ -171,23 +164,6 @@ export function ParticipationStatus() {
                 )}
             </div>
           </>
-        )}
-        {!query.isError && (changesRequested || applicationPending) && (
-          <div className="space-y-2 border-t pt-4">
-            <p className="text-sm font-medium">
-              {changesRequested
-                ? "Changes requested on a coordinator application"
-                : "Coordinator application awaiting review"}
-            </p>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              role="link"
-              render={<Link href="/dashboard/my-coordinator-applications" />}
-            >
-              View my applications
-            </Button>
-          </div>
         )}
       </CardContent>
     </Card>

@@ -12,7 +12,12 @@
     "prepared_on": "2026-10-08",
     "reference_urls": [
       "https://www.ecb.bt/namesofDemkhongs/NamesOfVillagesUnder1044Chiwogs.pdf"
-    ]
+    ],
+    "english_name_reference": {
+      "filename": "Chiwogs_of_Bhutan.pdf",
+      "sha256": "9f3e997f03fb1fc953934b20bbcd631637554058cd12e844edabfffee52d3adc",
+      "edition": "2011 table in the supplied PDF, Wikipedia revision 1320201087"
+    }
   },
   "dzongkhags": [
     {
@@ -122,9 +127,9 @@
     },
     {
       "code": "16",
-      "name": "Trashi Yangtse",
+      "name": "Trashiyangtse",
       "aliases": [
-        "Trashiyangtse"
+        "Trashi Yangtse"
       ],
       "gewog_count": 8,
       "chiwog_count": 41
@@ -189,8 +194,10 @@
     },
     {
       "code": "BT-G-02-001",
-      "name": "Bjagchhog",
-      "aliases": [],
+      "name": "Bjachho",
+      "aliases": [
+        "Bjagchhog"
+      ],
       "parent_code": "02",
       "chiwog_count": 5
     },
@@ -203,8 +210,10 @@
     },
     {
       "code": "BT-G-02-003",
-      "name": "Chapchha",
-      "aliases": [],
+      "name": "Chapcha",
+      "aliases": [
+        "Chapchha"
+      ],
       "parent_code": "02",
       "chiwog_count": 6
     },
@@ -217,8 +226,10 @@
     },
     {
       "code": "BT-G-02-005",
-      "name": "Doongna",
-      "aliases": [],
+      "name": "Dungna",
+      "aliases": [
+        "Doongna"
+      ],
       "parent_code": "02",
       "chiwog_count": 5
     },
@@ -238,29 +249,37 @@
     },
     {
       "code": "BT-G-02-008",
-      "name": "Loggchina",
-      "aliases": [],
+      "name": "Lokchina",
+      "aliases": [
+        "Loggchina"
+      ],
       "parent_code": "02",
       "chiwog_count": 5
     },
     {
       "code": "BT-G-02-009",
-      "name": "Maedtabkha",
-      "aliases": [],
+      "name": "Metakha",
+      "aliases": [
+        "Maedtabkha"
+      ],
       "parent_code": "02",
       "chiwog_count": 5
     },
     {
       "code": "BT-G-02-010",
-      "name": "Phuentshogling",
-      "aliases": [],
+      "name": "Phuentsholing",
+      "aliases": [
+        "Phuentshogling"
+      ],
       "parent_code": "02",
       "chiwog_count": 5
     },
     {
       "code": "BT-G-02-011",
-      "name": "Samphelling",
-      "aliases": [],
+      "name": "Sampheling",
+      "aliases": [
+        "Samphelling"
+      ],
       "parent_code": "02",
       "chiwog_count": 5
     },
@@ -686,8 +705,10 @@
     },
     {
       "code": "BT-G-09-002",
-      "name": "Chhoekhorling",
-      "aliases": [],
+      "name": "Chokhorling",
+      "aliases": [
+        "Chhoekhorling"
+      ],
       "parent_code": "09",
       "chiwog_count": 5
     },
@@ -700,8 +721,10 @@
     },
     {
       "code": "BT-G-09-004",
-      "name": "Dechhenling",
-      "aliases": [],
+      "name": "Dechheling",
+      "aliases": [
+        "Dechhenling"
+      ],
       "parent_code": "09",
       "chiwog_count": 6
     },
@@ -1106,15 +1129,19 @@
     },
     {
       "code": "BT-G-14-002",
-      "name": "Dagala",
-      "aliases": [],
+      "name": "Darkala",
+      "aliases": [
+        "Dagala"
+      ],
       "parent_code": "14",
       "chiwog_count": 5
     },
     {
       "code": "BT-G-14-003",
-      "name": "Genekha",
-      "aliases": [],
+      "name": "Genye",
+      "aliases": [
+        "Genekha"
+      ],
       "parent_code": "14",
       "chiwog_count": 5
     },
@@ -1724,8 +1751,10 @@
     },
     {
       "code": "BT-C-02-001-002",
-      "name": "Tsimalakha Tsimasham",
-      "aliases": [],
+      "name": "Tsimakha Tsimasham",
+      "aliases": [
+        "Tsimalakha Tsimasham"
+      ],
       "parent_code": "BT-G-02-001"
     },
     {

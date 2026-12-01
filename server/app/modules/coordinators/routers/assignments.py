@@ -11,11 +11,13 @@ from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
+from app.modules.coordinators.repositories import scoped_cluster_coordinators
 from app.modules.coordinators.schemas import (
     AssignmentResponse,
     CoordinatorDetail,
     CoordinatorSummary,
     ReplacementAssignment,
+    ScopedClusterCoordinator,
 )
 from app.modules.coordinators.services import assignments as service
 from app.modules.files.routers.dependencies import get_file_service
@@ -135,6 +137,25 @@ async def list_coordinators(
         ],
         "meta": meta,
     }
+
+
+@router.get(
+    "/coordinators/scoped",
+    response_model=PaginatedApiResponse[ScopedClusterCoordinator],
+    summary="List current Cluster Coordinators in assigned Dzongkhags",
+)
+async def list_scoped_cluster_coordinators(
+    search: str | None = Query(None, max_length=150),
+    actor: WorkflowActor = Depends(
+        require_actor_permission("coordinators.assignments.read_scoped")
+    ),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    rows, meta = await scoped_cluster_coordinators(
+        db, pagination, viewer_id=actor.user_id, search=search
+    )
+    return {"data": rows, "meta": meta}
 
 
 @router.get(

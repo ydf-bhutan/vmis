@@ -30,7 +30,7 @@ describe("workspace navigation", () => {
     )
   })
 
-  it("shows the full organization directory only to users with unscoped access", () => {
+  it("shows the organization directory to users with scoped or unscoped access", () => {
     const directory = navigationGroups
       .flatMap((group) => group.items)
       .find((item) => item.href === "/dashboard/organizations")!
@@ -40,7 +40,7 @@ describe("workspace navigation", () => {
         new Set(["organizations.read_scoped", "profile.read"]),
         false
       )
-    ).toBe(false)
+    ).toBe(true)
     expect(
       navigationItemVisible(directory, new Set(["organizations.read"]), false)
     ).toBe(true)
@@ -256,20 +256,12 @@ describe("workspace navigation", () => {
       "System Reports",
     ])
     expect(itemsFor("DZONGKHAG_COORDINATOR")).toEqual([
-      "Reports Overview",
-      "Volunteer Reports",
-      "Event & Activity Reports",
-      "School Reports",
-      "Skills & Achievements",
+      "Report Overview",
       "Cluster Reports",
       "My Reports",
     ])
     expect(itemsFor("CLUSTER_COORDINATOR")).toEqual([
-      "Reports Overview",
-      "Volunteer Reports",
-      "Event & Activity Reports",
-      "School Reports",
-      "Skills & Achievements",
+      "Report Overview",
       "My Reports",
     ])
     expect(itemsFor("VOLUNTEER")).toEqual([])

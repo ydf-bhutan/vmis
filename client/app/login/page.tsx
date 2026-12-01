@@ -5,27 +5,17 @@ import { LoginForm } from "@/features/auth/components/login-form"
 import { GuestGate } from "@/features/auth/components/guest-gate"
 import { Header } from "@/components/header"
 import { VerificationResumeGate } from "@/features/registration/components/verification-resume-gate"
-import roundedHills from "@/assets/abstract-rounded-hills.webp"
 
 export default function LoginPage() {
   return (
     <GuestGate followLoginReturn>
-      <div className="relative isolate flex min-h-svh flex-col overflow-clip bg-background text-foreground">
-        <Image
-          src={roundedHills}
-          alt=""
-          fill
-          preload
-          sizes="100vw"
-          className="pointer-events-none absolute inset-0 -z-10 object-cover object-center opacity-50"
-        />
-
+      <div className="flex min-h-svh flex-col bg-[#fffdfa] text-foreground">
         <Header />
 
-        <main className="relative z-10 flex flex-1 justify-center px-5 pt-20 pb-16 sm:pt-24">
+        <main className="flex flex-1 justify-center px-5 pt-12 pb-16 sm:pt-16">
           <section
             aria-labelledby="login-heading"
-            className="w-full max-w-[304px]"
+            className="w-full max-w-sm"
           >
             <div className="mb-6 flex flex-col items-center text-center">
               <Image
@@ -33,8 +23,8 @@ export default function LoginPage() {
                 alt="Y-VIA, Youth Development Fund"
                 width={400}
                 height={399}
-                sizes="104px"
-                className="size-[104px] object-contain"
+                sizes="80px"
+                className="size-20 object-contain"
                 preload
               />
               <PageTitle id="login-heading" className="mt-3 text-foreground">

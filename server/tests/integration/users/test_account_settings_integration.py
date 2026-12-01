@@ -80,7 +80,7 @@ async def test_summary_resolves_location_membership(workflow):
         expected=201,
     )
     result = await flows.call(w, "GET", "/me/portfolio", as_user="volunteer")
-    assert result["country"]["iso2"] == "BT"
+    assert result["country"]["is_bhutan"] is True
     assert result["location_path"][-1]["name"] == "Thimphu"
     assert result["location_path"][-1]["type_code"] == "DZONGKHAG"
     assert result["membership"]["organization_name"] == "Workflow Organization"

@@ -1,0 +1,6 @@
+.about h1,
+.about h2 {
+  font-family: var(--font-about-heading), Georgia, serif;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}

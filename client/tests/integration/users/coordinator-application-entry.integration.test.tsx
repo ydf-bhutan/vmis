@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { renderWithProviders } from "@/tests/render"
 import { MyCoordinatorApplicationsPage } from "@/features/registration/pages/my-coordinator-applications-page"
+import { MyCoordinatorApplicationDetailsPage } from "@/features/registration/pages/my-coordinator-application-details-page"
 import { CoordinatorApplicationForm } from "@/features/registration/components/coordinator-application-form"
 
 const state = vi.hoisted(() => ({
@@ -13,11 +14,14 @@ const state = vi.hoisted(() => ({
     phone: "12345678",
   },
   request: vi.fn(),
+  read: vi.fn(),
+  push: vi.fn(),
+  upload: vi.fn(),
   restore: vi.fn(),
   applications: [] as Array<Record<string, unknown>>,
   drafts: [] as Array<Record<string, unknown>>,
 }))
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: state.push }) }))
 vi.mock("@/features/users/hooks/use-current-user", () => ({
   useCurrentUser: () => ({ data: { id: "person" } }),
 }))
@@ -45,32 +49,41 @@ vi.mock("@/features/registration/hooks/use-registration-directory", () => ({
     refetch: vi.fn(),
   }),
 }))
-vi.mock("@/features/registration/hooks/use-my-onboarding", () => ({
-  useMyApplications: (
-    _page: number,
-    filters: { status?: string; applicationType?: string }
-  ) => ({
-    isSuccess: true,
-    data: {
-      data: state.applications.filter(
-        (row) =>
-          (!filters.status || row.status === filters.status) &&
-          (!filters.applicationType ||
-            row.application_type === filters.applicationType)
-      ),
-      meta: {
-        total_items: state.applications.filter(
+vi.mock("@/lib/api/authenticated-request", () => ({
+  authenticatedApiRequest: state.read,
+}))
+vi.mock(
+  "@/features/registration/hooks/use-my-onboarding",
+  async (original) => ({
+    ...(await original<
+      typeof import("@/features/registration/hooks/use-my-onboarding")
+    >()),
+    useMyApplications: (
+      _page: number,
+      filters: { status?: string; applicationType?: string }
+    ) => ({
+      isSuccess: true,
+      data: {
+        data: state.applications.filter(
           (row) =>
             (!filters.status || row.status === filters.status) &&
             (!filters.applicationType ||
               row.application_type === filters.applicationType)
-        ).length,
-        total_pages: 1,
+        ),
+        meta: {
+          total_items: state.applications.filter(
+            (row) =>
+              (!filters.status || row.status === filters.status) &&
+              (!filters.applicationType ||
+                row.application_type === filters.applicationType)
+          ).length,
+          total_pages: 1,
+        },
       },
-    },
-  }),
-  useMyApplicationDrafts: () => ({ isSuccess: true, data: state.drafts }),
-}))
+    }),
+    useMyApplicationDrafts: () => ({ isSuccess: true, data: state.drafts }),
+  })
+)
 vi.mock("@/features/registration/hooks/use-registration-account", () => ({
   useRegistrationAccount: () => ({
     restore: state.restore,
@@ -82,6 +95,7 @@ vi.mock("@/features/registration/api/registration-api", async (original) => ({
     typeof import("@/features/registration/api/registration-api")
   >()),
   registrationRequest: state.request,
+  uploadDocument: state.upload,
 }))
 vi.mock("@/features/management/api/management-api", async (original) => ({
   ...(await original<
@@ -101,6 +115,12 @@ describe("Coordinator application entry", () => {
       phone: "12345678",
     }
     state.request.mockReset()
+    state.push.mockReset()
+    state.read.mockReset()
+    state.read.mockImplementation(async (path: string) => ({
+      data: state.applications.find((row) => row.id === path.split("/").at(-1)),
+    }))
+    state.upload.mockReset()
     state.applications = []
     state.drafts = []
     state.restore.mockImplementation(async () => ({
@@ -150,6 +170,23 @@ describe("Coordinator application entry", () => {
       screen.queryByRole("button", { name: /Save and continue/ })
     ).not.toBeInTheDocument()
   })
+  it("distinguishes application approval from pending certificate review", () => {
+    state.applications = [
+      {
+        id: "awaiting-psea-review",
+        application_type: "ADMINISTRATIVE_AREA",
+        status: "APPROVED",
+        has_psea_certificate: true,
+        psea_status: "PENDING",
+      },
+    ]
+    renderWithProviders(<MyCoordinatorApplicationsPage />)
+    const table = screen.getByRole("table")
+    expect(table).toHaveTextContent("Application approved")
+    expect(table).toHaveTextContent("PSEA awaiting review")
+    expect(table).not.toHaveTextContent("PSEA approved")
+  })
+
   it("shows submitted application details and actions", async () => {
     state.applications = [
       {
@@ -164,18 +201,13 @@ describe("Coordinator application entry", () => {
         psea_certificate_file_id: null,
       },
     ]
-    renderWithProviders(<MyCoordinatorApplicationsPage />)
-    const user = userEvent.setup()
-    await user.click(
-      screen.getAllByRole("button", { name: "Actions for application" })[0]
-    )
-    await user.click(
-      await screen.findByRole("menuitem", { name: "View details" })
+    renderWithProviders(
+      <MyCoordinatorApplicationDetailsPage applicationId="app-1" />
     )
     expect(
       screen.getByRole("heading", { name: "Coordinator application" })
     ).toBeVisible()
-    expect(screen.getByText("I want to help")).toBeVisible()
+    expect(await screen.findByText("I want to help")).toBeVisible()
     expect(screen.getByText("Teacher")).toBeVisible()
     expect(
       screen.getByRole("button", { name: "Cancel application" })
@@ -245,13 +277,22 @@ describe("Coordinator application entry", () => {
         psea_certificate_file_id: "psea",
       },
     ]
-    renderWithProviders(<MyCoordinatorApplicationsPage />)
+    const list = renderWithProviders(<MyCoordinatorApplicationsPage />)
     const user = userEvent.setup()
     await user.click(
       screen.getAllByRole("button", { name: "Actions for application" })[0]
     )
-    await user.click(
+    expect(
       await screen.findByRole("menuitem", { name: "View details" })
+    ).toHaveAttribute("href", "/dashboard/my-coordinator-applications/app-1")
+    expect(state.read).not.toHaveBeenCalled()
+    list.unmount()
+    renderWithProviders(
+      <MyCoordinatorApplicationDetailsPage applicationId="app-1" />
+    )
+    expect(state.read).toHaveBeenCalledWith(
+      "/api/v1/me/coordinator-applications/app-1",
+      { signal: expect.any(AbortSignal) }
     )
     expect(
       await screen.findByTitle("Expression of interest preview")
@@ -262,10 +303,58 @@ describe("Coordinator application entry", () => {
     )
     expect(await screen.findByTitle("PSEA certificate preview")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Back" }))
-    expect(
-      screen.getByRole("heading", { name: "My coordinator applications" })
-    ).toBeVisible()
+    expect(state.push).toHaveBeenCalledWith(
+      "/dashboard/my-coordinator-applications"
+    )
   })
+  it("submits a PSEA certificate from the approved application", async () => {
+    const application = {
+      id: "approved",
+      application_type: "ADMINISTRATIVE_AREA",
+      status: "APPROVED",
+      reason: "Help",
+      supporting_file_id: "letter",
+      psea_certificate_file_id: null,
+    }
+    state.applications = [application]
+    state.upload.mockResolvedValue("certificate-id")
+    state.request.mockResolvedValue({
+      ...application,
+      psea_certificate_file_id: "certificate-id",
+      psea_status: "PENDING",
+    })
+    renderWithProviders(
+      <MyCoordinatorApplicationDetailsPage applicationId="approved" />
+    )
+    const user = userEvent.setup()
+    await screen.findByLabelText(/PSEA test certificate/)
+    const file = new File(["%PDF-1.4"], "certificate.pdf", {
+      type: "application/pdf",
+    })
+    vi.spyOn(file, "slice").mockReturnValue({
+      arrayBuffer: async () => new TextEncoder().encode("%PDF-").buffer,
+    } as Blob)
+    await user.upload(screen.getByLabelText(/PSEA test certificate/), file)
+    const submit = screen.getByRole("button", {
+      name: "Submit PSEA certificate",
+    })
+    await waitFor(() => expect(submit).toBeEnabled())
+    await user.click(submit)
+    expect(
+      await screen.findByText("Your PSEA certificate is awaiting review.")
+    ).toBeVisible()
+    expect(state.upload).toHaveBeenCalledWith(
+      file,
+      "COORDINATOR_DOCUMENT",
+      "person"
+    )
+    expect(state.request).toHaveBeenCalledWith(
+      "/me/coordinator-applications/approved/psea-certificate",
+      "PUT",
+      { psea_certificate_file_id: "certificate-id" }
+    )
+  })
+
   it("offers cancellation from the application menu with confirmation", async () => {
     state.applications = [
       {
@@ -284,6 +373,33 @@ describe("Coordinator application entry", () => {
     )
     expect(await screen.findByText("Cancel this application?")).toBeVisible()
     expect(state.request).not.toHaveBeenCalled()
+  })
+  it("keeps application details open while confirming cancellation", async () => {
+    state.applications = [
+      {
+        id: "app-1",
+        application_type: "ADMINISTRATIVE_AREA",
+        status: "PENDING",
+      },
+    ]
+    renderWithProviders(
+      <MyCoordinatorApplicationDetailsPage applicationId="app-1" />
+    )
+    const user = userEvent.setup()
+    await user.click(
+      await screen.findByRole("button", { name: "Cancel application" })
+    )
+    expect(await screen.findByText("Cancel this application?")).toBeVisible()
+    expect(
+      screen.getByText(
+        "View your submitted information and application status."
+      )
+    ).toBeInTheDocument()
+    expect(state.request).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: "Keep application" }))
+    expect(
+      screen.getByRole("heading", { name: "Coordinator application" })
+    ).toBeVisible()
   })
   it("opens a previously saved application on one form and validates all fields", async () => {
     state.request.mockResolvedValue({
@@ -317,7 +433,9 @@ describe("Coordinator application entry", () => {
     expect(
       screen.getByText("Add your expression of interest / appointment letter.")
     ).toBeVisible()
-    expect(screen.getByText("Add your PSEA test certificate.")).toBeVisible()
+    expect(
+      screen.queryByLabelText(/PSEA test certificate/)
+    ).not.toBeInTheDocument()
     expect(state.request).toHaveBeenCalledTimes(1)
   })
   it("submits a completed saved draft without a review screen", async () => {
@@ -357,7 +475,6 @@ describe("Coordinator application entry", () => {
       "POST",
       expect.objectContaining({
         supporting_file_id: "letter-id",
-        psea_certificate_file_id: "psea-id",
       })
     )
     expect(

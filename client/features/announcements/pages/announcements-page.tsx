@@ -114,7 +114,7 @@ export function AnnouncementsPage() {
                 setFilter("status", value as AnnouncementFilters["status"])
               }
               options={[
-                { value: "ALL", label: "All statuses" },
+                { value: "ALL", label: "Status" },
                 { value: "DRAFT", label: "Draft" },
                 { value: "SCHEDULED", label: "Scheduled" },
                 { value: "PUBLISHED", label: "Published" },

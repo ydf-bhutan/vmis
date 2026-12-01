@@ -1,5 +1,6 @@
 import json
 import uuid
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -16,6 +17,10 @@ from app.modules.assistant.agent import model, runner, tools
 from app.modules.assistant.providers import ProviderConfig, ThinkingDelta
 from app.modules.assistant.schemas import ChatMessage
 from app.modules.assistant.services import observability, streaming
+from app.modules.onboarding.services.common import WorkflowActor
+from app.modules.volunteer_shortlists import agent as shortlist_agent
+from app.modules.volunteer_shortlists.intent import CriteriaDraft, IntentRequest
+from app.modules.volunteer_shortlists.schemas import SelectionCriteria
 
 
 def settings(**updates):
@@ -64,6 +69,137 @@ def test_mask_redacts_credentials_and_presigned_urls_in_json():
     assert "hunter2" not in cleaned["content"]
     assert "X-Amz-Signature" not in cleaned["content"]
     assert cleaned["ordinary"] == "change my password"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("prompt", "proposal", "expected_capacity", "expected_extra"),
+    [
+        ("also add maximum age limit tp 24", {"max_age": 24}, 3, {"max_age": "24"}),
+        ("can you select 4 instead", {"capacity": 4}, 4, {}),
+        ("Could you pick four volunteers instead?", {"capacity": 4}, 4, {}),
+    ],
+)
+async def test_shortlist_followup_preserves_draft_and_exports_only_safe_spans(
+    monkeypatch,
+    prompt,
+    proposal,
+    expected_capacity,
+    expected_extra,
+):
+    exporter = InMemorySpanExporter()
+    monkeypatch.setattr(
+        observability,
+        "Langfuse",
+        lambda **kwargs: Langfuse(
+            **kwargs,
+            tracer_provider=TracerProvider(),
+            span_exporter=exporter,
+            flush_at=1,
+        ),
+    )
+    config = settings(
+        app_env="production",
+        langfuse_enabled=False,
+        langfuse_shortlist_enabled=True,
+        langfuse_public_key=SecretStr(f"pk-lf-vmis-shortlist-test-{uuid.uuid4().hex}"),
+    )
+    tracer = observability.VimoObservability(config)
+    with tracer.turn(uuid.uuid4(), None, "private general chat", "", "") as trace:
+        assert trace is None
+    skill = uuid.uuid4()
+    actor = WorkflowActor(
+        uuid.uuid4(), frozenset({"skills.read", "hours.read"}), frozenset(), True
+    )
+    provider = ProviderConfig("ollama", "test-model", "http://localhost:11434", None)
+    monkeypatch.setattr(
+        shortlist_agent, "active_provider", AsyncMock(return_value=(provider, None))
+    )
+    monkeypatch.setattr(
+        shortlist_agent.admission, "provider_slot", lambda *_: nullcontext()
+    )
+    monkeypatch.setattr(
+        shortlist_agent.selection,
+        "criteria_labels",
+        AsyncMock(
+            return_value={
+                "skill_id": "PrivateCatalogName",
+                "min_hours": "20",
+                **expected_extra,
+            }
+        ),
+    )
+
+    def handle(request):
+        assert json.loads(request.content)["messages"][-1]["content"] == prompt
+        assert "PrivateCatalogName" not in request.content.decode()
+        assert str(skill) not in request.content.decode()
+        return httpx.Response(
+            200,
+            content="\n".join(
+                json.dumps(part)
+                for part in [
+                    {
+                        "message": {
+                            "content": json.dumps({"outcome": "match", **proposal})
+                        }
+                    },
+                    {"done": True, "prompt_eval_count": 18, "eval_count": 7},
+                ]
+            ),
+        )
+
+    try:
+        db = AsyncMock()
+        db.execute.return_value = SimpleNamespace(all=list)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+            result = await shortlist_agent.run_turn(
+                shortlist_agent.Context(
+                    db,
+                    actor,
+                    "volunteer",
+                    config,
+                    SimpleNamespace(observability=tracer, http=client, redis=None),
+                ),
+                uuid.uuid4(),
+                IntentRequest(
+                    request=prompt,
+                    conversational=True,
+                    draft=CriteriaDraft(
+                        criteria=SelectionCriteria(skill_id=skill, min_hours=20),
+                        method="draw",
+                        capacity=3,
+                    ),
+                ),
+            )
+        assert result.outcome == "match"
+        assert (result.skill_id, result.min_hours, result.capacity) == (
+            skill,
+            "20",
+            expected_capacity,
+        )
+        assert result.method == "ranked"
+        assert not result.needs_input
+        assert result.additional_criteria == expected_extra
+        tracer.client.flush()
+        spans = {span.name: span for span in exporter.get_finished_spans()}
+        root = spans["vimo-shortlist-turn"]
+        generation = spans["interpret-shortlist-criteria"]
+        assert generation.parent.span_id == root.context.span_id
+        assert "test-model" in str(generation.attributes)
+        assert "18" in str(generation.attributes) and "7" in str(generation.attributes)
+        exported = str([dict(span.attributes) for span in spans.values()])
+        for private in (
+            prompt,
+            "maximum age",
+            "PrivateCatalogName",
+            str(skill),
+            str(actor.user_id),
+            "private general chat",
+        ):
+            assert private not in exported
+    finally:
+        tracer.close()
 
 
 @pytest.mark.asyncio
@@ -151,13 +287,14 @@ async def test_guide_retrieval_is_nested_under_actual_agent_tool(monkeypatch):
 
     monkeypatch.setattr(tools, "get_session_factory", lambda: lambda: Session())
     monkeypatch.setattr(
-        tools.user_tools,
-        "actor_with_permissions",
+        tools,
+        "get_current_user",
         AsyncMock(return_value=SimpleNamespace(id=uuid.uuid4())),
     )
     monkeypatch.setattr(
         tools, "get_user_permission_codes", AsyncMock(return_value=set())
     )
+    monkeypatch.setattr(tools, "require_capability", AsyncMock())
     monkeypatch.setattr(
         tools.embeddings, "embed", AsyncMock(return_value=[[1.0] * 768])
     )
@@ -264,7 +401,12 @@ async def test_chat_stream_creates_session_trace_and_preserves_stream(monkeypatc
     )
     monkeypatch.setattr(streaming.admission, "release", AsyncMock())
     monkeypatch.setattr(runner, "build_model", model.VimoChatModel)
-    monkeypatch.setattr(runner, "create_user_tools", lambda *_args: [])
+    monkeypatch.setattr(runner, "create_capability_tools", lambda *_args: [])
+    monkeypatch.setattr(
+        streaming, "get_session_factory", lambda: lambda: nullcontext(AsyncMock())
+    )
+    monkeypatch.setattr(streaming, "accept_operation", AsyncMock(return_value=None))
+    monkeypatch.setattr(streaming, "budget_scope", lambda *_: nullcontext())
 
     async def fake_provider(*_args):
         yield ThinkingDelta("Checking the guide.")

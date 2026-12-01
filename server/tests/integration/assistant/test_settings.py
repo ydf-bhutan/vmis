@@ -66,11 +66,28 @@ async def test_settings_permissions_versions_and_audit(api_client, db_session):
         frozenset(),
         True,
     )
-    response = await api_client.put(endpoint, json=payload)
+    response = await api_client.put(
+        endpoint,
+        json={
+            **payload,
+            "capabilities": {"reporting": False},
+            "daily_request_limit": 40,
+            "monthly_budget_cents": 2500,
+        },
+    )
     assert response.status_code == 200, response.text
     assert response.json()["data"]["version"] == 1
     assert response.json()["data"]["configured"] is True
     assert response.json()["data"]["api_key_saved"] is False
+    assert response.json()["data"]["daily_request_limit"] == 40
+    assert response.json()["data"]["monthly_budget_cents"] == 2500
+    assert response.json()["data"]["monthly_committed_micros"] == 0
+    assert response.json()["data"]["monthly_resets_at"].endswith("+06:00")
+    assert response.json()["data"]["capabilities"] == {
+        "guidance": True,
+        "shortlisting": True,
+        "reporting": False,
+    }
     assert (await api_client.put(endpoint, json=payload)).status_code == 409
 
     response = await api_client.put(
@@ -78,6 +95,8 @@ async def test_settings_permissions_versions_and_audit(api_client, db_session):
     )
     assert response.status_code == 200
     assert response.json()["data"]["version"] == 2
+    assert response.json()["data"]["capabilities"]["reporting"] is False
+    assert response.json()["data"]["daily_request_limit"] == 40
     assert (
         await db_session.get(AssistantSettings, 1, populate_existing=True)
     ).model == "second-model"
@@ -91,6 +110,15 @@ async def test_settings_permissions_versions_and_audit(api_client, db_session):
     ).all()
     assert len(logs) == 2
     assert any(log.changes == {"changed_fields": ["model"]} for log in logs)
+    assert any(
+        "capabilities.reporting" in log.changes["changed_fields"] for log in logs
+    )
+    assert any(
+        {"daily_request_limit", "monthly_budget_cents"}.issubset(
+            log.changes["changed_fields"]
+        )
+        for log in logs
+    )
 
 
 @pytest.mark.asyncio
@@ -413,9 +441,9 @@ async def test_chat_streams_from_a_real_local_ollama_protocol_server(
             b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
         )
         for item in (
-            {"message": {"content": "live"}, "done": False},
-            {"message": {"content": " stream"}, "done": False},
-            {"done": True},
+            {"message": {"role": "assistant", "content": "live"}, "done": False},
+            {"message": {"role": "assistant", "content": " stream"}, "done": False},
+            {"message": {"role": "assistant", "content": ""}, "done": True},
         ):
             chunk = (json.dumps(item) + "\n").encode()
             writer.write(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")

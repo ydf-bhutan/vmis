@@ -11,7 +11,7 @@ needed. A pre-cleanup backup is the rollback path for removed structures.
 
 | Removed structure | Canonical destination and reason |
 | --- | --- |
-| `legacy_countries` | `countries` holds the ISO-based catalog. |
+| `legacy_countries` | `countries` holds the country catalog. |
 | `legacy_dzongkhags`, `legacy_gewogs`, `legacy_villages` | The hierarchy is represented by typed `locations`, with parent rules in `location_type_parent_rules`. |
 | `legacy_organizations` | `organizations` holds typed organization records and lifecycle state. |
 | `legacy_focus_areas`, `legacy_gnh_pillars`, optional `legacy_sdgs` | Canonical framework catalogs own identity and classification metadata. |
@@ -98,7 +98,9 @@ to the role editor when run with `--restore-role-management`.
 
 Revision `20261119_0110` stores reviewed public coordinator profiles, portrait references, and revision history. A profile's draft and published pointers and each history entry can reference only a revision owned by that profile. Applying the migration leaves the directory empty until a profile is approved for a coordinator with an active appointment.
 
-Migration `20261030_0054` replaces `volunteer_profiles` with shared `user_portfolios`, moves qualification references out of `user_profiles`, and removes redundant text catalog/geography fields. Affiliations, consent and appointments retain their authoritative workflow tables. No new seeding or reset is required; see [migration and rollback details](PORTFOLIOS.md#persistence).
+Migration `20261030_0054` replaces `volunteer_profiles` with shared `user_portfolios`, moves qualification references out of `user_profiles`, and removes redundant text catalog/geography fields. Affiliations, consent and appointments retain their authoritative workflow tables. Revision `20261129_0124` consolidates the programme fields into `user_profiles`. See [migration and rollback details](PORTFOLIOS.md#persistence).
+
+Revision `20261129_0125` removes ISO 2, ISO 3 and numeric codes from the country catalog. It retains the existing country IDs and identifies the existing Bhutan record with a read-only flag exposed by the API. Restore the pre-migration backup if the removed code values are needed for rollback.
 
 Async SQLAlchemy models define the current mapped schema; Alembic revisions define how it evolves. [Model registry](../server/app/db/models.py), [Base](../server/app/db/base.py), [sessions](../server/app/db/session.py), [migration environment](../server/alembic/env.py). Use the complete registered metadata and a migrated disposable database to verify schema integrity; a source declaration count does not verify a live database.
 
@@ -117,7 +119,7 @@ The [physical schema reference](DATABASE_SCHEMA_REFERENCE.md) lists every table'
 | Organizations and memberships | `organization_types` classifies `organizations`. `organization_registration_requests` stores proposals and `organization_registration_request_actions` records decisions. `organization_memberships` records affiliation and `organization_membership_actions` retains its history. |
 | Appointments | `coordinator_application_drafts` stores private drafts. `coordinator_applications` stores submitted applications and `coordinator_application_actions` records review events. `organization_coordinator_assignments` and `administrative_area_coordinator_assignments` hold appointments against two different target types and retain ended terms. `onboarding_review_policy` configures review routing. |
 | Public directory | `public_coordinator_profiles` identifies profiles. `public_coordinator_revisions` stores separately reviewed versions and portrait references. `public_coordinator_events` stores publication history. |
-| Volunteer and portfolio | `volunteer_consents` stores consent review and `volunteer_consent_actions` retains decisions. `user_portfolios` stores programme details and `profile_setup_drafts` stores incomplete profile forms. `portfolio_records` represents skills and achievements, `portfolio_record_actions` holds evidence review history, and `portfolio_review_policies` configures verification. `volunteer_shortlists` owns saved lists and `volunteer_shortlist_members` maps selected volunteers. |
+| Volunteer and portfolio | `volunteer_consents` stores consent review and `volunteer_consent_actions` retains decisions. `user_profiles` stores personal and programme details and `profile_setup_drafts` stores incomplete profile forms. `portfolio_records` represents skills and achievements, `portfolio_record_actions` holds evidence review history, and `portfolio_review_policies` configures verification. `volunteer_shortlists` owns saved lists and `volunteer_shortlist_members` maps selected volunteers. |
 | Catalogs | `event_types` classifies events. `skills`, `occupations`, `qualifications` and `achievement_categories` define programme choices. `resource_categories` groups library items. `focus_areas`, `gnh_pillars`, and `sdgs` define impact frameworks. |
 | Event lifecycle | `events` holds event configuration. `event_approval_requests` and `event_approval_actions` track publication and change reviews. `event_saved_events` holds bookmarks and `event_files` attaches event documents. |
 | Event audiences and catalog links | `event_audience_users`, `event_dzongkhags`, and `event_organizations` target users, districts, and organizations. `event_required_skills`, `event_focus_areas`, `event_sdgs`, and `event_gnh_pillars` connect events to catalogs. |
@@ -127,7 +129,7 @@ The [physical schema reference](DATABASE_SCHEMA_REFERENCE.md) lists every table'
 | Feedback | `feedback_form_versions` versions questionnaires. `feedback_questions` defines questions. `feedback_submissions` links the respondent to the answered form version. `feedback_answers` contains one answer per question and submission. |
 | Files and communications | `files` owns object metadata and `file_upload_sessions` tracks verified staging and upload state. `announcements` is targeted through `announcement_roles`, `announcement_locations`, and `announcement_organizations`, with `announcement_attachments` for files. `resources` contains library content with `resource_roles` for targeting and `resource_attachments` for files. |
 | Delivery and audit | `workflow_events` provides the durable outbox. `notification_messages`, `notification_receipts`, and `notification_preferences` hold inbox content, per-user delivery state and channel preferences. `email_jobs` and `email_send_reservations` coordinate mail delivery and quota. `audit_logs` stores canonical audit history. |
-| Testimonials and assistant | `testimonials` and `testimonial_status_events` store stories and publication decisions. `assistant_settings`, `assistant_credentials`, and `assistant_provider_models` configure Vimo. `assistant_chat_rate_limits` tracks per-user rates and `assistant_name_proposals` records confirmation of proposed profile changes. Migration `20261124_0118` adds `assistant_conversations` and `assistant_conversation_turns` for private transcripts, turn leases and rolling summaries. |
+| Testimonials and assistant | `testimonials` and `testimonial_status_events` store stories and publication decisions. `assistant_settings`, `assistant_credentials`, and `assistant_provider_models` configure Vimo. `assistant_chat_rate_limits` tracks per-user rates and `assistant_name_proposals` retains historical name proposals from the retired assistant tool. Migration `20261124_0118` adds `assistant_conversations` and `assistant_conversation_turns` for private transcripts, turn leases and rolling summaries. |
 
 Revision `20261124_0119` removes the Volunteer Term catalog, portfolio assignments and obsolete permissions. Deploy the matching client and server with the migration after verifying a database backup. Restoring that backup recovers the removed data.
 
@@ -204,6 +206,21 @@ migration history intact.
 Seed the configured administrator/RBAC, organization types and reviewed Bhutan
 hierarchy with `app.seeders.seed_rbac`, `app.seeders.seed_organization_types` and
 `app.seeders.seed_bhutan_locations`; the geography seeder also loads countries.
+Use `uv run python -m app.seeders.seed_reference_catalogs` to insert the bundled
+SDGs, GNH pillars, focus areas, qualifications, achievement categories, event
+types, Organization / Institution types, resource categories and skills. Existing
+conflicting records are retained. The database release runs this seed when
+`VMIS_SEED_REFERENCE_DATA=true`.
+
+The same release option seeds the Bhutan school and institution roster after
+geography and catalog data. To seed just the roster against an already prepared
+database, run `uv run python -m app.seeders.seed_reference_institutions` from
+`server/`. Each institution uses its deepest supported location in the Bhutan
+hierarchy. Campus point matches use the
+[NSDI Education Centers](https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0)
+and [NSDI Chiwog Boundary](https://nsdi.systems.gov.bt/server/rest/services/Hosted/Boundary_Files/FeatureServer/3)
+layers. The [roster](../server/app/seeders/data/reference_institutions.json)
+records the sources and the names that still require review before insertion.
 Run `alembic check` and the schema-integrity integration tests against the result.
 Database resets do not delete objects from private file storage.
 
@@ -212,7 +229,6 @@ Database resets do not delete objects from private file storage.
 ```mermaid
 erDiagram
     users ||--o| user_profiles : has
-    users ||--o| user_portfolios : has
     users ||--o| user_roles : receives
     roles ||--o{ user_roles : assigned
     roles ||--o{ role_permissions : grants

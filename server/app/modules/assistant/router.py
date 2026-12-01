@@ -12,10 +12,11 @@ from app.modules.assistant.schemas import (
     AssistantSettingsUpdate,
     ChatRequest,
     ConversationPage,
+    ConversationRename,
     PersistentChatRequest,
     TurnPage,
 )
-from app.modules.assistant.services import conversations, user_tools
+from app.modules.assistant.services import conversations
 from app.modules.assistant.services import settings as settings_service
 from app.modules.assistant.services.provider_access import (
     active_provider,
@@ -28,31 +29,11 @@ from app.modules.onboarding.services.common import (
 )
 from app.modules.permissions.services.authorization import (
     get_current_user,
-    require_permission,
 )
 from app.modules.users.models import User
 from app.shared import ApiResponse
 
 router = APIRouter(prefix="/api/v1", tags=["Vimo assistant"])
-
-
-@router.post("/assistant/name-proposals/{proposal_id}/approve")
-async def approve_name_proposal(
-    proposal_id: uuid.UUID,
-    actor: User = Depends(require_permission("users.update")),
-    _: User = Depends(require_permission("roles.assign")),
-    db: AsyncSession = Depends(get_db),
-):
-    return ApiResponse(data=await user_tools.decide_name(db, actor, proposal_id, True))
-
-
-@router.post("/assistant/name-proposals/{proposal_id}/reject")
-async def reject_name_proposal(
-    proposal_id: uuid.UUID,
-    actor: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    return ApiResponse(data=await user_tools.decide_name(db, actor, proposal_id, False))
 
 
 @router.get(
@@ -63,7 +44,7 @@ async def read_settings(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    return await settings_service.read_settings(db, settings)
+    return await settings_service.read_settings(db, settings, actor)
 
 
 @router.put(
@@ -113,12 +94,13 @@ async def list_conversations(
     response: Response,
     limit: int = Query(25, ge=1, le=50),
     cursor: str | None = Query(None, max_length=160),
+    search: str = Query("", max_length=120),
     actor: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "no-store"
     return ApiResponse(
-        data=await conversations.list_conversations(db, actor.id, limit, cursor)
+        data=await conversations.list_conversations(db, actor.id, limit, cursor, search)
     )
 
 
@@ -138,6 +120,17 @@ async def read_turns(
     return ApiResponse(
         data=await conversations.read_turns(db, actor, conversation_id, limit, before)
     )
+
+
+@router.patch("/assistant/conversations/{conversation_id}", status_code=204)
+async def rename_conversation(
+    conversation_id: uuid.UUID,
+    data: ConversationRename,
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await conversations.rename_conversation(db, actor.id, conversation_id, data.title)
+    return Response(status_code=204)
 
 
 @router.delete("/assistant/conversations/{conversation_id}", status_code=204)

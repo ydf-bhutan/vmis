@@ -35,7 +35,7 @@ async function main() {
         const country = {
           id: "10000000-0000-4000-8000-000000000002",
           name: kind === "volunteer" ? "Bhutan" : "India",
-          iso2: kind === "volunteer" ? "BT" : "IN",
+          is_bhutan: kind === "volunteer",
           structured_locations_enabled: kind === "volunteer",
         }
         const types = [

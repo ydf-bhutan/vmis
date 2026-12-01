@@ -16,7 +16,6 @@ from app.modules.organizations.models import OrganizationMembership
 from app.modules.permissions.models import Permission
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.users.models import UserProfile
-from app.modules.volunteers.models import VolunteerProfile
 from tests.support import onboarding as flows
 
 pytestmark = flows.pytestmark
@@ -82,12 +81,7 @@ async def test_dashboard_invitation_registration_profile_and_recovery_use_one_ac
     }.intersection(data)
     profile = await w["db"].get(UserProfile, user_id)
     assert profile.country_id is None and profile.location_id is None
-    assert (
-        await w["db"].scalar(
-            select(VolunteerProfile).where(VolunteerProfile.user_id == user_id)
-        )
-        is None
-    )
+    assert profile.programme_id is None
     assert (
         await w["db"].scalar(
             select(OrganizationMembership).where(

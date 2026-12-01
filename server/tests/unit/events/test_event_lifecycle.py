@@ -32,6 +32,7 @@ def context(monkeypatch):
     now = datetime.now(UTC)
     event = SimpleNamespace(
         id=event_id,
+        title="Community activity",
         created_by_user_id=actor_id,
         status="DRAFT",
         approval_status="NOT_SUBMITTED",
@@ -63,6 +64,7 @@ def context(monkeypatch):
     monkeypatch.setattr(service, "get_event", lookup)
     monkeypatch.setattr(service, "_require_owner_or_admin", owner)
     monkeypatch.setattr(service, "event_read", lambda row, **_: row)
+    monkeypatch.setattr(service, "_notify_recipients", AsyncMock())
     return db, event, event_id, actor_id, lookup, owner
 
 

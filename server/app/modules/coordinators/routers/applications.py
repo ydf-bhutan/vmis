@@ -12,7 +12,11 @@ from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.coordinators.schemas import (
     CoordinatorApplicationCreate,
     CoordinatorApplicationResponse,
+    CoordinatorApplicationSummary,
     CoordinatorApplicationUpdate,
+    CoordinatorPseaReview,
+    CoordinatorPseaSubmission,
+    PseaStatus,
 )
 from app.modules.coordinators.services import applications as service
 from app.modules.files.routers.dependencies import get_file_service
@@ -24,6 +28,7 @@ from app.modules.onboarding.services.common import (
     found,
     get_actor,
     require_actor_permission,
+    require_any_actor_permission,
     require_submission_owner,
 )
 from app.modules.onboarding.services.review_policy import (
@@ -63,7 +68,7 @@ async def submit(
 
 @router.get(
     "/me/coordinator-applications",
-    response_model=PaginatedApiResponse[CoordinatorApplicationResponse],
+    response_model=PaginatedApiResponse[CoordinatorApplicationSummary],
     summary="GET me/coordinator-applications",
     description=operation_description("/api/v1/me/coordinator-applications", "GET"),
 )
@@ -77,7 +82,7 @@ async def own(
     db: AsyncSession = Depends(get_db),
     pagination: PaginationParams = Depends(pagination_params),
 ):
-    rows, meta = await repo.applications(
+    rows, meta = await repo.own_application_summaries(
         db,
         pagination,
         applicant_user_id=actor.user_id,
@@ -177,6 +182,15 @@ async def cancel(
 async def admin_list(
     status: Literal["PENDING", "APPROVED", "REJECTED", "REVISION_REQUIRED", "CANCELLED"]
     | None = None,
+    review_status: Literal[
+        "PENDING",
+        "APPROVED",
+        "REJECTED",
+        "REVISION_REQUIRED",
+        "CANCELLED",
+    ]
+    | None = None,
+    psea_status: PseaStatus | None = None,
     application_type: Literal["ORGANIZATION", "ADMINISTRATIVE_AREA"] | None = None,
     organization_id: uuid.UUID | None = None,
     administrative_area_id: uuid.UUID | None = None,
@@ -195,6 +209,8 @@ async def admin_list(
         db,
         pagination,
         status=status,
+        review_status=review_status,
+        psea_status=psea_status,
         application_type=application_type,
         organization_id=organization_id,
         administrative_area_id=administrative_area_id,
@@ -307,6 +323,59 @@ async def reject(
             db,
             await service.review(
                 db, actor, settings, application_id, "REJECTED", data.comment
+            ),
+        )
+    }
+
+
+@router.post(
+    "/admin/coordinator-applications/{application_id}/psea-certificate/{action}",
+    response_model=ApiResponse[CoordinatorApplicationResponse],
+    dependencies=[
+        Depends(require_actor_permission("coordinators.applications.read_all"))
+    ],
+)
+async def review_psea(
+    application_id: uuid.UUID,
+    action: Literal["approve", "request-revision", "reject"],
+    data: CoordinatorPseaReview,
+    actor: WorkflowActor = Depends(
+        require_any_actor_permission(
+            "coordinators.applications.approve",
+            "coordinators.applications.request_revision",
+            "coordinators.applications.reject",
+        )
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    target = {
+        "approve": "APPROVED",
+        "request-revision": "REVISION_REQUIRED",
+        "reject": "REJECTED",
+    }[action]
+    row = await service.review_psea(
+        db, actor, application_id, target, data.version, data.comment
+    )
+    return {"data": await service.detail(db, row)}
+
+
+@router.put(
+    "/me/coordinator-applications/{application_id}/psea-certificate",
+    response_model=ApiResponse[CoordinatorApplicationResponse],
+    description="Attach a private PSEA certificate to your approved coordinator application.",
+)
+async def submit_psea(
+    application_id: uuid.UUID,
+    data: CoordinatorPseaSubmission,
+    actor: WorkflowActor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
+):
+    return {
+        "data": await service.detail(
+            db,
+            await service.submit_psea(
+                db, actor, application_id, data.psea_certificate_file_id, files
             ),
         )
     }

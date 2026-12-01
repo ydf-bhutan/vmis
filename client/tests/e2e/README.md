@@ -1,9 +1,58 @@
-# End-to-end tests
+# Browser end-to-end tests
 
-The auth smoke spec covers protected-page redirects and navigation to staff-assisted password recovery. Set `VMIS_E2E_EMAIL` and `VMIS_E2E_PASSWORD` for a verified synthetic account on the isolated deployment to exercise login and refresh-cookie persistence after a reload.
+Playwright starts the Next.js client on `127.0.0.1:53100` and the normal FastAPI application on `127.0.0.1:53101`. The API launcher requires PostgreSQL on `127.0.0.1` and an empty database named `vmis_test_e2e` or `vmis_test_e2e_<suffix>`. It upgrades the database with Alembic and provisions synthetic accounts and records for each browser project. Both application ports must be free. The runner supplies the browser and API origins and the synthetic login credentials.
 
-Use a disposable API/database and synthetic accounts. Set `NEXT_PUBLIC_API_BASE_URL` to that API's HTTPS origin **before** `pnpm build`, then run `pnpm test:e2e`. Playwright starts `pnpm start`; it never starts or resets the backend. Production-mode client requests require HTTPS. Supply a trusted local TLS proxy or an isolated HTTPS test deployment; do not weaken the application's HTTPS checks.
+The suite uses the real frontend, API authorization and database. Loopback HTTP uses the application's development configuration. External email, Turnstile, storage and notification delivery are disabled for these scenarios. Traces, video and screenshots are disabled because browser artifacts can contain session credentials.
 
-Alternatively set `VMIS_E2E_BASE_URL` to an already running isolated deployment. Install matching browsers with `pnpm exec playwright install --with-deps` on Linux CI (omit `--with-deps` on Windows). Run `pnpm test:e2e --project chromium` for a focused suite. Never point mutating journeys at production. Keep saved authentication state in ignored `tests/e2e/.auth/`, and do not persist access tokens in localStorage.
+## Run locally
 
-Use role/label locators, independent contexts for actors, unique data per test, condition-based assertions, and real API responses for the workflow under test. Screenshots/traces may contain credentials or personal data: use synthetic data and restricted artifact retention. Empty suites fail rather than reporting a successful test run.
+Install client dependencies with `pnpm install --frozen-lockfile` in `client/` and server dependencies with `uv sync --locked` in `server/`. From `client/`, install Chromium with `pnpm exec playwright install chromium`. On Linux, use `pnpm exec playwright install --with-deps chromium` if system browser libraries are missing. From `server/`, run `uv run python -m playwright install chromium` so the API can render the shortlist PDF with its pinned browser version.
+
+Start disposable PostgreSQL from the repository root. This uses the existing test Compose file with its own project name. Port `55432` must be free.
+
+```sh
+docker compose -f compose.test.yml -p vmis-browser-tests up -d --wait postgres
+docker compose -f compose.test.yml -p vmis-browser-tests exec -T postgres createdb -U vmis_test vmis_test_e2e
+```
+
+From `client/`, set the connection for the disposable database and run the same project as CI. In PowerShell:
+
+```powershell
+$env:TEST_DATABASE_URL = 'postgresql+asyncpg://vmis_test:vmis_test@127.0.0.1:55432/vmis_test_e2e'
+pnpm test:e2e --project chromium
+```
+
+In Bash:
+
+```bash
+export TEST_DATABASE_URL='postgresql+asyncpg://vmis_test:vmis_test@127.0.0.1:55432/vmis_test_e2e'
+pnpm test:e2e --project chromium
+```
+
+After the run, remove the disposable PostgreSQL service from the repository root. Repeat the setup commands for each new run. You can also supply an empty `vmis_test_e2e` database on a dedicated local PostgreSQL instance and dispose of it after the run.
+
+```sh
+docker compose -f compose.test.yml -p vmis-browser-tests down
+```
+
+For a cross-browser run, install Chromium, Firefox and WebKit with `pnpm exec playwright install` and run `pnpm test:e2e` against a fresh database. The configured projects are desktop Chromium, Firefox, WebKit and mobile Chromium. To run a single spec, use `pnpm test:e2e events.spec.ts --project=chromium`. `pnpm test:e2e --list` discovers the tests without starting the stack. Use `pnpm exec playwright show-report` to inspect results and durations. Source coverage percentages come from the separate Vitest and pytest suites described in [Testing and validation](../../../docs/TESTING.md).
+
+## Coverage
+
+| Workflow | Browser and API checks |
+| --- | --- |
+| Account and signup | Guest redirect, recovery navigation, login, refresh, email challenge, password replacement, second session invalidation, and logout |
+| Profile and evidence | A contact change survives reload. Staff approval projects a submitted skill onto the volunteer profile |
+| Organizations / Institutions | Membership approval, audit export, owner departure and history, denial of another account's leave request |
+| Onboarding review | Guardian consent clears the minor's eligibility blocker. Coordinator approval grants a role and assignment together |
+| Events and recognition | A draft becomes visible after publication. Eligible volunteers can join and withdraw. Roster access is restricted. Staff attendance creates verified hours and allows signed certificate issuance and public verification |
+| Feedback | A volunteer submits a rating and written feedback. Staff can export the response, and another account cannot open the private submission |
+| Administrative workflows | Staff create a catalog skill and a custom permission role. Staff can download the event report CSV |
+| Communications | Private inbox and persistent read state, an announcement becomes available to its audience, and a moderated testimonial exposes only its public fields |
+| Resource Library | Staff publish a public resource. A guest can open the public route and cannot access the management endpoint |
+| Volunteer selection | Staff preview and save an automatic selection, download its PDF, and confirm an ordinary volunteer is denied access |
+| Vimo | The owner opens and deletes a saved conversation. Another signed-in account cannot read its turns. The test uses a seeded reply |
+
+The [Browser E2E workflow](../../../.github/workflows/e2e.yml) runs Chromium on pull requests and branch pushes that change the client, server or workflow and saves the HTML report for seven days. Production builds run in [Client CI](../../../.github/workflows/client-ci.yml).
+
+Email confirmation uses a synthetic per-run signing key. Consent, coordinator, and skill reviews start with submitted records and synthetic evidence metadata. Event publication starts with a draft created via the existing API. The suite issues a real signed certificate with an ephemeral key. SMTP delivery, actual object upload and scanning, authenticator enrollment, QR attendance, certificate PDF layout, geographic administration, and periodic reporting handoffs have separate integration or provider requirements. Vimo model replies and live providers are outside browser coverage.

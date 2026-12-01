@@ -31,15 +31,21 @@ export function ProjectApproachSection() {
       className="bg-white px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto w-full max-w-7xl">
-        <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
-          Volunteer information and recognition
-        </p>
-        <h2
-          id="project-approach-title"
-          className="mt-4 max-w-4xl text-3xl font-semibold tracking-tight sm:text-4xl"
-        >
-          Project approach and volunteer management
-        </h2>
+        <div className="mx-auto max-w-4xl text-center">
+          <p className="text-sm font-medium text-primary-text">
+            Volunteer information and recognition
+          </p>
+          <h2
+            id="project-approach-title"
+            className="mt-4 max-w-4xl text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+          >
+            Project approach and volunteer management
+          </h2>
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#625950] sm:text-base">
+            Learn about the proposed approach to recording and recognizing
+            volunteer contributions.
+          </p>
+        </div>
         <div className="mt-10 grid items-start gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <div className="min-w-0 rounded-2xl border border-[#eadbc9] bg-[#fff7ec] p-6 sm:p-8">
             <h3 className="text-2xl font-semibold">

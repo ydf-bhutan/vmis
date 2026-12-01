@@ -140,7 +140,13 @@ async def render(db: AsyncSession, job: EmailJob, settings: Settings) -> EmailMe
             raise SuppressedEmail("REVIEW_NO_LONGER_AUTHORIZED")
         domain, _, action = event.topic.partition(".")
         content = workflow_email(
-            domain, action, str(event.payload["entity_id"]), settings.frontend_url
+            domain,
+            action,
+            str(event.payload["entity_id"]),
+            settings.frontend_url,
+            psea_required=event.payload.get("psea_required") is True,
+            psea_review=event.payload.get("psea_version") is not None
+            and action == "REVIEW_REQUIRED",
         )
     elif job.template_name == "NOTIFICATION":
         notification_data = NotificationContext.model_validate(job.context)

@@ -1,4 +1,5 @@
 "use client"
+import type { PaginationParams } from "@/lib/api/types"
 import { useManagementQuery as useQuery } from "@/features/management/hooks/use-management-mutation"
 import * as api from "../api/coordinators-api"
 import type {
@@ -26,16 +27,22 @@ export const useApplication = (id: string) =>
     queryFn: ({ signal }) => api.getApplication(id, signal),
     enabled: Boolean(id),
   })
+const reviewKeys = [applicationKeys.all, coordinatorKeys.all, ...scopeKeys]
 export const useReviewApplication = () =>
-  useManagementMutation(api.reviewApplication, [
-    applicationKeys.all,
-    coordinatorKeys.all,
-    ...scopeKeys,
-  ])
+  useManagementMutation(api.reviewApplication, reviewKeys)
+export const useReviewPseaCertificate = () =>
+  useManagementMutation(api.reviewPseaCertificate, reviewKeys)
 export const useCoordinators = (filters: CoordinatorFilters) =>
   useQuery({
     queryKey: [...coordinatorKeys.all, "list", filters],
     queryFn: ({ signal }) => api.getCoordinators(filters, signal),
+  })
+export const useScopedClusterCoordinators = (
+  filters: PaginationParams & { search: string }
+) =>
+  useQuery({
+    queryKey: [...coordinatorKeys.all, "scoped", filters],
+    queryFn: ({ signal }) => api.getScopedClusterCoordinators(filters, signal),
   })
 export const useCoordinator = (id: string) =>
   useQuery({

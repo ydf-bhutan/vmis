@@ -1,9 +1,14 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type SetStateAction } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { ArrowLeft, ArrowRight, CalendarDays, Info, Save } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/components/page-title"
@@ -66,6 +71,10 @@ import {
   EVENT_RICH_TEXT_MARKUP_LIMIT,
   EVENT_VENUE_WORD_LIMIT,
 } from "@/features/events/lib/event-rich-text-limits"
+import {
+  eventFormError,
+  EventFormFieldError,
+} from "@/features/events/lib/event-form-errors"
 import { getMeetingLinkDetails } from "@/features/events/lib/meeting-link"
 const steps = [
   {
@@ -599,22 +608,32 @@ function EventFormEditor({
     enabled: Boolean(initialRecord?.id && bannerImage?.id),
   })
   const [localBannerUrl, setLocalBannerUrl] = useState<string>()
+  const [step, setStep] = useState(0)
+  const [error, setError] = useState("")
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<EventField, string>>
+  >({})
   useEffect(() => {
     if (localBannerUrl) return () => URL.revokeObjectURL(localBannerUrl)
   }, [localBannerUrl])
   function selectBannerImage(file: File) {
     setLocalBannerUrl(URL.createObjectURL(file))
     setBannerImage({ name: file.name, size: file.size, file })
+    setFieldErrors((current) => {
+      const next = { ...current }
+      delete next.bannerImage
+      return next
+    })
   }
   function clearBannerImage() {
     setLocalBannerUrl(undefined)
     setBannerImage(null)
+    setFieldErrors((current) => {
+      const next = { ...current }
+      delete next.bannerImage
+      return next
+    })
   }
-  const [step, setStep] = useState(0)
-  const [error, setError] = useState("")
-  const [fieldErrors, setFieldErrors] = useState<
-    Partial<Record<EventField, string>>
-  >({})
   const [saving, setSaving] = useState(false)
   const [search, setSearch] = useState({ focus: "", sdg: "", gnh: "" })
   const [audienceSearch, setAudienceSearch] = useState({
@@ -689,7 +708,7 @@ function EventFormEditor({
     }
   }, [eventId, step])
   const bhutanId =
-    countriesQuery.data?.find((country) => country.iso2 === "BT")?.id ?? ""
+    countriesQuery.data?.find((country) => country.is_bhutan)?.id ?? ""
   const delegatedAudience = Boolean(
     initialRecord?.can_co_manage && !access.can("events.manage_all")
   )
@@ -697,6 +716,10 @@ function EventFormEditor({
     !delegatedAudience &&
     (submissionPolicy.data?.restricted === true ||
       !access.can("events.manage_all"))
+  const dzongkhagCoordinator =
+    restrictedAudience &&
+    submissionPolicy.data?.submission_mode === "APPROVAL_REQUIRED" &&
+    Boolean(submissionPolicy.data.dzongkhags.length)
   const assignedOrganizations = submissionPolicy.data?.organizations ?? []
   const assignedDzongkhags = submissionPolicy.data?.dzongkhags ?? []
   const audienceEnabled =
@@ -717,6 +740,7 @@ function EventFormEditor({
         organizationPage,
         signal
       ),
+    placeholderData: keepPreviousData,
     enabled: audienceEnabled,
   })
   const dzongkhagsQuery = useQuery({
@@ -728,6 +752,7 @@ function EventFormEditor({
     ],
     queryFn: ({ signal }) =>
       getAudienceDzongkhags(bhutanId, audienceSearch.dzongkhag, signal),
+    placeholderData: keepPreviousData,
     enabled: audienceEnabled && Boolean(bhutanId),
   })
   const canUpload = access.can(["files.upload", "files.view_own"])
@@ -792,6 +817,18 @@ function EventFormEditor({
       )
       router.push(`/dashboard/events?created=${encodeURIComponent(record.id)}`)
     },
+    onError: (cause) => {
+      const mapped = eventFormError(cause)
+      if (mapped) {
+        setFieldErrors(mapped.fields)
+        setStep(mapped.step)
+        setError("")
+      } else {
+        setError(
+          cause instanceof Error ? cause.message : "Could not submit the event."
+        )
+      }
+    },
   })
 
   function update<K extends keyof FormValues>(key: K, value: FormValues[K]) {
@@ -809,6 +846,8 @@ function EventFormEditor({
       const next = { ...current }
       if (field in next) delete next[field as EventField]
       if (key === "startAt") delete next.registrationClosesAt
+      if (key === "startAt" || key === "endAt" || key === "sessions")
+        delete next.schedule
       if (key === "minAge" || key === "maxAge") {
         delete next.ageEligibility
         delete next.minAge
@@ -1035,11 +1074,22 @@ function EventFormEditor({
     if (target === 3) {
       if (
         restrictedAudience &&
-        assignedOrganizations.length + assignedDzongkhags.length > 1 &&
-        !assignedOrganizations.some(({ id }) =>
-          values.organizationIds.includes(id)
-        ) &&
-        !assignedDzongkhags.some(({ id }) => values.dzongkhagIds.includes(id))
+        (dzongkhagCoordinator
+          ? !values.visibleToAll &&
+            !assignedOrganizations.some(({ id }) =>
+              values.organizationIds.includes(id)
+            )
+          : !assignedOrganizations.some(({ id }) =>
+              values.organizationIds.includes(id)
+            ) &&
+            !assignedDzongkhags.some(({ id }) =>
+              values.dzongkhagIds.includes(id)
+            ) &&
+            assignedDzongkhags.length !== 1 &&
+            !(
+              assignedDzongkhags.length === 0 &&
+              assignedOrganizations.length === 1
+            ))
       )
         errors.audience = "Select at least one of your assigned audiences."
       if (
@@ -1154,7 +1204,17 @@ function EventFormEditor({
           continue
         }
         if (!attachment.file) continue
-        const id = await uploadEventPdf(attachment.file)
+        let id: string
+        try {
+          id = await uploadEventPdf(attachment.file)
+        } catch (cause) {
+          throw new EventFormFieldError(
+            cause instanceof Error
+              ? cause.message
+              : "Could not upload the PDF.",
+            "attachments"
+          )
+        }
         fileIds.push(id)
         setAttachments((current) =>
           current.map((item) =>
@@ -1167,7 +1227,17 @@ function EventFormEditor({
       let bannerFileId = bannerImage?.id ?? null
       const bannerFile = bannerImage?.file
       if (bannerFile) {
-        const uploadedBannerId = await uploadEventBannerImage(bannerFile)
+        let uploadedBannerId: string
+        try {
+          uploadedBannerId = await uploadEventBannerImage(bannerFile)
+        } catch (cause) {
+          throw new EventFormFieldError(
+            cause instanceof Error
+              ? cause.message
+              : "Could not upload the banner image.",
+            "bannerImage"
+          )
+        }
         bannerFileId = uploadedBannerId
         setBannerImage((current) =>
           current?.file === bannerFile
@@ -1177,7 +1247,12 @@ function EventFormEditor({
       }
       const record = await draftMutation.mutateAsync({
         input: toInput(
-          restrictedAudience ? { ...values, visibleToAll: false } : values,
+          restrictedAudience && !dzongkhagCoordinator
+            ? { ...values, visibleToAll: false }
+            : dzongkhagCoordinator &&
+                (values.visibleToAll || values.dzongkhagIds.length > 0)
+              ? { ...values, visibleToAll: true }
+              : values,
           fileIds,
           bannerFileId
         ),
@@ -1190,8 +1265,28 @@ function EventFormEditor({
         cause instanceof Error
           ? cause.message
           : "Could not save the event draft."
-      setError(message)
-      if (!silent) toast.error(message)
+      const mapped = eventFormError(cause)
+      if (mapped) {
+        if (background && mapped.step !== step) {
+          setError(message)
+        } else {
+          const currentStepErrors = Object.fromEntries(
+            Object.entries(validateStep(step)).filter(([field]) =>
+              Object.hasOwn(mapped.fields, field)
+            )
+          )
+          setFieldErrors((current) => ({
+            ...current,
+            ...mapped.fields,
+            ...currentStepErrors,
+          }))
+          if (!background) setStep(mapped.step)
+          setError("")
+        }
+      } else {
+        setError(message)
+        if (!silent) toast.error(message)
+      }
       return null
     }
   }
@@ -1274,6 +1369,7 @@ function EventFormEditor({
     values,
     delegatedAudience,
     restrictedAudience,
+    dzongkhagCoordinator,
     submissionPolicy: submissionPolicy.data,
     feedbackQuestionsLocked: initialRecord?.feedback_questions_locked ?? false,
     onQuestionEditingChange: setQuestionEditing,
@@ -1288,7 +1384,14 @@ function EventFormEditor({
     bannerImageUrl: bannerImage
       ? (localBannerUrl ?? bannerPreviewQuery.data)
       : undefined,
-    setAttachments,
+    setAttachments: (nextAttachments: SetStateAction<AttachmentDraft[]>) => {
+      setAttachments(nextAttachments)
+      setFieldErrors((current) => {
+        const next = { ...current }
+        delete next.attachments
+        return next
+      })
+    },
     canUpload,
     localDatePart,
     localTimePart,
@@ -1301,7 +1404,9 @@ function EventFormEditor({
     organizationPage,
     setOrganizationPage,
     selectedOrganizations,
+    setSelectedOrganizations,
     selectedDzongkhags,
+    setSelectedDzongkhags,
     toggleAudienceTarget,
     organizationsQuery,
     dzongkhagsQuery,
@@ -1364,7 +1469,7 @@ function EventFormEditor({
                   questionEditing || saving || publishMutation.isPending
                 }
                 onClick={() => void navigateToStep(index)}
-                className="h-auto min-w-0 flex-1 flex-col gap-2 px-1 py-1 text-center @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left"
+                className="h-auto min-w-0 flex-1 flex-col gap-2 px-1 py-1 text-center whitespace-normal @md:flex-none @md:flex-row @md:gap-2.5 @md:text-left @md:whitespace-nowrap"
               >
                 <span
                   aria-hidden="true"
@@ -1373,7 +1478,7 @@ function EventFormEditor({
                   {index + 1}
                 </span>
                 <span
-                  className={`text-xs leading-snug @md:text-sm @md:whitespace-nowrap ${index <= step ? "font-semibold text-primary-text" : "font-medium text-muted-foreground"}`}
+                  className={`max-w-full min-w-0 text-xs leading-tight break-words @md:text-sm @md:whitespace-nowrap ${index <= step ? "font-semibold text-primary-text" : "font-medium text-muted-foreground"}`}
                 >
                   <span className="sr-only">Step {index + 1}: </span>
                   {item.title}
@@ -1418,15 +1523,9 @@ function EventFormEditor({
             saved. Capacity must cover all registered volunteers.
           </p>
         )}
-        {(error ||
-          draftMutation.isError ||
-          publishMutation.isError ||
-          (step === 3 && submissionPolicy.isError)) && (
+        {(error || (step === 3 && submissionPolicy.isError)) && (
           <FieldError className="mt-4">
-            {error ||
-              draftMutation.error?.message ||
-              publishMutation.error?.message ||
-              submissionPolicy.error?.message}
+            {error || submissionPolicy.error?.message}
           </FieldError>
         )}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t pt-5">

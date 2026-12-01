@@ -1,0 +1,6 @@
+.home h1,
+.home h2 {
+  font-family: var(--font-home-heading), Georgia, serif;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}

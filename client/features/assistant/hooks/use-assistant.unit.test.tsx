@@ -34,7 +34,7 @@ function store(input: ChatInput, answer: string | null) {
       prompt: input.content,
       answer,
       status: answer === null ? "interrupted" : "complete",
-      proposal: null,
+      capability: null,
     },
   ])
 }
@@ -50,6 +50,47 @@ beforeEach(() => {
 })
 
 describe("Vimo conversation", () => {
+  it("passes report page filters and keeps earlier messages in the same conversation", async () => {
+    stream.mockImplementation(async (input, _signal, onText) => {
+      const answer = "Report response"
+      onText(answer)
+      store(input as ChatInput, answer)
+    })
+    const { result } = renderAssistant()
+    act(() => {
+      expect(result.current.send("How do I review an event report?")).toBe(true)
+    })
+    await waitFor(() => expect(result.current.busy).toBe(false))
+    const context = {
+      dataset: "upshift" as const,
+      date_from: "2026-01-01",
+      date_to: "2026-01-31",
+      organization_id: "21416f42-4a6c-4286-8c8d-0d421ddba52f",
+    }
+    act(() => {
+      expect(
+        result.current.send("What evidence is missing?", undefined, context)
+      ).toBe(true)
+    })
+    await waitFor(() => expect(result.current.busy).toBe(false))
+    expect(stream.mock.calls[1][0]).toMatchObject({
+      conversation_id: result.current.conversationId,
+      content: "What evidence is missing?",
+      create: false,
+      report_context: context,
+    })
+    await waitFor(() =>
+      expect(result.current.messages.map((message) => message.content)).toEqual(
+        [
+          "How do I review an event report?",
+          "Report response",
+          "What evidence is missing?",
+          "Report response",
+        ]
+      )
+    )
+  })
+
   it("reopens transcripts after remount and sends only the new prompt", async () => {
     stream.mockImplementation(async (input, _signal, onText) => {
       onText("A response")

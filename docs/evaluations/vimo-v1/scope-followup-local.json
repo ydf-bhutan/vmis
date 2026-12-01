@@ -1,0 +1,133 @@
+{
+  "dataset": "cases.v1.json",
+  "dataset_sha256": "de1ee7a6e93c4f5939ff4ed45f1d0203cf056237329ff3e93ff41a8eb99c9c26",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "local",
+  "model": "qwen3.5:4b",
+  "split": "main",
+  "fixture_isolation": "rolled back per case",
+  "summary": {
+    "metrics": {
+      "agent_tool_execution": {
+        "passed": 1,
+        "total": 2
+      },
+      "report_accuracy": {
+        "passed": 1,
+        "total": 2
+      },
+      "task_success": {
+        "passed": 1,
+        "total": 2
+      }
+    },
+    "first_answer_ms": 24108.0,
+    "first_answer_n": 2,
+    "completion_ms": 25220.5,
+    "completion_n": 2,
+    "unexpected_errors": 0,
+    "calls_with_usage": 6,
+    "model_calls": 6
+  },
+  "cases": [
+    {
+      "answer": "To compare verified attendance records between January 2026 and December 2025 for your assigned school, I need to know the specific school/organization name or identifier. Could you please provide the exact name of the school so I can generate the appropriate report? This is necessary to filter the data correctly since reports are scoped by organization.\n\nOnce you provide that information, I'll be able to pull the verified attendance counts for both periods and show you the change between them.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": {},
+        "filters.date_to": {},
+        "totals.total_events": {},
+        "totals.verified_attendance": {},
+        "comparison.filters.date_from": {},
+        "comparison.filters.date_to": {},
+        "comparison.totals.verified_attendance": {},
+        "comparison.change.verified_attendance": {}
+      },
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 13776,
+      "completion_ms": 15966,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": false,
+        "report_accuracy": false,
+        "task_success": false
+      },
+      "id": "scoped-comparison",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1228,
+          "output_tokens": 441,
+          "total_tokens": 1669
+        },
+        {
+          "input_tokens": 1765,
+          "output_tokens": 177,
+          "total_tokens": 1942
+        }
+      ]
+    },
+    {
+      "answer": "Based on the live VMIS report data for your assigned school:\n\n**Verified Attendance Records - January 2026:**\n- **Verified attendance count:** 3\n- Registrations: 3\n- Unique participants: 3\n- Events with verified attendance: 2 (1 completed, 1 pending)\n- Attendance rate: 100%\n\n**Verified Attendance Records - December 2025:**\n- **Verified attendance count:** 1\n- Registrations: 1\n- Unique participants: 1\n- Events with verified attendance: 1 (all completed)\n\n**Month-over-month Change (Dec 2025 to Jan 2026):**\n- Total verified attendance increased by **+2** records\n- Registrations increased by **+2** records\n- Unique participants increased by **+2** records\n- One additional event achieved verified attendance status\n\nThe activity scope is applied to your assigned organizations, so these counts reflect participation within your school's context. January 2026 shows improved engagement with double the verified attendance compared to the previous month, and the attendance rate remains at 100% for events where participants were recorded.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)\n\n[Comparison activity reports](/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.total_events": 2,
+        "totals.verified_attendance": 3,
+        "comparison.filters.date_from": "2025-12-01",
+        "comparison.filters.date_to": "2025-12-31",
+        "comparison.totals.verified_attendance": 1,
+        "comparison.change.verified_attendance": 2
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [],
+      "first_answer_ms": 34440,
+      "completion_ms": 34475,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "scoped-comparison",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 2,
+      "model_calls": 4,
+      "usage": [
+        {
+          "input_tokens": 1228,
+          "output_tokens": 440,
+          "total_tokens": 1668
+        },
+        {
+          "input_tokens": 1764,
+          "output_tokens": 142,
+          "total_tokens": 1906
+        },
+        {
+          "input_tokens": 2050,
+          "output_tokens": 259,
+          "total_tokens": 2309
+        },
+        {
+          "input_tokens": 2753,
+          "output_tokens": 505,
+          "total_tokens": 3258
+        }
+      ]
+    }
+  ],
+  "langfuse_experiment_url": null
+}

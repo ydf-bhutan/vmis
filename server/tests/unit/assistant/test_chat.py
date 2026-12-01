@@ -1,6 +1,7 @@
 import asyncio
 import json
 import uuid
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -20,6 +21,9 @@ from app.modules.assistant.services import streaming
 
 @pytest.fixture(autouse=True)
 def admission_mock(monkeypatch):
+    monkeypatch.setattr(streaming, "get_session_factory", lambda: lambda: FakeSession())
+    monkeypatch.setattr(streaming, "accept_operation", AsyncMock(return_value=None))
+    monkeypatch.setattr(streaming, "budget_scope", lambda *_: nullcontext())
     monkeypatch.setattr(
         streaming.admission, "acquire", AsyncMock(return_value=(object(), None))
     )
@@ -77,7 +81,11 @@ async def test_chat_authenticates_and_streams_incremental_events(monkeypatch):
     response = await router.chat(
         request, ChatRequest(messages=[{"role": "user", "content": "Hi"}])
     )
-    frames = [frame async for frame in response.body_iterator]
+    frames = []
+    async for frame in response.body_iterator:
+        if frame.startswith("event: done"):
+            streaming.admission.release.assert_awaited_once()
+        frames.append(frame)
     assert [frame.splitlines()[0] for frame in frames] == [
         "event: start",
         "event: thinking",
@@ -113,7 +121,7 @@ async def test_real_agent_graph_streams_through_sse(monkeypatch):
 
     monkeypatch.setattr(agent_model, "stream_text", fake_provider)
     monkeypatch.setattr(agent_runner, "build_model", agent_model.VimoChatModel)
-    monkeypatch.setattr(agent_runner, "create_user_tools", lambda *_: [])
+    monkeypatch.setattr(agent_runner, "create_capability_tools", lambda *_: [])
     request = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(
@@ -159,7 +167,7 @@ async def test_real_agent_graph_failure_surfaces_without_done(monkeypatch):
 
     monkeypatch.setattr(agent_model, "stream_text", fake_provider)
     monkeypatch.setattr(agent_runner, "build_model", agent_model.VimoChatModel)
-    monkeypatch.setattr(agent_runner, "create_user_tools", lambda *_: [])
+    monkeypatch.setattr(agent_runner, "create_capability_tools", lambda *_: [])
     request = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(

@@ -1,7 +1,8 @@
 """Small provider adapters. Provider URLs are operator-controlled, never chat input."""
 
 import json
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from urllib.parse import quote, urlsplit
 
@@ -9,6 +10,7 @@ import httpx
 
 from app.core.config import Settings
 from app.modules.assistant.schemas import ChatMessage, Provider
+from app.modules.assistant.services.spending import KnownUnsent, budgeted
 
 SYSTEM = (
     "You are Vimo, a helpful assistant for the Volunteer Management Information System. "
@@ -137,6 +139,43 @@ async def stream_text(
     client: httpx.AsyncClient,
     *,
     system: str = SYSTEM,
+    json_schema: dict[str, object] | None = None,
+    on_usage: Callable[[dict[str, int]], None] | None = None,
+) -> AsyncGenerator[str, None]:
+    try:
+        async with budgeted(config) as billed:
+
+            def record_usage(counts: dict[str, int]) -> None:
+                billed.update(counts)
+                if on_usage:
+                    on_usage(counts)
+
+            async with aclosing(
+                _stream_text(
+                    config,
+                    messages,
+                    client,
+                    system=system,
+                    json_schema=json_schema,
+                    on_usage=record_usage if config.provider == "openai" else on_usage,
+                )
+            ) as stream:
+                async for chunk in stream:
+                    yield chunk
+    except KnownUnsent:
+        raise ProviderError(
+            "The provider connection is busy. Please try again."
+        ) from None
+
+
+async def _stream_text(
+    config: ProviderConfig,
+    messages: list[ChatMessage],
+    client: httpx.AsyncClient,
+    *,
+    system: str,
+    json_schema: dict[str, object] | None,
+    on_usage: Callable[[dict[str, int]], None] | None,
 ) -> AsyncGenerator[str, None]:
     """Yield text deltas; require a provider completion marker before success."""
     provider, base, key = config.provider, config.url, config.key
@@ -187,6 +226,12 @@ async def stream_text(
             "stream": True,
             "options": {"num_predict": 2048},
         }
+        if json_schema is not None:
+            payload.update(
+                format=json_schema,
+                think=False,
+                options={"num_predict": 256, "temperature": 0},
+            )
     else:
         url = f"{base}/chat/completions"
         headers["Authorization"] = f"Bearer {key}"
@@ -241,6 +286,39 @@ async def stream_text(
                     raise ProviderError("The provider could not complete the response.")
                 text = ""
                 thinking = ""
+                if on_usage is not None:
+                    usage = item.get("usage") or {}
+                    if provider == "openai":
+                        usage = (item.get("response") or {}).get("usage") or {}
+                    elif (
+                        provider == "anthropic" and item.get("type") == "message_start"
+                    ):
+                        usage = (item.get("message") or {}).get("usage") or {}
+                    fields = {
+                        "openai": ("input_tokens", "output_tokens"),
+                        "anthropic": ("input_tokens", "output_tokens"),
+                        "gemini": ("promptTokenCount", "candidatesTokenCount"),
+                        "ollama": ("prompt_eval_count", "eval_count"),
+                    }
+                    if provider == "gemini":
+                        usage = item.get("usageMetadata") or {}
+                    elif provider == "ollama":
+                        usage = item
+                    counts = {
+                        label: usage[key]
+                        for label, key in zip(
+                            ("input", "output"),
+                            fields.get(
+                                provider, ("prompt_tokens", "completion_tokens")
+                            ),
+                            strict=True,
+                        )
+                        if isinstance(usage, dict)
+                        and type(usage.get(key)) is int
+                        and usage[key] >= 0
+                    }
+                    if counts:
+                        on_usage(counts)
                 if provider == "openai":
                     if item.get("type") in {
                         "response.output_text.delta",
@@ -304,6 +382,8 @@ async def stream_text(
                     yield text
                 if complete:
                     break
+    except httpx.PoolTimeout as exc:
+        raise KnownUnsent from exc
     except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise ProviderError(
             "The provider connection failed. Please try again."

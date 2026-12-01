@@ -88,3 +88,13 @@ For a future real Vimo backend, bind actor/context server-side, allowlist typed 
 Evidence for the managed-email observation: [management.py](../server/app/modules/users/services/management.py). Do not automatically fix any of these while handling an unrelated task; define requirements and tests first.
 
 Directory avatars use short-lived private download URLs. User management checks `users.read` and managed-user scope; volunteer directories apply the same live volunteer scope as their records; coordinator directories require assignment-read permission and a coordinator assignment. Each request resolves the current owner attachment and validates file ownership and purpose before signing.
+
+Authenticator enrollment uses an encrypted TOTP secret and a password-confirmed,
+short-lived setup. Login creates a five-minute, account-bound challenge before it
+issues session credentials. A user-row lock serializes factor attempts, challenge
+consumption, TOTP time-step replay checks and one-time recovery-code consumption.
+Recovery codes use 128 bits of randomness and only their hashes are persisted.
+Enabling or disabling the factor invalidates older bearer tokens and refresh
+sessions. Password recovery and email verification do not bypass an enrolled
+factor. Authenticator codes can be phished, so they do not provide the same
+protection as phishing-resistant authenticators such as passkeys.

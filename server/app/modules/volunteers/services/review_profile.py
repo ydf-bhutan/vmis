@@ -2,14 +2,13 @@
 
 import uuid
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.modules.locations.models import Country
 from app.modules.locations.repositories.location_repository import ancestors
-from app.modules.portfolios.models import UserPortfolio
-from app.modules.users.models import User, UserProfile
+from app.modules.users.models import User
+from app.modules.volunteers.repositories import profile_with_programme
 from app.modules.volunteers.schemas import (
     PersonalProfileResponse,
     ReviewApplicant,
@@ -24,10 +23,7 @@ async def read_review_profile(
     user = await db.get(User, user_id) if user_id else None
     if user is None or user.deleted_at is not None:
         return None
-    profile = await db.get(UserProfile, user.id)
-    programme = await db.scalar(
-        select(UserPortfolio).where(UserPortfolio.user_id == user.id)
-    )
+    profile = await profile_with_programme(db, user.id)
     country = (
         await db.get(Country, profile.country_id)
         if profile and profile.country_id
@@ -48,8 +44,8 @@ async def read_review_profile(
         last_name=profile.last_name if profile else None,
         account_status=user.status.value,
         profile=PersonalProfileResponse.model_validate(profile) if profile else None,
-        volunteering=VolunteerProfileResponse.model_validate(programme)
-        if programme
+        volunteering=VolunteerProfileResponse.model_validate(profile)
+        if profile and profile.programme_id is not None
         else None,
         eligibility=await calculate(db, settings, user.id),
         country_name=country.name if country else None,

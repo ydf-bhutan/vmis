@@ -34,9 +34,6 @@ from app.modules.portfolios.draft_schemas import (
 from app.modules.portfolios.models import (
     ProfileSetupDraft as Draft,
 )
-from app.modules.portfolios.models import (
-    UserPortfolio,
-)
 from app.modules.portfolios.schemas import PortfolioRead, PortfolioSetupPersonal
 from app.modules.portfolios.services import portfolio_view
 from app.modules.qualifications.models.qualification import Qualification
@@ -89,12 +86,12 @@ async def detail(db: AsyncSession, row: Draft) -> ProfileDraftRead:
     if "highestQualificationId" not in raw_personal:
         existing = (
             await db.execute(
-                select(UserPortfolio.qualification_id, Qualification.name)
+                select(UserProfile.qualification_id, Qualification.name)
                 .outerjoin(
                     Qualification,
-                    Qualification.id == UserPortfolio.qualification_id,
+                    Qualification.id == UserProfile.qualification_id,
                 )
-                .where(UserPortfolio.user_id == row.user_id)
+                .where(UserProfile.user_id == row.user_id)
             )
         ).first()
         raw_personal["highestQualificationId"] = (
@@ -158,12 +155,12 @@ async def save(
         if "highestQualificationId" not in data.data.personal.model_fields_set:
             existing = (
                 await db.execute(
-                    select(UserPortfolio.qualification_id, Qualification.name)
+                    select(UserProfile.qualification_id, Qualification.name)
                     .outerjoin(
                         Qualification,
-                        Qualification.id == UserPortfolio.qualification_id,
+                        Qualification.id == UserProfile.qualification_id,
                     )
-                    .where(UserPortfolio.user_id == actor.user_id)
+                    .where(UserProfile.user_id == actor.user_id)
                 )
             ).first()
             personal["highestQualificationId"] = (
@@ -316,7 +313,7 @@ async def finish(
                 {
                     "first_name": personal.firstName,
                     "nationality_country_id": identifier(
-                        personal.nationalityCountryId, "nationality country"
+                        personal.nationalityCountryId, "country of nationality"
                     ),
                     "cid_status": personal.cidStatus or None,
                     "middle_name": personal.middleName.strip() or None,
@@ -340,7 +337,7 @@ async def finish(
                     "bio": personal.bio.strip() or None,
                 }
             )
-            await apply_personal_update(
+            profile = await apply_personal_update(
                 db,
                 actor,
                 PersonalProfileUpdate(**validated.model_dump(exclude_unset=True)),
@@ -348,12 +345,7 @@ async def finish(
             qualification_id = identifier(
                 personal.highestQualificationId, "qualification"
             )
-            current_portfolio = await db.scalar(
-                select(UserPortfolio).where(UserPortfolio.user_id == actor.user_id)
-            )
-            if qualification_id != (
-                current_portfolio.qualification_id if current_portfolio else None
-            ) and (qualification_id or current_portfolio):
+            if qualification_id != profile.qualification_id:
                 await apply_programme_update(
                     db,
                     actor,
@@ -402,7 +394,7 @@ async def finish(
                     raise HTTPException(
                         422, "Selected organization country is unavailable"
                     )
-                if country.iso2 == "BT" and (
+                if country.is_bhutan and (
                     location is None or not location.dzongkhag
                 ):
                     raise HTTPException(422, "Select the new organization's Dzongkhag")
@@ -415,7 +407,7 @@ async def finish(
                         "country_id": country_id,
                         "location_id": identifier(
                             (location.chiwog or location.gewog or location.dzongkhag)
-                            if location and country.iso2 == "BT"
+                            if location and country.is_bhutan
                             else "",
                             "organization location",
                         ),

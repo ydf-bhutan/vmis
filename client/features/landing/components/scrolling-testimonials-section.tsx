@@ -6,7 +6,6 @@ import { Pause, Play } from "lucide-react"
 
 import { useReducedMotionPreference } from "@/hooks/use-reduced-motion-preference"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { TestimonialColumn } from "@/components/ui/testimonial-v2"
 import { Skeleton } from "@/components/ui/skeleton"
 import { usePublicTestimonials } from "@/features/testimonials/hooks/use-testimonials"
@@ -28,7 +27,7 @@ export function ScrollingTestimonialsSection() {
       ref={sectionRef}
       id="testimonials"
       aria-labelledby="testimonials-heading"
-      className="overflow-hidden px-4 py-16 text-foreground sm:px-6 sm:py-20 lg:px-8 lg:py-24"
+      className="overflow-hidden bg-[#fffdfa] px-4 py-16 text-foreground sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto w-full max-w-7xl">
         <motion.div
@@ -38,18 +37,14 @@ export function ScrollingTestimonialsSection() {
           transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
           className="mx-auto max-w-2xl text-center"
         >
-          <Badge variant="outline" className="bg-white">
-            Voices of Y-VIA
-          </Badge>
+          <p className="text-sm font-medium text-[#765331]">Voices of Y-VIA</p>
           <h2
             id="testimonials-heading"
-            className="mt-5 text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
+            className="mt-4 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
           >
-            Different journeys.
-            <br />
-            One spirit of service.
+            Stories from the network.
           </h2>
-          <p className="mt-5 text-sm leading-7 text-[#625950] sm:text-base sm:leading-8">
+          <p className="mt-4 text-sm leading-7 text-[#625950] sm:text-base">
             Hear from volunteers and coordinators about the people, ideas and
             support that shape their service through Y-VIA.
           </p>

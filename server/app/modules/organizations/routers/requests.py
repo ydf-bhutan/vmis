@@ -208,7 +208,7 @@ async def admin_requests(
                 403, "Administrative-area organization review is disabled"
             )
         filters["allowed_locations"] = list(
-            (await db.scalars(area_descendants(actor.user_id))).all()
+            (await db.scalars(area_descendants(actor.user_id, read_only=True))).all()
         )
     rows, meta = await repo.requests_list(db, pagination, **filters)
     return {"data": rows, "meta": meta}

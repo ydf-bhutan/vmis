@@ -3,7 +3,6 @@ import Image, { type StaticImageData } from "next/image"
 import nurtureImage from "@/assets/home-page/programme-nurture-a-tree.webp"
 import upshiftImage from "@/assets/home-page/programme-upshift.webp"
 import walkImage from "@/assets/home-page/programme-walk-the-talk.webp"
-import { Badge } from "@/components/ui/badge"
 
 const programmes: {
   category: string
@@ -24,7 +23,7 @@ const programmes: {
     category: "Health & wellbeing",
     title: "Walk the Talk",
     description:
-      "Creating awareness and advocacy on non-communicable diseases (NCDs) through partnership with releavant organizations / institutions, while empowering young people as Health Ambassadors to lead peer education, community outreach, and healthy lifestyle promotion.",
+      "Young people work with partner organizations / institutions as Health Ambassadors, raising awareness of non-communicable diseases through peer education and community outreach.",
     image: walkImage,
     alt: "Y-VIA volunteers and partners gathered for a health programme",
   },
@@ -32,7 +31,7 @@ const programmes: {
     category: "Social innovation & skills development",
     title: "UPSHIFT",
     description:
-      "A social innovation and entrepreneurship programme implemented in collaboration with the Ministry of Education & Skills Development (MoESD) and UNICEF, equipping young people with the mindset, skills, and opportunities to address real- world challenges through creativity, critical thinking, and civic engagement.",
+      "A social innovation and entrepreneurship programme with the Ministry of Education & Skills Development (MoESD) and UNICEF, helping young people develop skills to address challenges in their communities.",
     image: upshiftImage,
     alt: "Young volunteers speaking together at a community event",
   },
@@ -43,24 +42,24 @@ export function ProgrammesSection() {
     <section
       id="opportunities"
       aria-labelledby="programmes-title"
-      className="px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
+      className="bg-[#fffdfa] px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto w-full max-w-7xl">
-        <div className="max-w-3xl">
-          <Badge variant="outline" className="mb-5">
-            Programmes we take part in
-          </Badge>
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="mb-4 text-sm font-medium text-[#765331]">
+            Our programmes
+          </p>
           <h2
             id="programmes-title"
-            className="text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"
+            className="text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
           >
-            Learn, lead and contribute.
+            Learning through action.
           </h2>
-          <p className="mt-5 text-sm leading-7 sm:text-base sm:leading-8">
-            Through programmes supported by YDF and partner organizations / institutions, Y-VIA
-            members take part in climate action, health advocacy and skills
-            development, contributing to their communities while growing through
-            experience.
+          <p className="mx-auto mt-4 max-w-[65ch] text-sm leading-7 sm:text-base">
+            Through programmes supported by YDF and partner organizations /
+            institutions, Y-VIA members take part in climate action, health
+            advocacy and skills development, contributing to their communities
+            while growing through experience.
           </p>
         </div>
 
@@ -70,7 +69,7 @@ export function ProgrammesSection() {
               key={programme.title}
               className="min-w-0 sm:last:col-span-2 sm:last:mx-auto sm:last:w-[calc(50%-0.75rem)] lg:last:col-span-1 lg:last:w-auto"
             >
-              <div className="relative aspect-[1.75] overflow-hidden rounded-2xl">
+              <div className="relative aspect-[1.75] overflow-hidden rounded-lg">
                 <Image
                   src={programme.image}
                   alt={programme.alt}
@@ -79,9 +78,9 @@ export function ProgrammesSection() {
                   className="object-cover"
                 />
               </div>
-              <Badge variant="outline" className="mt-5 inline-flex">
+              <p className="mt-5 text-sm font-medium text-[#765331]">
                 {programme.category}
-              </Badge>
+              </p>
               <h3 className="mt-2 text-2xl font-semibold tracking-tight">
                 {programme.title}
               </h3>

@@ -80,7 +80,9 @@ def convert_event_report_docx_to_pdf(
                 capture_output=True,
                 text=True,
                 timeout=45,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                if os.name == "nt"
+                else 0,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
             raise PdfExportUnavailableError(
@@ -343,9 +345,9 @@ def build_event_report_docx(
         for cell, value in zip(
             volunteer_cells[1:],
             (
-                str(registered_total),
-                str(registered_total),
-                "Active registrations for this event.",
+                "See period report",
+                "See period report",
+                f"{registered_total} active event registrations.",
             ),
             strict=True,
         ):
@@ -355,7 +357,11 @@ def build_event_report_docx(
             raise RuntimeError("The Y-VIA registration table structure has changed")
         for cell, value in zip(
             coordinator_cells[1:],
-            ("0", "0", "Coordinators are not separately registered for events."),
+            (
+                "See period report",
+                "See period report",
+                "Coordinator assignments are counted in the period report.",
+            ),
             strict=True,
         ):
             _set_cell(cell, value)

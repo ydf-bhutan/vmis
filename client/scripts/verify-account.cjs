@@ -13,8 +13,7 @@ const timestamp = "2026-10-08T06:00:00Z"
 const country = {
   id: uid(2),
   name: "Bhutan",
-  iso2: "BT",
-  iso3: "BTN",
+  is_bhutan: true,
   structured_locations_enabled: true,
   is_active: true,
 }
@@ -22,8 +21,7 @@ const india = {
   ...country,
   id: uid(3),
   name: "India",
-  iso2: "IN",
-  iso3: "IND",
+  is_bhutan: false,
   structured_locations_enabled: false,
 }
 const type = {

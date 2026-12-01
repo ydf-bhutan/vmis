@@ -50,7 +50,7 @@ Event authoring, impact alignment, draft publication approval, volunteer registr
 - PostgreSQL is required for authenticated persisted workflows. Private S3-compatible storage, Redis/Celery and SMTP are configurable integrations with operator-managed availability.
 - GovTech hosting is an intended stakeholder direction in the proposal; no complete production deployment or running environment was verified here.
 - Public pages combine supplied marketing content with connected API surfaces. The Resources page exposes only explicitly public Active library records. Do not treat supplied/demo figures as live national programme statistics.
-- Vimo can call a configured model provider and use permission-scoped user lookup and reviewed name-change tools. It has no semantic index, OCR integration or attachment processing.
+- Vimo uses a configured model provider for platform guidance and volunteer shortlisting. It retrieves reviewed guides and opens the authorized shortlist workflow, including eligibility preview, confirmation and a downloadable PDF.
 
 ## Product questions still requiring an owner
 

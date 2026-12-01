@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   changeMembers,
   createShortlist,
+  deleteShortlist,
   listCandidates,
   setShortlistStatus,
   updateShortlist,
@@ -56,6 +57,14 @@ describe("shortlist API", () => {
     expect(mock.mock.calls[0][0]).toBe(
       "/api/v1/volunteer-shortlists/list-1/archive"
     )
+    expect(JSON.parse(mock.mock.calls[0][1].body)).toEqual({ version: 4 })
+  })
+  it("deletes a versioned shortlist in the selected workspace", async () => {
+    await deleteShortlist("list-1", 4, "coordinator")
+    expect(mock.mock.calls[0][0]).toBe(
+      "/api/v1/volunteer-shortlists/list-1?kind=coordinator"
+    )
+    expect(mock.mock.calls[0][1].method).toBe("DELETE")
     expect(JSON.parse(mock.mock.calls[0][1].body)).toEqual({ version: 4 })
   })
 })

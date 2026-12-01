@@ -33,6 +33,13 @@ class Chiwog(SeedRecord):
     parent_code: str
 
 
+class NameReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    filename: str
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    edition: str
+
+
 class Source(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -41,6 +48,7 @@ class Source(BaseModel):
     sheets: list[str]
     prepared_on: str
     reference_urls: list[str]
+    english_name_reference: NameReference | None = None
 
 
 class BhutanDataset(BaseModel):

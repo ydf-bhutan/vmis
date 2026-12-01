@@ -153,9 +153,6 @@ export function CountryForm({
   const [values, setValues] = useState({
     name: row?.name ?? "",
     official_name: row?.official_name ?? "",
-    iso2: row?.iso2 ?? "",
-    iso3: row?.iso3 ?? "",
-    numeric_code: row?.numeric_code ?? "",
     structured_locations_enabled: row?.structured_locations_enabled ?? false,
     is_active: row?.is_active ?? true,
   })
@@ -186,42 +183,29 @@ export function CountryForm({
   return (
     <RecordPage
       title={row ? "Edit Country" : "Add Country"}
-      description="Configure country codes and structured location support."
+      description="Manage the country name and structured location support."
       onClose={onClose}
       pending={mutation.isPending}
     >
       <form noValidate onSubmit={submit} className="space-y-5">
         <fieldset disabled={mutation.isPending} className="space-y-4">
-          {(
-            ["name", "official_name", "iso2", "iso3", "numeric_code"] as const
-          ).map((key) => (
+          {(["name", "official_name"] as const).map((key) => (
             <TextField
               key={key}
               label={
                 {
                   name: "Name",
                   official_name: "Official Name",
-                  iso2: "ISO 2",
-                  iso3: "ISO 3",
-                  numeric_code: "Numeric Code",
                 }[key]
               }
               value={values[key]}
-              required={["name", "iso2", "iso3"].includes(key)}
-              maxLength={
-                {
-                  name: CATALOG_NAME_MAX_LENGTH,
-                  official_name: CATALOG_NAME_MAX_LENGTH,
-                  iso2: 2,
-                  iso3: 3,
-                  numeric_code: 3,
-                }[key]
-              }
+              required={key === "name"}
+              maxLength={CATALOG_NAME_MAX_LENGTH}
               error={errors[key]}
               onChange={(value) =>
                 setValues({
                   ...values,
-                  [key]: key.startsWith("iso") ? value.toUpperCase() : value,
+                  [key]: value,
                 })
               }
             />

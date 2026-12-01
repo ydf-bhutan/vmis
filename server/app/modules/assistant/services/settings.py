@@ -1,6 +1,7 @@
 """Provider configuration, optimistic updates and audited persistence."""
 
 import uuid
+from datetime import datetime
 from typing import cast
 
 from fastapi import HTTPException
@@ -22,6 +23,9 @@ from app.modules.assistant.schemas import (
     Provider,
     ProviderSettingsRead,
 )
+from app.modules.assistant.services.capability_access import Capability
+from app.modules.assistant.services.spending import monthly_usage
+from app.modules.assistant.services.usage import daily_usage, database_now, periods
 from app.modules.onboarding.services.common import WorkflowActor, emit, mutation, now
 from app.shared import ApiResponse
 
@@ -42,6 +46,11 @@ def _read(
     credential: AssistantCredential | None,
     models: list[AssistantProviderModel] | None = None,
     credentials: list[AssistantCredential] | None = None,
+    *,
+    monthly_committed_micros: int,
+    monthly_resets_at: datetime,
+    daily_requests_used: int,
+    daily_resets_at: datetime,
 ) -> AssistantSettingsRead:
     provider = cast(Provider, row.provider if row else "openai")
     model = row.model if row else "gpt-4.1-mini"
@@ -60,7 +69,17 @@ def _read(
         provider=provider,
         model=model,
         enabled=row.enabled if row else False,
+        daily_request_limit=row.daily_request_limit if row else None,
+        monthly_budget_cents=row.monthly_budget_cents if row else None,
+        monthly_committed_micros=monthly_committed_micros,
+        monthly_resets_at=monthly_resets_at,
+        daily_requests_used=daily_requests_used,
+        daily_resets_at=daily_resets_at,
         configured=configured,
+        capabilities={
+            capability: row is None or capability not in row.disabled_capabilities
+            for capability in Capability
+        },
         api_key_configured=bool(
             credential or getattr(settings, f"vimo_{provider}_api_key", None)
         ),
@@ -82,12 +101,25 @@ def _read(
     )
 
 
-async def read_settings(db: AsyncSession, settings: Settings):
+async def read_settings(db: AsyncSession, settings: Settings, actor: WorkflowActor):
     row = await db.get(AssistantSettings, 1)
     credential = await db.get(AssistantCredential, row.provider if row else "openai")
     models = list((await db.scalars(select(AssistantProviderModel))).all())
     credentials = list((await db.scalars(select(AssistantCredential))).all())
-    return ApiResponse(data=_read(row, settings, credential, models, credentials))
+    day, daily_reset, month, resets_at = periods(await database_now(db))
+    return ApiResponse(
+        data=_read(
+            row,
+            settings,
+            credential,
+            models,
+            credentials,
+            monthly_committed_micros=await monthly_usage(db, month),
+            monthly_resets_at=resets_at,
+            daily_requests_used=await daily_usage(db, actor.user_id, day),
+            daily_resets_at=daily_reset,
+        )
+    )
 
 
 async def update_settings(
@@ -175,11 +207,31 @@ async def update_settings(
         )
         if target != active_provider:
             changed.append("provider_model")
+        for field in ("daily_request_limit", "monthly_budget_cents"):
+            if field in data.model_fields_set:
+                value = getattr(data, field)
+                if value != getattr(row, field):
+                    setattr(row, field, value)
+                    changed.append(field)
         row.provider, row.model, row.enabled = (
             active_provider,
             active_model,
             data.enabled,
         )
+        disabled = set(row.disabled_capabilities)
+        for capability, enabled in data.capabilities.items():
+            if enabled:
+                disabled.discard(capability)
+            else:
+                disabled.add(capability)
+        if disabled != set(row.disabled_capabilities):
+            changed.extend(
+                f"capabilities.{capability}"
+                for capability in sorted(
+                    disabled.symmetric_difference(row.disabled_capabilities)
+                )
+            )
+            row.disabled_capabilities = sorted(disabled)
         row.version = 1 if inserted else row.version + 1
         row.updated_at, row.updated_by_user_id = now(), actor.user_id
         await emit(
@@ -193,5 +245,16 @@ async def update_settings(
         await db.flush()
         models = list((await db.scalars(select(AssistantProviderModel))).all())
         credentials = list((await db.scalars(select(AssistantCredential))).all())
-        result = _read(row, settings, active_credential, models, credentials)
+        day, daily_reset, month, resets_at = periods(await database_now(db))
+        result = _read(
+            row,
+            settings,
+            active_credential,
+            models,
+            credentials,
+            monthly_committed_micros=await monthly_usage(db, month),
+            monthly_resets_at=resets_at,
+            daily_requests_used=await daily_usage(db, actor.user_id, day),
+            daily_resets_at=daily_reset,
+        )
     return ApiResponse(data=result)

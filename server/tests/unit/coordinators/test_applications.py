@@ -1,6 +1,7 @@
 """Coordinator target and approval rules without database infrastructure."""
 
 import uuid
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -58,6 +59,9 @@ async def test_detail_includes_ordered_application_history():
         organization_affiliation_confirmed=None,
         supporting_file_id=uuid.uuid4(),
         psea_certificate_file_id=uuid.uuid4(),
+        psea_status="PENDING",
+        psea_review_comment=None,
+        psea_version=1,
         status="PENDING",
         submitted_at=stamp,
         reviewed_by_user_id=None,
@@ -94,6 +98,8 @@ async def test_history_emits_safe_snapshot_and_review_hint(monkeypatch, action):
         administrative_area_id=None,
         supporting_file_id=None,
         psea_certificate_file_id=None,
+        psea_status=None,
+        psea_version=0,
     )
     db = AsyncMock()
     db.add = Mock()
@@ -107,6 +113,66 @@ async def test_history_emits_safe_snapshot_and_review_hint(monkeypatch, action):
     assert "reason" not in history.snapshot
     emit.assert_awaited_once()
     assert db.add.call_count == (2 if action == "SUBMITTED" else 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("application_type", "role_code"),
+    [
+        ("ORGANIZATION", "CLUSTER_COORDINATOR"),
+        ("ADMINISTRATIVE_AREA", "DZONGKHAG_COORDINATOR"),
+    ],
+)
+async def test_psea_review_requires_current_submission_and_independent_reviewer(
+    monkeypatch,
+    application_type,
+    role_code,
+):
+    reviewer = actor(
+        "coordinators.applications.read_all",
+        "coordinators.applications.approve",
+    )
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        applicant_user_id=reviewer.user_id,
+        status="APPROVED",
+        application_type=application_type,
+        psea_status="PENDING",
+        psea_version=2,
+    )
+
+    @asynccontextmanager
+    async def transaction(_db):
+        yield
+
+    monkeypatch.setattr(service, "mutation", transaction)
+    monkeypatch.setattr(service.org_repo, "get", AsyncMock(return_value=row))
+    monkeypatch.setattr(service, "lock_users", AsyncMock())
+    monkeypatch.setattr(service, "require_submission_owner", AsyncMock())
+    history = AsyncMock()
+    ensure_role = AsyncMock()
+    monkeypatch.setattr(service, "history", history)
+    monkeypatch.setattr(service, "ensure_role", ensure_role)
+    db = AsyncMock()
+    db.scalar.return_value = uuid.uuid4()
+
+    with pytest.raises(HTTPException) as error:
+        await service.review_psea(db, reviewer, row.id, "APPROVED", 2, None)
+    assert error.value.status_code == 403
+    row.applicant_user_id = uuid.uuid4()
+    with pytest.raises(HTTPException) as error:
+        await service.review_psea(db, reviewer, row.id, "APPROVED", 1, None)
+    assert error.value.status_code == 409
+    history.assert_not_called()
+    ensure_role.assert_not_awaited()
+    assert row.psea_status == "PENDING"
+
+    await service.review_psea(db, reviewer, row.id, "APPROVED", 2, None)
+    assert row.psea_status == "APPROVED"
+    ensure_role.assert_awaited_once_with(db, reviewer, row.applicant_user_id, role_code)
+    history.assert_awaited_once_with(
+        db, reviewer, row, "PSEA_APPROVED", None, previous="PENDING"
+    )
 
 
 @pytest.mark.asyncio
@@ -126,7 +192,6 @@ async def test_area_application_needs_valid_area_and_no_live_assignment(
     )
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
         application_type="ADMINISTRATIVE_AREA",
         administrative_area_id=area_id,
         reason="Community service",
@@ -151,7 +216,6 @@ async def test_org_application_rejects_another_owners_request(monkeypatch):
     )
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
         application_type="ORGANIZATION",
         organization_registration_request_id=request_id,
         reason="Community service",
@@ -176,7 +240,6 @@ async def test_org_application_rejects_closed_request(monkeypatch, status):
     )
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
         application_type="ORGANIZATION",
         organization_registration_request_id=uuid.uuid4(),
         reason="Community service",
@@ -208,7 +271,6 @@ async def test_org_request_with_approved_org_resolves_target(monkeypatch):
     )
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
         application_type="ORGANIZATION",
         organization_registration_request_id=uuid.uuid4(),
         reason="Community service",
@@ -233,7 +295,6 @@ async def test_pending_owned_org_request_can_be_application_target(monkeypatch):
     )
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
         application_type="ORGANIZATION",
         organization_registration_request_id=uuid.uuid4(),
         reason="Community service",
@@ -252,7 +313,6 @@ async def test_org_application_checks_active_org_and_current_assignment(monkeypa
     monkeypatch.setattr(service.repo, "assignment_exists", assignment)
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
         application_type="ORGANIZATION",
         organization_id=org_id,
         reason="Community service",
@@ -283,7 +343,6 @@ async def test_submission_requires_verified_email_when_policy_enabled():
     db = AsyncMock()
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
         application_type="ADMINISTRATIVE_AREA",
         administrative_area_id=uuid.uuid4(),
         reason="Community service",
@@ -302,7 +361,6 @@ async def test_verified_applicant_submission_records_history(monkeypatch):
     area_id = uuid.uuid4()
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
-        psea_certificate_file_id=uuid.uuid4(),
         application_type="ADMINISTRATIVE_AREA",
         administrative_area_id=area_id,
         reason="Community service",
@@ -323,16 +381,15 @@ async def test_verified_applicant_submission_records_history(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_org_submission_uses_resolved_target_and_promotes_psea(monkeypatch):
+async def test_org_submission_uses_resolved_target_and_promotes_letter(monkeypatch):
     db = AsyncMock()
     db.add = Mock()
     applicant = actor()
-    org_id, psea_id = uuid.uuid4(), uuid.uuid4()
+    org_id = uuid.uuid4()
     data = CoordinatorApplicationCreate(
         supporting_file_id=uuid.uuid4(),
         application_type="ORGANIZATION",
         organization_registration_request_id=uuid.uuid4(),
-        psea_certificate_file_id=psea_id,
         reason="Community service",
     )
     monkeypatch.setattr(service, "lock_users", AsyncMock())
@@ -344,9 +401,7 @@ async def test_org_submission_uses_resolved_target_and_promotes_psea(monkeypatch
     row = await service.submit(db, applicant, get_settings(), data, files)
 
     assert row.organization_id == org_id
-    assert service.attach.await_count == 2
-    service.attach.assert_any_await(files, applicant, data.supporting_file_id)
-    service.attach.assert_any_await(files, applicant, psea_id)
+    service.attach.assert_awaited_once_with(files, applicant, data.supporting_file_id)
     db.commit.assert_awaited_once()
 
 
@@ -402,7 +457,7 @@ async def test_edit_promotes_replacement_documents(monkeypatch):
     db = AsyncMock()
     applicant = actor()
     row = SimpleNamespace(status="REVISION_REQUIRED", application_type="ORGANIZATION")
-    support_id, psea_id = uuid.uuid4(), uuid.uuid4()
+    support_id = uuid.uuid4()
     monkeypatch.setattr(service, "lock_users", AsyncMock())
     monkeypatch.setattr(service, "owned", AsyncMock(return_value=row))
     monkeypatch.setattr(service, "history", AsyncMock())
@@ -415,15 +470,10 @@ async def test_edit_promotes_replacement_documents(monkeypatch):
         applicant,
         get_settings(),
         uuid.uuid4(),
-        CoordinatorApplicationUpdate(
-            supporting_file_id=support_id, psea_certificate_file_id=psea_id
-        ),
+        CoordinatorApplicationUpdate(supporting_file_id=support_id),
         files,
     )
 
-    files.promote_file.assert_awaited_once_with(
-        applicant, psea_id, allowed_purposes={"COORDINATOR_DOCUMENT"}
-    )
     attach.assert_awaited_once_with(files, applicant, support_id)
     assert row.supporting_file_id == support_id
 

@@ -128,7 +128,7 @@ in the deployment environment.
 
 Vimo stores settings-page credentials encrypted server-side; retain the stable encryption secret separately from database backups and use the same secret on every server instance. Generic endpoints remain operator-configured; see [Vimo setup](../client/features/assistant/README.md). All API workers must share the same private Redis URL, Vimo stream namespace and maximum active-stream limit for consistent shared admission. Redis is required for chat and admission fails closed when unavailable. Use appropriate no-eviction and availability configuration; Redis state loss can briefly weaken admission guarantees until live streams detect lost leases. HTTP connection pool limits are per worker. Size provider quotas, concurrency and PostgreSQL for the deployment, then validate with load tests. Apply migrations only to the confirmed target, and configure provider data-handling terms before enabling chat.
 
-For an initial release, leave Vimo disabled in Assistant Settings and leave external tracing off until the organization has approved the provider and conversation retention. Set a separate `VIMO_CREDENTIAL_ENCRYPTION_KEY` before storing provider credentials.
+For an initial release, leave Vimo disabled in Assistant Settings and leave external tracing off until the organization has approved the provider's data handling, conversation retention and deletion, and trace access. Set a separate `VIMO_CREDENTIAL_ENCRYPTION_KEY` before storing provider credentials. Size the shared Vimo admission budget for combined chat, AI shortlist interpretation, and Y-VIA drafting traffic. Validate that mix through the staging proxy with synthetic data before enabling the production provider.
 
 | Component       | Actual repository mechanism                                | Operator responsibility                                                                                |
 | --------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -161,9 +161,15 @@ Security Policy must allow `https://challenges.cloudflare.com` for scripts and
 frames.
 
 The API checks signup, password sign-in, password-based verification sessions,
-and initial or repeated requests for an email verification code. It requires a
+initial or repeated requests for an email verification code, and self-service
+password reset requests, and password setup using invitation or recovery links. It requires a
 fresh token in the `X-Turnstile-Token` header for each protected request. Keep
 existing lockouts and verification code limits in place.
+
+Self-service password reset requires both Turnstile keys, `EMAIL_ENABLED=true`,
+a running email worker, and Redis. The existing email queue sends reset links
+that expire after 30 minutes. Configure trusted proxy forwarding so the API
+receives the client's IP for request limits.
 
 Current worker entry points from `server/`:
 
@@ -197,3 +203,26 @@ After `uv sync --locked`, install the matching browser runtime for event certifi
 Event report DOCX exports use the checked-in Y-VIA template. Report PDF exports additionally require LibreOffice on the API host. Set `LIBREOFFICE_PATH` to the `soffice` executable or make `soffice`/`libreoffice` available on PATH. Standard Windows LibreOffice installations are also discovered automatically. A missing converter produces an explicit 503 response; DOCX downloads continue to work. No conversion service is started by migrations or application startup.
 
 From `server/`, verify the target, take a restorable backup, and run `uv run alembic upgrade head`. Rehearse the upgrade against a restored copy and compare record counts and existing role grants, especially across the role consolidation and catalog removals. Bootstrap an empty installation using the [database seeding instructions](DATABASE.md). Verify event management and certificate-template access for intended roles before enabling issuance.
+
+### Authenticator app sign-in
+
+Apply revision `20261128_0123` before deploying the updated API. Set
+`MFA_ENCRYPTION_KEYS` on every API replica to the same independent Fernet key
+from the deployment secret store. Generate it in a trusted environment with
+`uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+from `server/`. Store the output directly in the secret store. Back up the keys
+separately from the database and maintain accurate time synchronization on API hosts.
+
+Enrollment remains unavailable until keys are configured. Existing enrolled
+accounts fail closed if their secret cannot be decrypted. To rotate a key,
+deploy the new key alongside the old keys on all replicas, then make the new key
+first in the comma-separated list on all replicas. Successful factor verification
+rewraps the secret with the first key. Keep earlier keys available while any
+stored secret or usable backup still requires them. The migration rejects
+downgrade while authenticator state exists.
+
+Users enroll under **Account settings → Security** and save the recovery codes
+outside VMIS. A recovery code plus the password can restore sign-in or disable
+the old factor so a replacement can be enrolled. Support operators must verify
+identity using an approved account recovery process when both factors and all
+recovery codes are lost. There is no application-level support reset.

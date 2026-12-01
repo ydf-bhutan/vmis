@@ -7,6 +7,9 @@ import {
   Legend,
   Line,
   LineChart,
+  Cell,
+  Pie,
+  PieChart,
   XAxis,
   YAxis,
 } from "recharts"
@@ -21,12 +24,15 @@ import type { ReportPageKind, ReportsOverview } from "../types"
 import type { ReportingRole } from "@/features/dashboard/lib/navigation"
 
 const config: ChartConfig = {
-  registrations: { label: "Registrations", color: "#2563eb" },
-  participation: { label: "Participating volunteers", color: "#0d9488" },
-  events: { label: "Events", color: "#ea580c" },
-  skills: { label: "Verified skills", color: "#2563eb" },
-  achievements: { label: "Verified achievements", color: "#0d9488" },
-  value: { label: "Count", color: "#ea580c" },
+  registrations: { label: "Registrations", color: "#6a7fbd" },
+  participation: { label: "Participating volunteers", color: "#3e8a76" },
+  events: { label: "Events", color: "#c66a3d" },
+  skills: { label: "Verified skills", color: "#6a7fbd" },
+  achievements: { label: "Verified achievements", color: "#3e8a76" },
+  male: { label: "Male participants", color: "#5486a6" },
+  female: { label: "Female participants", color: "#bf6684" },
+  value: { label: "Count", color: "#c66a3d" },
+  volunteers: { label: "New volunteers", color: "#2a9d8f" },
 }
 
 export function ReportVisualizations({
@@ -40,48 +46,88 @@ export function ReportVisualizations({
 }) {
   if (kind === "overview" && role === "DZONGKHAG_COORDINATOR")
     return (
-      <div className="grid gap-4 xl:grid-cols-2">
-        <HorizontalBars
-          title="School participation"
-          data={data.top_organizations}
-        />
-        <TimeBars
-          title="Registrations versus verified participation"
-          data={data.trends}
-          keys={["registrations", "participation"]}
-        />
+      <div className="space-y-4">
+        <div className="grid gap-4 xl:grid-cols-2">
+          <GenderDistribution data={data.volunteers_by_gender ?? []} />
+          <NewVolunteerTrend data={data.volunteer_growth_trends} />
+          <TimeBars
+            title="Events and volunteer participation trends"
+            data={data.trends}
+            keys={["events", "participation"]}
+          />
+          <HorizontalBars
+            title="Volunteers by Organization / Institution"
+            data={data.top_organizations}
+          />
+          <HorizontalBars
+            title="Events by category"
+            data={data.events_by_category}
+          />
+          <EventGenderComparison
+            data={data.event_participation_by_gender ?? []}
+          />
+        </div>
       </div>
     )
   if (kind === "overview" && role === "CLUSTER_COORDINATOR")
     return (
-      <div className="grid gap-4 xl:grid-cols-2">
-        <TimeBars
-          title="Event performance over time"
-          data={data.trends}
-          keys={["events", "participation"]}
-        />
-        <HorizontalBars
-          title="Events by category"
-          data={data.events_by_category}
-        />
+      <div className="space-y-4">
+        <div className="grid gap-4 xl:grid-cols-2">
+          <GenderDistribution data={data.volunteers_by_gender ?? []} />
+          <NewVolunteerTrend data={data.volunteer_growth_trends} />
+          <TimeBars
+            title="Event and volunteer participation trends"
+            data={data.trends}
+            keys={["events", "participation"]}
+          />
+          <HorizontalBars
+            title="Events by category"
+            data={data.events_by_category}
+          />
+          <EventGenderComparison
+            data={data.event_participation_by_gender ?? []}
+          />
+          {data.top_volunteers.length > 0 && (
+            <HorizontalBars
+              title="Most active volunteers"
+              data={data.top_volunteers.map((volunteer) => ({
+                label: volunteer.name,
+                value: volunteer.events,
+              }))}
+            />
+          )}
+        </div>
       </div>
     )
   if (kind === "overview")
     return (
-      <div className="grid gap-4 xl:grid-cols-2">
-        <HorizontalBars
-          title="Dzongkhag-wise participation"
-          data={data.top_dzongkhags}
-        />
-        <TimeBars
-          title="Events and participation over time"
-          data={data.trends}
-          keys={["events", "participation"]}
-        />
-        <HorizontalBars
-          title="Events by category"
-          data={data.events_by_category}
-        />
+      <div className="space-y-4">
+        <div className="grid gap-4 xl:grid-cols-2">
+          <GenderDistribution data={data.volunteers_by_gender ?? []} />
+          <PopulationTrends data={data} />
+        </div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <HorizontalBars
+            title="Dzongkhag-wise participation"
+            data={data.top_dzongkhags}
+          />
+          <TimeBars
+            title="Events and participation over time"
+            data={data.trends}
+            keys={["events", "participation"]}
+          />
+          <HorizontalBars
+            title="Events by category"
+            data={data.events_by_category}
+          />
+          <GenderParticipationTrend
+            data={data.gender_participation_trends ?? []}
+          />
+          <EventGenderComparison
+            data={data.event_participation_by_gender ?? []}
+          />
+          <AchievementTrend data={data.verified_achievement_trends ?? []} />
+        </div>
       </div>
     )
   if (kind === "events")
@@ -228,6 +274,230 @@ export function ReportVisualizations({
   )
 }
 
+function NewVolunteerTrend({
+  data,
+}: {
+  data: ReportsOverview["volunteer_growth_trends"]
+}) {
+  const hasRegistrations = data.some((point) => point.volunteers > 0)
+  return (
+    <Card className="min-w-0">
+      <CardHeader>
+        <CardTitle>New volunteer registrations</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          Volunteers enrolled during each part of the selected period.
+        </p>
+      </CardHeader>
+      <CardContent>
+        {hasRegistrations ? (
+          <ChartContainer config={config} className="h-64 w-full">
+            <BarChart data={data} accessibilityLayer>
+              <CartesianGrid vertical={false} />
+              <XAxis dataKey="period" tickLine={false} axisLine={false} />
+              <YAxis allowDecimals={false} tickLine={false} axisLine={false} />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Bar
+                dataKey="volunteers"
+                fill="var(--color-volunteers)"
+                radius={5}
+              />
+            </BarChart>
+          </ChartContainer>
+        ) : (
+          <p className="flex h-64 items-center justify-center text-center text-sm text-muted-foreground">
+            No new volunteer registrations in this period.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function PopulationTrends({ data }: { data: ReportsOverview }) {
+  return (
+    <>
+      <NewVolunteerTrend data={data.volunteer_growth_trends} />
+      {data.top_volunteers.length > 0 && (
+        <HorizontalBars
+          title="Most active volunteers"
+          data={data.top_volunteers.map((volunteer) => ({
+            label: volunteer.name,
+            value: volunteer.events,
+          }))}
+        />
+      )}
+    </>
+  )
+}
+
+function GenderDistribution({
+  data,
+}: {
+  data: ReportsOverview["volunteers_by_gender"] | undefined
+}) {
+  const distribution = (Array.isArray(data) ? data : []).filter(
+    (item) => item.value > 0
+  )
+  const total = distribution.reduce((sum, item) => sum + item.value, 0)
+  const colors: Record<string, string> = {
+    Male: "#5486a6",
+    Female: "#bf6684",
+  }
+  return (
+    <Card className="min-w-0">
+      <CardHeader>
+        <CardTitle>Volunteer gender distribution</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          Enrolled volunteers in the selected reporting scope.
+        </p>
+      </CardHeader>
+      <CardContent>
+        {total ? (
+          <div className="mx-auto grid max-w-xl items-center gap-4 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+            <ChartContainer
+              config={config}
+              className="mx-auto h-48 w-full max-w-48"
+            >
+              <PieChart>
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Pie
+                  data={distribution}
+                  dataKey="value"
+                  nameKey="label"
+                  innerRadius={48}
+                  outerRadius={72}
+                  paddingAngle={3}
+                  strokeWidth={0}
+                >
+                  {distribution.map((item) => (
+                    <Cell
+                      key={item.label}
+                      fill={colors[item.label] ?? "#2a9d8f"}
+                    />
+                  ))}
+                </Pie>
+                <text
+                  x="50%"
+                  y="50%"
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  className="fill-foreground text-xl font-semibold"
+                >
+                  {total.toLocaleString()}
+                </text>
+              </PieChart>
+            </ChartContainer>
+            <div className="space-y-3">
+              {distribution.map((item) => (
+                <div
+                  key={item.label}
+                  className="flex items-center justify-between gap-3 text-sm"
+                >
+                  <span className="flex items-center gap-2">
+                    <span
+                      className="size-2.5 rounded-full"
+                      style={{
+                        backgroundColor: colors[item.label] ?? "#2a9d8f",
+                      }}
+                    />
+                    {item.label}
+                  </span>
+                  <span className="font-medium tabular-nums">
+                    {item.value.toLocaleString()} (
+                    {((item.value * 100) / total).toFixed(1)}%)
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="flex h-56 items-center justify-center text-center text-sm text-muted-foreground">
+            No volunteer gender data is available for this period.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function GenderParticipationTrend({
+  data,
+}: {
+  data: ReportsOverview["gender_participation_trends"] | undefined
+}) {
+  const trends = Array.isArray(data) ? data : []
+  if (!trends.some((item) => item.male > 0 || item.female > 0))
+    return <EmptyChart title="Gender-wise participation trend" />
+  return (
+    <Shell title="Gender-wise participation trend">
+      <ChartContainer config={config} className="h-64 w-full">
+        <LineChart data={trends}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="period" />
+          <YAxis allowDecimals={false} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          <Legend />
+          <Line
+            type="monotone"
+            dataKey="male"
+            stroke="var(--color-male)"
+            strokeWidth={2}
+          />
+          <Line
+            type="monotone"
+            dataKey="female"
+            stroke="var(--color-female)"
+            strokeWidth={2}
+          />
+        </LineChart>
+      </ChartContainer>
+    </Shell>
+  )
+}
+
+function EventGenderComparison({
+  data,
+}: {
+  data: NonNullable<ReportsOverview["event_participation_by_gender"]>
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Event participation by gender</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {data.length ? (
+          <ChartContainer config={config} className="h-72 w-full">
+            <BarChart
+              data={data}
+              layout="vertical"
+              margin={{ left: 12, right: 12 }}
+            >
+              <CartesianGrid horizontal={false} />
+              <XAxis type="number" allowDecimals={false} />
+              <YAxis
+                type="category"
+                dataKey="label"
+                width={120}
+                tickLine={false}
+                axisLine={false}
+              />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Legend />
+              <Bar dataKey="male" fill="var(--color-male)" radius={3} />
+              <Bar dataKey="female" fill="var(--color-female)" radius={3} />
+            </BarChart>
+          </ChartContainer>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No verified event attendance is available for this period.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 function PercentageBars({
   title,
   data,
@@ -254,7 +524,7 @@ function PercentageBars({
           <ChartTooltip
             content={
               <ChartTooltipContent
-                formatter={(value) => [`${value}%`, "Verified attendance"]}
+                formatter={(value) => [`${value}%`, "Attendance rate"]}
               />
             }
           />

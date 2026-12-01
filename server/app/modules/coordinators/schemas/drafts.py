@@ -57,7 +57,6 @@ class CoordinatorDraftSave(Input):
     organization_request_id: uuid.UUID | None = None
     organization_supporting_file_id: uuid.UUID | None = None
     supporting_file_id: uuid.UUID | None = None
-    psea_certificate_file_id: uuid.UUID | None = None
 
 
 class CoordinatorDraftRead(Read):
@@ -70,6 +69,5 @@ class CoordinatorDraftRead(Read):
     organization_request_id: uuid.UUID | None
     organization_supporting_file_id: uuid.UUID | None
     supporting_file_id: uuid.UUID | None
-    psea_certificate_file_id: uuid.UUID | None
     file_names: dict[str, str] = Field(default_factory=dict)
     file_purposes: dict[str, str] = Field(default_factory=dict)

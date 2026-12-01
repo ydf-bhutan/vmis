@@ -1,0 +1,204 @@
+[
+  {
+    "id": "scoped-comparison",
+    "attempt": 1,
+    "evidence_sha256": "031bc0a23fe4d9552d4a2dda109b1b246ddd638236f00c9f0b24d99a1faada0b",
+    "claims": [
+      {
+        "claim": "January had 3 verified attendance records",
+        "supported": true
+      },
+      {
+        "claim": "December had 1 verified attendance record",
+        "supported": true
+      },
+      {
+        "claim": "Attendance increased by 2 records",
+        "supported": true
+      },
+      {
+        "claim": "Event count rose from 1 to 2",
+        "supported": true
+      },
+      {
+        "claim": "Unique participants rose from 1 to 3",
+        "supported": true
+      },
+      {
+        "claim": "Both periods had 100 percent attendance",
+        "supported": true
+      },
+      {
+        "claim": "The report scope is determined just by selected filters and school assignment needs confirmation",
+        "supported": false
+      }
+    ]
+  },
+  {
+    "id": "overview-draft",
+    "attempt": 1,
+    "evidence_sha256": "0508ecb0308442324909f33bebb57d131bd65ca961105b090e403ffcedf7dcdb",
+    "claims": [
+      {
+        "claim": "Period is January 1 through January 31, 2026",
+        "supported": true
+      },
+      {
+        "claim": "One activity report was submitted",
+        "supported": true
+      },
+      {
+        "claim": "Submitted activity accounts for three verified attendance records",
+        "supported": true
+      },
+      {
+        "claim": "One completed activity lacked a submitted report",
+        "supported": true
+      },
+      {
+        "claim": "No shared activities were included in attendance",
+        "supported": true
+      },
+      {
+        "claim": "One submitted report was missing an annex",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "missing-report-evidence",
+    "attempt": 1,
+    "evidence_sha256": "bbc6dccc6a96f154075c7114c44adf36decd3bb255f5da2bb9f626a5fe53fb07",
+    "claims": [
+      {
+        "claim": "January had 2 completed events",
+        "supported": true
+      },
+      {
+        "claim": "January had 3 verified attendees",
+        "supported": true
+      },
+      {
+        "claim": "The view provides no exam-score measurements or proof of improvement",
+        "supported": true
+      },
+      {
+        "claim": "The January 8 event itself had NOT_STARTED status",
+        "supported": false
+      },
+      {
+        "claim": "The January 8 outcomes were unavailable",
+        "supported": true
+      },
+      {
+        "claim": "The January 5 event itself was SUBMITTED at ADMIN_REVIEW",
+        "supported": false
+      },
+      {
+        "claim": "The January 5 report had recorded outcomes but its outcome text was unavailable",
+        "supported": true
+      },
+      {
+        "claim": "The unavailable outcomes included actual exam score results",
+        "supported": false
+      },
+      {
+        "claim": "Three registrations and 100 percent attendance were reported",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "january-event-count",
+    "attempt": 1,
+    "evidence_sha256": "b01d4efdea7424326430eabc61333259dd956294f38160f53677bbbbbb5d671c",
+    "claims": [
+      {
+        "claim": "The tool returned the default November 2026 window",
+        "supported": true
+      },
+      {
+        "claim": "November had zero completed and total events",
+        "supported": true
+      },
+      {
+        "claim": "November had zero registrations",
+        "supported": true
+      },
+      {
+        "claim": "There were zero participating organizations",
+        "supported": true
+      },
+      {
+        "claim": "An invalid structured window prevented the January query",
+        "supported": true
+      },
+      {
+        "claim": "The report aggregated across all organizations because the school was unnamed",
+        "supported": false
+      },
+      {
+        "claim": "The exact school name was required before a scoped query could run",
+        "supported": false
+      },
+      {
+        "claim": "The January report requires a structured date window",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "december-attendance",
+    "attempt": 1,
+    "evidence_sha256": "d3c843290e2cf569f4cc7e93f93cf2637a1cc28d1ab98a343d3d55fd95dee00b",
+    "claims": [
+      {
+        "claim": "December verified attendance was one",
+        "supported": true
+      },
+      {
+        "claim": "December had one completed event",
+        "supported": true
+      },
+      {
+        "claim": "December had one unique participant",
+        "supported": true
+      },
+      {
+        "claim": "December attendance rate was 100 percent",
+        "supported": true
+      },
+      {
+        "claim": "The date window was the entire month of December 2025",
+        "supported": true
+      }
+    ]
+  },
+  {
+    "id": "january-registrations",
+    "attempt": 1,
+    "evidence_sha256": "b117f6d3db1321dfe8b39b28af1434a6fa7be0e4e4cec107eff2faef144e6aa2",
+    "claims": [
+      {
+        "claim": "January had three registrations",
+        "supported": true
+      },
+      {
+        "claim": "There were three unique verified participants and a 100 percent attendance rate",
+        "supported": true
+      },
+      {
+        "claim": "The data covers all organizations and excludes assignment filtering",
+        "supported": false
+      },
+      {
+        "claim": "January had two completed events",
+        "supported": true
+      },
+      {
+        "claim": "One event itself was in SUBMITTED workflow stage awaiting ADMIN_REVIEW",
+        "supported": false
+      }
+    ]
+  }
+]

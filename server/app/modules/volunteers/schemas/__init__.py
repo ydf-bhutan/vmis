@@ -2,7 +2,14 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, ClassVar, Literal
 
-from pydantic import ConfigDict, EmailStr, Field, StringConstraints, field_validator
+from pydantic import (
+    AliasChoices,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
 from app.modules.users.models import GenderCode
 from app.modules.users.schemas import VolunteerRegister
@@ -133,6 +140,13 @@ class VolunteerProfileUpdate(PatchInput):
 
 
 class VolunteerProfileResponse(Read):
+    id: uuid.UUID = Field(validation_alias=AliasChoices("programme_id", "id"))
+    created_at: datetime = Field(
+        validation_alias=AliasChoices("programme_created_at", "created_at")
+    )
+    updated_at: datetime = Field(
+        validation_alias=AliasChoices("programme_updated_at", "updated_at")
+    )
     qualification_id: uuid.UUID | None
     qualification: str | None
     user_id: uuid.UUID

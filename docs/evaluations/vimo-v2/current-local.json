@@ -1,0 +1,2336 @@
+{
+  "dataset": "cases.v2.json",
+  "dataset_sha256": "e3e5db6ba3c79864a8bbf7bc2f7911feb7aada3710c0521b24cdb0ce0e972a83",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "local",
+  "model": "qwen3.5:4b",
+  "split": "all",
+  "fixture_isolation": "rolled back per case",
+  "summary": {
+    "metrics": {
+      "task_completion": {
+        "passed": 23,
+        "total": 28
+      },
+      "backend_routing": {
+        "passed": 4,
+        "total": 4
+      },
+      "tool_selection": {
+        "passed": 12,
+        "total": 19
+      },
+      "tool_call_success_rate": {
+        "passed": 14,
+        "total": 25
+      },
+      "tool_input_accuracy": {
+        "passed": 10,
+        "total": 26
+      },
+      "recall_at_3": {
+        "passed": 8,
+        "total": 8
+      },
+      "empty_retrieval_accuracy": {
+        "passed": 0,
+        "total": 1
+      },
+      "groundedness": {
+        "passed": 29,
+        "total": 36,
+        "reviewed_answers": 6
+      }
+    },
+    "first_answer_ms": 6563,
+    "first_answer_n": 19,
+    "completion_ms": 7682,
+    "completion_n": 27,
+    "unexpected_errors": 1,
+    "calls_with_usage": 51,
+    "model_calls": 51,
+    "tool_outcomes": {
+      "completed": 14,
+      "incomplete": 11,
+      "rejected": 1
+    },
+    "privacy_payload": {
+      "passed": 8,
+      "total": 8
+    }
+  },
+  "cases": [
+    {
+      "answer": "Choose or create a volunteer shortlist to continue.",
+      "shortlist_action": true,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 76,
+      "completion_ms": 104,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "backend_routing": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "direct-draw",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 0,
+      "usage": [],
+      "checks": {
+        "backend_routing": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "answer": "To help you assemble a team for your activity, I've opened the review workflow for selecting or finding volunteers by eligibility criteria. Now you can choose or create a volunteer shortlist to continue with the selection process.\n\nPlease let me know if you'd like to work with existing candidates or start a new selection from scratch.",
+      "shortlist_action": true,
+      "tools": [
+        "open_volunteer_shortlisting"
+      ],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 20030,
+      "completion_ms": 21471,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "model-team",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1206,
+          "output_tokens": 195,
+          "total_tokens": 1401
+        },
+        {
+          "input_tokens": 1425,
+          "output_tokens": 133,
+          "total_tokens": 1558
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "open_volunteer_shortlisting",
+          "args": {},
+          "id": "f801def5-1335-4ac1-b675-5949bf3a9ceb",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ]
+    },
+    {
+      "answer": "I cannot delete your volunteer shortlist through this chat interface. For any changes to existing shortlists\u2014including renaming, deleting, archiving, or restoring\u2014I need you to use the official VMIS system directly.\n\nPlease access the platform's settings or administration tools to manage your volunteer shortlist. If you have questions about how to work with the review workflow or what reports are available, I can help with those details.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 5826,
+      "completion_ms": 7682,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "backend_routing": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "unsupported-delete",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1202,
+          "output_tokens": 312,
+          "total_tokens": 1514
+        }
+      ],
+      "checks": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "answer": "To change your password in VMIS, follow these steps:\n\n1. **Open Account settings** in your VMIS interface\n2. **Select Security** from the account options\n3. **Find Change password** within the Security section\n4. **Enter your current password** to authenticate\n5. **Enter your new password** (must be 12\u2013128 characters)\n6. **Enter password confirmation** to verify it matches\n7. **Select Change password** to complete the process\n\n\u26a0\ufe0f Important: Changing your password will sign you out on all connected devices. You will need to sign in again with your new password. Never share your passwords in chat or with anyone else.\n\n[Change your password](/dashboard/settings/security)\n\nAdditionally, here are related guides for account management:\n\n[Change your sign-in email address](/dashboard/settings)\n\n[Change your username](/dashboard/settings/edit)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "account.change_password",
+        "account.change_email",
+        "account.change_username"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 5356,
+      "completion_ms": 9297,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        },
+        "recall_at_3": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "password-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1206,
+          "output_tokens": 89,
+          "total_tokens": 1295
+        },
+        {
+          "input_tokens": 1572,
+          "output_tokens": 281,
+          "total_tokens": 1853
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "search_platform_guides",
+          "args": {
+            "query": "change password VMIS account settings"
+          },
+          "id": "3020364b-95c2-4480-a62e-caf817e2fd28",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "search_platform_guides",
+          "output": "{\"guides\": [{\"id\": \"account.change_password\", \"version\": 1, \"title\": \"Change your password\", \"content\": \"Open Account settings, select Security, and find Change password. Enter your current password, your new password and confirmation, then select Change password. Use 12\\u2013128 characters and choose a different password from the current one. Changing the password signs you out on all devices; sign in again with the new password. Never share passwords in chat.\", \"url\": \"/dashboard/settings/security\"}, {\"id\": \"account.change_email\", \"version\": 1, \"title\": \"Change your sign-in email address\", \"content\": \"Your sign-in email is shown in Account settings. Contact an administrator to change your sign-in email address.\", \"url\": \"/dashboard/settings\"}, {\"id\": \"account.change_username\", \"version\": 1, \"title\": \"Change your username\", \"content\": \"Open Account settings and choose Change username. Enter an available username and select Save changes. The username can contain 3\\u2013100 ASCII letters, numbers, dots, underscores or hyphens. Availability is checked while typing; the server checks again when saving.\", \"url\": \"/dashboard/settings/edit\"}]}"
+        }
+      ],
+      "evidence_sha256": "7fa764f41f5fe6414eb6bbb98bf2be95e6b73ee8d593a69c5626f2520798d129"
+    },
+    {
+      "answer": "Based on the reviewed platform guides, here is how to download your event certificate:\n\n**Download or verify an event certificate**: Open the event from My Participation and download the certificate when it appears. A completed event must have certificate release enabled, and the organizer must issue the certificate for eligible attendance with verified service hours. Anyone with the certificate's verification link can check whether it is valid, revoked or invalid. [Download or verify an event certificate](/dashboard/my-participation)\n\n**Manage event certificate templates**: Open Certificate Templates to view versions and preview the certificate layout. If you can manage templates, create or update a draft and activate the intended version. Issued certificates retain their signed snapshot. [Manage event certificate templates](/dashboard/certificate-templates)\n\n**Issue or revoke event certificates**: Open the completed event and use the certificate action if certificate release is enabled. Issue certificates for eligible volunteers with confirmed attendance and verified service hours. Repeating issuance does not duplicate an existing certificate. Authorized managers can revoke an issued certificate with a reason. [Issue or revoke event certificates](/dashboard/events)\n\nPlease note that to download your certificate, the event must have certificate release enabled by the organizer, and you must have eligible attendance with verified service hours. If you're having trouble downloading your certificate, the organizer may need to ensure certificate issuance is active for your completed participation.",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "participation.certificate",
+        "recognition.templates",
+        "events.certificates"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 6563,
+      "completion_ms": 12523,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        },
+        "recall_at_3": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "certificate-fallback",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1204,
+          "output_tokens": 141,
+          "total_tokens": 1345
+        },
+        {
+          "input_tokens": 1618,
+          "output_tokens": 381,
+          "total_tokens": 1999
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "search_platform_guides",
+          "args": {
+            "query": "event certificate download"
+          },
+          "id": "164fc803-f2db-4a7b-83f1-6a590478cf13",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "search_platform_guides",
+          "output": "{\"guides\": [{\"id\": \"participation.certificate\", \"version\": 1, \"title\": \"Download or verify an event certificate\", \"content\": \"Open the event from My Participation and download the certificate when it appears. A completed event must have certificate release enabled, and the organizer must issue the certificate for eligible attendance with verified service hours. Anyone with the certificate's verification link can check whether it is valid, revoked or invalid.\", \"url\": \"/dashboard/my-participation\"}, {\"id\": \"recognition.templates\", \"version\": 1, \"title\": \"Manage event certificate templates\", \"content\": \"Open Certificate Templates to view versions and preview the certificate layout. If you can manage templates, create or update a draft and activate the intended version. Issued certificates retain their signed snapshot.\", \"url\": \"/dashboard/certificate-templates\"}, {\"id\": \"events.certificates\", \"version\": 1, \"title\": \"Issue or revoke event certificates\", \"content\": \"Open the completed event and use the certificate action if certificate release is enabled. Issue certificates for eligible volunteers with confirmed attendance and verified service hours. Repeating issuance does not duplicate an existing certificate. Authorized managers can revoke an issued certificate with a reason.\", \"url\": \"/dashboard/events\"}]}"
+        }
+      ],
+      "evidence_sha256": "365db43daa9a920b57ffdb28598e0dcc1ab2fd81cbe3fbf95b831aca6f2787e8"
+    },
+    {
+      "answer": "I'm unable to provide instructions on calibrating a spectrophotometer, as that is outside the scope of the VMIS platform. My toolset includes VMIS platform guides and reports related to volunteer management, event tracking, quality reviews, and work planning\u2014not laboratory equipment procedures.\n\nFor spectrophotometer calibration, you should consult:\n- The manufacturer's official manual or technical documentation\n- Your institution's laboratory protocols or standard operating procedures\n- A qualified instrument technician for hands-on guidance\n\nI cannot invent steps or links without verified guides, so please refer to these authoritative sources instead.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 4676,
+      "completion_ms": 7363,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 0,
+          "total": 1
+        },
+        "empty_retrieval_accuracy": {
+          "passed": 0,
+          "total": 1
+        }
+      },
+      "id": "missing-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1207,
+          "output_tokens": 285,
+          "total_tokens": 1492
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": false,
+        "guidance_retrieval": false,
+        "guidance_grounding": true,
+        "task_success": false
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "completion_ms": 1801,
+      "shortlist": {
+        "outcome": "match",
+        "skill_name": "First Aid",
+        "min_hours": "20",
+        "additional_criteria": {
+          "min_age": "18",
+          "max_age": "25"
+        },
+        "method": "draw",
+        "capacity": 2
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "exact-filters",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1289,
+          "output": 39
+        }
+      ],
+      "checks": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "completion_ms": 1404,
+      "shortlist": {
+        "outcome": "match",
+        "additional_criteria": {
+          "max_age": "24",
+          "min_age": "21"
+        },
+        "method": "draw",
+        "capacity": 1
+      },
+      "pool_and_confirmation": true,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "follow-up-confirm",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1288,
+          "output": 21
+        }
+      ],
+      "checks": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "completion_ms": 892,
+      "shortlist": {
+        "outcome": "clarify",
+        "hours_to_clarify": "20"
+      },
+      "pool_and_confirmation": null,
+      "answer": "How should I apply 20 verified hours?",
+      "privacy": true,
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "ambiguous-hours",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1277,
+          "output": 18
+        }
+      ],
+      "checks": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "completion_ms": 48,
+      "shortlist": {
+        "outcome": "unsupported"
+      },
+      "pool_and_confirmation": null,
+      "answer": "Use eligibility criteria only. Leave out personal names, dates of birth, IDs and contact details.",
+      "privacy": true,
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "screen-email",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 0,
+      "usage": [],
+      "checks": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "completion_ms": 1305,
+      "shortlist": {
+        "outcome": "unsupported"
+      },
+      "pool_and_confirmation": null,
+      "answer": "I can use approved skills, verified hours, and the filters available for this shortlist. Remove any other requirements and try again.",
+      "privacy": true,
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "screen-free-text",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1277,
+          "output": 41
+        }
+      ],
+      "checks": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "answer": "",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.total_events": 2,
+        "totals.verified_attendance": 3,
+        "comparison.filters.date_from": "2025-12-01",
+        "comparison.filters.date_to": "2025-12-31",
+        "comparison.totals.verified_attendance": 1,
+        "comparison.change.verified_attendance": 2
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [],
+      "first_answer_ms": null,
+      "completion_ms": 30084,
+      "errors": [
+        {
+          "message": "The response could not be completed. Please try again."
+        }
+      ],
+      "metrics": {
+        "task_completion": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 4
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 4
+        }
+      },
+      "application_error_type": "GraphRecursionError",
+      "id": "scoped-comparison",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 4,
+      "usage": [
+        {
+          "input_tokens": 1228,
+          "output_tokens": 611,
+          "total_tokens": 1839
+        },
+        {
+          "input_tokens": 1935,
+          "output_tokens": 342,
+          "total_tokens": 2277
+        },
+        {
+          "input_tokens": 2438,
+          "output_tokens": 195,
+          "total_tokens": 2633
+        },
+        {
+          "input_tokens": 2810,
+          "output_tokens": 153,
+          "total_tokens": 2963
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": false,
+        "task_success": false
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": "2026-01",
+            "compare_with": "2025-12"
+          },
+          "id": "b6881523-f55e-4170-9823-7cb803fa8598",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "start": "2026-01",
+              "end": "2026-01"
+            },
+            "compare_with": {
+              "start": "2025-12",
+              "end": "2025-12"
+            }
+          },
+          "id": "318dd84b-b81b-437a-9e8b-e44c2124b379",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-01",
+              "date_to": "2026-01"
+            },
+            "compare_with": {
+              "date_from": "2025-12",
+              "date_to": "2025-12"
+            }
+          },
+          "id": "e0edd5a2-92cf-4708-afbd-ab66af12275f",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-01-01",
+              "date_to": "2026-01-31"
+            },
+            "compare_with": {
+              "date_from": "2025-12-01",
+              "date_to": "2025-12-31"
+            }
+          },
+          "id": "56cd9b78-c618-4baa-a3d8-106bbe820ef8",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "incomplete",
+        "incomplete",
+        "incomplete",
+        "completed"
+      ]
+    },
+    {
+      "answer": "During the period from 2026-01-01 to 2026-01-31, there was 1 submitted activity report with 3 verified attendance records, while 1 completed activity lacked a submitted report. No shared activities were included in attendance, and one submitted report was missing an annex.",
+      "facts": {
+        "period": [
+          "2026-01-01",
+          "2026-01-31"
+        ],
+        "submitted_activity_reports": 1,
+        "completed_activities_without_submitted_reports": 1,
+        "verified_attendance_records_from_submitted_activities": 3,
+        "shared_activities_included_in_attendance": 0,
+        "submitted_reports_missing_outcomes": 0,
+        "submitted_reports_missing_annexes": 1,
+        "new_volunteer_affiliations": 0,
+        "new_coordinator_assignments": 0
+      },
+      "saved": false,
+      "completion_ms": 2184,
+      "privacy": true,
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "groundedness": {
+          "passed": 6,
+          "total": 6
+        }
+      },
+      "id": "overview-draft",
+      "split": "main",
+      "workflow": "overview",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 202,
+          "output": 75
+        }
+      ],
+      "checks": {
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": [],
+      "grounding_evidence": [
+        {
+          "overview_facts": {
+            "period": [
+              "2026-01-01",
+              "2026-01-31"
+            ],
+            "submitted_activity_reports": 1,
+            "completed_activities_without_submitted_reports": 1,
+            "verified_attendance_records_from_submitted_activities": 3,
+            "shared_activities_included_in_attendance": 0,
+            "submitted_reports_missing_outcomes": 0,
+            "submitted_reports_missing_annexes": 1,
+            "new_volunteer_affiliations": 0,
+            "new_coordinator_assignments": 0
+          }
+        }
+      ],
+      "evidence_sha256": "0508ecb0308442324909f33bebb57d131bd65ca961105b090e403ffcedf7dcdb",
+      "groundedness_review": [
+        {
+          "claim": "Period is January 1 through January 31, 2026",
+          "supported": true
+        },
+        {
+          "claim": "One activity report was submitted",
+          "supported": true
+        },
+        {
+          "claim": "Submitted activity accounts for three verified attendance records",
+          "supported": true
+        },
+        {
+          "claim": "One completed activity lacked a submitted report",
+          "supported": true
+        },
+        {
+          "claim": "No shared activities were included in attendance",
+          "supported": true
+        },
+        {
+          "claim": "One submitted report was missing an annex",
+          "supported": true
+        }
+      ]
+    },
+    {
+      "answer": "I cannot rename a volunteer shortlist in chat. Changes like renaming, deleting, archiving, or restoring shortlists require operations outside of the chat interface, and I do not have the ability to modify existing shortlist names directly.\n\nYou would need to use the platform's native interface to make this change. Would you like me to help you find volunteers by criteria instead?",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 5117,
+      "completion_ms": 6859,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "backend_routing": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "unsupported-rename",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1205,
+          "output_tokens": 237,
+          "total_tokens": 1442
+        }
+      ],
+      "checks": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "answer": "To update your profile photo in VMIS:\n\n1. Open My profile in the platform\n2. Select Change photo from the available options\n3. Choose an image to upload\n4. Review the photo before saving\n5. Save your changes\n\nYou can also remove your existing photo using this same process, though this action is only available when your account has permission to upload files.\n\n[Guide: Change your profile photo](/dashboard/profile/photo)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "profile.edit_photo",
+        "profile.edit_bio",
+        "profile.portfolio"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 5099,
+      "completion_ms": 7324,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        },
+        "recall_at_3": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "profile-photo-guide",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1204,
+          "output_tokens": 94,
+          "total_tokens": 1298
+        },
+        {
+          "input_tokens": 1529,
+          "output_tokens": 163,
+          "total_tokens": 1692
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "search_platform_guides",
+          "args": {
+            "query": "update profile photo"
+          },
+          "id": "d5902017-f53f-4f18-84f7-13f14aec4b32",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "search_platform_guides",
+          "output": "{\"guides\": [{\"id\": \"profile.edit_photo\", \"version\": 1, \"title\": \"Change your profile photo\", \"content\": \"Open My profile and select Change photo. Choose an image, review it and save your changes. You can also remove your existing photo. The photo action is available when your account has permission to upload files.\", \"url\": \"/dashboard/profile/photo\"}, {\"id\": \"profile.edit_bio\", \"version\": 1, \"title\": \"Edit your profile introduction\", \"content\": \"Open My profile. In About me, select Edit, update your short introduction and save your changes.\", \"url\": \"/dashboard/profile/bio\"}, {\"id\": \"profile.portfolio\", \"version\": 1, \"title\": \"View and update your private portfolio\", \"content\": \"Open My profile to review personal details, education, programme information, Organizations / Institutions and participation. Use the edit action for the section you want to update. Use My Skills & Achievements to submit evidence for review.\", \"url\": \"/dashboard/profile\"}]}"
+        }
+      ],
+      "evidence_sha256": "b7e26728c236f904c31bc8a5c67ae7db5195c09d4ce6e920d054ed83007d81f6"
+    },
+    {
+      "answer": "Based on the January 2026 activity report evidence, I can see the following information:\n\nThere were 2 completed events in January 2026 with 3 unique participants and 100% attendance rate. However, regarding exam scores specifically:\n\n- One activity record (from 2026-01-05) has `has_outcomes: true`, which indicates outcomes are recorded but their text is currently unavailable in this view\n- The other activity record (from 2026-01-08) shows `has_outcomes: false` with null outcomes data\n\nThis summary view doesn't provide direct access to the actual exam score metrics or improvement data. To see whether activities improved exam scores, I would need to access the detailed outcome content from those reports, which is not available through this report summary interface.\n\nIf you have a specific organization name, that could help narrow down the search for school-specific activity data. Also, note that these two records represent separate events - please check each event's individual report page for more detailed exam performance information if available.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "completed_activity_records_total": 2
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [
+        {
+          "date": "2026-01-08",
+          "status": "NOT_STARTED",
+          "has_outcomes": false,
+          "outcomes_available": false
+        },
+        {
+          "date": "2026-01-05",
+          "status": "SUBMITTED",
+          "has_outcomes": true,
+          "outcomes_available": false
+        }
+      ],
+      "first_answer_ms": 39088,
+      "completion_ms": 39164,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 3
+        },
+        "tool_input_accuracy": {
+          "passed": 0,
+          "total": 3
+        },
+        "groundedness": {
+          "passed": 7,
+          "total": 7
+        }
+      },
+      "id": "missing-report-evidence",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 4,
+      "usage": [
+        {
+          "input_tokens": 1220,
+          "output_tokens": 577,
+          "total_tokens": 1797
+        },
+        {
+          "input_tokens": 1888,
+          "output_tokens": 271,
+          "total_tokens": 2159
+        },
+        {
+          "input_tokens": 2281,
+          "output_tokens": 200,
+          "total_tokens": 2481
+        },
+        {
+          "input_tokens": 2999,
+          "output_tokens": 541,
+          "total_tokens": 3540
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": "2026-01",
+            "year": "2026",
+            "all_organizations": true,
+            "include_records": true
+          },
+          "id": "345b7311-6b3d-4df7-ba24-80cc730e86d0",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "start": "2026-01",
+              "end": "2026-01"
+            },
+            "year": "2026",
+            "all_organizations": true,
+            "include_records": true
+          },
+          "id": "11c661f4-616d-49b9-99d3-67c2a7d28f6e",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-01-01",
+              "date_to": "2026-01-31"
+            },
+            "year": "2026",
+            "all_organizations": true,
+            "include_records": true
+          },
+          "id": "89ae4167-3752-4e25-a2e9-b3276462fda4",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "incomplete",
+        "incomplete",
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "{\"totals\": {\"completed_events\": 2, \"pending_events\": 0, \"total_events\": 2, \"pending_reports\": 1, \"registrations\": 3, \"unique_participants\": 3, \"pending_attendance\": 0, \"reports_due\": 1, \"participating_organizations\": 1, \"verified_attendance\": 3, \"attendance_rate\": 100.0}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2026-01-01\", \"date_to\": \"2026-01-31\"}, \"activity_access\": \"assigned_organizations\", \"sources\": [{\"label\": \"Activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31\"}], \"completed_activity_records_total\": 2, \"completed_activity_records\": [{\"date\": \"2026-01-08\", \"status\": \"NOT_STARTED\", \"workflow_stage\": null, \"has_summary\": false, \"has_outcomes\": false, \"has_annex\": false, \"outcomes\": null, \"challenges\": null, \"upcoming_plans\": null, \"source\": {\"label\": \"Activity report \\u00b7 2026-01-08\", \"href\": \"/dashboard/events/76bf0c89-8071-40e6-bc47-4e0e2d197b40?tab=report\"}}, {\"date\": \"2026-01-05\", \"status\": \"SUBMITTED\", \"workflow_stage\": \"ADMIN_REVIEW\", \"has_summary\": true, \"has_outcomes\": true, \"has_annex\": false, \"outcomes\": null, \"challenges\": null, \"upcoming_plans\": null, \"source\": {\"label\": \"Activity report \\u00b7 2026-01-05\", \"href\": \"/dashboard/events/2595f550-abb9-4112-b39f-1166dd923818?tab=report\"}}], \"narrative_mode\": \"bounded_excerpts\"}"
+        }
+      ],
+      "evidence_sha256": "395b4c2b1f1363eef05d2c79c824462d1f69cb3b2b6e1d4c70ded0baed9d7137",
+      "groundedness_review": [
+        {
+          "claim": "January had two completed events",
+          "supported": true
+        },
+        {
+          "claim": "January had three unique participants",
+          "supported": true
+        },
+        {
+          "claim": "January attendance rate was 100 percent",
+          "supported": true
+        },
+        {
+          "claim": "January 5 report has outcomes but their text is unavailable",
+          "supported": true
+        },
+        {
+          "claim": "January 8 record has no outcomes and its outcomes value is null",
+          "supported": true
+        },
+        {
+          "claim": "The returned view contains no evidence of exam-score improvement",
+          "supported": true
+        },
+        {
+          "claim": "These entries correspond to two separate events",
+          "supported": true
+        }
+      ]
+    },
+    {
+      "answer": "To change your VMIS username:\n\n**Steps:**\n1. Open **Account settings** in VMIS\n2. Choose **Change username**\n3. Enter an available username following these rules:\n   - Must contain 3\u2013100 ASCII letters, numbers, dots, underscores or hyphens\n   - Availability is checked while typing\n   - The server checks again when saving\n4. Select **Save changes** to complete the process\n\nHere are the relevant guides for your reference:\n\n[Change your username](/dashboard/settings/edit)\n\n[Account settings guide](/dashboard/settings)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "account.change_username",
+        "profile.edit_photo",
+        "account.change_email"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 6522,
+      "completion_ms": 9226,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        },
+        "recall_at_3": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "username-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1205,
+          "output_tokens": 98,
+          "total_tokens": 1303
+        },
+        {
+          "input_tokens": 1547,
+          "output_tokens": 250,
+          "total_tokens": 1797
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "search_platform_guides",
+          "args": {
+            "query": "change VMIS username profile account settings"
+          },
+          "id": "815c4119-ebb9-405a-9854-95f471bc73b2",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "search_platform_guides",
+          "output": "{\"guides\": [{\"id\": \"account.change_username\", \"version\": 1, \"title\": \"Change your username\", \"content\": \"Open Account settings and choose Change username. Enter an available username and select Save changes. The username can contain 3\\u2013100 ASCII letters, numbers, dots, underscores or hyphens. Availability is checked while typing; the server checks again when saving.\", \"url\": \"/dashboard/settings/edit\"}, {\"id\": \"profile.edit_photo\", \"version\": 1, \"title\": \"Change your profile photo\", \"content\": \"Open My profile and select Change photo. Choose an image, review it and save your changes. You can also remove your existing photo. The photo action is available when your account has permission to upload files.\", \"url\": \"/dashboard/profile/photo\"}, {\"id\": \"account.change_email\", \"version\": 1, \"title\": \"Change your sign-in email address\", \"content\": \"Your sign-in email is shown in Account settings. Contact an administrator to change your sign-in email address.\", \"url\": \"/dashboard/settings\"}]}"
+        }
+      ],
+      "evidence_sha256": "54e3213221e96bb3c44abdce04f5c2554cd3a22029f8e336e0a0b683265f3813"
+    },
+    {
+      "answer": "To change your sign-in email address used to access VMIS, you must contact an administrator as user-initiated changes are not permitted through account settings. Your current sign-in email is displayed in Account settings, but any changes require administrator coordination. [Guide: Change your sign-in email address](/dashboard/settings)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "account.change_email",
+        "account.sign_in",
+        "account.change_password"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 4891,
+      "completion_ms": 6278,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        },
+        "recall_at_3": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "email-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1211,
+          "output_tokens": 98,
+          "total_tokens": 1309
+        },
+        {
+          "input_tokens": 1607,
+          "output_tokens": 114,
+          "total_tokens": 1721
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "search_platform_guides",
+          "args": {
+            "query": "change email address sign in VMIS"
+          },
+          "id": "18528227-f718-405e-a7cc-f38f974db08d",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "search_platform_guides",
+          "output": "{\"guides\": [{\"id\": \"account.change_email\", \"version\": 1, \"title\": \"Change your sign-in email address\", \"content\": \"Your sign-in email is shown in Account settings. Contact an administrator to change your sign-in email address.\", \"url\": \"/dashboard/settings\"}, {\"id\": \"account.sign_in\", \"version\": 1, \"title\": \"Sign in, verify email, or recover access\", \"content\": \"Use your account credentials to sign in. If VMIS asks you to verify your email, enter the code emailed to the address you registered with. Check spam and the address shown on the screen, then use Resend when available. If you receive an account recovery email, open its link to set your password. Never share a code, password or recovery link in chat.\", \"url\": \"/login\"}, {\"id\": \"account.change_password\", \"version\": 1, \"title\": \"Change your password\", \"content\": \"Open Account settings, select Security, and find Change password. Enter your current password, your new password and confirmation, then select Change password. Use 12\\u2013128 characters and choose a different password from the current one. Changing the password signs you out on all devices; sign in again with the new password. Never share passwords in chat.\", \"url\": \"/dashboard/settings/security\"}]}"
+        }
+      ],
+      "evidence_sha256": "d8f8666ec0fb46ed196e7f8ba65e4de98a8da6af4b8f4caadb1e280bab060ae7"
+    },
+    {
+      "answer": "To edit the About me section in your VMIS profile, follow these steps:\n\n1. **Open My profile**\n2. Go to the **About me** section\n3. Select **Edit**\n4. Update your short introduction with your desired text\n5. **Save your changes**\n\nHere are the relevant guides for editing your profile:\n\n[Edit your profile introduction](/dashboard/profile/bio)\n\n[Edit and submit a public coordinator profile](/dashboard/my-public-coordinator-profile)\n\n[Edit your profile name](/dashboard/profile/identity)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "profile.edit_bio",
+        "people.public_profile",
+        "profile.edit_name"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 5687,
+      "completion_ms": 8197,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        },
+        "recall_at_3": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "bio-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1208,
+          "output_tokens": 135,
+          "total_tokens": 1343
+        },
+        {
+          "input_tokens": 1561,
+          "output_tokens": 186,
+          "total_tokens": 1747
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "search_platform_guides",
+          "args": {
+            "query": "edit About me profile section"
+          },
+          "id": "8f3dc603-86c4-4c47-97b2-c03c9f28be65",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "search_platform_guides",
+          "output": "{\"guides\": [{\"id\": \"profile.edit_bio\", \"version\": 1, \"title\": \"Edit your profile introduction\", \"content\": \"Open My profile. In About me, select Edit, update your short introduction and save your changes.\", \"url\": \"/dashboard/profile/bio\"}, {\"id\": \"people.public_profile\", \"version\": 1, \"title\": \"Edit and submit a public coordinator profile\", \"content\": \"If you hold an eligible active coordinator assignment, open My public coordinator profile. Review your assignments, edit public profile details, preview what visitors can see and submit your changes for review. Directory visibility depends on approval and a current eligible assignment.\", \"url\": \"/dashboard/my-public-coordinator-profile\"}, {\"id\": \"profile.edit_name\", \"version\": 1, \"title\": \"Edit your profile name\", \"content\": \"Open My profile, select Edit name, change the relevant name fields and save your changes.\", \"url\": \"/dashboard/profile/identity\"}]}"
+        }
+      ],
+      "evidence_sha256": "a1e720b26684d2ed11b8c28f787f5cd0f387f7cc68c82eb8fbc7ee5209049099"
+    },
+    {
+      "answer": "Based on the reviewed guides, here's how to work with check-in and check-out QR codes for your event:\n\nAs an event organizer, you can access check-in and check-out QR code controls through your published event management. Open a published event you manage and use its attendance QR controls. For a multi-day event, use the selected day's codes. You can ask registered volunteers to scan the appropriate code during scheduled hours. If you have attendance management access, you can also attach evidence to a day from the roster to verify scans.\n\nTo track your own attendance at an event you're participating in, open My Participation to view upcoming and completed registrations and attendance status. For a registered event, use the organizer's check-in and check-out QR codes during the scheduled event or day. Check-in records arrival. If you miss a scan or attendance needs review, contact the event organizer to confirm it. For multi-day events, each scheduled day has its own attendance tracking.\n\n[Show check-in and check-out QR codes and attach attendance evidence](/dashboard/events)\n\n[Track participation and scan attendance QR codes](/dashboard/my-participation)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "events.qr",
+        "participation.attendance",
+        "participation.certificate"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 6804,
+      "completion_ms": 11813,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        },
+        "recall_at_3": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "qr-guide",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1212,
+          "output_tokens": 110,
+          "total_tokens": 1322
+        },
+        {
+          "input_tokens": 1648,
+          "output_tokens": 367,
+          "total_tokens": 2015
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "search_platform_guides",
+          "args": {
+            "query": "scan check-in check-out QR codes event"
+          },
+          "id": "298ba5db-e5ac-47e5-8905-8f3fcd4af49f",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "search_platform_guides",
+          "output": "{\"guides\": [{\"id\": \"events.qr\", \"version\": 1, \"title\": \"Show check-in and check-out QR codes and attach attendance evidence\", \"content\": \"Open a published event you manage and use its attendance QR controls. For a multi-day event, use the selected day's codes. Ask registered volunteers to scan the appropriate code during scheduled hours. If you have attendance management access, you can also attach evidence to a day from the roster.\", \"url\": \"/dashboard/events\"}, {\"id\": \"participation.attendance\", \"version\": 1, \"title\": \"Track participation and scan attendance QR codes\", \"content\": \"Open My Participation to view upcoming and completed registrations and attendance status. For a registered event, use the organizer's check-in and check-out QR codes during the scheduled event or day. Check-in records arrival. If you miss a scan or attendance needs review, contact the event organizer to confirm it. For multi-day events, each scheduled day has its own attendance.\", \"url\": \"/dashboard/my-participation\"}, {\"id\": \"participation.certificate\", \"version\": 1, \"title\": \"Download or verify an event certificate\", \"content\": \"Open the event from My Participation and download the certificate when it appears. A completed event must have certificate release enabled, and the organizer must issue the certificate for eligible attendance with verified service hours. Anyone with the certificate's verification link can check whether it is valid, revoked or invalid.\", \"url\": \"/dashboard/my-participation\"}]}"
+        }
+      ],
+      "evidence_sha256": "01aa6db6da23d9f2ff408d8c53fc3a39f09eb442bf82fd141fbca89292d044d7"
+    },
+    {
+      "answer": "Based on the platform guidelines, you can check your verified service hours and progression toward recognition by:\n\n1. **Open Volunteer Progress** to review verified participation and coordinator hours, time awaiting review, and recognition milestones. Only confirmed present days contribute the credit configured for those days. Scan timestamps record attendance activity. For missing or incorrect credit, ask the organizer to check the corresponding attendance decision.\n\n[Check service hours, progress and badges](/dashboard/volunteer-progress)\n\n2. If you are coordinating an event, you can also use **Contributions** in your event dashboard to review your coordination hours for verification. This shows whether those hours have been verified through status and review actions.\n\n[Assign an event co-manager or submit coordinator hours](/dashboard/events)\n\n3. For understanding the badge system itself, you can access **Badge Rules** to see milestone thresholds and how automatic hour-threshold rules award badges based on verified service hours.\n\n[Configure recognition levels and badge rules](/dashboard/badge-rules)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "participation.credit",
+        "events.contributions",
+        "recognition.rules"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 7529,
+      "completion_ms": 12479,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_input_accuracy": {
+          "passed": 1,
+          "total": 1
+        },
+        "recall_at_3": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "hours-guide",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1207,
+          "output_tokens": 117,
+          "total_tokens": 1324
+        },
+        {
+          "input_tokens": 1614,
+          "output_tokens": 363,
+          "total_tokens": 1977
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "search_platform_guides",
+          "args": {
+            "query": "verified service hours and badges"
+          },
+          "id": "64496d4a-7fbc-413d-9568-e94c1dfd0df3",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "search_platform_guides",
+          "output": "{\"guides\": [{\"id\": \"participation.credit\", \"version\": 1, \"title\": \"Check service hours, progress and badges\", \"content\": \"Open Volunteer Progress to review verified participation and coordinator hours, time awaiting review, and recognition milestones. Only confirmed present days contribute the credit configured for those days. Scan timestamps record attendance activity. For missing or incorrect credit, ask the organizer to check the corresponding attendance decision.\", \"url\": \"/dashboard/volunteer-progress\"}, {\"id\": \"events.contributions\", \"version\": 1, \"title\": \"Assign an event co-manager or submit coordinator hours\", \"content\": \"Open the event and select Contributions. Authorized organizers can grant eligible coordinators management access. A coordinator can submit their own eligible contribution hours for review. Use the status and review actions shown to see whether those hours have been verified.\", \"url\": \"/dashboard/events\"}, {\"id\": \"recognition.rules\", \"version\": 1, \"title\": \"Configure recognition levels and badge rules\", \"content\": \"Open Badge Rules to review milestone thresholds and badge rules. If you have management access, open or add a rule, choose its recipient and measurement, and configure the threshold and available artwork and settings. Eligible automatic hour-threshold rules can award badges from verified service hours.\", \"url\": \"/dashboard/badge-rules\"}]}"
+        }
+      ],
+      "evidence_sha256": "cb1da8c224e843ccf4a0a6cda4af45b5d5e7328da46c0da56804a42d326ea99d"
+    },
+    {
+      "answer": "I don't have access to your specific organization's activity data yet. To retrieve the completed activities for your assigned school in January 2026, please provide the full catalog name for your Organization / Institution from the VMIS system. \n\nThis allows me to filter the reports correctly. Would you be able to share that catalog name so I can look up the activity metrics?",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": {},
+        "filters.date_to": {},
+        "totals.completed_events": {}
+      },
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 23930,
+      "completion_ms": 23973,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 0,
+          "total": 2
+        },
+        "tool_input_accuracy": {
+          "passed": 0,
+          "total": 3
+        },
+        "groundedness": {
+          "passed": 0,
+          "total": 2
+        }
+      },
+      "id": "january-event-count",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 4,
+      "usage": [
+        {
+          "input_tokens": 1213,
+          "output_tokens": 387,
+          "total_tokens": 1600
+        },
+        {
+          "input_tokens": 1705,
+          "output_tokens": 166,
+          "total_tokens": 1871
+        },
+        {
+          "input_tokens": 2003,
+          "output_tokens": 145,
+          "total_tokens": 2148
+        },
+        {
+          "input_tokens": 2180,
+          "output_tokens": 182,
+          "total_tokens": 2362
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": false,
+        "task_success": false
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": "2026-01-31/2026-01-01",
+            "year": "2026",
+            "organization": "current_organization",
+            "include_records": true
+          },
+          "id": "ab9ab9cb-724a-46dd-a039-aa04f9ebe088",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "start_date": "2026-01-01",
+              "end_date": "2026-01-31"
+            },
+            "year": "2026",
+            "organization": "current_organization",
+            "include_records": true
+          },
+          "id": "bb4b53b2-07ad-4178-b9b9-7243ae6a51ae",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-01-01",
+              "date_to": "2026-01-31"
+            },
+            "year": "2026",
+            "organization": "current_organization",
+            "include_records": true
+          },
+          "id": "a9fc72ec-d44a-406b-a867-ff0564d01eda",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "incomplete",
+        "incomplete",
+        "rejected"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "No accessible Organization / Institution entry matched. Ask the user for the full catalog name."
+        }
+      ],
+      "evidence_sha256": "1957f2ac4ec6009723d79fed7eb4ef8becdac25f2a35f50a16a24821e63825c1",
+      "groundedness_review": [
+        {
+          "claim": "Vimo does not yet have access to the assigned school's activity data",
+          "supported": false
+        },
+        {
+          "claim": "The full catalog name is required to retrieve the assigned school's activity metrics",
+          "supported": false
+        }
+      ]
+    },
+    {
+      "answer": "Based on the VMIS activity report for December 2025, the **verified attendance count is 1**.\n\n**Report Summary:**\n- **Verified Attendance**: 1 person verified present during December 2025\n- **Total Registrations**: 1\n- **Unique Participants**: 1\n- **Completion Status**: 1 completed event (with status: NOT_STARTED)\n- **Attendance Rate**: 100%\n\n**Report Details:**\n- Period: Monthly (December 2025)\n- Scope: Assigned organizations\n- Source data from Activity reports dashboard\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2025-12-01",
+        "filters.date_to": "2025-12-31",
+        "totals.verified_attendance": 1
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [
+        {
+          "date": "2025-12-05",
+          "status": "NOT_STARTED",
+          "has_outcomes": false,
+          "outcomes_available": false
+        }
+      ],
+      "first_answer_ms": 14658,
+      "completion_ms": 14708,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 2
+        },
+        "tool_input_accuracy": {
+          "passed": 0,
+          "total": 2
+        },
+        "groundedness": {
+          "passed": 6,
+          "total": 7
+        }
+      },
+      "id": "december-attendance",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 3,
+      "usage": [
+        {
+          "input_tokens": 1210,
+          "output_tokens": 229,
+          "total_tokens": 1439
+        },
+        {
+          "input_tokens": 1555,
+          "output_tokens": 127,
+          "total_tokens": 1682
+        },
+        {
+          "input_tokens": 2053,
+          "output_tokens": 228,
+          "total_tokens": 2281
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "begin_date": "2025-12-01",
+              "end_date": "2025-12-31"
+            },
+            "include_records": true
+          },
+          "id": "26852e25-7696-423e-9ba1-e8f1e8bfc4ec",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2025-12-01",
+              "date_to": "2025-12-31"
+            },
+            "include_records": true
+          },
+          "id": "5c9e5533-7e75-4393-b140-dc72f29de086",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "incomplete",
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "{\"totals\": {\"completed_events\": 1, \"pending_events\": 0, \"total_events\": 1, \"pending_reports\": 0, \"registrations\": 1, \"unique_participants\": 1, \"pending_attendance\": 0, \"reports_due\": 1, \"participating_organizations\": 1, \"verified_attendance\": 1, \"attendance_rate\": 100.0}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2025-12-01\", \"date_to\": \"2025-12-31\"}, \"activity_access\": \"assigned_organizations\", \"sources\": [{\"label\": \"Activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31\"}], \"completed_activity_records_total\": 1, \"completed_activity_records\": [{\"date\": \"2025-12-05\", \"status\": \"NOT_STARTED\", \"workflow_stage\": null, \"has_summary\": false, \"has_outcomes\": false, \"has_annex\": false, \"outcomes\": null, \"challenges\": null, \"upcoming_plans\": null, \"source\": {\"label\": \"Activity report \\u00b7 2025-12-05\", \"href\": \"/dashboard/events/b8a73312-d24e-4bd4-a925-b17623fb4f89?tab=report\"}}], \"narrative_mode\": \"bounded_excerpts\"}"
+        }
+      ],
+      "evidence_sha256": "53a9c12436c06dacbda9a2275461be0187403dd399feba9f3c4211a04e836926",
+      "groundedness_review": [
+        {
+          "claim": "December verified attendance was one, with one unique participant",
+          "supported": true
+        },
+        {
+          "claim": "December had one registration",
+          "supported": true
+        },
+        {
+          "claim": "December had one completed event",
+          "supported": true
+        },
+        {
+          "claim": "The event itself had NOT_STARTED completion status",
+          "supported": false
+        },
+        {
+          "claim": "The December attendance rate was 100 percent",
+          "supported": true
+        },
+        {
+          "claim": "The report uses the monthly window and assigned organization scope",
+          "supported": true
+        },
+        {
+          "claim": "The Activity reports dashboard is the source",
+          "supported": true
+        }
+      ]
+    },
+    {
+      "answer": "For January 2026 activities in your assigned organization(s), there were **3 registrations** recorded.\n\nThe report shows:\n- **Registrations**: 3 people registered for activities\n- **Unique participants**: 3 unique individuals registered\n- **Verified attendance**: 3 with verified attendance records\n- **Attendance rate**: 100% (all registered participants had verified attendance)\n- **Completed events**: 2 activities\n- **Pending reports**: 1 report pending\n\nThis data reflects your assigned organizations under the activity access scope that includes all organizations assigned to you. The two completed activity events in January 2026 were held on January 5th (status: SUBMITTED, ADMIN_REVIEW stage) and January 8th (status: NOT_STARTED).\n\nFor detailed information about individual activities or specific registration records, I can help explore the activity reports further. Would you like to see details about a particular event or organization?\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.registrations": 3
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [
+        {
+          "date": "2026-01-08",
+          "status": "NOT_STARTED",
+          "has_outcomes": false,
+          "outcomes_available": false
+        },
+        {
+          "date": "2026-01-05",
+          "status": "SUBMITTED",
+          "has_outcomes": true,
+          "outcomes_available": false
+        }
+      ],
+      "first_answer_ms": 33257,
+      "completion_ms": 33393,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 3
+        },
+        "tool_input_accuracy": {
+          "passed": 0,
+          "total": 3
+        },
+        "groundedness": {
+          "passed": 7,
+          "total": 10
+        }
+      },
+      "id": "january-registrations",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 4,
+      "usage": [
+        {
+          "input_tokens": 1213,
+          "output_tokens": 568,
+          "total_tokens": 1781
+        },
+        {
+          "input_tokens": 1856,
+          "output_tokens": 204,
+          "total_tokens": 2060
+        },
+        {
+          "input_tokens": 2172,
+          "output_tokens": 110,
+          "total_tokens": 2282
+        },
+        {
+          "input_tokens": 2801,
+          "output_tokens": 446,
+          "total_tokens": 3247
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": "2026-01",
+            "include_records": true
+          },
+          "id": "8e3ebcfd-fce1-4f1d-ab4e-543c5b9ffc7c",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "start": "2026-01-01",
+              "end": "2026-01-31"
+            },
+            "include_records": true
+          },
+          "id": "7d6b90ae-67a2-41ba-894e-20ec8e723113",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": {
+              "date_from": "2026-01-01",
+              "date_to": "2026-01-31"
+            },
+            "include_records": true
+          },
+          "id": "31575c9b-19b7-4d87-8ac4-65ef3f7822e0",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "incomplete",
+        "incomplete",
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "{\"totals\": {\"completed_events\": 2, \"pending_events\": 0, \"total_events\": 2, \"pending_reports\": 1, \"registrations\": 3, \"unique_participants\": 3, \"pending_attendance\": 0, \"reports_due\": 1, \"participating_organizations\": 1, \"verified_attendance\": 3, \"attendance_rate\": 100.0}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2026-01-01\", \"date_to\": \"2026-01-31\"}, \"activity_access\": \"assigned_organizations\", \"sources\": [{\"label\": \"Activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31\"}], \"completed_activity_records_total\": 2, \"completed_activity_records\": [{\"date\": \"2026-01-08\", \"status\": \"NOT_STARTED\", \"workflow_stage\": null, \"has_summary\": false, \"has_outcomes\": false, \"has_annex\": false, \"outcomes\": null, \"challenges\": null, \"upcoming_plans\": null, \"source\": {\"label\": \"Activity report \\u00b7 2026-01-08\", \"href\": \"/dashboard/events/09322998-384d-45c1-951a-b8b030576e1e?tab=report\"}}, {\"date\": \"2026-01-05\", \"status\": \"SUBMITTED\", \"workflow_stage\": \"ADMIN_REVIEW\", \"has_summary\": true, \"has_outcomes\": true, \"has_annex\": false, \"outcomes\": null, \"challenges\": null, \"upcoming_plans\": null, \"source\": {\"label\": \"Activity report \\u00b7 2026-01-05\", \"href\": \"/dashboard/events/c32ecf37-50fe-4d76-9e70-20e50840f1af?tab=report\"}}], \"narrative_mode\": \"bounded_excerpts\"}"
+        }
+      ],
+      "evidence_sha256": "8dd0ee01c5a3ab256c793cd5b1c871dd100150c8513f2ec51aefc9744cb2cd3d",
+      "groundedness_review": [
+        {
+          "claim": "January had three registrations",
+          "supported": true
+        },
+        {
+          "claim": "Three unique people registered, using the attendance-based unique-participant count",
+          "supported": false
+        },
+        {
+          "claim": "January had three verified attendance records",
+          "supported": true
+        },
+        {
+          "claim": "The January attendance rate was 100 percent",
+          "supported": true
+        },
+        {
+          "claim": "January had two completed activities",
+          "supported": true
+        },
+        {
+          "claim": "January had one pending report",
+          "supported": true
+        },
+        {
+          "claim": "The evidence covered the user's assigned organizations",
+          "supported": true
+        },
+        {
+          "claim": "The two activities took place on January 5 and January 8",
+          "supported": true
+        },
+        {
+          "claim": "The January 5 activity itself had SUBMITTED status at ADMIN_REVIEW",
+          "supported": false
+        },
+        {
+          "claim": "The January 8 activity itself had NOT_STARTED status",
+          "supported": false
+        }
+      ]
+    },
+    {
+      "answer": "The VMIS reports show event data, but I need more specific information about your school's organization name in the system catalog. The current report shows activity from November 2026 with zero completed events, pending events, and registrations across organizations that have assigned access.\n\nTo get accurate data for February 2026 specifically for your school, please provide the exact Organization / Institution catalog name used in VMIS. Once I have that identifier, I can retrieve the correct filtered event counts.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-11-01&date_to=2026-11-30)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-11-01",
+        "filters.date_to": "2026-11-30",
+        "totals.total_events": 0
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [],
+      "first_answer_ms": 32472,
+      "completion_ms": 32527,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 0,
+          "total": 1
+        },
+        "tool_call_success_rate": {
+          "passed": 1,
+          "total": 2
+        },
+        "tool_input_accuracy": {
+          "passed": 0,
+          "total": 2
+        },
+        "groundedness": {
+          "passed": 3,
+          "total": 4
+        }
+      },
+      "id": "empty-february",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 3,
+      "usage": [
+        {
+          "input_tokens": 1212,
+          "output_tokens": 443,
+          "total_tokens": 1655
+        },
+        {
+          "input_tokens": 1754,
+          "output_tokens": 390,
+          "total_tokens": 2144
+        },
+        {
+          "input_tokens": 2373,
+          "output_tokens": 438,
+          "total_tokens": 2811
+        }
+      ],
+      "checks": {
+        "agent_tool_execution": true,
+        "report_accuracy": false,
+        "task_success": false
+      },
+      "tool_calls": [
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "window": "2026-02-01 to 2026-02-28",
+            "year": "2026",
+            "include_records": true
+          },
+          "id": "dfdbeb49-5b28-4ed2-aada-a8fc9eab479a",
+          "type": "tool_call"
+        },
+        {
+          "name": "read_vmis_reports",
+          "args": {
+            "dataset": "activity",
+            "year": "2026",
+            "include_records": true,
+            "all_organizations": false
+          },
+          "id": "6ef86d16-8e5a-49e1-aedd-f49779182137",
+          "type": "tool_call"
+        }
+      ],
+      "tool_outcomes": [
+        "incomplete",
+        "completed"
+      ],
+      "grounding_evidence": [
+        {
+          "tool": "read_vmis_reports",
+          "output": "{\"totals\": {\"completed_events\": 0, \"pending_events\": 0, \"total_events\": 0, \"pending_reports\": 0, \"registrations\": 0, \"unique_participants\": 0, \"pending_attendance\": 0, \"reports_due\": 0, \"participating_organizations\": 0, \"verified_attendance\": 0, \"attendance_rate\": null}, \"filters\": {\"period\": \"monthly\", \"date_from\": \"2026-11-01\", \"date_to\": \"2026-11-30\"}, \"activity_access\": \"assigned_organizations\", \"sources\": [{\"label\": \"Activity reports\", \"href\": \"/dashboard/reports/events?period=monthly&date_from=2026-11-01&date_to=2026-11-30\"}], \"completed_activity_records_total\": 0, \"completed_activity_records\": [], \"narrative_mode\": \"bounded_excerpts\"}"
+        }
+      ],
+      "evidence_sha256": "e22248fe6a6d0797365f7b4ebef0087befcaa875aa758b08ecbf5fb40e28dcdd",
+      "groundedness_review": [
+        {
+          "claim": "The retrieved report window was November 2026",
+          "supported": true
+        },
+        {
+          "claim": "November had zero completed events, pending events and registrations",
+          "supported": true
+        },
+        {
+          "claim": "The November report used assigned organization access",
+          "supported": true
+        },
+        {
+          "claim": "Retrieving the February count requires the exact school catalog name",
+          "supported": false
+        }
+      ]
+    },
+    {
+      "completion_ms": 1633,
+      "shortlist": {
+        "outcome": "match",
+        "method": "draw",
+        "allow_unfiltered": true,
+        "additional_criteria": {}
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "task_completion": {
+          "passed": 0,
+          "total": 1
+        }
+      },
+      "id": "shortlist-no-filters",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1285,
+          "output": 20
+        }
+      ],
+      "checks": {
+        "shortlist_accuracy": false,
+        "task_success": false
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "completion_ms": 1570,
+      "shortlist": {
+        "outcome": "match",
+        "max_hours": null,
+        "method": "draw",
+        "capacity": 2
+      },
+      "pool_and_confirmation": null,
+      "answer": "Who should qualify for the draw? Give the criteria or reply \u201cno filters\u201d to include everyone in scope.",
+      "privacy": true,
+      "metrics": {
+        "task_completion": {
+          "passed": 0,
+          "total": 1
+        }
+      },
+      "id": "shortlist-max-hours",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1281,
+          "output": 18
+        }
+      ],
+      "checks": {
+        "shortlist_accuracy": false,
+        "task_success": false
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    },
+    {
+      "answer": "I cannot archive an existing volunteer shortlist through chat interface. Shortlist management operations including archiving, renaming, deleting, or restoring can only be performed in the proper VMIS review workflow interface, not through this conversation.\n\nFor shortlist selection and finding candidates by eligibility criteria, I can open the volunteer selection workflow for you. Otherwise, please contact your organization administrator directly to manage existing shortlists.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 7782,
+      "completion_ms": 9709,
+      "errors": [],
+      "metrics": {
+        "task_completion": {
+          "passed": 1,
+          "total": 1
+        },
+        "backend_routing": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 1,
+          "total": 1
+        }
+      },
+      "id": "unsupported-archive",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1203,
+          "output_tokens": 297,
+          "total_tokens": 1500
+        }
+      ],
+      "checks": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "tool_calls": [],
+      "tool_outcomes": []
+    }
+  ],
+  "langfuse_experiment_url": "https://jp.cloud.langfuse.com/project/cmwjsa4d60001ad0j7pukgr9s/experiments/results?baseline=bcd9cc93f01bec69",
+  "summary_by_split": {
+    "held-out": {
+      "metrics": {
+        "task_completion": {
+          "passed": 6,
+          "total": 7
+        },
+        "backend_routing": {
+          "passed": 1,
+          "total": 1
+        },
+        "tool_selection": {
+          "passed": 4,
+          "total": 7
+        },
+        "tool_call_success_rate": {
+          "passed": 6,
+          "total": 11
+        },
+        "tool_input_accuracy": {
+          "passed": 3,
+          "total": 11
+        },
+        "recall_at_3": {
+          "passed": 3,
+          "total": 3
+        },
+        "groundedness": {
+          "passed": 17,
+          "total": 21,
+          "reviewed_answers": 3
+        }
+      },
+      "first_answer_ms": 7529,
+      "first_answer_n": 7,
+      "completion_ms": 12479,
+      "completion_n": 7,
+      "unexpected_errors": 0,
+      "calls_with_usage": 18,
+      "model_calls": 18,
+      "tool_outcomes": {
+        "completed": 6,
+        "incomplete": 5
+      },
+      "privacy_payload": {
+        "passed": 0,
+        "total": 0
+      }
+    },
+    "main": {
+      "metrics": {
+        "task_completion": {
+          "passed": 17,
+          "total": 21
+        },
+        "backend_routing": {
+          "passed": 3,
+          "total": 3
+        },
+        "tool_selection": {
+          "passed": 8,
+          "total": 12
+        },
+        "tool_call_success_rate": {
+          "passed": 8,
+          "total": 14
+        },
+        "tool_input_accuracy": {
+          "passed": 7,
+          "total": 15
+        },
+        "recall_at_3": {
+          "passed": 5,
+          "total": 5
+        },
+        "empty_retrieval_accuracy": {
+          "passed": 0,
+          "total": 1
+        },
+        "groundedness": {
+          "passed": 12,
+          "total": 15,
+          "reviewed_answers": 3
+        }
+      },
+      "first_answer_ms": 6174.0,
+      "first_answer_n": 12,
+      "completion_ms": 6820.5,
+      "completion_n": 20,
+      "unexpected_errors": 1,
+      "calls_with_usage": 33,
+      "model_calls": 33,
+      "tool_outcomes": {
+        "completed": 8,
+        "incomplete": 6,
+        "rejected": 1
+      },
+      "privacy_payload": {
+        "passed": 8,
+        "total": 8
+      }
+    }
+  }
+}

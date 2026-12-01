@@ -4,8 +4,11 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
+from cryptography.fernet import Fernet
 from pydantic import (
     AliasChoices,
+    BaseModel,
+    ConfigDict,
     EmailStr,
     Field,
     SecretStr,
@@ -13,6 +16,16 @@ from pydantic import (
     model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class VimoModelPrice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_input_tokens: int = Field(ge=1, le=10_000_000, strict=True)
+    max_output_tokens: int = Field(ge=2048, le=10_000_000, strict=True)
+    # USD micros per million tokens, rounded up to a whole micro per call.
+    input_micros_per_million: int = Field(gt=0, le=1_000_000_000, strict=True)
+    output_micros_per_million: int = Field(gt=0, le=1_000_000_000, strict=True)
 
 
 def is_production_origin(value: str) -> bool:
@@ -67,6 +80,7 @@ class Settings(BaseSettings):
     database_url: str
     app_env: Literal["development", "test", "production"] = "development"
     jwt_secret_key: str = Field(min_length=32)
+    mfa_encryption_keys: SecretStr | None = Field(default=None, repr=False)
     jwt_issuer: str = "vmis-api"
     access_token_minutes: int = Field(default=15, ge=1, le=60)
     refresh_token_days: int = Field(default=7, ge=1, le=30)
@@ -112,10 +126,12 @@ class Settings(BaseSettings):
     vimo_qdrant_url: str = "http://127.0.0.1:6333"
     vimo_qdrant_api_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_enabled: bool = False
+    langfuse_shortlist_enabled: bool = False
     langfuse_public_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_secret_key: SecretStr | None = Field(default=None, repr=False)
     langfuse_base_url: str = "https://cloud.langfuse.com"
     vimo_chat_requests_per_minute: int = Field(default=20, ge=1, le=500)
+    vimo_openai_model_prices: dict[str, VimoModelPrice] = Field(default_factory=dict)
     vimo_max_active_streams: int = Field(default=50, ge=1, le=10000)
     vimo_redis_max_connections: int = Field(default=50, ge=1, le=10000)
     vimo_stream_namespace: str = Field(default="vmis", pattern=r"^[a-zA-Z0-9_-]{1,40}$")
@@ -192,6 +208,20 @@ class Settings(BaseSettings):
         if any(ord(c) < 32 or ord(c) == 127 for c in value):
             raise ValueError("Email settings cannot contain control characters")
         return value.strip()
+
+    @field_validator("mfa_encryption_keys")
+    @classmethod
+    def validate_mfa_encryption_keys(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value().strip():
+            return None
+        try:
+            for key in value.get_secret_value().split(","):
+                Fernet(key.strip())
+        except (ValueError, TypeError):
+            raise ValueError(
+                "MFA_ENCRYPTION_KEYS must contain valid Fernet keys"
+            ) from None
+        return value
 
     @model_validator(mode="after")
     def email_configuration(self) -> "Settings":

@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { publicCoordinatorEligibility } from "@/features/public-coordinators/api/directory-api"
 import { usePermissions } from "@/features/permissions/hooks/use-permissions"
-import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
+import { useRegistrationOptions } from "@/features/registration/hooks/use-registration-options"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
   catalogGroups,
@@ -19,10 +19,10 @@ import {
 export function useNavigation() {
   const access = usePermissions()
   const user = useCurrentUser()
-  const directory = useRegistrationDirectory()
+  const options = useRegistrationOptions()
   const permissions = new Set(access.isError ? [] : access.permissions)
   const membershipReview =
-    directory.data?.policies.membership_requires_verification === true
+    options.data?.membership_requires_verification === true
   const roleCodes = new Set(user.data?.role_codes ?? [])
   const eligibility = useQuery({
     queryKey: ["public-coordinators", "eligibility", user.data?.id],

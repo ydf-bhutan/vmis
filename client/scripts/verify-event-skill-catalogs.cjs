@@ -244,7 +244,7 @@ async function main() {
       assert.equal(await page.locator("tbody tr").count(), 1)
       checks++
       await page.getByRole("button", { name: "Inactive", exact: true }).click()
-      await page.getByRole("menuitemradio", { name: "All statuses" }).click()
+      await page.getByRole("menuitemradio", { name: "Status" }).click()
       await page.keyboard.press("Escape")
       await page.getByRole("menu").waitFor({ state: "hidden" })
       const toggle = page.getByRole("switch", {

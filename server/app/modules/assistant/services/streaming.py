@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -15,23 +16,43 @@ from fastapi.security import HTTPAuthorizationCredentials
 
 from app.core.config import Settings
 from app.db.session import get_session_factory
-from app.modules.assistant.agent.events import NameProposalEvent
+from app.modules.assistant.agent import runner
+from app.modules.assistant.agent.capabilities import (
+    SHORTLIST_FORBIDDEN,
+    is_shortlisting_request,
+)
+from app.modules.assistant.agent.events import VolunteerShortlistingEvent
 from app.modules.assistant.agent.runner import stream_agent as stream_text
+from app.modules.assistant.guidance.catalog import GUIDES, ROUTES
 from app.modules.assistant.models import AssistantSettings
 from app.modules.assistant.providers import (
     ProviderConfig,
     ProviderError,
     ThinkingDelta,
 )
-from app.modules.assistant.schemas import ChatRequest, PersistentChatRequest
+from app.modules.assistant.schemas import (
+    ChatMessage,
+    ChatRequest,
+    PersistentChatRequest,
+)
 from app.modules.assistant.services import (
     admission,
     conversations,
     memory,
     observability,
 )
+from app.modules.assistant.services.capability_access import (
+    Capability,
+    capability_available,
+)
 from app.modules.assistant.services.evidence import Evidence
+from app.modules.assistant.services.spending import budget_scope
+from app.modules.assistant.services.usage import accept_operation, finish_operation
 from app.modules.permissions.services.authorization import get_current_user
+from app.modules.reports.assistant import (
+    get_report_access,
+    report_access_is_current,
+)
 
 # Use the application's Uvicorn logger so aggregate outcomes are emitted with
 # the existing server log configuration, without chat content or credentials.
@@ -40,6 +61,25 @@ logger = logging.getLogger("uvicorn.error")
 
 def _event(kind: str, payload: dict) -> str:
     return f"event: {kind}\ndata: {json.dumps(payload, ensure_ascii=True)}\n\n"
+
+
+def report_reply(
+    answer: str, sources: dict[str, str], required: set[str] | None = None
+) -> str:
+    def checked_link(match: re.Match[str]) -> str:
+        label, href = match.groups()
+        return f"[{sources[href]}]({href})" if href in sources else label
+
+    answer = re.sub(
+        r"!?\[([^\]\n]+)\]\(([^)\s]+)(?: +[^)\n]*)?\)", checked_link, answer
+    )
+    for href, label in sources.items():
+        if required and href in required and f"]({href})" not in answer:
+            answer += f"\n\n[{label}]({href})"
+    if sources and not any(f"]({href})" in answer for href in sources):
+        href, label = next(iter(sources.items()))
+        answer += f"\n\n[{label}]({href})"
+    return answer
 
 
 async def stream_events(
@@ -74,52 +114,70 @@ async def stream_events(
         return
     output_size = 0
     answer_size = 0
-    has_proposal = False
+    shortlisting = False
     outcome = "interrupted"
     started_at = perf_counter()
     first_chunk_ms: int | None = None
+    first_answer_ms: int | None = None
     last_auth_check = time.monotonic()
     persistent = data if isinstance(data, PersistentChatRequest) else None
     conversation = None
     evidence = Evidence()
+    has_reporting_scope = False
     compacted = None
+    compaction_failed = False
+    operation_key = None
     saved_answer: list[str] = []
-    proposal_id: uuid.UUID | None = None
-    queue: asyncio.Queue[str | NameProposalEvent | Exception | None] = asyncio.Queue(
-        maxsize=1
+    queue: asyncio.Queue[str | VolunteerShortlistingEvent | Exception | None] = (
+        asyncio.Queue(maxsize=1)
     )
 
     async def produce() -> None:
-        nonlocal compacted
+        nonlocal compacted, compaction_failed
         tracer = getattr(runtime, "observability", None)
+        prompt = (
+            data.content
+            if isinstance(data, PersistentChatRequest)
+            else data.messages[-1].content
+        )
+        report_context = persistent.report_context if persistent else None
+        direct_shortlisting = is_shortlisting_request(prompt)
         context = (
             tracer.turn(
                 user_id,
                 data.conversation_id
                 if isinstance(data, PersistentChatRequest)
                 else data.session_id,
-                data.content
-                if isinstance(data, PersistentChatRequest)
-                else data.messages[-1].content,
+                "[volunteer shortlisting request]" if direct_shortlisting else prompt,
                 config.provider,
                 config.model,
             )
-            if tracer
+            if tracer and not has_reporting_scope and report_context is None
             else nullcontext(None)
         )
-        with context as trace:
+        with context as trace, budget_scope(settings, get_session_factory()):
             span = trace[0] if trace else None
             answer = []
             thinking = []
-            proposals = []
             status = "interrupted"
             try:
-                if persistent and conversation is not None:
+                if direct_shortlisting:
+                    provider_stream = stream_text(
+                        config,
+                        [ChatMessage(role="user", content=prompt)],
+                        runtime.http,
+                        credentials,
+                        settings,
+                        evidence,
+                    )
+                elif persistent and conversation is not None:
                     async with get_session_factory()() as db:
                         batch = await memory.load_compaction_batch(db, conversation)
-                    compacted = await memory.compact(
-                        config, runtime.http, conversation.summary, batch
-                    )
+                    if batch:
+                        compacted = await memory.compact(
+                            config, runtime.http, conversation.summary, batch
+                        )
+                        compaction_failed = compacted is None
                     through = (
                         compacted.through
                         if compacted
@@ -134,26 +192,75 @@ async def stream_events(
                     turns = memory.messages_for_model(
                         persistent.content, recent, access, evidence, summary, through
                     )
-                    provider_stream = stream_text(
-                        config, turns, runtime.http, credentials, settings, evidence
-                    )
+                    if report_context is None:
+                        provider_stream = stream_text(
+                            config, turns, runtime.http, credentials, settings, evidence
+                        )
+                    else:
+                        provider_stream = stream_text(
+                            config,
+                            turns,
+                            runtime.http,
+                            credentials,
+                            settings,
+                            evidence,
+                            report_context,
+                        )
                 else:
                     assert isinstance(data, ChatRequest)
                     provider_stream = stream_text(
                         config, data.messages, runtime.http, credentials, settings
                     )
+                report_answer: list[str] = []
+                report_chars = 0
                 try:
                     async for chunk in provider_stream:
                         if span is not None:
                             if isinstance(chunk, ThinkingDelta):
                                 thinking.append(chunk)
-                            elif isinstance(chunk, NameProposalEvent):
-                                proposals.append(chunk.proposal)
                             elif isinstance(chunk, str):
                                 answer.append(chunk)
+                        if (
+                            (report_context and not direct_shortlisting)
+                            or evidence.reporting_attempted
+                            or evidence.report_scope
+                        ) and isinstance(chunk, str):
+                            if not isinstance(chunk, ThinkingDelta):
+                                report_chars += len(chunk)
+                                if report_chars > 48000:
+                                    raise ProviderError(
+                                        "The response exceeded the allowed length."
+                                    )
+                                report_answer.append(chunk)
+                            continue
                         await queue.put(chunk)
                 finally:
                     await provider_stream.aclose()
+                if evidence.report_scope:
+                    async with get_session_factory()() as db:
+                        actor = await get_current_user(credentials, db, settings)
+                        if not await report_access_is_current(
+                            db, actor, evidence.report_scope, evidence.report_events
+                        ):
+                            raise HTTPException(
+                                403,
+                                "Report access changed. Try again with your current scope.",
+                            )
+                if report_answer:
+                    reply = "".join(report_answer)
+                    if evidence.reporting_attempted:
+                        sources = {
+                            **evidence.report_sources,
+                            **{
+                                ROUTES[guide.route_key]: guide.title
+                                for guide in GUIDES
+                                if evidence.guides.get(guide.id) == guide.version
+                            },
+                        }
+                        reply = report_reply(
+                            reply, sources, evidence.required_report_sources
+                        )
+                    await queue.put(reply)
                 status = "complete"
             except Exception as exc:  # noqa: BLE001 - Propagate sanitized errors to the consumer.
                 status = "error"
@@ -169,17 +276,54 @@ async def stream_events(
                         "provider": config.provider,
                         "model": config.model,
                         "thinking": "".join(thinking)[:48000],
-                        "name_proposals": proposals,
                     },
                     level="ERROR" if status == "error" else "DEFAULT",
                 )
 
     producer: asyncio.Task[None] | None = None
-    pending: asyncio.Task[str | NameProposalEvent | Exception | None] | None = None
+    pending: (
+        asyncio.Task[str | VolunteerShortlistingEvent | Exception | None] | None
+    ) = None
     try:
-        if persistent:
-            async with get_session_factory()() as db:
+        prompt = persistent.content if persistent else data.messages[-1].content
+        if is_shortlisting_request(prompt) and not await runner.can_shortlist(
+            credentials, settings
+        ):
+            raise HTTPException(403, SHORTLIST_FORBIDDEN)
+        async with get_session_factory()() as db:
+            if persistent:
+                if not is_shortlisting_request(prompt):
+                    actor = await get_current_user(credentials, db, settings)
+                    report_access = await get_report_access(db, actor)
+                    has_reporting_scope = report_access is not None
+                    if report_access:
+                        evidence.reporting_enabled = await capability_available(
+                            db, Capability.REPORTING, report_access.actor.permissions
+                        )
+                    if persistent.report_context and not evidence.reporting_enabled:
+                        raise HTTPException(
+                            403, "Vimo reporting is unavailable for this account."
+                        )
+                key = await accept_operation(
+                    db,
+                    settings,
+                    user_id,
+                    "chat",
+                    persistent.turn_id,
+                    persistent.model_dump(mode="json", exclude={"turn_id", "create"}),
+                )
                 conversation = await conversations.begin_turn(db, user_id, persistent)
+            else:
+                key = await accept_operation(
+                    db,
+                    settings,
+                    user_id,
+                    "chat",
+                    data.request_id,
+                    data.model_dump(mode="json", exclude={"request_id"}),
+                )
+                await db.commit()
+            operation_key = key
         yield _event("start", {})
         async with asyncio.timeout(180):
             producer = asyncio.create_task(produce())
@@ -239,16 +383,17 @@ async def stream_events(
                 if isinstance(chunk, Exception):
                     raise chunk
                 pending = asyncio.create_task(queue.get())
-                if isinstance(chunk, NameProposalEvent):
-                    has_proposal = True
-                    if persistent:
-                        proposal_id = uuid.UUID(chunk.proposal["proposal_id"])
-                    yield _event("name_proposal", chunk.proposal)
+                if isinstance(chunk, VolunteerShortlistingEvent):
+                    if not shortlisting:
+                        shortlisting = True
+                        yield _event("capability", {"name": "volunteer_shortlisting"})
                     continue
                 if first_chunk_ms is None:
                     first_chunk_ms = round((perf_counter() - started_at) * 1000)
                 output_size += len(chunk)
                 if not isinstance(chunk, ThinkingDelta):
+                    if first_answer_ms is None:
+                        first_answer_ms = round((perf_counter() - started_at) * 1000)
                     answer_size += len(chunk)
                     if persistent:
                         saved_answer.append(chunk)
@@ -263,7 +408,7 @@ async def stream_events(
                     "thinking" if isinstance(chunk, ThinkingDelta) else "delta",
                     {"text": chunk},
                 )
-        if not answer_size and not has_proposal:
+        if not answer_size and not shortlisting:
             outcome = "empty_response"
             yield _event(
                 "error", {"message": "The provider returned an empty response."}
@@ -271,26 +416,39 @@ async def stream_events(
             return
         if persistent:
             async with get_session_factory()() as db:
-                await get_current_user(credentials, db, settings)
+                actor = await get_current_user(credentials, db, settings)
+                if evidence.report_scope and not await report_access_is_current(
+                    db, actor, evidence.report_scope, evidence.report_events
+                ):
+                    raise HTTPException(
+                        403, "Report access changed. Try again with your current scope."
+                    )
                 if not await conversations.finish_turn(
                     db,
                     user_id,
                     persistent,
                     answer="".join(saved_answer),
-                    evidence=evidence.snapshot(),
-                    proposal_id=proposal_id,
+                    evidence={
+                        **(evidence.snapshot() or {}),
+                        "action": "volunteer_shortlisting",
+                    }
+                    if shortlisting
+                    else evidence.snapshot(),
                     compaction=compacted,
+                    compaction_failed=compaction_failed,
                 ):
                     raise HTTPException(
                         409, "The conversation changed. Reopen it to continue."
                     )
         outcome = "complete"
-        yield _event("done", {})
     except HTTPException as exc:
         outcome = "conversation_error"
+        detail = exc.detail
         yield _event(
             "error",
-            {
+            detail
+            if isinstance(detail, dict)
+            else {
                 "message": exc.detail
                 if isinstance(exc.detail, str)
                 else "Could not open this conversation."
@@ -325,16 +483,26 @@ async def stream_events(
                 try:
                     async with asyncio.timeout(5), get_session_factory()() as db:
                         await conversations.finish_turn(
-                            db, user_id, persistent, compaction=compacted
+                            db,
+                            user_id,
+                            persistent,
+                            compaction=compacted,
+                            compaction_failed=compaction_failed,
                         )
                 except Exception:  # noqa: BLE001 - The database lease can expire after a crash or outage.
                     logger.warning("vimo_conversation_release_failed")
+            if operation_key:
+                await finish_operation(operation_key, get_session_factory())
             await admission.release(runtime.redis, lease)
             logger.info(
-                "vimo_stream_finished provider=%s outcome=%s duration_ms=%d first_chunk_ms=%s output_chars=%d",
+                "vimo_stream_finished provider=%s outcome=%s duration_ms=%d first_chunk_ms=%s output_chars=%d first_answer_ms=%s",
                 config.provider,
                 outcome,
                 round((perf_counter() - started_at) * 1000),
                 first_chunk_ms,
                 output_size,
+                first_answer_ms,
             )
+    # The client can start a shortlist turn immediately after receiving done.
+    if outcome == "complete":
+        yield _event("done", {})

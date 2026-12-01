@@ -33,7 +33,7 @@ The `event_reporting_dzongkhags` view derives event reporting scope from geograp
 | `coordinator_applications` | [`coordinators`](../server/app/modules/coordinators) | `id` | 18 |
 | `coordinator_service_actions` | [`service_hours`](../server/app/modules/service_hours) | `id` | 8 |
 | `coordinator_service_contributions` | [`service_hours`](../server/app/modules/service_hours) | `id` | 10 |
-| `countries` | [`locations`](../server/app/modules/locations) | `id` | 10 |
+| `countries` | [`locations`](../server/app/modules/locations) | `id` | 8 |
 | `email_jobs` | [`emails`](../server/app/modules/emails) | `id` | 19 |
 | `email_send_reservations` | [`emails`](../server/app/modules/emails) | `id` | 3 |
 | `email_verifications` | [`onboarding`](../server/app/modules/onboarding) | `id` | 8 |
@@ -107,8 +107,7 @@ The `event_reporting_dzongkhags` view derives event reporting scope from geograp
 | `system_reports` | [`reports`](../server/app/modules/reports) | `id` | 11 |
 | `testimonial_status_events` | [`testimonials`](../server/app/modules/testimonials) | `id` | 6 |
 | `testimonials` | [`testimonials`](../server/app/modules/testimonials) | `id` | 14 |
-| `user_portfolios` | [`portfolios`](../server/app/modules/portfolios) | `id` | 8 |
-| `user_profiles` | [`users`](../server/app/modules/users) | `user_id` | 21 |
+| `user_profiles` | [`users`](../server/app/modules/users) | `user_id` | 27 |
 | `user_roles` | [`roles`](../server/app/modules/roles) | `user_id, role_id` | 6 |
 | `users` | [`users`](../server/app/modules/users) | `id` | 17 |
 | `volunteer_awards` | [`service_hours`](../server/app/modules/service_hours) | `id` | 9 |
@@ -163,7 +162,7 @@ The cardinality column gives child rows per parent, followed by the referenced p
 | `coordinator_applications(applicant_user_id)` | `users(id)` | 0..N / 0..1 | SET NULL | NO ACTION |
 | `coordinator_applications(organization_id)` | `organizations(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
 | `coordinator_applications(organization_registration_request_id)` | `organization_registration_requests(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
-| `coordinator_applications(psea_certificate_file_id)` | `files(id)` | 0..N / 1 | RESTRICT | NO ACTION |
+| `coordinator_applications(psea_certificate_file_id)` | `files(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
 | `coordinator_applications(reviewed_by_user_id)` | `users(id)` | 0..N / 0..1 | SET NULL | NO ACTION |
 | `coordinator_applications(supporting_file_id)` | `files(id)` | 0..N / 1 | RESTRICT | NO ACTION |
 | `coordinator_service_actions(contribution_id)` | `coordinator_service_contributions(id)` | 0..N / 1 | RESTRICT | NO ACTION |
@@ -328,13 +327,12 @@ The cardinality column gives child rows per parent, followed by the referenced p
 | `testimonials(deleted_by_user_id)` | `users(id)` | 0..N / 0..1 | SET NULL | NO ACTION |
 | `testimonials(status_changed_by_user_id)` | `users(id)` | 0..N / 0..1 | SET NULL | NO ACTION |
 | `testimonials(submitter_user_id)` | `users(id)` | 0..N / 1 | RESTRICT | NO ACTION |
-| `user_portfolios(qualification_id)` | `qualifications(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
-| `user_portfolios(user_id)` | `users(id)` | 0..1 / 1 | CASCADE | NO ACTION |
 | `user_profiles(nationality_country_id)` | `countries(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
 | `user_profiles(profile_image_file_id)` | `files(id)` | 0..N / 0..1 | SET NULL | NO ACTION |
 | `user_profiles(current_country_id)` | `countries(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
 | `user_profiles(current_location_id, current_country_id)` | `locations(id, country_id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
 | `user_profiles(current_location_id)` | `locations(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
+| `user_profiles(qualification_id)` | `qualifications(id)` | 0..N / 0..1 | RESTRICT | NO ACTION |
 | `user_profiles(user_id)` | `users(id)` | 0..1 / 1 | CASCADE | NO ACTION |
 | `user_roles(assigned_by_user_id)` | `users(id)` | 0..N / 0..1 | NO ACTION | NO ACTION |
 | `user_roles(role_id)` | `roles(id)` | 0..N / 1 | NO ACTION | NO ACTION |

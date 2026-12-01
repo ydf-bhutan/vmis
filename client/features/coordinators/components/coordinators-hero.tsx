@@ -1,34 +1,18 @@
-import Image from "next/image"
-
-import wavesArtwork from "@/assets/topographic-wave-frame.webp"
-
 export function CoordinatorsHero() {
   return (
     <section
       aria-labelledby="coordinators-title"
-      className="relative isolate -mt-20 overflow-hidden bg-[#fff7ec] px-5 pt-40 pb-16 text-[#29231d] sm:px-8 sm:pt-44 sm:pb-20"
+      className="-mt-20 bg-[#fff7ec] px-4 pt-36 pb-16 text-[#29231d] sm:px-6 sm:pt-40 sm:pb-20 lg:px-8"
     >
-      <Image
-        src={wavesArtwork}
-        alt=""
-        aria-hidden="true"
-        fill
-        sizes="100vw"
-        className="pointer-events-none -z-10 object-cover opacity-20"
-      />
-      <div className="mx-auto max-w-7xl">
-        <p className="mb-7 inline-flex rounded-full border border-[#eadbc9] bg-white/75 px-3 py-1 text-xs font-medium uppercase">
-          Our coordinators
-        </p>
+      <div className="mx-auto max-w-4xl text-center">
+        <p className="text-sm font-medium text-[#765331]">Our coordinators</p>
         <h1
           id="coordinators-title"
-          className="max-w-4xl text-4xl font-semibold tracking-tight sm:text-5xl lg:text-[3.5rem]"
+          className="mt-4 text-4xl leading-tight font-semibold sm:text-5xl lg:text-[3.5rem]"
         >
-          Guiding young people.
-          <br />
-          <span className="text-primary-text">Inspiring community action.</span>
+          Guiding young people. Inspiring community action.
         </h1>
-        <p className="mt-5 max-w-2xl text-base leading-8 text-[#50473d] sm:text-lg">
+        <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-[#50473d] sm:text-lg sm:leading-8">
           Meet the coordinators who support young volunteers across Bhutan,
           bringing people together to serve their communities, develop their
           abilities, and put compassion into action.

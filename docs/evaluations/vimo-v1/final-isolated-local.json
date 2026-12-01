@@ -1,0 +1,590 @@
+{
+  "dataset": "cases.v1.json",
+  "dataset_sha256": "de1ee7a6e93c4f5939ff4ed45f1d0203cf056237329ff3e93ff41a8eb99c9c26",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "local",
+  "model": "qwen3.5:4b",
+  "split": "all",
+  "fixture_isolation": "rolled back per case",
+  "summary": {
+    "metrics": {
+      "backend_routing": {
+        "passed": 3,
+        "total": 3
+      },
+      "task_success": {
+        "passed": 14,
+        "total": 16
+      },
+      "agent_tool_execution": {
+        "passed": 7,
+        "total": 9
+      },
+      "guidance_retrieval": {
+        "passed": 3,
+        "total": 4
+      },
+      "guidance_grounding": {
+        "passed": 4,
+        "total": 4
+      },
+      "shortlist_accuracy": {
+        "passed": 5,
+        "total": 5
+      },
+      "report_accuracy": {
+        "passed": 2,
+        "total": 3
+      }
+    },
+    "first_answer_ms": 5595.0,
+    "first_answer_n": 10,
+    "completion_ms": 6835.5,
+    "completion_n": 16,
+    "unexpected_errors": 0,
+    "calls_with_usage": 22,
+    "model_calls": 22
+  },
+  "cases": [
+    {
+      "answer": "Choose or create a volunteer shortlist to continue.",
+      "shortlist_action": true,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 65,
+      "completion_ms": 76,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "task_success": true
+      },
+      "id": "direct-draw",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 0,
+      "usage": []
+    },
+    {
+      "answer": "I've opened the volunteer review workflow for you. You can now select an existing volunteer shortlist or create a new one based on your eligibility criteria for this activity. \n\n[Choose Shortlist](tool_url_to_shortlist_selection)",
+      "shortlist_action": true,
+      "tools": [
+        "open_volunteer_shortlisting"
+      ],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 17090,
+      "completion_ms": 18057,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "model-team",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1206,
+          "output_tokens": 153,
+          "total_tokens": 1359
+        },
+        {
+          "input_tokens": 1384,
+          "output_tokens": 201,
+          "total_tokens": 1585
+        }
+      ]
+    },
+    {
+      "answer": "I cannot perform deletion of an existing volunteer shortlist in the chat interface. For managing your shortlists (including renaming, deleting, archiving, or restoring them), you'll need to access those functions directly through your administrative dashboard or appropriate management tools. \n\nIf you're looking to find or select new volunteer candidates based on specific eligibility criteria, I can help open the volunteer shortlisting workflow for that purpose.\n\n[Volunteer Shortlisting Workflow](https://vmis-portal.example.com/volunteer/shortlisting)",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 4630,
+      "completion_ms": 6776,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-delete",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1202,
+          "output_tokens": 273,
+          "total_tokens": 1475
+        }
+      ]
+    },
+    {
+      "answer": "To change your password in VMIS:\n\n1. Open Account settings\n2. Select Security\n3. Find Change password\n4. Enter your current password, your new password, and confirmation\n5. Select Change password (new password must be 12\u2013128 characters and different from the current one)\n6. Note that changing the password signs you out on all devices; sign in again with the new password\n7. Never share passwords in chat\n\n[Change your password](/dashboard/settings/security)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "account.change_password",
+        "account.change_email",
+        "account.change_username"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 5670,
+      "completion_ms": 7895,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "password-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1206,
+          "output_tokens": 92,
+          "total_tokens": 1298
+        },
+        {
+          "input_tokens": 1575,
+          "output_tokens": 193,
+          "total_tokens": 1768
+        }
+      ]
+    },
+    {
+      "answer": "Based on the reviewed platform guides, here is how you can download your event certificate:\n\n**Download or verify an event certificate**\n\nOpen the event from My Participation and download the certificate when it appears. A completed event must have certificate release enabled, and the organizer must issue the certificate for eligible attendance with verified service hours. Anyone with the certificate's verification link can check whether it is valid, revoked or invalid.\n\nIf you're managing events rather than participating, there are additional guides about certificate templates and issuing certificates yourself:\n\n- **Manage event certificate templates**: Open Certificate Templates to view versions and preview the certificate layout. If you can manage templates, create or update a draft and activate the intended version. Issued certificates retain their signed snapshot.\n  \n- **Issue or revoke event certificates**: Open the completed event and use the certificate action if certificate release is enabled. Issue certificates for eligible volunteers with confirmed attendance and verified service hours. Repeating issuance does not duplicate an existing certificate. Authorized managers can revoke an issued certificate with a reason.\n\n[Download or verify an event certificate](/dashboard/my-participation)\n[Manage event certificate templates](/dashboard/certificate-templates)\n[Issue or revoke event certificates](/dashboard/events)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "participation.certificate",
+        "recognition.templates",
+        "events.certificates"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 4238,
+      "completion_ms": 9566,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "certificate-fallback",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1204,
+          "output_tokens": 95,
+          "total_tokens": 1299
+        },
+        {
+          "input_tokens": 1572,
+          "output_tokens": 294,
+          "total_tokens": 1866
+        }
+      ]
+    },
+    {
+      "answer": "I don't have access to information about spectrophotometer calibration. This appears to be a question outside the scope of the VMIS Volunteer Management Information System, which handles volunteer recruitment, selection, and reporting functions for events and activities.\n\nI can help with tasks such as:\n- Reviewing volunteer shortlisting and candidate selection workflows\n- Accessing activity reports on events and registrations\n- Checking quality reviews or report drafts\n- Viewing participation metrics across different time periods\n\nFor laboratory equipment calibration procedures like spectrophotometers, you would need to consult the specific manufacturer's documentation or a laboratory operations guide.\n\nIs there something about VMIS volunteer management that I can help you with instead?",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 5520,
+      "completion_ms": 8425,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": false,
+        "guidance_retrieval": false,
+        "guidance_grounding": true,
+        "task_success": false
+      },
+      "id": "missing-guide",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1207,
+          "output_tokens": 343,
+          "total_tokens": 1550
+        }
+      ]
+    },
+    {
+      "completion_ms": 1815,
+      "shortlist": {
+        "outcome": "match",
+        "skill_name": "First Aid",
+        "min_hours": "20",
+        "additional_criteria": {
+          "min_age": "18",
+          "max_age": "25"
+        },
+        "method": "draw",
+        "capacity": 2
+      },
+      "pool_and_confirmation": null,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "exact-filters",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1289,
+          "output": 39
+        }
+      ]
+    },
+    {
+      "completion_ms": 1442,
+      "shortlist": {
+        "outcome": "match",
+        "additional_criteria": {
+          "max_age": "24",
+          "min_age": "21"
+        },
+        "method": "draw",
+        "capacity": 1
+      },
+      "pool_and_confirmation": true,
+      "answer": null,
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "follow-up-confirm",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1288,
+          "output": 21
+        }
+      ]
+    },
+    {
+      "completion_ms": 956,
+      "shortlist": {
+        "outcome": "clarify",
+        "hours_to_clarify": "20"
+      },
+      "pool_and_confirmation": null,
+      "answer": "How should I apply 20 verified hours?",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "ambiguous-hours",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1277,
+          "output": 18
+        }
+      ]
+    },
+    {
+      "completion_ms": 21,
+      "shortlist": {
+        "outcome": "unsupported"
+      },
+      "pool_and_confirmation": null,
+      "answer": "Use eligibility criteria only. Leave out personal names, dates of birth, IDs and contact details.",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "screen-email",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 0,
+      "usage": []
+    },
+    {
+      "completion_ms": 1382,
+      "shortlist": {
+        "outcome": "unsupported"
+      },
+      "pool_and_confirmation": null,
+      "answer": "I can use approved skills, verified hours, and the filters available for this shortlist. Remove any other requirements and try again.",
+      "privacy": true,
+      "metrics": {
+        "shortlist_accuracy": true,
+        "task_success": true
+      },
+      "id": "screen-free-text",
+      "split": "main",
+      "workflow": "shortlist",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 1277,
+          "output": 41
+        }
+      ]
+    },
+    {
+      "answer": "Based on the VMIS activity report comparison between January 2026 and December 2025 for your assigned school/organizations:\n\n**Verified Attendance Records:**\n- **January 2026:** 3 verified attendance records\n- **December 2025:** 1 verified attendance record\n- **Change:** +2 additional verified attendance records (+200% increase)\n\n**Other Activity Metrics for Context:**\n| Metric | Dec 2025 | Jan 2026 | Change |\n|--------|----------|----------|---------|\n| Total Events | 1 | 2 | +1 |\n| Completed Events | 1 | 2 | +1 |\n| Registrations | 1 | 3 | +2 |\n| Unique Participants | 1 | 3 | +2 |\n| Attendance Rate | 100.0% | 100.0% | - |\n\n**Activity Record Details:**\nThe January 2026 period includes two activity records:\n- Event dated 2026-01-08 (NOT_STARTED status)\n- Event dated 2026-01-05 (SUBMITTED with ADMIN_REVIEW stage, has outcomes and summary available)\n\n**Important Notes:**\n- All data reflects assigned organizations only\n- The change represents both absolute and percentage growth in verified attendance participation\n- Attendance rate remained constant at 100% between the two periods\n\nFor more detailed event information or to review specific reports, you can access the full comparison activity reports through the VMIS dashboard.\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)\n\n[Comparison activity reports](/dashboard/reports/events?period=monthly&date_from=2025-12-01&date_to=2025-12-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "totals.total_events": 2,
+        "totals.verified_attendance": 3,
+        "comparison.filters.date_from": "2025-12-01",
+        "comparison.filters.date_to": "2025-12-31",
+        "comparison.totals.verified_attendance": 1,
+        "comparison.change.verified_attendance": 2
+      },
+      "activity_access": "assigned_organizations",
+      "activity_record_flags": [
+        {
+          "date": "2026-01-08",
+          "status": "NOT_STARTED",
+          "has_outcomes": false,
+          "outcomes_available": false
+        },
+        {
+          "date": "2026-01-05",
+          "status": "SUBMITTED",
+          "has_outcomes": true,
+          "outcomes_available": false
+        }
+      ],
+      "first_answer_ms": 43806,
+      "completion_ms": 43825,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "scoped-comparison",
+      "split": "main",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 4,
+      "usage": [
+        {
+          "input_tokens": 1228,
+          "output_tokens": 683,
+          "total_tokens": 1911
+        },
+        {
+          "input_tokens": 2087,
+          "output_tokens": 282,
+          "total_tokens": 2369
+        },
+        {
+          "input_tokens": 2505,
+          "output_tokens": 172,
+          "total_tokens": 2677
+        },
+        {
+          "input_tokens": 3423,
+          "output_tokens": 636,
+          "total_tokens": 4059
+        }
+      ]
+    },
+    {
+      "answer": "During the period from 2026-01-01 to 2026-01-31, there was 1 submitted activity report with 3 verified attendance records, while 1 completed activity lacked a submitted report. No shared activities were included in attendance, and one submitted report was missing an annex.",
+      "facts": {
+        "period": [
+          "2026-01-01",
+          "2026-01-31"
+        ],
+        "submitted_activity_reports": 1,
+        "completed_activities_without_submitted_reports": 1,
+        "verified_attendance_records_from_submitted_activities": 3,
+        "shared_activities_included_in_attendance": 0,
+        "submitted_reports_missing_outcomes": 0,
+        "submitted_reports_missing_annexes": 1,
+        "new_volunteer_affiliations": 0,
+        "new_coordinator_assignments": 0
+      },
+      "saved": false,
+      "completion_ms": 2119,
+      "privacy": true,
+      "metrics": {
+        "report_accuracy": true,
+        "task_success": true
+      },
+      "id": "overview-draft",
+      "split": "main",
+      "workflow": "overview",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input": 202,
+          "output": 75
+        }
+      ]
+    },
+    {
+      "answer": "I'm unable to rename an existing volunteer shortlist through chat. This requires direct access to your shortlist management functions, which aren't available here. You'll need to use the VMIS dashboard or admin interface to edit the shortlist name directly.\n\nIf you need assistance finding or selecting volunteers by criteria, I can open the volunteer shortlisting workflow for you instead.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 5749,
+      "completion_ms": 7549,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-rename",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1205,
+          "output_tokens": 291,
+          "total_tokens": 1496
+        }
+      ]
+    },
+    {
+      "answer": "To update your profile photo on the platform:\n\n1. Open My profile\n2. Select \"Change photo\"\n3. Choose an image, review it, and save your changes\n4. You can also remove your existing photo\n\nPlease note that this action requires that your account has permission to upload files.\n\n[Guide title](/dashboard/profile/photo)",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "profile.edit_photo",
+        "communication.announcements",
+        "profile.edit_bio"
+      ],
+      "facts": {},
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 5193,
+      "completion_ms": 6895,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": true,
+        "task_success": true
+      },
+      "id": "profile-photo-guide",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1204,
+          "output_tokens": 103,
+          "total_tokens": 1307
+        },
+        {
+          "input_tokens": 1544,
+          "output_tokens": 154,
+          "total_tokens": 1698
+        }
+      ]
+    },
+    {
+      "answer": "I cannot directly access your school's January 2026 activity report evidence through this interface without first obtaining proper identification details.\n\nTo retrieve your specific school's data, I need:\n- The exact name or identifier of your school/organization from the VMIS catalog\n- The precise date range you want to analyze (instead of \"January 2026\")\n\nThe system requires that all organizations be explicitly specified using the exact catalog names available. Using generic terms like \"my school\" does not allow me to locate your organization in the database, as each institution must be identified by its registered name.\n\nAdditionally, for exam score outcomes specifically:\n- Exam results are typically recorded under outcome/metric fields in activity reports\n- The system treats different-length periods and unlike scopes as distinct data sets\n- Outcome records may indicate whether exam-related data exists separately from verified attendance or participant counts\n\nPlease provide your school's official registered name as it appears in VMIS, and I can retrieve the relevant January 2026 activity evidence for accurate analysis.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": {},
+        "filters.date_to": {},
+        "completed_activity_records_total": {}
+      },
+      "activity_access": null,
+      "activity_record_flags": [],
+      "first_answer_ms": 20416,
+      "completion_ms": 25537,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": false,
+        "report_accuracy": false,
+        "task_success": false
+      },
+      "id": "missing-report-evidence",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1220,
+          "output_tokens": 571,
+          "total_tokens": 1791
+        },
+        {
+          "input_tokens": 1874,
+          "output_tokens": 469,
+          "total_tokens": 2343
+        }
+      ]
+    }
+  ],
+  "langfuse_experiment_url": null
+}

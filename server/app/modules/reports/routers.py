@@ -1,26 +1,53 @@
+import asyncio
 import csv
 import io
 import uuid
 import zipfile
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from xml.sax.saxutils import escape
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
-from openpyxl.styles import Font
+from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.db.session import get_db
+from app.modules.events.services.report_export import (
+    PdfExportUnavailableError,
+    convert_event_report_docx_to_pdf,
+)
+from app.modules.files.routers.dependencies import get_file_service
+from app.modules.files.schemas import DownloadResponse
+from app.modules.files.services import FileService
 from app.modules.onboarding.services.common import (
     WorkflowActor,
     require_actor_permission,
 )
+from app.modules.permissions.services.authorization import bearer
 from app.modules.reports import repositories as repo
+from app.modules.reports.annual_work_plan import (
+    PlanInput,
+    PlanView,
+    build_plan_workbook,
+    read_plan,
+    save_plan,
+)
 from app.modules.reports.consolidation import (
     delete_consolidated_report,
     preview_consolidated_report,
@@ -28,7 +55,6 @@ from app.modules.reports.consolidation import (
     review_consolidated_report,
     save_consolidated_report,
 )
-from app.modules.reports.repositories import ReportScope
 from app.modules.reports.schemas import (
     ConsolidatedPreview,
     ConsolidatedReportInput,
@@ -42,12 +68,37 @@ from app.modules.reports.schemas import (
     SystemReportListItem,
     SystemReportRead,
 )
+from app.modules.reports.scope import report_scope
 from app.modules.reports.services import transition_report
 from app.modules.reports.system_reports import (
     delete_system_report,
     get_system_report,
     list_system_reports,
     save_system_report,
+)
+from app.modules.reports.upshift import (
+    MonthKey,
+    SessionEvidence,
+    SessionEvidenceRequest,
+    UpshiftInput,
+    UpshiftReport,
+    read_upshift,
+    save_upshift,
+    session_evidence,
+)
+from app.modules.reports.upshift_exports import monthly_pptx, progress_docx
+from app.modules.reports.vimo import DraftOverview, draft_overview
+from app.modules.reports.yvia_export import build_period_docx
+from app.modules.reports.yvia_period import (
+    PeriodKey,
+    PeriodListItem,
+    PeriodReport,
+    PeriodSave,
+    delete_period,
+    download_attachment,
+    list_periods,
+    read_period,
+    save_period,
 )
 from app.shared import (
     ApiResponse,
@@ -69,44 +120,6 @@ ReportKind = Literal[
     "consolidated",
     "mine",
 ]
-
-ROLE_KINDS = {
-    "ADMIN": {
-        "volunteers",
-        "events",
-        "schools",
-        "skills",
-        "clusters",
-        "dzongkhags",
-        "submissions",
-        "consolidated",
-    },
-    "DZONGKHAG_COORDINATOR": {
-        "volunteers",
-        "events",
-        "schools",
-        "skills",
-        "clusters",
-        "submissions",
-        "consolidated",
-    },
-    "CLUSTER_COORDINATOR": {"volunteers", "events", "schools", "skills", "mine"},
-}
-
-
-def report_scope(actor: WorkflowActor, kind: str | None = None) -> ReportScope:
-    role: Literal["ADMIN", "DZONGKHAG_COORDINATOR", "CLUSTER_COORDINATOR"]
-    if "ADMIN" in actor.roles:
-        role = "ADMIN"
-    elif "DZONGKHAG_COORDINATOR" in actor.roles:
-        role = "DZONGKHAG_COORDINATOR"
-    elif "CLUSTER_COORDINATOR" in actor.roles:
-        role = "CLUSTER_COORDINATOR"
-    else:
-        raise HTTPException(403, "An active reporting role is required")
-    if kind is not None and kind not in ROLE_KINDS[role]:
-        raise HTTPException(403, "Report access is outside your assigned role")
-    return ReportScope(user_id=actor.user_id, role=role, actor=actor)
 
 
 def private(response: Response) -> None:
@@ -481,6 +494,11 @@ async def get_overview(
     dzongkhag_id: uuid.UUID | None = None,
     event_type_id: uuid.UUID | None = None,
     event_status: str | None = Query(default=None, max_length=30),
+    gender: Literal["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] | None = None,
+    volunteer_status: Literal["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"]
+    | None = None,
+    organization_type_id: uuid.UUID | None = None,
+    report_status: Literal["DRAFT", "SUBMITTED", "RETURNED", "APPROVED"] | None = None,
     actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -494,10 +512,417 @@ async def get_overview(
         dzongkhag_id=dzongkhag_id,
         event_type_id=event_type_id,
         event_status=event_status,
+        gender=gender,
+        volunteer_status=volunteer_status,
+        organization_type_id=organization_type_id,
+        report_status=report_status,
     )
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "date_from must not be after date_to")
     return ApiResponse(data=await repo.overview(db, filters, scope))
+
+
+@router.get("/overview/export.xlsx")
+async def export_overview_workbook(
+    response: Response,
+    period: Literal["daily", "weekly", "monthly", "yearly"] = "monthly",
+    date_from: date | None = None,
+    date_to: date | None = None,
+    organization_id: uuid.UUID | None = None,
+    dzongkhag_id: uuid.UUID | None = None,
+    event_type_id: uuid.UUID | None = None,
+    gender: Literal["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] | None = None,
+    volunteer_status: Literal["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"]
+    | None = None,
+    organization_type_id: uuid.UUID | None = None,
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(422, "date_from must not be after date_to")
+    report = await repo.overview(
+        db,
+        ReportFilters(
+            period=period,
+            date_from=date_from,
+            date_to=date_to,
+            organization_id=organization_id,
+            dzongkhag_id=dzongkhag_id,
+            event_type_id=event_type_id,
+            gender=gender,
+            volunteer_status=volunteer_status,
+            organization_type_id=organization_type_id,
+        ),
+        report_scope(actor),
+    )
+    workbook = Workbook()
+    summary = workbook.active
+    summary.title = "Overview"
+    summary.append(["VMIS · Reports overview"])
+    summary.append(["Scope", report_scope(actor).role.replace("_", " ").title()])
+    summary.append(
+        [
+            "Reporting period",
+            date_from.isoformat() if date_from else "All",
+            date_to.isoformat() if date_to else "Current",
+        ]
+    )
+    summary.append(["Generated", datetime.now(UTC).date().isoformat()])
+    summary.append([])
+    summary.append(["Metric", "Value", "Unit"])
+    overview_metric_keys = {"total_volunteers", "total_events", "attendance_rate"}
+    for metric in report.metrics:
+        if metric.key not in overview_metric_keys:
+            continue
+        summary.append([metric.label, metric.value, metric.unit])
+    for title, headers, values in (
+        (
+            "Volunteer growth",
+            ["Period", "Enrolled volunteers"],
+            [[p.period, p.volunteers] for p in report.volunteer_growth_trends],
+        ),
+        (
+            "Event trends",
+            ["Period", "Events", "Registrations", "Attendance"],
+            [
+                [p.period, p.events, p.registrations, p.participation]
+                for p in report.trends
+            ],
+        ),
+        (
+            "Gender distribution",
+            ["Gender", "Volunteers", "Share of enrolled volunteers"],
+            [
+                [
+                    point.label,
+                    point.value,
+                    f"{point.value / sum(item.value for item in report.volunteers_by_gender) * 100:.1f}%"
+                    if sum(item.value for item in report.volunteers_by_gender)
+                    else "—",
+                ]
+                for point in report.volunteers_by_gender
+            ],
+        ),
+        (
+            "Event categories",
+            ["Category", "Events"],
+            [[p.label, p.value] for p in report.events_by_category],
+        ),
+        (
+            "Organizations",
+            ["Organization / Institution", "Participants"],
+            [[p.label, p.value] for p in report.top_organizations],
+        ),
+        (
+            "Skills and achievements",
+            ["Skill or achievement", "Verified records"],
+            [[p.label, p.value] for p in report.verified_achievements],
+        ),
+        (
+            "Top volunteers",
+            ["Volunteer", "Events attended"],
+            [[p.name, p.events] for p in report.top_volunteers],
+        ),
+    ):
+        sheet = workbook.create_sheet(title)
+        sheet.append(headers)
+        for row in values:
+            sheet.append([export_cell(value) for value in row])
+    header_fill = PatternFill("solid", fgColor="A9441C")
+    for sheet in workbook.worksheets:
+        sheet.freeze_panes = "A2" if sheet.title != "Overview" else "A6"
+        sheet.sheet_view.showGridLines = False
+        for row in sheet.iter_rows():
+            for cell in row:
+                if cell.row == (6 if sheet.title == "Overview" else 1):
+                    cell.fill = header_fill
+                    cell.font = Font(color="FFFFFF", bold=True)
+                elif cell.row == 1:
+                    cell.font = Font(color="A9441C", bold=True, size=16)
+        for column in sheet.columns:
+            letter = get_column_letter(column[0].column)
+            width = min(
+                48,
+                max(
+                    14,
+                    max(
+                        (len(str(cell.value or "")) for cell in column[:100]),
+                        default=12,
+                    )
+                    + 2,
+                ),
+            )
+            sheet.column_dimensions[letter].width = width
+    output = io.BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    response.headers["Cache-Control"] = "private, no-store"
+    return StreamingResponse(
+        output,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="vmis-reports-overview.xlsx"'
+        },
+    )
+
+
+@router.get("/yvia-period/list", response_model=PaginatedApiResponse[PeriodListItem])
+async def list_yvia_periods(
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+    pagination: PaginationParams = Depends(pagination_params),
+):
+    private(response)
+    rows, meta = await list_periods(db, actor, pagination)
+    return PaginatedApiResponse(data=rows, meta=meta)
+
+
+class PeriodReportQuery(PeriodKey):
+    report_id: uuid.UUID | None = None
+
+    @property
+    def period(self) -> PeriodKey:
+        return PeriodKey(
+            organization_id=self.organization_id,
+            date_from=self.date_from,
+            date_to=self.date_to,
+        )
+
+
+class SavedPeriodReportQuery(PeriodReportQuery):
+    report_id: uuid.UUID
+
+
+@router.get("/yvia-period", response_model=ApiResponse[PeriodReport])
+async def get_yvia_period(
+    response: Response,
+    query: Annotated[PeriodReportQuery, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await read_period(db, actor, query.period, query.report_id))
+
+
+@router.put("/yvia-period", response_model=ApiResponse[PeriodReport])
+async def put_yvia_period(
+    data: PeriodSave,
+    response: Response,
+    query: Annotated[PeriodReportQuery, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
+):
+    private(response)
+    return ApiResponse(
+        data=await save_period(db, actor, query.period, data, files, query.report_id)
+    )
+
+
+@router.get(
+    "/yvia-period/attachment/download-url",
+    response_model=ApiResponse[DownloadResponse],
+)
+async def get_yvia_period_attachment(
+    response: Response,
+    query: Annotated[SavedPeriodReportQuery, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+    files: FileService = Depends(get_file_service),
+):
+    private(response)
+    return ApiResponse(
+        data=await download_attachment(db, actor, query.period, query.report_id, files)
+    )
+
+
+@router.delete("/yvia-period")
+async def remove_yvia_period(
+    response: Response,
+    query: Annotated[SavedPeriodReportQuery, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    await delete_period(db, actor, query.period, query.report_id)
+    return ApiResponse(message="Draft report deleted", data={"deleted": True})
+
+
+@router.post("/yvia-period/draft-overview", response_model=ApiResponse[DraftOverview])
+async def draft_yvia_overview(
+    request: Request,
+    response: Response,
+    query: Annotated[PeriodReportQuery, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    request_id: Annotated[uuid.UUID | None, Header(alias="Idempotency-Key")] = None,
+):
+    private(response)
+    return ApiResponse(
+        data=await draft_overview(
+            db,
+            actor,
+            query.period,
+            query.report_id,
+            get_settings(),
+            request.app.state.assistant_runtime,
+            credentials,
+            request_id,
+        )
+    )
+
+
+@router.get("/yvia-period/export.{form}")
+async def export_yvia_period(
+    form: Literal["docx", "pdf"],
+    query: Annotated[PeriodReportQuery, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    key = query.period
+    report = await read_period(db, actor, key, query.report_id)
+    if not report.version:
+        raise HTTPException(404, "Save the period report before exporting.")
+    content = await asyncio.to_thread(
+        build_period_docx, key, report, get_settings().frontend_url
+    )
+    mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    if form == "pdf":
+        try:
+            content = await asyncio.to_thread(
+                convert_event_report_docx_to_pdf,
+                content,
+                get_settings().libreoffice_path,
+            )
+        except PdfExportUnavailableError as error:
+            raise HTTPException(503, str(error)) from error
+        mime = "application/pdf"
+    response = Response(
+        content,
+        media_type=mime,
+        headers={
+            "Content-Disposition": f'attachment; filename="yvia-{key.date_from}-{key.date_to}-{report.report_id}.{form}"'
+        },
+    )
+    private(response)
+    return response
+
+
+PlanYear = Annotated[int, Path(ge=2000, le=2100)]
+
+
+@router.get("/annual-work-plan/{year}", response_model=ApiResponse[PlanView])
+async def get_annual_work_plan(
+    year: PlanYear,
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await read_plan(db, actor, year))
+
+
+@router.put("/annual-work-plan/{year}", response_model=ApiResponse[PlanView])
+async def put_annual_work_plan(
+    year: PlanYear,
+    data: PlanInput,
+    response: Response,
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await save_plan(db, actor, year, data))
+
+
+@router.get("/annual-work-plan/{year}/export.xlsx")
+async def export_annual_work_plan(
+    year: PlanYear,
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    plan = await read_plan(db, actor, year)
+    if not plan.version:
+        raise HTTPException(404, "Save the work plan before exporting.")
+    content = await asyncio.to_thread(
+        build_plan_workbook, year, plan, get_settings().frontend_url
+    )
+    response = Response(
+        content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="awp-yvia-{year}.xlsx"'},
+    )
+    private(response)
+    return response
+
+
+@router.get("/upshift-month", response_model=ApiResponse[UpshiftReport])
+async def get_upshift_month(
+    response: Response,
+    key: Annotated[MonthKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await read_upshift(db, actor, key))
+
+
+@router.put("/upshift-month", response_model=ApiResponse[UpshiftReport])
+async def put_upshift_month(
+    data: UpshiftInput,
+    response: Response,
+    key: Annotated[MonthKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await save_upshift(db, actor, key, data))
+
+
+@router.post(
+    "/upshift-month/session-evidence", response_model=ApiResponse[SessionEvidence]
+)
+async def get_upshift_session_evidence(
+    data: SessionEvidenceRequest,
+    response: Response,
+    key: Annotated[MonthKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    private(response)
+    return ApiResponse(data=await session_evidence(db, actor, key, data))
+
+
+@router.get("/upshift-month/export.{form}")
+async def export_upshift_month(
+    form: Literal["docx", "pptx"],
+    key: Annotated[MonthKey, Query()],
+    actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
+    db: AsyncSession = Depends(get_db),
+):
+    report = await read_upshift(db, actor, key)
+    if not report.version:
+        raise HTTPException(404, "Save the report before exporting.")
+    if form == "docx":
+        content = await asyncio.to_thread(
+            progress_docx, key, report, get_settings().frontend_url
+        )
+        mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    else:
+        content = await asyncio.to_thread(monthly_pptx, key, report)
+        mime = (
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        )
+    response = Response(
+        content,
+        media_type=mime,
+        headers={
+            "Content-Disposition": f'attachment; filename="upshift-{key.month:%Y-%m}.{form}"'
+        },
+    )
+    private(response)
+    return response
 
 
 @router.get("/{kind}", response_model=PaginatedApiResponse)
@@ -511,6 +936,11 @@ async def list_report_rows(
     dzongkhag_id: uuid.UUID | None = None,
     event_type_id: uuid.UUID | None = None,
     event_status: str | None = Query(default=None, max_length=30),
+    gender: Literal["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] | None = None,
+    volunteer_status: Literal["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"]
+    | None = None,
+    organization_type_id: uuid.UUID | None = None,
+    report_status: Literal["DRAFT", "SUBMITTED", "RETURNED", "APPROVED"] | None = None,
     search: str | None = Query(default=None, max_length=200),
     sort_order: Literal["asc", "desc"] = "desc",
     pagination: PaginationParams = Depends(pagination_params),
@@ -527,6 +957,10 @@ async def list_report_rows(
         dzongkhag_id=dzongkhag_id,
         event_type_id=event_type_id,
         event_status=event_status,
+        gender=gender,
+        volunteer_status=volunteer_status,
+        organization_type_id=organization_type_id,
+        report_status=report_status,
     )
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "date_from must not be after date_to")
@@ -582,6 +1016,11 @@ async def export_report_rows(
     dzongkhag_id: uuid.UUID | None = None,
     event_type_id: uuid.UUID | None = None,
     event_status: str | None = Query(default=None, max_length=30),
+    gender: Literal["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] | None = None,
+    volunteer_status: Literal["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"]
+    | None = None,
+    organization_type_id: uuid.UUID | None = None,
+    report_status: Literal["DRAFT", "SUBMITTED", "RETURNED", "APPROVED"] | None = None,
     search: str | None = Query(default=None, max_length=200),
     sort_order: Literal["asc", "desc"] = "desc",
     actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
@@ -596,6 +1035,10 @@ async def export_report_rows(
         dzongkhag_id=dzongkhag_id,
         event_type_id=event_type_id,
         event_status=event_status,
+        gender=gender,
+        volunteer_status=volunteer_status,
+        organization_type_id=organization_type_id,
+        report_status=report_status,
     )
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "date_from must not be after date_to")
@@ -658,6 +1101,11 @@ async def export_report_workbook(
     dzongkhag_id: uuid.UUID | None = None,
     event_type_id: uuid.UUID | None = None,
     event_status: str | None = Query(default=None, max_length=30),
+    gender: Literal["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] | None = None,
+    volunteer_status: Literal["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"]
+    | None = None,
+    organization_type_id: uuid.UUID | None = None,
+    report_status: Literal["DRAFT", "SUBMITTED", "RETURNED", "APPROVED"] | None = None,
     search: str | None = Query(default=None, max_length=200),
     sort_order: Literal["asc", "desc"] = "desc",
     actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
@@ -672,12 +1120,48 @@ async def export_report_workbook(
         dzongkhag_id=dzongkhag_id,
         event_type_id=event_type_id,
         event_status=event_status,
+        gender=gender,
+        volunteer_status=volunteer_status,
+        organization_type_id=organization_type_id,
+        report_status=report_status,
     )
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "date_from must not be after date_to")
 
     workbook = Workbook(write_only=True)
     sheet = workbook.create_sheet("VMIS report")
+    title_cell = WriteOnlyCell(sheet, value=f"VMIS {kind.title()} report")
+    title_cell.font = Font(bold=True, size=16, color="9E4323")
+    sheet.append([title_cell])
+    period_row = [
+        "Reporting period",
+        str(date_from or "All dates"),
+        "to",
+        str(date_to or "All dates"),
+    ]
+    period_label = WriteOnlyCell(sheet, value="Reporting period")
+    period_label.font = Font(bold=True)
+    period_row[0] = period_label
+    sheet.append(period_row)
+    selected_filters = [
+        ("Organization / Institution", organization_id),
+        ("Dzongkhag", dzongkhag_id),
+        ("Organization type", organization_type_id),
+        ("Event category", event_type_id),
+        ("Event status", event_status),
+        ("Volunteer gender", gender),
+        ("Volunteer status", volunteer_status),
+        ("Report status", report_status),
+    ]
+    filter_row = [
+        "Filters",
+        *(f"{label}: {value}" for label, value in selected_filters if value),
+    ]
+    filter_label = WriteOnlyCell(sheet, value="Filters")
+    filter_label.font = Font(bold=True)
+    filter_row[0] = filter_label
+    sheet.append(filter_row)
+    sheet.append([])
     columns: list[str] | None = None
     page = 1
     while True:
@@ -696,10 +1180,11 @@ async def export_report_workbook(
             cells = []
             for value in header:
                 cell = WriteOnlyCell(sheet, value=value)
-                cell.font = Font(bold=True)
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="9E4323")
                 cells.append(cell)
-            sheet.freeze_panes = "A2"
-            sheet.auto_filter.ref = f"A1:{get_column_letter(len(header))}1"
+            sheet.freeze_panes = "A5"
+            sheet.auto_filter.ref = f"A5:{get_column_letter(len(header))}5"
             sheet.append(cells)
         for row in batch:
             sheet.append(
@@ -741,6 +1226,11 @@ async def export_report_docx(
     dzongkhag_id: uuid.UUID | None = None,
     event_type_id: uuid.UUID | None = None,
     event_status: str | None = Query(default=None, max_length=30),
+    gender: Literal["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] | None = None,
+    volunteer_status: Literal["PENDING", "ACTIVE", "SUSPENDED", "DEACTIVATED"]
+    | None = None,
+    organization_type_id: uuid.UUID | None = None,
+    report_status: Literal["DRAFT", "SUBMITTED", "RETURNED", "APPROVED"] | None = None,
     search: str | None = Query(default=None, max_length=200),
     sort_order: Literal["asc", "desc"] = "desc",
     actor: WorkflowActor = Depends(require_actor_permission("reports.read")),
@@ -755,6 +1245,10 @@ async def export_report_docx(
         dzongkhag_id=dzongkhag_id,
         event_type_id=event_type_id,
         event_status=event_status,
+        gender=gender,
+        volunteer_status=volunteer_status,
+        organization_type_id=organization_type_id,
+        report_status=report_status,
     )
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "date_from must not be after date_to")

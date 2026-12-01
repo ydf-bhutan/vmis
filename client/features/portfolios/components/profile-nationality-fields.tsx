@@ -22,7 +22,7 @@ export function ProfileNationalityFields({
 }) {
   const countries = useCountryOptions()
   const bhutanese =
-    countries.data?.find((country) => country.id === countryId)?.iso2 === "BT"
+    countries.data?.find((country) => country.id === countryId)?.is_bhutan
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-2">

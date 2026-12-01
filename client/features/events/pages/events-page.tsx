@@ -9,28 +9,25 @@ import {
   EyeOff,
   Send,
   CalendarDays,
+  ChevronDown,
   CalendarX2,
   Check,
-  CircleCheck,
   CircleX,
   Clock3,
   EllipsisVertical,
   Eye,
-  Filter,
   LoaderCircle,
-  MapPin,
   Pencil,
   Plus,
   Search,
   Trash2,
-  Target,
   UsersRound,
   X,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { ListEmptyState } from "@/components/empty-state"
-import { ListToolbar } from "@/components/list-toolbar"
+import { FilterBar } from "@/features/management/components/workflow-ui"
 import { PageTitle } from "@/components/page-title"
 import {
   AlertDialog,
@@ -41,20 +38,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -71,7 +60,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Select,
   SelectContent,
@@ -91,7 +79,6 @@ import {
   eventKeys,
   reviewEvent,
   type EventApprovalStatus,
-  type EventCatalogItem,
   type EventFilters,
   type EventParticipationFormat,
   type EventRecord,
@@ -142,14 +129,6 @@ function localDateTimeToIso(value: string) {
   return value ? new Date(value).toISOString() : undefined
 }
 
-function filterDatePart(value: string) {
-  return value.slice(0, 10)
-}
-
-function filterTimePart(value: string, fallback: string) {
-  return value.slice(11, 16) || fallback
-}
-
 const EVENT_CANCELLATION_REASON_WORD_LIMIT = 400
 const EVENT_CANCELLATION_REASON_CHARACTER_LIMIT = 25_000
 
@@ -198,9 +177,6 @@ function EventsContent() {
   const [draftFilters, setDraftFilters] = useState<EventListFilterValues>(
     createEmptyEventListFilters
   )
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const [filterTab, setFilterTab] = useState("event-type")
-  const [catalogSearch, setCatalogSearch] = useState("")
   const [filterError, setFilterError] = useState("")
   const [page, setPage] = useState(1)
   const [action, setAction] = useState<DialogAction>(null)
@@ -220,8 +196,8 @@ function EventsContent() {
     participation_format: appliedFilters.participationFormat,
     start_at_from: localDateTimeToIso(appliedFilters.startAtFrom),
     start_at_to: localDateTimeToIso(appliedFilters.startAtTo),
-    sort_by: "start_at" as const,
-    sort_order: "asc" as const,
+    sort_by: "created_at" as const,
+    sort_order: "desc" as const,
   }
   const eventsQuery = useEvents(filters)
   const summaryQuery = useEventSummary()
@@ -317,33 +293,20 @@ function EventsContent() {
     mutation.mutate(action)
   }
 
-  function openFilters() {
-    setDraftFilters({
-      ...appliedFilters,
-      eventTypeIds: [...appliedFilters.eventTypeIds],
-      focusAreaIds: [...appliedFilters.focusAreaIds],
-      sdgIds: [...appliedFilters.sdgIds],
-      gnhPillarIds: [...appliedFilters.gnhPillarIds],
-    })
-    setFilterError("")
-    setFiltersOpen(true)
-  }
-
-  function applyFilters() {
-    const startAtFrom = draftFilters.startAtFrom
-      ? new Date(draftFilters.startAtFrom).getTime()
-      : null
-    const startAtTo = draftFilters.startAtTo
-      ? new Date(draftFilters.startAtTo).getTime()
-      : null
-    if (startAtFrom !== null && startAtTo !== null && startAtFrom > startAtTo) {
+  function updateFilters(next: EventListFilterValues) {
+    setDraftFilters(next)
+    if (
+      next.startAtFrom &&
+      next.startAtTo &&
+      new Date(next.startAtFrom).getTime() > new Date(next.startAtTo).getTime()
+    ) {
       setFilterError(
         "The end date and time must be after the start date and time."
       )
       return
     }
-    setAppliedFilters(draftFilters)
-    setFiltersOpen(false)
+    setFilterError("")
+    setAppliedFilters(next)
     setPage(1)
   }
 
@@ -356,19 +319,12 @@ function EventsContent() {
   }
 
   function toggleCatalogSelection(key: CatalogFilterKey, id: string) {
-    setDraftFilters((current) => ({
-      ...current,
-      [key]: current[key].includes(id)
-        ? current[key].filter((selectedId) => selectedId !== id)
-        : [...current[key], id],
-    }))
-  }
-
-  function visibleCatalogItems(items: EventCatalogItem[]) {
-    const query = catalogSearch.trim().toLocaleLowerCase()
-    return query
-      ? items.filter((item) => item.name.toLocaleLowerCase().includes(query))
-      : items
+    updateFilters({
+      ...draftFilters,
+      [key]: draftFilters[key].includes(id)
+        ? draftFilters[key].filter((selectedId) => selectedId !== id)
+        : [...draftFilters[key], id],
+    })
   }
 
   const eventTypes = eventOptions.data?.eventTypes ?? []
@@ -456,20 +412,201 @@ function EventsContent() {
         </div>
       </section>
 
-      <ListToolbar
-        className="mb-4"
-        actions={
-          access.can("events.create") &&
-          !showEmptyStateCreateAction && (
+      <FilterBar
+        activeCount={activeFilterCount + (search.trim() ? 1 : 0)}
+        onClear={clearAllFilters}
+        onRefresh={() => {
+          if (!filterError) void eventsQuery.refetch()
+        }}
+        refreshing={eventsQuery.isFetching || Boolean(filterError)}
+        action={
+          access.can("events.create") && !showEmptyStateCreateAction ? (
             <Button
               nativeButton={false}
               render={<Link href="/dashboard/events/new" />}
-              className="gap-2"
             >
-              <Plus className="size-4" />
-              Add events
+              <Plus /> Add events
             </Button>
-          )
+          ) : undefined
+        }
+        advanced={
+          <>
+            {[
+              {
+                key: "eventTypeIds" as const,
+                label: "Event type",
+                items: eventTypes,
+              },
+              {
+                key: "focusAreaIds" as const,
+                label: "Focus area",
+                items: focusAreas,
+              },
+              {
+                key: "sdgIds" as const,
+                label: "Sustainable Development Goals",
+                items: sdgs,
+              },
+              {
+                key: "gnhPillarIds" as const,
+                label: "GNH pillars",
+                items: gnhPillars,
+              },
+            ].map(({ key, label, items }) => (
+              <div key={key} className="min-w-0 space-y-2">
+                <Label>{label}</Label>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full min-w-0 justify-between font-normal"
+                        disabled={
+                          eventOptions.isPending || eventOptions.isError
+                        }
+                        aria-label={label}
+                      />
+                    }
+                  >
+                    <span className="truncate">
+                      {draftFilters[key].length
+                        ? items
+                            .filter((item) =>
+                              draftFilters[key].includes(item.id)
+                            )
+                            .map((item) => item.name)
+                            .join(", ") ||
+                          `${draftFilters[key].length} selected`
+                        : `All ${label.toLowerCase()}`}
+                    </span>
+                    <ChevronDown />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="start"
+                    className="max-h-72 max-w-[calc(100vw-2rem)] min-w-48 overflow-y-auto"
+                  >
+                    {items.map((item) => (
+                      <DropdownMenuCheckboxItem
+                        key={item.id}
+                        checked={draftFilters[key].includes(item.id)}
+                        onCheckedChange={() =>
+                          toggleCatalogSelection(key, item.id)
+                        }
+                      >
+                        {item.name}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                    {!items.length && (
+                      <p className="p-2 text-sm text-muted-foreground">
+                        No options available.
+                      </p>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            ))}
+            {eventOptions.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                Could not load filter options.{" "}
+                <Button
+                  variant="link"
+                  onClick={() => void eventOptions.refetch()}
+                >
+                  Try again
+                </Button>
+              </p>
+            )}
+            {[
+              {
+                key: "status" as const,
+                label: "Event status",
+                options: [
+                  ["ALL", "Status"],
+                  ["DRAFT", "Draft"],
+                  ["PENDING_APPROVAL", "Awaiting review"],
+                  ["OPEN", "Open"],
+                  ["FULL", "Full"],
+                  ["COMPLETED", "Completed"],
+                  ["CANCELLED", "Cancelled"],
+                  ["REJECTED", "Rejected"],
+                  ["ARCHIVED", "Archived"],
+                ],
+              },
+              {
+                key: "approvalStatus" as const,
+                label: "Approval outcome",
+                options: [
+                  ["ALL", "All outcomes"],
+                  ["PENDING", "Awaiting review"],
+                  ["APPROVED", "Approved"],
+                  ["REJECTED", "Rejected"],
+                  ["NOT_SUBMITTED", "No approval record"],
+                ],
+              },
+              {
+                key: "participationFormat" as const,
+                label: "Participation format",
+                options: [
+                  ["ALL", "All formats"],
+                  ["IN_PERSON", "In person"],
+                  ["VIRTUAL", "Virtual"],
+                  ["HYBRID", "Hybrid"],
+                ],
+              },
+            ].map(({ key, label, options }) => (
+              <div key={key} className="min-w-0 space-y-2">
+                <Label htmlFor={`event-filter-${key}`}>{label}</Label>
+                <Select
+                  value={draftFilters[key]}
+                  items={options.map(([value, label]) => ({ value, label }))}
+                  onValueChange={(value) =>
+                    updateFilters({ ...draftFilters, [key]: value ?? "ALL" })
+                  }
+                >
+                  <SelectTrigger
+                    id={`event-filter-${key}`}
+                    className="w-full bg-card"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {options.map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ))}
+            {(
+              [
+                ["startAtFrom", "Start date and time from"],
+                ["startAtTo", "Start date and time to"],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key} className="min-w-0 space-y-2">
+                <Label htmlFor={`event-filter-${key}`}>{label}</Label>
+                <Input
+                  id={`event-filter-${key}`}
+                  type="datetime-local"
+                  value={draftFilters[key]}
+                  onChange={(event) =>
+                    updateFilters({
+                      ...draftFilters,
+                      [key]: event.target.value,
+                    })
+                  }
+                />
+              </div>
+            ))}
+            {filterError && (
+              <p role="alert" className="text-sm text-destructive">
+                {filterError}
+              </p>
+            )}
+          </>
         }
       >
         <div className="relative w-full sm:w-[420px] lg:w-[460px]">
@@ -485,549 +622,7 @@ function EventsContent() {
             className="bg-card pl-9"
           />
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={openFilters}
-          className="w-full sm:w-auto"
-        >
-          <Filter className="size-4" aria-hidden="true" />
-          Filter
-          {activeFilterCount > 0 && (
-            <span className="ml-1 inline-flex size-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground">
-              {activeFilterCount}
-            </span>
-          )}
-        </Button>
-        {hasActiveFilters && (
-          <Button type="button" variant="ghost" onClick={clearAllFilters}>
-            Clear filters
-          </Button>
-        )}
-      </ListToolbar>
-      <Dialog
-        open={filtersOpen}
-        onOpenChange={(open) => {
-          setFiltersOpen(open)
-          if (!open) setFilterError("")
-        }}
-      >
-        <DialogContent className="flex h-[min(40rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex-col overflow-hidden shadow-none sm:max-w-3xl">
-          <DialogHeader className="shrink-0 pr-8">
-            <DialogTitle>Filter events</DialogTitle>
-            <DialogDescription>
-              Narrow the event list by status, type, focus area, goals, format,
-              or start date and time. Events match any selected option within a
-              section and all selected sections together.
-            </DialogDescription>
-          </DialogHeader>
-          <Tabs
-            value={filterTab}
-            onValueChange={(value) => {
-              setFilterTab(value ?? "event-type")
-              setCatalogSearch("")
-            }}
-            className="min-h-0 w-full flex-1"
-          >
-            <TabsList className="h-auto w-full [scrollbar-width:none] justify-start gap-1 overflow-x-auto md:w-fit [&::-webkit-scrollbar]:hidden">
-              <TabsTrigger
-                value="event-type"
-                className="shrink-0 px-3 py-2 data-active:shadow-none"
-              >
-                <CalendarDays aria-hidden="true" /> Event Type
-              </TabsTrigger>
-              <TabsTrigger
-                value="focus-area"
-                className="shrink-0 px-3 py-2 data-active:shadow-none"
-              >
-                <MapPin aria-hidden="true" /> Focus Area
-              </TabsTrigger>
-              <TabsTrigger
-                value="date"
-                className="shrink-0 px-3 py-2 data-active:shadow-none"
-              >
-                <Clock3 aria-hidden="true" /> Date
-              </TabsTrigger>
-              <TabsTrigger
-                value="goal"
-                className="shrink-0 px-3 py-2 data-active:shadow-none"
-              >
-                <Target aria-hidden="true" /> Goal
-              </TabsTrigger>
-              <TabsTrigger
-                value="status"
-                className="shrink-0 px-3 py-2 data-active:shadow-none"
-              >
-                <CircleCheck aria-hidden="true" /> Status
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent
-              value="event-type"
-              className="mt-4 flex min-h-0 flex-1 flex-col gap-3"
-            >
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={catalogSearch}
-                  onChange={(event) => setCatalogSearch(event.target.value)}
-                  placeholder="Search event types"
-                  aria-label="Search event types"
-                  className="bg-card pl-9"
-                />
-              </div>
-              {eventOptions.isPending ? (
-                <Skeleton className="h-52 w-full" />
-              ) : eventOptions.isError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  Could not load event types.{" "}
-                  <Button
-                    type="button"
-                    variant="link"
-                    onClick={() => void eventOptions.refetch()}
-                    className="h-auto p-0"
-                  >
-                    Try again
-                  </Button>
-                </p>
-              ) : (
-                <div className="min-h-0 flex-1 [scrollbar-width:thin] space-y-1 overflow-y-auto [&::-webkit-scrollbar-button]:hidden">
-                  <button
-                    type="button"
-                    aria-pressed={draftFilters.eventTypeIds.length === 0}
-                    onClick={() =>
-                      setDraftFilters((current) => ({
-                        ...current,
-                        eventTypeIds: [],
-                      }))
-                    }
-                    className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm ${draftFilters.eventTypeIds.length === 0 ? "bg-primary/10 text-primary" : "hover:bg-muted"}`}
-                  >
-                    All event types
-                    {draftFilters.eventTypeIds.length === 0 && (
-                      <Check aria-hidden="true" className="size-4" />
-                    )}
-                  </button>
-                  {visibleCatalogItems(eventTypes).map((item) => {
-                    const selected = draftFilters.eventTypeIds.includes(item.id)
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() =>
-                          toggleCatalogSelection("eventTypeIds", item.id)
-                        }
-                        className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm ${selected ? "bg-primary/10 text-primary" : "hover:bg-muted"}`}
-                      >
-                        {item.name}
-                        {selected && (
-                          <Check aria-hidden="true" className="size-4" />
-                        )}
-                      </button>
-                    )
-                  })}
-                  {visibleCatalogItems(eventTypes).length === 0 && (
-                    <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                      No matching event types.
-                    </p>
-                  )}
-                </div>
-              )}
-            </TabsContent>
-            <TabsContent
-              value="focus-area"
-              className="mt-4 flex min-h-0 flex-1 flex-col gap-3"
-            >
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={catalogSearch}
-                  onChange={(event) => setCatalogSearch(event.target.value)}
-                  placeholder="Search focus areas"
-                  aria-label="Search focus areas"
-                  className="bg-card pl-9"
-                />
-              </div>
-              {eventOptions.isPending ? (
-                <Skeleton className="h-52 w-full" />
-              ) : eventOptions.isError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  Could not load focus areas.{" "}
-                  <Button
-                    type="button"
-                    variant="link"
-                    onClick={() => void eventOptions.refetch()}
-                    className="h-auto p-0"
-                  >
-                    Try again
-                  </Button>
-                </p>
-              ) : (
-                <div className="min-h-0 flex-1 [scrollbar-width:thin] space-y-1 overflow-y-auto [&::-webkit-scrollbar-button]:hidden">
-                  <button
-                    type="button"
-                    aria-pressed={draftFilters.focusAreaIds.length === 0}
-                    onClick={() =>
-                      setDraftFilters((current) => ({
-                        ...current,
-                        focusAreaIds: [],
-                      }))
-                    }
-                    className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm ${draftFilters.focusAreaIds.length === 0 ? "bg-primary/10 text-primary" : "hover:bg-muted"}`}
-                  >
-                    All focus areas
-                    {draftFilters.focusAreaIds.length === 0 && (
-                      <Check aria-hidden="true" className="size-4" />
-                    )}
-                  </button>
-                  {visibleCatalogItems(focusAreas).map((item) => {
-                    const selected = draftFilters.focusAreaIds.includes(item.id)
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() =>
-                          toggleCatalogSelection("focusAreaIds", item.id)
-                        }
-                        className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm ${selected ? "bg-primary/10 text-primary" : "hover:bg-muted"}`}
-                      >
-                        {item.name}
-                        {selected && (
-                          <Check aria-hidden="true" className="size-4" />
-                        )}
-                      </button>
-                    )
-                  })}
-                  {visibleCatalogItems(focusAreas).length === 0 && (
-                    <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                      No matching focus areas.
-                    </p>
-                  )}
-                </div>
-              )}
-            </TabsContent>
-            <TabsContent value="date" className="mt-4 min-h-0 flex-1 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="event-start-from-filter">
-                    Start date and time from
-                  </Label>
-                  <Calendar
-                    id="event-start-from-filter"
-                    value={filterDatePart(draftFilters.startAtFrom)}
-                    timeValue={filterTimePart(draftFilters.startAtFrom, "")}
-                    timeLabel="Start time from"
-                    helperText="Choose the earliest event date and time"
-                    onValueChange={(date) =>
-                      setDraftFilters((current) => ({
-                        ...current,
-                        startAtFrom: date
-                          ? `${date}T${filterTimePart(current.startAtFrom, "00:00")}`
-                          : "",
-                      }))
-                    }
-                    onTimeChange={(time) =>
-                      setDraftFilters((current) => ({
-                        ...current,
-                        startAtFrom: current.startAtFrom
-                          ? `${filterDatePart(current.startAtFrom)}T${time}`
-                          : "",
-                      }))
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="event-start-to-filter">
-                    Start date and time to
-                  </Label>
-                  <Calendar
-                    id="event-start-to-filter"
-                    value={filterDatePart(draftFilters.startAtTo)}
-                    timeValue={filterTimePart(draftFilters.startAtTo, "")}
-                    timeLabel="Start time to"
-                    helperText="Choose the latest event date and time"
-                    onValueChange={(date) =>
-                      setDraftFilters((current) => ({
-                        ...current,
-                        startAtTo: date
-                          ? `${date}T${filterTimePart(current.startAtTo, "23:59")}`
-                          : "",
-                      }))
-                    }
-                    onTimeChange={(time) =>
-                      setDraftFilters((current) => ({
-                        ...current,
-                        startAtTo: current.startAtTo
-                          ? `${filterDatePart(current.startAtTo)}T${time}`
-                          : "",
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Date and time filters use your device’s local time.
-              </p>
-            </TabsContent>
-            <TabsContent
-              value="goal"
-              className="mt-4 flex min-h-0 flex-1 flex-col gap-3"
-            >
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={catalogSearch}
-                  onChange={(event) => setCatalogSearch(event.target.value)}
-                  placeholder="Search SDGs and GNH pillars"
-                  aria-label="Search goals"
-                  className="bg-card pl-9"
-                />
-              </div>
-              {eventOptions.isPending ? (
-                <Skeleton className="h-52 w-full" />
-              ) : eventOptions.isError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  Could not load goals.{" "}
-                  <Button
-                    type="button"
-                    variant="link"
-                    onClick={() => void eventOptions.refetch()}
-                    className="h-auto p-0"
-                  >
-                    Try again
-                  </Button>
-                </p>
-              ) : (
-                <div className="grid min-h-0 flex-1 grid-rows-2 gap-4 md:grid-cols-2 md:grid-rows-1">
-                  {[
-                    {
-                      key: "sdgIds" as const,
-                      title: "Sustainable Development Goals (SDGs)",
-                      items: sdgs,
-                    },
-                    {
-                      key: "gnhPillarIds" as const,
-                      title: "GNH pillars",
-                      items: gnhPillars,
-                    },
-                  ].map((group) => {
-                    const items = visibleCatalogItems(group.items)
-                    return (
-                      <section
-                        key={group.key}
-                        className="flex min-h-0 flex-col gap-2"
-                      >
-                        <h3 className="text-sm font-medium">{group.title}</h3>
-                        <div className="min-h-0 flex-1 [scrollbar-width:thin] space-y-1 overflow-y-auto [&::-webkit-scrollbar-button]:hidden">
-                          <button
-                            type="button"
-                            aria-pressed={draftFilters[group.key].length === 0}
-                            onClick={() =>
-                              setDraftFilters((current) => ({
-                                ...current,
-                                [group.key]: [],
-                              }))
-                            }
-                            className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm ${draftFilters[group.key].length === 0 ? "bg-primary/10 text-primary" : "hover:bg-muted"}`}
-                          >
-                            All{" "}
-                            {group.key === "sdgIds" ? "SDGs" : "GNH pillars"}
-                            {draftFilters[group.key].length === 0 && (
-                              <Check aria-hidden="true" className="size-4" />
-                            )}
-                          </button>
-                          {items.map((item) => {
-                            const selected = draftFilters[group.key].includes(
-                              item.id
-                            )
-                            return (
-                              <button
-                                key={item.id}
-                                type="button"
-                                aria-pressed={selected}
-                                onClick={() =>
-                                  toggleCatalogSelection(group.key, item.id)
-                                }
-                                className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm ${selected ? "bg-primary/10 text-primary" : "hover:bg-muted"}`}
-                              >
-                                {item.name}
-                                {selected && (
-                                  <Check
-                                    aria-hidden="true"
-                                    className="size-4"
-                                  />
-                                )}
-                              </button>
-                            )
-                          })}
-                          {items.length === 0 && (
-                            <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                              No matching goals.
-                            </p>
-                          )}
-                        </div>
-                      </section>
-                    )
-                  })}
-                </div>
-              )}
-            </TabsContent>
-            <TabsContent
-              value="status"
-              className="mt-4 min-h-0 flex-1 space-y-4"
-            >
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="event-status-filter">Event status</Label>
-                  <Select
-                    value={draftFilters.status}
-                    items={[
-                      { value: "ALL", label: "All statuses" },
-                      { value: "DRAFT", label: "Draft" },
-                      { value: "PENDING_APPROVAL", label: "Awaiting review" },
-                      { value: "OPEN", label: "Open" },
-                      { value: "FULL", label: "Full" },
-                      { value: "COMPLETED", label: "Completed" },
-                      { value: "CANCELLED", label: "Cancelled" },
-                      { value: "REJECTED", label: "Rejected" },
-                      { value: "ARCHIVED", label: "Archived" },
-                    ]}
-                    onValueChange={(value) =>
-                      setDraftFilters((current) => ({
-                        ...current,
-                        status: (value ?? "ALL") as EventStatus | "ALL",
-                      }))
-                    }
-                  >
-                    <SelectTrigger
-                      id="event-status-filter"
-                      className="w-full bg-card"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ALL">All statuses</SelectItem>
-                      <SelectItem value="DRAFT">Draft</SelectItem>
-                      <SelectItem value="PENDING_APPROVAL">
-                        Awaiting review
-                      </SelectItem>
-                      <SelectItem value="OPEN">Open</SelectItem>
-                      <SelectItem value="FULL">Full</SelectItem>
-                      <SelectItem value="COMPLETED">Completed</SelectItem>
-                      <SelectItem value="CANCELLED">Cancelled</SelectItem>
-                      <SelectItem value="REJECTED">Rejected</SelectItem>
-                      <SelectItem value="ARCHIVED">Archived</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="event-approval-filter">
-                    Approval outcome
-                  </Label>
-                  <Select
-                    value={draftFilters.approvalStatus}
-                    items={[
-                      { value: "ALL", label: "All outcomes" },
-                      { value: "PENDING", label: "Awaiting review" },
-                      { value: "APPROVED", label: "Approved" },
-                      { value: "REJECTED", label: "Rejected" },
-                      { value: "NOT_SUBMITTED", label: "No approval record" },
-                    ]}
-                    onValueChange={(value) =>
-                      setDraftFilters((current) => ({
-                        ...current,
-                        approvalStatus: (value ?? "ALL") as
-                          EventApprovalStatus | "ALL",
-                      }))
-                    }
-                  >
-                    <SelectTrigger
-                      id="event-approval-filter"
-                      className="w-full bg-card"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ALL">All outcomes</SelectItem>
-                      <SelectItem value="PENDING">Awaiting review</SelectItem>
-                      <SelectItem value="APPROVED">Approved</SelectItem>
-                      <SelectItem value="REJECTED">Rejected</SelectItem>
-                      <SelectItem value="NOT_SUBMITTED">
-                        No approval record
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2 sm:col-span-2">
-                  <Label htmlFor="event-format-filter">
-                    Participation format
-                  </Label>
-                  <Select
-                    value={draftFilters.participationFormat}
-                    items={[
-                      { value: "ALL", label: "All formats" },
-                      { value: "IN_PERSON", label: "In person" },
-                      { value: "VIRTUAL", label: "Virtual" },
-                      { value: "HYBRID", label: "Hybrid" },
-                    ]}
-                    onValueChange={(value) =>
-                      setDraftFilters((current) => ({
-                        ...current,
-                        participationFormat: (value ?? "ALL") as
-                          EventParticipationFormat | "ALL",
-                      }))
-                    }
-                  >
-                    <SelectTrigger
-                      id="event-format-filter"
-                      className="w-full bg-card"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ALL">All formats</SelectItem>
-                      <SelectItem value="IN_PERSON">In person</SelectItem>
-                      <SelectItem value="VIRTUAL">Virtual</SelectItem>
-                      <SelectItem value="HYBRID">Hybrid</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </TabsContent>
-          </Tabs>
-          {filterError && (
-            <p role="alert" className="text-sm text-destructive">
-              {filterError}
-            </p>
-          )}
-          <DialogFooter className="mt-auto shrink-0 sm:justify-between">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setDraftFilters(createEmptyEventListFilters())
-                setFilterError("")
-              }}
-              className="sm:mr-auto"
-            >
-              Clear all
-            </Button>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setFiltersOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="button" onClick={applyFilters}>
-                Apply filters
-              </Button>
-            </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      </FilterBar>
       {eventsQuery.isError ? (
         <div role="alert" className="rounded-xl border bg-card p-5">
           <p>{eventsQuery.error.message || "Could not load events."}</p>

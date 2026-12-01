@@ -69,6 +69,26 @@ async def test_keyword_search_omits_workflows_without_required_permissions():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "query",
+    [
+        "webhook subscription configuration",
+        "webhook notification integration",
+        "webhook external integration API",
+    ],
+)
+async def test_keyword_search_ignores_single_overlaps_on_uncatalogued_topics(query):
+    permissions = {
+        permission
+        for guide in GUIDES
+        for permission in (*guide.permissions, *guide.any_permissions)
+    }
+    assert (
+        await search.search_guides(None, get_settings(), query, permissions, None) == []
+    )
+
+
+@pytest.mark.asyncio
 async def test_embedding_uses_prefix_and_rejects_invalid_vectors():
     payloads = []
 
@@ -202,7 +222,8 @@ async def test_guide_tool_rechecks_auth_and_falls_back_to_keyword_search(monkeyp
         ]
     )
     monkeypatch.setattr(tools, "get_session_factory", lambda: lambda: Session())
-    monkeypatch.setattr(tools.user_tools, "actor_with_permissions", authenticate)
+    monkeypatch.setattr(tools, "get_current_user", authenticate)
+    monkeypatch.setattr(tools, "require_capability", AsyncMock())
     monkeypatch.setattr(
         tools, "get_user_permission_codes", AsyncMock(return_value=set())
     )
@@ -216,7 +237,7 @@ async def test_guide_tool_rechecks_auth_and_falls_back_to_keyword_search(monkeyp
     async with httpx.AsyncClient() as client:
         tool = next(
             t
-            for t in tools.create_user_tools(credentials, get_settings(), client)
+            for t in tools.create_capability_tools(credentials, get_settings(), client)
             if t.name == "search_platform_guides"
         )
         output = json.loads(await tool.ainvoke({"query": "change password"}))
@@ -281,8 +302,9 @@ async def test_revoked_permissions_are_rechecked_after_search(monkeypatch):
         )
 
     monkeypatch.setattr(tools, "get_session_factory", lambda: lambda: Session())
-    monkeypatch.setattr(tools.user_tools, "actor_with_permissions", authenticate)
+    monkeypatch.setattr(tools, "get_current_user", authenticate)
     monkeypatch.setattr(tools, "get_user_permission_codes", permission)
+    monkeypatch.setattr(tools, "require_capability", AsyncMock())
     monkeypatch.setattr(
         tools.search,
         "search_guides",
@@ -291,7 +313,7 @@ async def test_revoked_permissions_are_rechecked_after_search(monkeypatch):
     credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="synthetic")
     tool = next(
         t
-        for t in tools.create_user_tools(credentials, get_settings())
+        for t in tools.create_capability_tools(credentials, get_settings())
         if t.name == "search_platform_guides"
     )
     output = await tool.ainvoke({"query": "change photo"})

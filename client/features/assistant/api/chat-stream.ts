@@ -3,32 +3,38 @@ import {
   clearAccessToken,
   getAccessToken,
 } from "@/features/auth/lib/access-token"
-import { getApiBaseUrl } from "@/lib/api/http"
+import { ApiError, getApiBaseUrl } from "@/lib/api/http"
 
 export type ChatTurn = { role: "user" | "assistant"; content: string }
+export type ReportContext = {
+  dataset: "activity" | "yvia" | "upshift" | "work_plan"
+  date_from: string
+  date_to: string
+  organization_id?: string
+  dzongkhag_id?: string
+  event_type_id?: string
+  event_status?: string
+  year?: number
+}
 export type ChatInput = {
   conversation_id: string
   turn_id: string
   content: string
   create: boolean
+  report_context?: ReportContext
 }
-export type NameProposal = {
-  proposal_id: string
-  username: string
-  current_name: string
-  proposed_name: string
-  expires_at: string
-}
+export type AssistantCapability = "volunteer_shortlisting"
 
 export async function streamChat(
   input: ChatTurn[] | ChatInput,
   signal: AbortSignal,
   onText: (text: string) => void,
   onThinking?: (text: string) => void,
-  onProposal?: (proposal: NameProposal) => void,
+  onCapability?: (capability: AssistantCapability) => void,
   sessionId?: string,
   onStart?: () => void
 ): Promise<void> {
+  const requestId = Array.isArray(input) ? crypto.randomUUID() : undefined
   async function send(token: string) {
     return fetch(`${getApiBaseUrl()}/api/v1/assistant/chat/stream`, {
       method: "POST",
@@ -39,7 +45,7 @@ export async function streamChat(
       },
       body: JSON.stringify(
         Array.isArray(input)
-          ? { messages: input, session_id: sessionId }
+          ? { messages: input, session_id: sessionId, request_id: requestId }
           : input
       ),
       credentials: "omit",
@@ -104,11 +110,8 @@ export async function streamChat(
         let payload: {
           text?: unknown
           message?: unknown
-          proposal_id?: unknown
-          username?: unknown
-          current_name?: unknown
-          proposed_name?: unknown
-          expires_at?: unknown
+          name?: unknown
+          code?: unknown
         }
         try {
           payload = JSON.parse(data) as typeof payload
@@ -120,15 +123,16 @@ export async function streamChat(
         if (kind === "start") onStart?.()
         if (kind === "thinking" && typeof payload.text === "string")
           onThinking?.(payload.text)
+        if (kind === "capability" && payload.name === "volunteer_shortlisting")
+          onCapability?.(payload.name)
         if (
-          kind === "name_proposal" &&
-          typeof payload.proposal_id === "string" &&
-          typeof payload.username === "string" &&
-          typeof payload.current_name === "string" &&
-          typeof payload.proposed_name === "string" &&
-          typeof payload.expires_at === "string"
-        )
-          onProposal?.(payload as NameProposal)
+          kind === "error" &&
+          (payload.code === "vimo_daily_quota" ||
+            payload.code === "vimo_monthly_budget") &&
+          typeof payload.message === "string"
+        ) {
+          throw new ApiError(payload.message, 429, payload.code)
+        }
         if (kind === "error")
           throw new Error(
             typeof payload.message === "string"

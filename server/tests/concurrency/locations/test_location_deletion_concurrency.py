@@ -43,7 +43,7 @@ async def test_concurrent_reference_and_delete_cannot_both_commit():
                         status=UserStatus.ACTIVE,
                     ),
                     Country(
-                        id=country_id, iso2="XR", iso3="XRR", name="Deletion race test"
+                        id=country_id, name="Deletion race test"
                     ),
                 ]
             )

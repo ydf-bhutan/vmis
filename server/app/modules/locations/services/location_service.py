@@ -38,7 +38,7 @@ async def validate(
     location_type = await location_type_service.get(session, row.location_type_id)
     if location_type.country_id != row.country_id:
         conflict("Location type belongs to another country")
-    if country.iso2 == "BT":
+    if country.is_bhutan:
         if location_type.code not in {"DZONGKHAG", "GEWOG", "CHIWOG"}:
             conflict("Bhutan supports only Dzongkhag, Gewog and Chiwog locations")
         if row.parent_id is None and location_type.code != "DZONGKHAG":
@@ -66,7 +66,7 @@ async def validate(
         if len(path) + height >= repo.MAX_HIERARCHY_DEPTH:
             conflict("Hierarchy exceeds the maximum of 64 nodes per path")
         parent_type = await location_type_service.get(session, parent.location_type_id)
-        if country.iso2 == "BT" and (parent_type.code, location_type.code) not in {
+        if country.is_bhutan and (parent_type.code, location_type.code) not in {
             ("DZONGKHAG", "GEWOG"),
             ("GEWOG", "CHIWOG"),
         }:

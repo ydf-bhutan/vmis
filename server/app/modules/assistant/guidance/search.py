@@ -97,6 +97,9 @@ async def search_guides(
     for guide in eligible:
         title_terms = set(re.findall(r"[\w]+", guide.title.casefold()))
         content_terms = set(re.findall(r"[\w]+", guide.content.casefold()))
+        # A single generic overlap in a multi-term query can yield an unrelated guide.
+        if len(tokens) >= 3 and len(tokens & (title_terms | content_terms)) < 2:
+            continue
         score = len(tokens & content_terms) + 2 * len(tokens & title_terms)
         if score:
             lexical.append((guide.id, score))

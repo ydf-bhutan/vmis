@@ -4,7 +4,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { apiRequest } from "@/lib/api/http"
 import { SetPasswordForm } from "./set-password-form"
 
-vi.mock("@/lib/api/http", () => ({ apiRequest: vi.fn() }))
+vi.mock("@/lib/api/http", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/http")>()),
+  apiRequest: vi.fn(),
+}))
+vi.mock("./turnstile", () => ({
+  useTurnstile: () => ({
+    ready: true,
+    getToken: async () => undefined,
+    widget: null,
+  }),
+}))
 const request = vi.mocked(apiRequest)
 const token = "synthetic-account-token-at-least-32-characters"
 
@@ -22,9 +32,11 @@ async function fillPasswords(password: string, confirmation = password) {
 describe("SetPasswordForm", () => {
   it("requires an email token", () => {
     render(<SetPasswordForm />)
-    expect(screen.getByRole("button", { name: "Save password" })).toBeDisabled()
+    expect(
+      screen.queryByRole("button", { name: "Save password" })
+    ).not.toBeInTheDocument()
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Open a valid email link"
+      "Open the invitation or recovery link"
     )
     expect(request).not.toHaveBeenCalled()
   })
@@ -58,6 +70,8 @@ describe("SetPasswordForm", () => {
     await user.click(screen.getByRole("button", { name: "Save password" }))
     expect(request).toHaveBeenCalledWith("/api/v1/auth/set-password", {
       method: "POST",
+      credentials: "omit",
+      headers: undefined,
       body: JSON.stringify({ token, password: " long-test-password " }),
     })
     expect(await screen.findByRole("status")).toHaveTextContent(

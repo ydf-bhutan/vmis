@@ -65,7 +65,7 @@ async def list_countries(
     structured_locations_enabled: bool | None = None,
     include_inactive: bool = False,
     sort: Literal[
-        "name", "-name", "iso2", "-iso2", "created_at", "-created_at"
+        "name", "-name", "created_at", "-created_at"
     ] = "name",
     user: User = Depends(read_access),
     pagination: PaginationParams = Depends(pagination_params),

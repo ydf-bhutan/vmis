@@ -1,6 +1,10 @@
 import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
+  ...(process.env.NODE_ENV === "development" &&
+  process.env.VMIS_E2E_NEXT === "1"
+    ? { distDir: ".next/e2e" }
+    : {}),
   allowedDevOrigins: ["127.0.0.1"],
   async headers() {
     return [
@@ -20,7 +24,8 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      { source: "/join", destination: "/register", permanent: false },
+      { source: "/join", destination: "/signup", permanent: false },
+      { source: "/register", destination: "/signup", permanent: false },
       {
         source: "/apply/cluster-coordinator",
         destination: "/register/cluster-coordinator",

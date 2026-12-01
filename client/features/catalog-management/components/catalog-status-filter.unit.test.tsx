@@ -14,7 +14,7 @@ it("keeps the Status label while changing the selected value", async () => {
   }
   const user = userEvent.setup()
   render(<Filter />)
-  screen.getByRole("button", { name: "Status: All" }).focus()
+  screen.getByRole("button", { name: "Status" }).focus()
   await user.keyboard("{ArrowDown}")
   await user.click(
     await screen.findByRole("menuitemradio", { name: "Inactive" })
@@ -35,7 +35,7 @@ it("does not expose inactive geography options without permission", async () => 
   await user.keyboard("{ArrowDown}")
   await screen.findByRole("menuitemradio", { name: "Active" })
   expect(
-    screen.queryByRole("menuitemradio", { name: "All statuses" })
+    screen.queryByRole("menuitemradio", { name: "Status" })
   ).not.toBeInTheDocument()
   expect(
     screen.queryByRole("menuitemradio", { name: "Inactive" })

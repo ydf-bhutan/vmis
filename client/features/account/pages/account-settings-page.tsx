@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { managementError } from "@/features/management/lib/workflow"
 import { useAccountSettings } from "../hooks/use-account"
 import { ProfileEditForm } from "../components/profile-edit-form"
+import { AuthenticatorSettings } from "../components/authenticator-settings"
 import { SecurityPanel } from "../components/security-panel"
 export function AccountSettingsPage() {
   const router = useRouter(),
@@ -143,7 +144,8 @@ export function AccountSettingsPage() {
                     </CardContent>
                   </Card>
                 </TabsContent>
-                <TabsContent value="security">
+                <TabsContent value="security" className="space-y-6">
+                  {tab === "security" && <AuthenticatorSettings />}
                   <SecurityPanel data={data} />
                 </TabsContent>
               </Tabs>

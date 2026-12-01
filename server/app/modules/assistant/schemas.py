@@ -2,8 +2,18 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    StrictBool,
+    field_validator,
+    model_validator,
+)
 
+from app.modules.assistant.services.capability_access import Capability
+from app.modules.reports.assistant_schemas import ReportContext
 from app.shared.workflow_schemas import Input
 
 Provider = Literal[
@@ -27,6 +37,11 @@ class AssistantSettingsBase(Input):
 
 
 class AssistantSettingsUpdate(AssistantSettingsBase):
+    daily_request_limit: int | None = Field(default=None, ge=1, le=10000, strict=True)
+    monthly_budget_cents: int | None = Field(
+        default=None, ge=0, le=100_000_000, strict=True
+    )
+    capabilities: dict[Capability, StrictBool] = Field(default_factory=dict)
     api_key: SecretStr | None = Field(default=None, min_length=1, max_length=2048)
     clear_api_key: bool = False
     edit_provider: Provider | None = None
@@ -67,6 +82,13 @@ class ProviderSettingsRead(Input):
 
 
 class AssistantSettingsRead(AssistantSettingsBase):
+    daily_request_limit: int | None = None
+    monthly_budget_cents: int | None = None
+    monthly_committed_micros: int = 0
+    monthly_resets_at: datetime
+    daily_requests_used: int
+    daily_resets_at: datetime
+    capabilities: dict[Capability, bool]
     configured: bool
     api_key_configured: bool = False
     api_key_saved: bool = False
@@ -89,6 +111,7 @@ class ChatMessage(Input):
 class ChatRequest(Input):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
     session_id: UUID | None = None
+    request_id: UUID | None = None
 
     @model_validator(mode="after")
     def validate_conversation(self):
@@ -104,6 +127,7 @@ class PersistentChatRequest(Input):
     turn_id: UUID
     create: bool = False
     content: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]*$")
+    report_context: ReportContext | None = None
 
 
 class ConversationRead(BaseModel):
@@ -112,22 +136,17 @@ class ConversationRead(BaseModel):
     updated_at: datetime
 
 
+class ConversationRename(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=120, pattern=r"^[^\x00]*$")
+
+
 class ConversationPage(BaseModel):
     items: list[ConversationRead]
     next_cursor: str | None = None
 
 
-SavedProposalStatus = Literal["pending", "applied", "rejected", "expired"]
 SavedTurnStatus = Literal["complete", "interrupted", "responding", "restricted"]
-
-
-class SavedProposal(BaseModel):
-    proposal_id: UUID
-    username: str
-    current_name: str
-    proposed_name: str
-    expires_at: datetime
-    status: SavedProposalStatus
 
 
 class SavedTurn(BaseModel):
@@ -135,27 +154,13 @@ class SavedTurn(BaseModel):
     prompt: str
     answer: str | None
     status: SavedTurnStatus
-    proposal: SavedProposal | None = None
+    submitted_at: datetime | None = None
+    answered_at: datetime | None = None
+    capability: Literal["volunteer_shortlisting"] | None = None
+    shortlist: dict | None = None
+    hide_prompt: bool = False
 
 
 class TurnPage(BaseModel):
     items: list[SavedTurn]
     next_before: int | None = None
-
-
-class ProposedName(Input):
-    first_name: str = Field(min_length=1, max_length=100)
-    middle_name: str | None = Field(default=None, max_length=100)
-    last_name: str | None = Field(default=None, max_length=100)
-
-    @field_validator("first_name")
-    @classmethod
-    def first_not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("First name is required")
-        return value.strip()
-
-    @field_validator("middle_name", "last_name", mode="before")
-    @classmethod
-    def optional_names(cls, value):
-        return value.strip() or None if isinstance(value, str) else value

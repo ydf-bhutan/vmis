@@ -15,6 +15,9 @@ from app.modules.auth.services.auth import (
     rotate_refresh,
     set_password_from_account_token,
 )
+from app.modules.coordinators.models import (
+    AdministrativeAreaCoordinatorAssignment as ACA,
+)
 from app.modules.coordinators.models import CoordinatorApplication
 from app.modules.coordinators.models import OrganizationCoordinatorAssignment as OCA
 from app.modules.emails.models import EmailJob
@@ -272,25 +275,42 @@ async def test_delete_rejects_self_administrators_and_wrong_confirmation(deletio
     assert (await w["db"].get(User, w["users"]["volunteer"])).deleted_at is None
 
 
-async def test_active_coordinator_assignment_must_be_ended_before_deletion(deletion):
+@pytest.mark.parametrize("model", [OCA, ACA])
+async def test_managed_deletion_ends_active_coordinator_assignment(deletion, model):
     w = deletion
-    org = await flows.organization(w)
-    assignment = OCA(
+    target = (
+        {"organization_id": uuid.UUID((await flows.organization(w))["id"])}
+        if model is OCA
+        else {"administrative_area_id": uuid.UUID(w["area"])}
+    )
+    assignment = model(
         user_id=w["users"]["volunteer"],
-        organization_id=uuid.UUID(org["id"]),
+        **target,
         started_at=now(),
         source="ADMIN_MANUAL",
         assigned_by_user_id=w["users"]["admin"],
     )
     w["db"].add(assignment)
     await w["db"].commit()
-    result = await remove(w, expected=409)
-    assert "coordinator assignments" in result.json()["detail"]
-    assignment.is_active = False
-    assignment.ended_at = now()
-    await w["db"].commit()
+    assignment_id = assignment.id
     await remove(w)
-    assert await w["db"].get(OCA, assignment.id) is not None
+    await remove(w)
+    retained = await w["db"].get(model, assignment_id, populate_existing=True)
+    user = await w["db"].get(User, w["users"]["volunteer"], populate_existing=True)
+    assert retained.user_id == user.id
+    assert not retained.is_active and retained.ended_at == user.deleted_at
+    assert (
+        await w["db"].scalar(
+            select(func.count())
+            .select_from(AuditLog)
+            .where(
+                AuditLog.entity_type == "coordinator_assignment",
+                AuditLog.entity_id == assignment_id,
+                AuditLog.action == "DEACTIVATED",
+            )
+        )
+        == 1
+    )
 
 
 async def test_audit_failure_rolls_back_deletion_and_revocation(deletion, monkeypatch):
@@ -401,7 +421,7 @@ async def test_owner_deletion_reauthenticates_and_revokes_credentials(deletion):
     await flows.call(w, "GET", "/auth/me", as_user="volunteer", expected=401)
 
 
-async def test_owner_deletion_lockout_and_admin_protection(deletion):
+async def test_owner_deletion_lockout_and_administrator_self_deletion(deletion):
     w = deletion
     path = "/api/v1/me/account/delete"
     for _ in range(5):
@@ -420,4 +440,48 @@ async def test_owner_deletion_lockout_and_admin_protection(deletion):
         headers=w["headers"]["admin"],
         json={"current_password": "location-test-password-123"},
     )
-    assert response.status_code == 409, response.text
+    assert response.status_code == 200, response.text
+    admin = await w["db"].get(User, w["users"]["admin"], populate_existing=True)
+    assert admin.deleted_at is not None
+
+
+@pytest.mark.parametrize("model", [OCA, ACA])
+async def test_owner_deletion_ends_active_coordinator_assignment(deletion, model):
+    w = deletion
+    target = (
+        {"organization_id": uuid.UUID((await flows.organization(w))["id"])}
+        if model is OCA
+        else {"administrative_area_id": uuid.UUID(w["area"])}
+    )
+    assignment = model(
+        user_id=w["users"]["volunteer"],
+        **target,
+        started_at=now(),
+        source="ADMIN_MANUAL",
+        assigned_by_user_id=w["users"]["admin"],
+    )
+    w["db"].add(assignment)
+    await w["db"].commit()
+    assignment_id = assignment.id
+    response = await w["client"].post(
+        "/api/v1/me/account/delete",
+        headers=w["headers"]["volunteer"],
+        json={"current_password": "location-test-password-123"},
+    )
+    assert response.status_code == 200, response.text
+    user = await w["db"].get(User, w["users"]["volunteer"], populate_existing=True)
+    retained = await w["db"].get(model, assignment_id, populate_existing=True)
+    assert not retained.is_active and retained.ended_at == user.deleted_at
+    assert (
+        await w["db"].scalar(
+            select(func.count())
+            .select_from(AuditLog)
+            .where(
+                AuditLog.entity_type == "coordinator_assignment",
+                AuditLog.entity_id == assignment_id,
+                AuditLog.action == "DEACTIVATED",
+            )
+        )
+        == 1
+    )
+    await flows.call(w, "GET", "/auth/me", as_user="volunteer", expected=401)

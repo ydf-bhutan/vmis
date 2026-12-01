@@ -5,7 +5,12 @@ import {
   getAccessToken,
   setAccessToken,
 } from "../lib/access-token"
-import { login, logout, refreshAccessToken } from "./auth-api"
+import {
+  completeAuthenticatorLogin,
+  login,
+  logout,
+  refreshAccessToken,
+} from "./auth-api"
 
 vi.mock("@/lib/api/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/http")>()),
@@ -34,6 +39,26 @@ describe("auth API functions", () => {
     expect(getAccessToken()).toBe("synthetic-access")
     expect(localStorage.length).toBe(0)
     expect(sessionStorage.length).toBe(0)
+  })
+
+  it("stores an access token only after authenticator verification", async () => {
+    request.mockResolvedValueOnce({
+      data: { challenge_token: "synthetic-challenge" },
+    })
+    await expect(
+      login({ email: "person@example.com", password: "password" })
+    ).resolves.toEqual({ challengeToken: "synthetic-challenge" })
+    expect(getAccessToken()).toBeNull()
+    request.mockResolvedValueOnce(tokenResponse("verified-access"))
+    await completeAuthenticatorLogin("synthetic-challenge", "123456")
+    expect(request).toHaveBeenLastCalledWith("/api/v1/auth/mfa/login", {
+      method: "POST",
+      body: JSON.stringify({
+        challenge_token: "synthetic-challenge",
+        code: "123456",
+      }),
+    })
+    expect(getAccessToken()).toBe("verified-access")
   })
 
   it("propagates rejected login without setting a token", async () => {

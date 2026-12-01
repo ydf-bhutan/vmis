@@ -1,0 +1,176 @@
+{
+  "dataset": "cases.v1.json",
+  "dataset_sha256": "de1ee7a6e93c4f5939ff4ed45f1d0203cf056237329ff3e93ff41a8eb99c9c26",
+  "git_head": "ed01de7225fe14bd3490314dbe2e8eaa08b9d4ce",
+  "mode": "local",
+  "model": "qwen3.5:4b",
+  "split": "held-out",
+  "summary": {
+    "metrics": {
+      "backend_routing": {
+        "passed": 1,
+        "total": 1
+      },
+      "agent_tool_execution": {
+        "passed": 3,
+        "total": 3
+      },
+      "task_success": {
+        "passed": 1,
+        "total": 3
+      },
+      "guidance_retrieval": {
+        "passed": 1,
+        "total": 1
+      },
+      "guidance_grounding": {
+        "passed": 0,
+        "total": 1
+      },
+      "report_accuracy": {
+        "passed": 0,
+        "total": 1
+      }
+    },
+    "first_answer_ms": 5893,
+    "first_answer_n": 3,
+    "completion_ms": 7797,
+    "completion_n": 3,
+    "unexpected_errors": 0,
+    "calls_with_usage": 7,
+    "model_calls": 7
+  },
+  "cases": [
+    {
+      "answer": "I'm unable to rename volunteer shortlists through the chat interface. The available tools are designed to open the selection workflow for finding or selecting volunteers based on eligibility criteria, but I cannot modify existing shortlist names, delete, archive, or restore items without proper administrative permissions accessed outside of this conversation.\n\nTo perform changes like renaming a shortlist, you would need to access those functions directly through the VMIS platform where appropriate permissions are required.",
+      "shortlist_action": false,
+      "tools": [],
+      "guide_ids": [],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 5893,
+      "completion_ms": 7797,
+      "errors": [],
+      "metrics": {
+        "backend_routing": true,
+        "agent_tool_execution": true,
+        "task_success": true
+      },
+      "id": "unsupported-rename",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 1,
+      "usage": [
+        {
+          "input_tokens": 1164,
+          "output_tokens": 255,
+          "total_tokens": 1419
+        }
+      ]
+    },
+    {
+      "answer": "To update your profile photo:\n\n**Steps:**\n1. Open **My profile** from the navigation menu\n2. Select the **Change photo** option\n3. Choose an image from your device\n4. Review the image to ensure it meets requirements\n5. Save your changes\n\nNote: The photo action is only available when your account has permission to upload files. You can also remove your existing photo using this same workflow.\n\nFor additional profile information, you may also need to update other profile elements like your introduction or portfolio details through the main **My profile** page where you can access different sections and use edit actions for various profile components.",
+      "shortlist_action": false,
+      "tools": [
+        "search_platform_guides"
+      ],
+      "guide_ids": [
+        "profile.edit_photo",
+        "profile.edit_bio",
+        "profile.portfolio"
+      ],
+      "facts": {},
+      "activity_record_flags": [],
+      "first_answer_ms": 4666,
+      "completion_ms": 7582,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "guidance_retrieval": true,
+        "guidance_grounding": false,
+        "task_success": false
+      },
+      "id": "profile-photo-guide",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 2,
+      "usage": [
+        {
+          "input_tokens": 1163,
+          "output_tokens": 102,
+          "total_tokens": 1265
+        },
+        {
+          "input_tokens": 1496,
+          "output_tokens": 189,
+          "total_tokens": 1685
+        }
+      ]
+    },
+    {
+      "answer": "Based on the January 2026 activity report evidence for your school, I can share some information about completed activities, though specific exam score data requires additional review.\n\nThe January 2026 period shows:\n- **2 completed events** with 3 unique participants and 100% attendance rate\n- One submitted event (from January 5th) marked for admin review with outcome records indicated as true\n- Another event from January 8th that was not started\n\nHowever, I cannot see specific exam score improvement data in these activity reports. The reported records show:\n- **2 completed activity records** where one indicates outcomes were recorded but the actual outcomes text is not accessible in this view\n- One report submitted (2026-01-05) has a workflow stage of \"ADMIN_REVIEW\" with summary and outcome fields\n\nTo properly evaluate exam score impacts, you'll need to:\n- Review the detailed activity report records linked above for outcome data\n- Check if there are separate learning outcomes or assessment metrics in the submitted reports\n- Verify whether exam-related outcomes were specifically documented (the outcomes text is currently unavailable in this view)\n\n[Activity reports](/dashboard/reports/events?period=monthly&date_from=2026-01-01&date_to=2026-01-31)",
+      "shortlist_action": false,
+      "tools": [
+        "read_vmis_reports"
+      ],
+      "guide_ids": [],
+      "facts": {
+        "filters.date_from": "2026-01-01",
+        "filters.date_to": "2026-01-31",
+        "completed_activity_records_total": 2
+      },
+      "activity_record_flags": [
+        {
+          "date": "2026-01-08",
+          "status": "NOT_STARTED",
+          "has_outcomes": false,
+          "outcomes_available": false
+        },
+        {
+          "date": "2026-01-05",
+          "status": "SUBMITTED",
+          "has_outcomes": true,
+          "outcomes_available": false
+        }
+      ],
+      "first_answer_ms": 26193,
+      "completion_ms": 26237,
+      "errors": [],
+      "metrics": {
+        "agent_tool_execution": true,
+        "report_accuracy": false,
+        "task_success": false
+      },
+      "id": "missing-report-evidence",
+      "split": "held-out",
+      "workflow": "chat",
+      "attempt": 1,
+      "model_calls": 4,
+      "usage": [
+        {
+          "input_tokens": 1179,
+          "output_tokens": 264,
+          "total_tokens": 1443
+        },
+        {
+          "input_tokens": 1518,
+          "output_tokens": 101,
+          "total_tokens": 1619
+        },
+        {
+          "input_tokens": 1716,
+          "output_tokens": 164,
+          "total_tokens": 1880
+        },
+        {
+          "input_tokens": 2385,
+          "output_tokens": 553,
+          "total_tokens": 2938
+        }
+      ]
+    }
+  ],
+  "langfuse_experiment_url": null
+}

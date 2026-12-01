@@ -39,7 +39,7 @@ from app.shared import PaginationParams, paginate_statement
 from app.shared.responses import paginate_mappings
 
 
-def co_managed_event(actor_id: uuid.UUID):
+def co_managed_event(actor_id: uuid.UUID, *, read_only: bool = False):
     return (
         select(CoordinatorServiceContribution.id)
         .where(
@@ -47,8 +47,8 @@ def co_managed_event(actor_id: uuid.UUID):
             CoordinatorServiceContribution.user_id == actor_id,
             CoordinatorServiceContribution.manages_event.is_(True),
             or_(
-                organization_scope(actor_id).exists(),
-                area_scope(actor_id).exists(),
+                organization_scope(actor_id, read_only=read_only).exists(),
+                area_scope(actor_id, read_only=read_only).exists(),
             ),
         )
         .correlate(Event)
@@ -56,18 +56,27 @@ def co_managed_event(actor_id: uuid.UUID):
     )
 
 
-def managed_event(actor_id: uuid.UUID):
-    return or_(Event.created_by_user_id == actor_id, co_managed_event(actor_id))
+def managed_event(actor_id: uuid.UUID, *, read_only: bool = False):
+    return or_(
+        Event.created_by_user_id == actor_id,
+        co_managed_event(actor_id, read_only=read_only),
+    )
 
 
 async def co_managed_event_ids(
-    db: AsyncSession, actor_id: uuid.UUID, event_ids: list[uuid.UUID]
+    db: AsyncSession,
+    actor_id: uuid.UUID,
+    event_ids: list[uuid.UUID],
+    *,
+    read_only: bool = False,
 ) -> set[uuid.UUID]:
     if not event_ids:
         return set()
     return set(
         await db.scalars(
-            select(Event.id).where(Event.id.in_(event_ids), co_managed_event(actor_id))
+            select(Event.id).where(
+                Event.id.in_(event_ids), co_managed_event(actor_id, read_only=read_only)
+            )
         )
     )
 
@@ -121,7 +130,7 @@ async def list_event_reports(
         .options(selectinload(EventReport.event).selectinload(Event.event_type))
     )
     if not is_admin:
-        query = query.where(managed_event(actor_id))
+        query = query.where(managed_event(actor_id, read_only=True))
     else:
         query = query.outerjoin(
             User, User.id == EventReport.submitted_by_user_id
@@ -413,7 +422,7 @@ async def list_my_participation(
         .join(EventType, EventType.id == Event.event_type_id)
         .where(
             EventRegistration.volunteer_user_id == user_id,
-            EventRegistration.status == "REGISTERED",
+            EventRegistration.status.in_(["REGISTERED", "WAITLISTED"]),
             Event.cancelled_at.is_(None),
             Event.published_at.is_not(None),
         )
@@ -430,7 +439,7 @@ async def list_my_participation(
     if period == "UPCOMING":
         query = query.where(Event.start_at > now, ~event_finished)
     elif period == "COMPLETED":
-        query = query.where(event_finished)
+        query = query.where(event_finished, EventRegistration.status == "REGISTERED")
     if search and search.strip():
         term = f"%{search.strip()}%"
         query = query.where(
@@ -454,7 +463,6 @@ async def my_participation_summary(
 ) -> tuple[int, int]:
     registration_scope = (
         EventRegistration.volunteer_user_id == user_id,
-        EventRegistration.status == "REGISTERED",
         Event.cancelled_at.is_(None),
         Event.published_at.is_not(None),
     )
@@ -464,6 +472,7 @@ async def my_participation_summary(
         .join(Event, Event.id == EventRegistration.event_id)
         .where(
             *registration_scope,
+            EventRegistration.status.in_(["REGISTERED", "WAITLISTED"]),
             Event.end_at > now,
             Event.status.not_in(("COMPLETED", "ARCHIVED")),
         )
@@ -482,6 +491,7 @@ async def my_participation_summary(
         )
         .where(
             *registration_scope,
+            EventRegistration.status == "REGISTERED",
             EventSession.end_at <= now,
             or_(
                 EventSessionAttendance.id.is_(None),
@@ -496,6 +506,7 @@ async def my_participation_summary(
         .join(Event, Event.id == EventRegistration.event_id)
         .where(
             *registration_scope,
+            EventRegistration.status == "REGISTERED",
             Event.end_at <= now,
             ~Event.sessions.any(),
             or_(
@@ -554,7 +565,7 @@ async def list_events(
     )
     conditions = []
     if not is_admin:
-        own_events = managed_event(actor_id)
+        own_events = managed_event(actor_id, read_only=True)
         conditions.append(
             or_(
                 own_events,
@@ -663,9 +674,12 @@ async def list_calendar_events(
     )
     if not is_admin:
         query = query.where(
-            or_(managed_event(actor_id), Event.status == "PENDING_APPROVAL")
+            or_(
+                managed_event(actor_id, read_only=True),
+                Event.status == "PENDING_APPROVAL",
+            )
             if can_review
-            else managed_event(actor_id)
+            else managed_event(actor_id, read_only=True)
         )
     return list(await db.scalars(query))
 
@@ -705,7 +719,7 @@ async def summary(
     cancelled = func.count(Event.id).filter(Event.status == "CANCELLED")
     statement = select(total, opened, full, awaiting, completed, cancelled)
     if not is_admin:
-        statement = statement.where(managed_event(actor_id))
+        statement = statement.where(managed_event(actor_id, read_only=True))
     values = (await db.execute(statement)).one()
     attendance_query = (
         select(func.count(EventRegistration.id))
@@ -718,7 +732,9 @@ async def summary(
         )
     )
     if not is_admin:
-        attendance_query = attendance_query.where(managed_event(actor_id))
+        attendance_query = attendance_query.where(
+            managed_event(actor_id, read_only=True)
+        )
     attendance_to_review = await db.scalar(attendance_query)
     return EventSummary(
         total=values[0],
@@ -1012,18 +1028,17 @@ async def user_event_registration(
     )
 
 
-async def registered_event_ids(
+async def user_registration_statuses_by_event(
     db: AsyncSession, event_ids: list[uuid.UUID], user_id: uuid.UUID
-) -> set[uuid.UUID]:
+) -> dict[uuid.UUID, str]:
     if not event_ids:
-        return set()
-    return set(
+        return {}
+    return dict(
         (
-            await db.scalars(
-                select(EventRegistration.event_id).where(
+            await db.execute(
+                select(EventRegistration.event_id, EventRegistration.status).where(
                     EventRegistration.event_id.in_(event_ids),
                     EventRegistration.volunteer_user_id == user_id,
-                    EventRegistration.status == "REGISTERED",
                 )
             )
         ).all()
@@ -1046,6 +1061,7 @@ async def event_participants(
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
         .where(
             EventRegistration.event_id == event_id,
+            EventRegistration.status != "WAITLISTED",
             User.deleted_at.is_(None),
         )
     )
@@ -1176,6 +1192,7 @@ async def event_participant(
         .where(
             EventRegistration.event_id == event_id,
             EventRegistration.id == registration_id,
+            EventRegistration.status != "WAITLISTED",
             User.deleted_at.is_(None),
         )
         .options(selectinload(EventRegistration.volunteer).selectinload(User.profile))

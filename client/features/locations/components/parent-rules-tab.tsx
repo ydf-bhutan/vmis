@@ -31,11 +31,11 @@ import type {
 
 function ParentRuleForm({
   country,
-  types,
+  pairs,
   onClose,
 }: {
   country: Country
-  types: LocationType[]
+  pairs: Map<LocationType, LocationType[]>
   onClose: () => void
 }) {
   const mutation = useLocationMutation(),
@@ -43,7 +43,7 @@ function ParentRuleForm({
     [child, setChild] = useState(""),
     [error, setError] = useState(""),
     [errors, setErrors] = useState<FormErrors>({})
-  const parentType = types.find((type) => type.id === parent)
+  const parentType = [...pairs.keys()].find((type) => type.id === parent)
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (mutation.isPending) return
@@ -86,9 +86,10 @@ function ParentRuleForm({
               setParent(value)
               setChild("")
             }}
-            options={types
-              .filter((type) => type.is_active)
-              .map((type) => ({ value: type.id, label: type.name }))}
+            options={[...pairs.keys()].map((type) => ({
+              value: type.id,
+              label: type.name,
+            }))}
           />
           {errors.parent_type_id && (
             <p className="text-xs text-destructive">{errors.parent_type_id}</p>
@@ -99,14 +100,9 @@ function ParentRuleForm({
             value={child}
             disabled={!parent}
             onChange={setChild}
-            options={types
-              .filter(
-                (type) =>
-                  type.is_active &&
-                  type.id !== parent &&
-                  type.level_order > (parentType?.level_order ?? 0)
-              )
-              .map((type) => ({ value: type.id, label: type.name }))}
+            options={(parentType ? (pairs.get(parentType) ?? []) : []).map(
+              (type) => ({ value: type.id, label: type.name })
+            )}
           />
           {errors.child_type_id && (
             <p className="text-xs text-destructive">{errors.child_type_id}</p>
@@ -132,9 +128,11 @@ import { useLocationBulkActions } from "@/features/locations/hooks/use-location-
 export function ParentRulesTab({
   country,
   countryControl,
+  onConfigure,
 }: {
   country: Country
   countryControl: ReactNode
+  onConfigure: () => void
 }) {
   const access = usePermissions(),
     inactive = access.can("locations.read_inactive"),
@@ -145,6 +143,28 @@ export function ParentRulesTab({
     [removing, setRemoving] = useState<ParentRule | null>(null),
     [error, setError] = useState("")
   const labels = new Map(types.data?.map((type) => [type.id, type.name]) ?? [])
+  const activeTypes = (types.data ?? []).filter((type) => type.is_active)
+  const existing = new Set(
+    rules.data?.map((rule) => `${rule.parent_type_id}:${rule.child_type_id}`)
+  )
+  const pairs = new Map<LocationType, LocationType[]>()
+  for (const parent of activeTypes) {
+    const children = activeTypes.filter(
+      (child) =>
+        child.level_order > parent.level_order &&
+        !existing.has(`${parent.id}:${child.id}`) &&
+        (!country.is_bhutan ||
+          (parent.code === "DZONGKHAG" && child.code === "GEWOG") ||
+          (parent.code === "GEWOG" && child.code === "CHIWOG"))
+    )
+    if (children.length) pairs.set(parent, children)
+  }
+  const canAdd =
+    country.is_active &&
+    access.can("locations.parent_rules.manage") &&
+    types.isSuccess &&
+    rules.isSuccess &&
+    pairs.size > 0
   async function remove() {
     if (!removing || mutation.isPending) return
     setError("")
@@ -162,16 +182,25 @@ export function ParentRulesTab({
     }
   }
   const bulk = useLocationBulkActions("parent-rules", country.id)
-  if (adding)
+  if (adding && canAdd)
     return (
       <ParentRuleForm
         country={country}
-        types={types.data ?? []}
+        pairs={pairs}
         onClose={() => setAdding(false)}
       />
     )
-  const showEmptyCreate =
-    rules.isSuccess && types.isSuccess && !rules.data.length
+  const addButton = canAdd ? (
+    <Button onClick={() => setAdding(true)}>
+      <Plus />
+      Add Parent Rule
+    </Button>
+  ) : undefined
+  const noRulesMessage = !country.is_active
+    ? "Activate this country to add parent rules."
+    : pairs.size
+      ? "Configure parent rules to connect location types."
+      : "Add or activate at least two compatible location types at different levels to create a parent rule."
   return (
     <CatalogBulkProvider
       records={(rules.data ?? []).map((rule) => ({
@@ -192,16 +221,7 @@ export function ParentRulesTab({
           action={
             <>
               <CatalogBulkActions />
-              {!showEmptyCreate &&
-              access.can("locations.parent_rules.manage") ? (
-                <Button
-                  disabled={types.isPending || types.isError}
-                  onClick={() => setAdding(true)}
-                >
-                  <Plus />
-                  Add Parent Rule
-                </Button>
-              ) : undefined}
+              {!!rules.data?.length && addButton}
             </>
           }
           onRefresh={() => {
@@ -215,17 +235,14 @@ export function ParentRulesTab({
         <QueryState
           emptyTitle={"No parent rules yet"}
           emptyIcon={Network}
-          emptyMessage={"Configure parent rules to connect location types."}
+          emptyMessage={noRulesMessage}
           emptyAction={
-            access.can("locations.parent_rules.manage") ? (
-              <Button
-                disabled={types.isPending || types.isError}
-                onClick={() => setAdding(true)}
-              >
-                <Plus />
-                Add Parent Rule
+            addButton ??
+            (country.is_active && !pairs.size ? (
+              <Button variant="outline" onClick={onConfigure}>
+                View Location Types
               </Button>
-            ) : undefined
+            ) : undefined)
           }
           loading={types.isPending || rules.isPending}
           error={types.error ?? rules.error}

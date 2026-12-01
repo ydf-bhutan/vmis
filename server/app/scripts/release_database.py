@@ -15,8 +15,9 @@ from app.db.models import register_models
 from app.modules.roles.models import Role, UserRole
 from app.modules.users.models import User, UserStatus
 from app.seeders.seed_bhutan_locations import seed as seed_geography
-from app.seeders.seed_organization_types import seed as seed_organization_types
 from app.seeders.seed_rbac import seed, seed_catalog
+from app.seeders.seed_reference_catalogs import seed as seed_reference_catalogs
+from app.seeders.seed_reference_institutions import seed as seed_reference_institutions
 
 
 def upgrade(connection) -> None:
@@ -67,7 +68,8 @@ async def release_database(*, create_admin: bool, seed_reference: bool) -> None:
                         )
                 if seed_reference:
                     await seed_geography(session)
-                    await seed_organization_types(session)
+                    await seed_reference_catalogs(session)
+                    await seed_reference_institutions(session)
                 if admin is None:
                     await seed(session)
                 else:

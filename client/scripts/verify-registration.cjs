@@ -176,7 +176,7 @@ async function main() {
       } else if(scenario==='cluster') await page.getByText(info.organization_name,{exact:true}).click();
       await noOverflow(page,scenario); await next(page);
       await page.locator('#reason').fill('Support local volunteers'); await page.locator('#experience').fill('Synthetic QA experience');
-      await upload(page,'expressionOfInterest'); await upload(page,'pseaCertificate',scenario==='cluster');
+      await upload(page,'expressionOfInterest',scenario==='cluster');
       await next(page,'Review application');
       await page.getByText('Registration Integration',{exact:true}).waitFor();
       await next(page,'Submit application');
@@ -190,8 +190,8 @@ async function main() {
       assert(record.email_verified); assert.deepEqual(record.roles,['APPLICANT']);
       assert.equal(record.middle_name,'Integration'); assert.equal(record.last_name,null);
       assert.equal(record.applications.length,1); assert.equal(record.applications[0].status,'PENDING');
-      assert(record.applications[0].supporting_file_id && record.applications[0].psea_file_id);
-      assert.notEqual(record.applications[0].supporting_file_id,record.applications[0].psea_file_id);
+      assert(record.applications[0].supporting_file_id);
+      assert.equal(record.applications[0].psea_file_id,null);
       if(scenario==='missing-organization' || scenario==='foreign-organization') {assert.equal(record.organization_requests.length,1); assert.equal(record.applications[0].request_id,record.organization_requests[0].id);}
       if(scenario==='foreign-organization') {
         const login = (await (await fetch(api+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:username+'@example.com',password})})).json()).data;

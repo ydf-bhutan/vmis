@@ -42,7 +42,7 @@ export function OrganizationSection() {
               className="h-auto w-16 sm:w-20"
             />
             <div>
-              <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
+              <p className="text-sm font-medium text-primary-text">
                 The organisation behind the network
               </p>
               <p className="mt-1 text-sm text-[#625950]">
@@ -52,7 +52,7 @@ export function OrganizationSection() {
           </div>
           <h2
             id="organization-title"
-            className="mt-6 text-3xl font-semibold tracking-tight sm:text-4xl"
+            className="mt-6 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
           >
             Youth development connected to community action.
           </h2>

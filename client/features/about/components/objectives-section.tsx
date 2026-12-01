@@ -1,5 +1,3 @@
-import { Card, CardContent } from "@/components/ui/card"
-
 const items = [
   {
     title: "Support youth and communities",
@@ -27,31 +25,35 @@ export function ObjectivesSection() {
   return (
     <section
       aria-labelledby="objectives-section-title"
-      className="bg-white px-4 py-12 text-[#29231d] sm:px-6 sm:py-16 lg:px-8"
+      className="bg-white px-4 py-16 text-[#29231d] sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto w-full max-w-7xl">
-        <p className="text-xs font-semibold tracking-[0.18em] text-primary-text uppercase">
-          What we aim to do
-        </p>
-        <h2
-          id="objectives-section-title"
-          className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl"
-        >
-          Our objectives
-        </h2>
-        <div className="mt-8 grid gap-5 md:grid-cols-2">
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-sm font-medium text-primary-text">
+            What we aim to do
+          </p>
+          <h2
+            id="objectives-section-title"
+            className="mt-4 text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+          >
+            Our objectives
+          </h2>
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#625950] sm:text-base">
+            Our objectives guide how Y-VIA supports young people and their
+            communities.
+          </p>
+        </div>
+        <div className="mt-10 grid gap-x-10 md:grid-cols-2">
           {items.map((item) => (
-            <Card
+            <article
               key={item.title}
-              className="min-w-0 rounded-2xl border border-[#eadbc9] bg-[#fffdfa] shadow-none ring-0"
+              className="min-w-0 border-t border-[#eadbc9] py-5"
             >
-              <CardContent className="p-6 sm:p-8">
-                <h3 className="text-xl font-semibold">{item.title}</h3>
-                <p className="mt-3 text-sm leading-7 text-[#625950]">
-                  {item.description}
-                </p>
-              </CardContent>
-            </Card>
+              <h3 className="text-xl font-semibold">{item.title}</h3>
+              <p className="mt-3 text-sm leading-7 text-[#625950]">
+                {item.description}
+              </p>
+            </article>
           ))}
         </div>
       </div>

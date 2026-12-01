@@ -163,7 +163,7 @@ function RequestList() {
             setPage(1)
           }}
           options={[
-            { value: "all", label: "All statuses" },
+            { value: "all", label: "Status" },
             ...reviewStatuses.map((value) => ({
               value,
               label: workflowLabel(value),

@@ -11,7 +11,7 @@ class AccountCountry(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     name: str
-    iso2: str
+    is_bhutan: bool
 
 
 class AccountLocation(BaseModel):

@@ -26,8 +26,6 @@ async def get(
 
 async def create(session: AsyncSession, data: CountryCreate) -> Country:
     async with mutation(session):
-        if await repo.duplicate(session, data.iso2, data.iso3):
-            conflict("Country ISO code already exists")
         row = Country(**data.model_dump())
         session.add(row)
         await session.flush()
@@ -39,10 +37,6 @@ async def update(
 ) -> Country:
     async with mutation(session):
         row = await lock_country(session, country_id)
-        if await repo.duplicate(
-            session, data.iso2 or row.iso2, data.iso3 or row.iso3, row.id
-        ):
-            conflict("Country ISO code already exists")
         apply_changes(row, data)
         await session.flush()
     return row

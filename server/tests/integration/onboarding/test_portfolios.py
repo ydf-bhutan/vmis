@@ -10,7 +10,6 @@ from app.modules.locations.models import Country, Location
 from app.modules.onboarding.models import AuditLog, WorkflowEvent
 from app.modules.organizations.models import OrganizationMembership
 from app.modules.permissions.models import Permission
-from app.modules.portfolios.models import UserPortfolio
 from app.modules.qualifications.models.qualification import Qualification
 from app.modules.roles.models import Role, RolePermission, UserRole
 from app.modules.roles.repositories.roles import assign_account_role
@@ -243,12 +242,19 @@ async def test_complete_profile_saves_all_sections_without_changing_access(
         == before
     )
     # Repeating a save updates the same one-to-one programme record.
-    await flows.call(w, "PUT", "/me/portfolio", body, as_user=owner)
+    repeated = await flows.call(w, "PUT", "/me/portfolio", body, as_user=owner)
+    assert repeated["participation"]["id"] == result["participation"]["id"]
+    assert (
+        repeated["participation"]["created_at"] == result["participation"]["created_at"]
+    )
     assert (
         await w["db"].scalar(
             select(func.count())
-            .select_from(UserPortfolio)
-            .where(UserPortfolio.user_id == w["users"][owner])
+            .select_from(UserProfile)
+            .where(
+                UserProfile.user_id == w["users"][owner],
+                UserProfile.programme_id.is_not(None),
+            )
         )
         == 1
     )
@@ -288,7 +294,7 @@ async def test_complete_profile_rolls_back_all_sections_and_events_on_catalog_fa
     ).one() == original
     assert (
         await w["db"].scalar(
-            select(UserPortfolio).where(UserPortfolio.user_id == owner)
+            select(UserProfile.programme_id).where(UserProfile.user_id == owner)
         )
         is None
     )
@@ -356,7 +362,7 @@ async def test_current_address_hierarchy_and_phone_persist_with_country_integrit
     w = workflow
     area = await w["db"].get(Location, uuid.UUID(w["area"]))
     country = await w["db"].get(Country, area.country_id)
-    india = await w["db"].scalar(select(Country).where(Country.iso2 == "IN"))
+    india = await w["db"].scalar(select(Country).where(Country.name == "India"))
     india_id = india.id
     await flows.call(
         w,
@@ -370,7 +376,7 @@ async def test_current_address_hierarchy_and_phone_persist_with_country_integrit
         as_user="volunteer",
     )
     result = await flows.call(w, "GET", "/me/portfolio", as_user="volunteer")
-    assert result["country"]["iso2"] == "BT"
+    assert result["country"]["is_bhutan"] is True
     assert result["location_path"][-1]["id"] == str(area.id)
     assert result["profile"]["phone"] == "+919876543210"
     # The persisted columns explicitly represent current address geography.
@@ -569,12 +575,11 @@ async def test_portfolio_unique_per_user(workflow):
     )
     rows = list(
         await w["db"].scalars(
-            select(UserPortfolio).where(
-                UserPortfolio.user_id == w["users"]["applicant"]
-            )
+            select(UserProfile).where(UserProfile.user_id == w["users"]["applicant"])
         )
     )
     assert len(rows) == 1 and rows[0].motivation == "Second"
+    assert rows[0].programme_id is not None
 
 
 async def test_coordinator_uses_portfolio_and_cannot_submit_incomplete_details(

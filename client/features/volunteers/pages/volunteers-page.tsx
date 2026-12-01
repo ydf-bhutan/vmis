@@ -5,12 +5,18 @@ import { usePortfolio } from "@/features/portfolios/hooks"
 import { ArrowLeft, HeartHandshake } from "lucide-react"
 import { useRecordRoute } from "@/features/management/hooks/use-record-route"
 import { useState } from "react"
-import { useQueries } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
+import { SkillPicker } from "@/features/portfolio-records/components/skill-picker"
+import { QualificationPicker } from "@/features/portfolios/components/qualification-picker"
+import {
+  ageRangeError,
+  hoursRangeError,
+} from "@/features/volunteers/lib/person-filter-ranges"
 import {
   Select,
   SelectContent,
@@ -25,15 +31,8 @@ import { usePermissions } from "@/features/permissions/hooks/use-permissions"
 import { useDebouncedValue } from "@/features/locations/hooks/use-debounced-value"
 import { useVolunteers } from "../hooks/use-volunteers"
 import { OrganizationChoice } from "@/features/management/components/management-selectors"
-import { RemoteSearchChoice } from "@/features/management/components/remote-search-choice"
-import {
-  useCountryLocationTypes,
-  useCountryOptions,
-  useLocationSearch,
-} from "@/features/locations/hooks/use-public-locations"
-import { getLocationPath } from "@/features/locations/api/locations-api"
-import { locationKeys } from "@/features/locations/api/query-keys"
-import { SelectionPath } from "@/features/locations/components/selectors/location-search-select"
+import { VolunteerLocationChoice } from "@/features/volunteers/components/volunteer-location-choice"
+import { useCountryOptions } from "@/features/locations/hooks/use-public-locations"
 import { accountStatusFilterOptions } from "@/features/management/lib/workflow"
 import type { LocationSummary } from "@/features/locations/types"
 import {
@@ -176,6 +175,12 @@ function VolunteerDirectory({
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const [accountStatus, setAccountStatus] = useState("all")
+  const [qualification, setQualification] = useState({ id: "", name: "" })
+  const [skill, setSkill] = useState({ id: "", name: "" })
+  const [minAge, setMinAge] = useState("")
+  const [maxAge, setMaxAge] = useState("")
+  const [minHours, setMinHours] = useState("")
+  const [maxHours, setMaxHours] = useState("")
   const [organization, setOrganization] = useState<{
     id: string
     name: string
@@ -185,14 +190,30 @@ function VolunteerDirectory({
   const countries = useCountryOptions(false)
   const country =
     countryChoice ??
-    countries.data?.find((item) => item.iso2 === "BT")?.id ??
+    countries.data?.find((item) => item.is_bhutan)?.id ??
     ""
   const access = usePermissions()
+  const canSkills = access.can("skills.read")
+  const canHours = access.can("hours.read")
   const canFilterOrganization =
     !organizationId &&
     access.can(["organizations.read", "organizations.read_scoped"], "any")
   const currentUser = useCurrentUser()
   const term = useDebouncedValue(search.trim())
+  const minAgeTerm = useDebouncedValue(minAge)
+  const maxAgeTerm = useDebouncedValue(maxAge)
+  const minHoursTerm = useDebouncedValue(minHours)
+  const maxHoursTerm = useDebouncedValue(maxHours)
+  const ageError = ageRangeError(minAge, maxAge)
+  const hoursError = hoursRangeError(minHours, maxHours)
+  const filtersSettling =
+    search.trim() !== term ||
+    minAge !== minAgeTerm ||
+    maxAge !== maxAgeTerm ||
+    minHours !== minHoursTerm ||
+    maxHours !== maxHoursTerm ||
+    !!ageError ||
+    !!hoursError
   const query = useVolunteers(
     mode,
     {
@@ -203,8 +224,14 @@ function VolunteerDirectory({
       account_status: accountStatus === "all" ? undefined : accountStatus,
       country_id: country || undefined,
       location_id: location?.id,
+      qualification_id: qualification.id || undefined,
+      skill_id: canSkills ? skill.id || undefined : undefined,
+      min_age: minAgeTerm || undefined,
+      max_age: maxAgeTerm || undefined,
+      min_hours: canHours ? minHoursTerm || undefined : undefined,
+      max_hours: canHours ? maxHoursTerm || undefined : undefined,
     },
-    countryChoice !== null || !countries.isPending
+    (countryChoice !== null || !countries.isPending) && !filtersSettling
   )
   const activeCount = [
     search.trim(),
@@ -212,6 +239,12 @@ function VolunteerDirectory({
     organization?.id,
     country,
     location?.id,
+    qualification.id,
+    canSkills && skill.id,
+    minAge,
+    maxAge,
+    canHours && minHours,
+    canHours && maxHours,
   ].filter(Boolean).length
   const hasFilters = Boolean(activeCount || page > 1)
   function clearFilters() {
@@ -220,6 +253,12 @@ function VolunteerDirectory({
     setOrganization(null)
     setCountryChoice("")
     setLocation(null)
+    setQualification({ id: "", name: "" })
+    setSkill({ id: "", name: "" })
+    setMinAge("")
+    setMaxAge("")
+    setMinHours("")
+    setMaxHours("")
     setPage(1)
   }
   return (
@@ -227,8 +266,10 @@ function VolunteerDirectory({
       <FilterBar
         activeCount={activeCount}
         onClear={clearFilters}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isFetching}
+        onRefresh={() => {
+          if (!filtersSettling) void query.refetch()
+        }}
+        refreshing={query.isFetching || filtersSettling}
         advanced={
           <>
             <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:col-span-2 xl:grid-cols-3">
@@ -291,6 +332,109 @@ function VolunteerDirectory({
                   setPage(1)
                 }}
               />
+              <QualificationPicker
+                filter
+                value={qualification.id}
+                valueName={qualification.name}
+                onChange={(id, name) => {
+                  setQualification({ id, name })
+                  setPage(1)
+                }}
+              />
+              {canSkills && (
+                <SkillPicker
+                  catalog
+                  optional
+                  value={skill.id}
+                  name={skill.name}
+                  onChange={(id, name) => {
+                    setSkill({ id, name })
+                    setPage(1)
+                  }}
+                />
+              )}
+              <fieldset className="min-w-0 space-y-2">
+                <legend className="mb-2 text-sm font-medium">Age</legend>
+                <div className="grid grid-cols-2 gap-3">
+                  <Input
+                    aria-label="Minimum age"
+                    type="number"
+                    min="0"
+                    max="120"
+                    step="1"
+                    placeholder="Minimum age"
+                    value={minAge}
+                    aria-invalid={!!ageError}
+                    aria-describedby={
+                      ageError ? "directory-age-error" : undefined
+                    }
+                    onChange={(event) => {
+                      setMinAge(event.target.value)
+                      setPage(1)
+                    }}
+                  />
+                  <Input
+                    aria-label="Maximum age"
+                    type="number"
+                    min="0"
+                    max="120"
+                    step="1"
+                    placeholder="Maximum age"
+                    value={maxAge}
+                    aria-invalid={!!ageError}
+                    aria-describedby={
+                      ageError ? "directory-age-error" : undefined
+                    }
+                    onChange={(event) => {
+                      setMaxAge(event.target.value)
+                      setPage(1)
+                    }}
+                  />
+                </div>
+              </fieldset>
+              {canHours && (
+                <fieldset className="min-w-0 space-y-2">
+                  <legend className="mb-2 text-sm font-medium">
+                    Verified participation hours
+                  </legend>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Input
+                      aria-label="Minimum hours"
+                      type="number"
+                      min="0"
+                      max="1000000"
+                      step="0.01"
+                      placeholder="Minimum hours"
+                      value={minHours}
+                      aria-invalid={!!hoursError}
+                      aria-describedby={
+                        hoursError ? "directory-hours-error" : undefined
+                      }
+                      onChange={(event) => {
+                        setMinHours(event.target.value)
+                        setPage(1)
+                      }}
+                    />
+                    <Input
+                      aria-label="Maximum hours"
+                      type="number"
+                      min="0"
+                      max="1000000"
+                      step="0.01"
+                      placeholder="Maximum hours"
+                      value={maxHours}
+                      aria-invalid={!!hoursError}
+                      aria-describedby={
+                        hoursError ? "directory-hours-error" : undefined
+                      }
+                      onChange={(event) => {
+                        setMaxHours(event.target.value)
+                        setPage(1)
+                      }}
+                    />
+                  </div>
+                </fieldset>
+              )}
             </div>
           </>
         }
@@ -325,6 +469,24 @@ function VolunteerDirectory({
           }}
         />
       </FilterBar>
+      {ageError && (
+        <p
+          id="directory-age-error"
+          role="alert"
+          className="mb-4 text-sm text-destructive"
+        >
+          {ageError} Open Filters to update the age range.
+        </p>
+      )}
+      {hoursError && (
+        <p
+          id="directory-hours-error"
+          role="alert"
+          className="mb-4 text-sm text-destructive"
+        >
+          {hoursError} Open Filters to update the hours range.
+        </p>
+      )}
       {countries.isError && countryChoice === null && (
         <div
           role="alert"
@@ -341,184 +503,93 @@ function VolunteerDirectory({
           </Button>
         </div>
       )}
-      <QueryState
-        emptyIcon={HeartHandshake}
-        emptyTitle={hasFilters ? "No matching records" : "No volunteers yet"}
-        emptyMessage={
-          hasFilters
-            ? "No volunteers match the selected filters."
-            : "Volunteer profiles will appear here when they are available."
-        }
-        emptyAction={
-          hasFilters ? (
-            <Button variant="outline" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          ) : null
-        }
-        loading={query.isPending || search.trim() !== term}
-        error={query.error}
-        retry={() => void query.refetch()}
-        empty={!query.data?.data.length}
-      >
-        <RecordsTable
-          headers={["Volunteer", "Username", "Account status", "Actions"]}
-          footer={
-            <DataTablePagination
-              page={page}
-              pageSize={20}
-              totalItems={query.data?.meta.total_items ?? 0}
-              onPageChange={setPage}
-            />
+      {!ageError && !hoursError && (
+        <QueryState
+          emptyIcon={HeartHandshake}
+          emptyTitle={hasFilters ? "No matching records" : "No volunteers yet"}
+          emptyMessage={
+            hasFilters
+              ? "No volunteers match the selected filters."
+              : "Volunteer profiles will appear here when they are available."
           }
+          emptyAction={
+            hasFilters ? (
+              <Button variant="outline" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : null
+          }
+          loading={query.isPending || filtersSettling}
+          error={query.error}
+          retry={() => void query.refetch()}
+          empty={!query.data?.data.length}
         >
-          {query.data?.data.map((row) => (
-            <TableRow key={row.user_id}>
-              <TableCell>
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <Person
-                    avatar={
-                      <ReviewAvatar
-                        name={
-                          [row.first_name, row.middle_name, row.last_name]
-                            .filter(Boolean)
-                            .join(" ") ||
-                          row.full_name ||
-                          row.username
-                        }
-                        fileId={row.avatar_file_id}
-                        path={`/api/v1/${mode}/volunteers/${encodeURIComponent(row.user_id)}/avatar-url`}
-                      />
-                    }
-                    name={
-                      [row.first_name, row.middle_name, row.last_name]
-                        .filter(Boolean)
-                        .join(" ") ||
-                      row.full_name ||
-                      row.username
-                    }
+          <RecordsTable
+            headers={["Volunteer", "Username", "Account status", "Actions"]}
+            footer={
+              <DataTablePagination
+                page={page}
+                pageSize={20}
+                totalItems={query.data?.meta.total_items ?? 0}
+                onPageChange={setPage}
+              />
+            }
+          >
+            {query.data?.data.map((row) => (
+              <TableRow key={row.user_id}>
+                <TableCell>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Person
+                      avatar={
+                        <ReviewAvatar
+                          name={
+                            [row.first_name, row.middle_name, row.last_name]
+                              .filter(Boolean)
+                              .join(" ") ||
+                            row.full_name ||
+                            row.username
+                          }
+                          fileId={row.avatar_file_id}
+                          path={`/api/v1/${mode}/volunteers/${encodeURIComponent(row.user_id)}/avatar-url`}
+                        />
+                      }
+                      name={
+                        [row.first_name, row.middle_name, row.last_name]
+                          .filter(Boolean)
+                          .join(" ") ||
+                        row.full_name ||
+                        row.username
+                      }
+                    />
+                    {currentUser.data?.id === row.user_id && (
+                      <Badge variant="secondary">You</Badge>
+                    )}
+                  </div>
+                </TableCell>
+                <TableCell>{row.username}</TableCell>
+                <TableCell>
+                  <WorkflowStatus status={row.account_status} />
+                </TableCell>
+                <TableCell>
+                  <ActionMenu
+                    name={row.username}
+                    actions={[
+                      {
+                        label: "View Profile",
+                        run: () => onViewProfile(row.user_id),
+                      },
+                    ]}
                   />
-                  {currentUser.data?.id === row.user_id && (
-                    <Badge variant="secondary">You</Badge>
-                  )}
-                </div>
-              </TableCell>
-              <TableCell>{row.username}</TableCell>
-              <TableCell>
-                <WorkflowStatus status={row.account_status} />
-              </TableCell>
-              <TableCell>
-                <ActionMenu
-                  name={row.username}
-                  actions={[
-                    {
-                      label: "View Profile",
-                      run: () => onViewProfile(row.user_id),
-                    },
-                  ]}
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-        </RecordsTable>
-      </QueryState>
+                </TableCell>
+              </TableRow>
+            ))}
+          </RecordsTable>
+        </QueryState>
+      )}
     </>
   )
 }
 
-function VolunteerLocationChoice({
-  countryId,
-  value,
-  onChange,
-}: {
-  countryId: string
-  value: LocationSummary | null
-  onChange: (value: LocationSummary | null) => void
-}) {
-  const [search, setSearch] = useState("")
-  const term = useDebouncedValue(search.trim())
-  const locations = useLocationSearch(
-    { country_id: countryId, q: term, limit: 20 },
-    Boolean(countryId)
-  )
-  const types = useCountryLocationTypes(countryId)
-  const rows = locations.data ?? []
-  const ambiguous = rows.filter((item) =>
-    rows.some(
-      (other) =>
-        other.id !== item.id &&
-        other.name.toLocaleLowerCase() === item.name.toLocaleLowerCase()
-    )
-  )
-  const paths = useQueries({
-    queries: ambiguous.map((item) => ({
-      queryKey: [...locationKeys.paths, item.id],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        getLocationPath(item.id, signal),
-    })),
-  })
-  return (
-    <div className="min-w-0 space-y-2">
-      <RemoteSearchChoice
-        label="Current location"
-        placeholder={
-          countryId ? "Search for a location" : "Select a country first"
-        }
-        searchLabel="Search locations"
-        value={value ? { id: value.id, name: value.name } : null}
-        onChange={(next) =>
-          onChange(
-            next ? (rows.find((item) => item.id === next.id) ?? null) : null
-          )
-        }
-        options={rows.map((item) => {
-          const index = ambiguous.findIndex((row) => row.id === item.id)
-          const ancestors =
-            index >= 0
-              ? paths[index]?.data?.locations
-                  .slice(0, -1)
-                  .map((row) => row.name)
-                  .join(" / ")
-              : ""
-          return {
-            id: item.id,
-            name: item.name,
-            description: [
-              types.data?.find((type) => type.id === item.location_type_id)
-                ?.name,
-              index >= 0 ? ancestors || item.id.slice(0, 8) : "",
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          }
-        })}
-        search={search}
-        onSearchChange={setSearch}
-        loading={
-          Boolean(search.trim()) &&
-          (search.trim() !== term || locations.isPending)
-        }
-        error={term ? locations.error : null}
-        onRetry={() => void locations.refetch()}
-        hasNextPage={false}
-        loadingMore={false}
-        fetching={locations.isFetching}
-        nextPageError={false}
-        onLoadMore={async () => undefined}
-        disabled={!countryId}
-        emptyMessage={
-          term ? "No matching locations." : "Type a location name to search."
-        }
-        resultsHint={
-          rows.length === 20
-            ? "Refine your search to see other locations."
-            : undefined
-        }
-      />
-      {value && <SelectionPath id={value.id} active={value.is_active} />}
-    </div>
-  )
-}
 function VolunteerDetails({
   mode,
   id,

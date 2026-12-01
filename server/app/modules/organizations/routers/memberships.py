@@ -363,9 +363,9 @@ async def scoped(
         .where(
             User.deleted_at.is_(None),
             Membership.status == status,
-            managed_membership_scope(actor)
+            managed_membership_scope(actor, read_only=True)
             if status in {"ACTIVE", "INACTIVE", "LEFT", "REMOVED"}
-            else membership_scope(actor, settings),
+            else membership_scope(actor, settings, read_only=True),
         )
     )
     if organization_id:

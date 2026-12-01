@@ -49,7 +49,7 @@ def area_assignments(user_id=None):
             LocationType.is_active.is_(True),
             LocationType.code == "DZONGKHAG",
             Country.is_active.is_(True),
-            Country.iso2 == "BT",
+            Country.is_bhutan.is_(True),
             role_exists(ACA.user_id, "DZONGKHAG_COORDINATOR"),
         )
     )
@@ -207,7 +207,7 @@ async def dzongkhags_for_locations(db, locations) -> dict:
             LocationType.code == "DZONGKHAG",
             Location.is_active.is_(True),
             LocationType.is_active.is_(True),
-            Country.iso2 == "BT",
+            Country.is_bhutan.is_(True),
             Country.is_active.is_(True),
         )
         .distinct(tree.c.origin)

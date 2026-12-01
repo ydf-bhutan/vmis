@@ -195,7 +195,7 @@ export function ProfileOrganizationStep({
         description={
           requestOnly
             ? "Provide the organization / institution details for review. It will be added to VMIS after approval."
-            : "Choose a listed organization / institution or request to add your institution."
+            : "Choose a listed organization / institution or request to add yours."
         }
         icon={Building2}
         onClose={() => leave("close")}

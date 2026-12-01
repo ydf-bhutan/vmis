@@ -1,15 +1,14 @@
 "use client"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { ClipboardList } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { PermissionGate } from "@/features/permissions/components/permission-gate"
-import {
-  RecordPage,
-  QueryState,
-} from "@/features/management/components/workflow-ui"
+import { QueryState } from "@/features/management/components/workflow-ui"
+import { CatalogEditorSection } from "@/features/catalog-management/components/catalog-editor-section"
 import {
   useManagementQuery as useQuery,
   useManagementMutation as useMutation,
@@ -52,9 +51,10 @@ function FormPage({ id, kind }: { id?: string; kind: ShortlistKind }) {
   })
   return (
     <main className="mx-auto w-full max-w-[900px] min-w-0 p-5 sm:p-7 lg:p-8">
-      <RecordPage
+      <CatalogEditorSection
         title={id ? "Edit shortlist" : "Create shortlist"}
         description={`Give this shortlist a name and describe what you are selecting ${people} for.`}
+        icon={ClipboardList}
         onClose={() =>
           router.push(id ? `${shortlistDetailBase}/${id}` : shortlistListRoute)
         }
@@ -76,7 +76,7 @@ function FormPage({ id, kind }: { id?: string; kind: ShortlistKind }) {
         ) : (
           <ShortlistForm kind={kind} />
         )}
-      </RecordPage>
+      </CatalogEditorSection>
     </main>
   )
 }
@@ -129,7 +129,12 @@ function ShortlistForm({
         </p>
       )}
       <div className="space-y-2">
-        <Label htmlFor="shortlist-name">Shortlist name *</Label>
+        <Label htmlFor="shortlist-name">
+          Shortlist name{" "}
+          <span className="text-destructive" aria-hidden="true">
+            *
+          </span>
+        </Label>
         <Input
           id="shortlist-name"
           required
@@ -138,10 +143,14 @@ function ShortlistForm({
           disabled={mutation.isPending || archived}
           onChange={(event) => setName(event.target.value)}
           placeholder={`For example, community outreach ${people}`}
+          className="bg-card"
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="shortlist-purpose">Purpose / notes</Label>
+        <Label htmlFor="shortlist-purpose">
+          Purpose / notes{" "}
+          <span className="text-muted-foreground">(optional)</span>
+        </Label>
         <Textarea
           id="shortlist-purpose"
           rows={5}
@@ -150,22 +159,18 @@ function ShortlistForm({
           disabled={mutation.isPending || archived}
           onChange={(event) => setPurpose(event.target.value)}
           placeholder="Describe the activity or selection criteria."
+          aria-describedby="shortlist-purpose-help"
+          className="resize-y bg-card"
         />
-        <p className="text-xs text-muted-foreground">
-          {purpose.length}/2000 characters. These notes are private to you.
+        <p
+          id="shortlist-purpose-help"
+          className="text-xs text-muted-foreground"
+        >
+          {purpose.length}/2000 characters. Vimo uses the purpose to suggest
+          selection priorities.
         </p>
       </div>
-      <div className="flex flex-wrap gap-3">
-        <Button
-          type="submit"
-          disabled={!name.trim() || mutation.isPending || archived}
-        >
-          {mutation.isPending
-            ? "Saving…"
-            : row
-              ? "Save changes"
-              : "Create shortlist"}
-        </Button>
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           type="button"
           variant="outline"
@@ -177,6 +182,16 @@ function ShortlistForm({
           }
         >
           Cancel
+        </Button>
+        <Button
+          type="submit"
+          disabled={!name.trim() || mutation.isPending || archived}
+        >
+          {mutation.isPending
+            ? "Saving…"
+            : row
+              ? "Save changes"
+              : "Create shortlist"}
         </Button>
       </div>
     </form>

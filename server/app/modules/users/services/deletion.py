@@ -1,10 +1,10 @@
 """Retained, audited account deletion; all changes commit together."""
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -33,6 +33,31 @@ from app.modules.users.models import User, UserStatus
 from app.modules.users.repositories.users import get_managed_user
 from app.modules.users.schemas.deletion import UserDelete
 from app.modules.users.services.management_scope import require_target
+
+ASSIGNMENT_TYPES = ((OCA, "ORGANIZATION"), (ACA, "ADMINISTRATIVE_AREA"))
+
+
+async def _end_coordinator_assignments(
+    db: AsyncSession, actor: WorkflowActor, identifier: uuid.UUID, timestamp: datetime
+) -> None:
+    for model, assignment_type in ASSIGNMENT_TYPES:
+        ended = await db.scalars(
+            update(model)
+            .where(model.user_id == identifier, model.is_active.is_(True))
+            .values(
+                is_active=False, ended_at=func.greatest(model.started_at, timestamp)
+            )
+            .returning(model.id)
+        )
+        for assignment_id in ended:
+            await emit(
+                db,
+                actor,
+                "coordinator_assignment",
+                assignment_id,
+                "DEACTIVATED",
+                data={"type": assignment_type, "reason": "account_deleted"},
+            )
 
 
 async def delete_user(
@@ -64,11 +89,17 @@ async def delete_user(
             raise HTTPException(422, "Confirmation email does not match this user")
         if user.deleted_at is not None:
             return  # A retry after an uncertain response must not create another audit.
-        await _delete_locked(db, actor, user, data.reason)
+        await _delete_locked(db, actor, user, data.reason, end_assignments=True)
 
 
 async def _delete_locked(
-    db: AsyncSession, actor: WorkflowActor, user: User, reason: str
+    db: AsyncSession,
+    actor: WorkflowActor,
+    user: User,
+    reason: str,
+    *,
+    end_assignments: bool = False,
+    allow_administrator: bool = False,
 ) -> None:
     identifier = user.id
     administrator = await db.scalar(
@@ -76,25 +107,29 @@ async def _delete_locked(
         .join(Role, Role.id == UserRole.role_id)
         .where(UserRole.user_id == identifier, Role.code == "ADMIN")
     )
-    if administrator:
+    if administrator and not allow_administrator:
         raise HTTPException(
             409,
             "Administrator accounts cannot be deleted. Remove the administrator role first.",
         )
-    for model in (OCA, ACA):
-        if await db.scalar(
-            select(model.id)
-            .where(model.user_id == identifier, model.is_active.is_(True))
-            .limit(1)
-        ):
-            raise HTTPException(
-                409,
-                "End this user's active coordinator assignments before deleting the account",
-            )
     timestamp = now()
+    if end_assignments:
+        await _end_coordinator_assignments(db, actor, identifier, timestamp)
+    else:
+        for model, _ in ASSIGNMENT_TYPES:
+            if await db.scalar(
+                select(model.id)
+                .where(model.user_id == identifier, model.is_active.is_(True))
+                .limit(1)
+            ):
+                raise HTTPException(
+                    409,
+                    "End your active coordinator assignments before deleting your account",
+                )
     previous = user.status.value
     user.status = UserStatus.DEACTIVATED
     user.deleted_at = timestamp
+    user.authenticator = None
     user.deleted_by_user_id = actor.user_id
     user.deletion_reason = reason
     await db.execute(
@@ -165,4 +200,11 @@ async def delete_own_account(
         await db.commit()
         raise HTTPException(400, "Current password is incorrect.")
     async with mutation(db):
-        await _delete_locked(db, actor, user, "Account deleted by owner")
+        await _delete_locked(
+            db,
+            actor,
+            user,
+            "Account deleted by owner",
+            end_assignments=True,
+            allow_administrator=True,
+        )

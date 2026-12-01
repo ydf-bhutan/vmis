@@ -6,7 +6,7 @@ The shared organization picker is a shadcn combobox backed by `GET /api/v1/organ
 
 Verified registration now continues through the [combined private profile](../portfolios/README.md). Account signup remains minimal. Portfolio personal/programme editors own details shared by volunteers and coordinators; coordinator applications read the saved personal details and collect appointment-specific information. Volunteer affiliation and consent use the existing wizard at `/dashboard/profile/participation`. The old participation-setup and portfolio routes redirect to My profile; registration-role tabs are public-only. See [contracts and persistence](../../../docs/PORTFOLIOS.md).
 
-Everyone creates a basic account at `/register` and verifies their email. From My profile, they can opt into volunteer participation or open My coordinator applications. Guardian consent applies to volunteer participation according to programme policy. A coordinator appointment grants an assignment and the corresponding coordinator role. Users can opt into volunteer participation separately.
+Everyone creates a basic account at `/signup` and verifies their email. The previous `/register` URL redirects to `/signup`. From My profile, they can opt into volunteer participation or open My coordinator applications. Guardian consent applies to volunteer participation according to programme policy. A coordinator appointment grants an assignment and the corresponding coordinator role. Users can opt into volunteer participation separately.
 
 Legacy volunteer and coordinator signup links continue to the shared signup form. Coordinator links preserve the appointment type through verification and personal-details setup. Existing users sign in with their current account.
 
@@ -36,12 +36,17 @@ incomplete entries to be saved with **Save and close**.
 Cluster applicants may optionally indicate that they are staff or part of the
 selected Organization / Institution. This self-reported answer is shown to
 reviewers and does not create or verify membership.
-An expression of interest / appointment letter and a PSEA test certificate are
-required to submit, while incomplete drafts can be saved without them.
+An expression of interest / appointment letter is required to submit either
+application. Incomplete drafts can be saved without the letter. After approval,
+open the approved application in **My coordinator applications** and choose
+**Submit PSEA certificate** to submit the certificate privately for review.
+Management actions unlock after approval. If changes are requested, upload a revised certificate from the same application.
 Applicants and reviewers can preview submitted documents in the coordinator
 application details using the authorized private-document preview.
 My coordinator applications presents drafts and submitted applications in one
-table, with drafts on the first page. Submitted application details show the
+table, with drafts on the first page. The submitted application list loads
+paginated summaries. **View details** opens an application-specific URL and
+loads the full record by ID. Submitted application details show the
 target, statement, documents, reviewer feedback and available actions. Applicants
 can filter by status and coordinator type; submitted application filters are
 applied by the server before pagination. My coordinator applications lists

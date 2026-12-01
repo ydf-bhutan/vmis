@@ -1,10 +1,10 @@
 # API architecture and integration
 
-## Vimo general chat
+## Vimo assistant
 
-`POST /api/v1/assistant/chat/stream` requires a current bearer token and accepts a bounded list of user/assistant text messages. It streams SSE events `start`, `thinking`, `delta`, `name_proposal`, `done` and sanitized `error`; comments are keep-alives. Thinking events contain provider-supplied text when available. User tools can search permitted accounts and prepare a name proposal; names and usernames in search results are sent to the selected provider. The client sends conversation history; it is not stored by this API.
+Saved-turn requests can include `report_context` with a `dataset` (`activity`, `yvia`, `upshift` or `work_plan`), inclusive `date_from` and `date_to`, optional report filter IDs and event status, and an optional work-plan `year`. This sets defaults for the reporting tool. Reporting requires `reports.read` and a live reporting role. Lookups and saved replies are subject to current assignment scope and use the existing SSE and conversation history contracts.
 
-`POST /api/v1/assistant/name-proposals/{id}/approve` requires `users.update` and `roles.assign`, proposal ownership, current target scope and an unexpired, unchanged proposal. It applies the name through the existing audited update service. `POST /api/v1/assistant/name-proposals/{id}/reject` requires the originating authenticated user. Decisions are idempotent for the same outcome; proposals expire after ten minutes. Apply migration `20261105_0089`.
+`POST /api/v1/assistant/chat/stream` requires a current bearer token and accepts a saved-turn request or a bounded list of user/assistant text messages. It streams SSE events `start`, `thinking`, `delta`, `capability`, `done` and sanitized `error`. The server emits `{"name":"volunteer_shortlisting"}` only for authorized shortlist workflow requests. Saved turns expose the capability to authorized readers so the client can reopen the workflow. Shortlist data and writes use the volunteer-shortlist endpoints; selection still requires preview and explicit confirmation.
 
 `GET` and `PUT /api/v1/admin/assistant-settings` require `assistant.settings.read` and `assistant.settings.update`, respectively. The singleton uses optimistic versioning; updates accept `version`, `provider`, `model`, `enabled`, and an optional write-only `api_key` or `clear_api_key`. `edit_provider` and `edit_model` can save another provider's configuration; `activate` chooses whether to make it active. The response lists saved provider models and credential status, never secrets. Generic custom endpoints remain server environment configuration. See [Vimo setup](../client/features/assistant/README.md). Apply migrations through `20261104_0088`; configured provider availability must be verified separately.
 
@@ -68,7 +68,84 @@ The website uses the anonymous `/api/v1/public/resources` list, `/categories`, `
 | Files                                           | [file routes](../server/app/modules/files/routers); registration/avatar/artwork and domain document controls                                                |
 | Inbox/admin sends/audit                         | [notifications](../server/app/modules/notifications/routers), [onboarding audit](../server/app/modules/onboarding/routers/audit.py); notifications/audit UI |
 
-Paths are principally under `/api/v1`. Owner, admin and coordinator variants have distinct contracts. Event management, registration, attendance and post-completion event-report endpoints are implemented; service-hour endpoints are not. Vimo's chat and user tools are described above.
+Shortlist candidate queries accept `country_id` and `location_id` for current
+addresses; location matches include descendants. Volunteer shortlists also accept
+`organization_id`, matching active memberships. Scoped volunteer readers may
+filter only Organizations / Institutions in their managed scope. These filters
+are applied before pagination and do not expand the caller's candidate scope.
+`qualification_id` matches the highest qualification recorded in the profile;
+`min_age` and `max_age` are inclusive ages on the current Bhutan business date.
+Profiles without a date of birth or qualification do not match those filters.
+The admin and coordinator volunteer directories accept the same qualification,
+age, approved-skill and verified-participation-hours filters. Skill and hours
+filters require `skills.read` and `hours.read` respectively, and directory scope
+is applied before pagination.
+Find with Vimo uses the provider and model active in Vimo settings, including
+Ollama and compatible endpoints allowed by the shared provider configuration.
+`POST /{id}/interpret` accepts a `request` and optional `hours_bound` or
+`skill_choice` answers. Submit answers with the original request so Vimo can
+retain the other criteria. The response offers a follow-up question, explains
+unsupported criteria, or returns resolved filters and any proposed selection
+method and capacity. Volunteer requests can combine the same filters as automatic
+selection. The configured model interprets natural language and proposes structured
+changes. VMIS resolves catalog names against active records, checks permissions and
+validates the resulting draft. Ambiguous catalog matches require clarification.
+Verified hours are the volunteer's total. A matching Organization / Institution
+filters by membership.
+
+VMIS blocks common personal identifiers before sending the criteria text to the
+configured provider. Keep personal details out of the request because automated
+checks cannot recognize every identifier in free text. The provider receives the
+criteria text and minimal draft context (filter field names and selection method).
+Candidate records, catalog lookups and resolved identifiers stay inside VMIS.
+
+For a chat turn, set `conversational` and pass the latest validated `draft` when
+available. With no draft, the workflow can resume from the latest saved selection.
+The client keeps the unsaved draft for the open workflow.
+Calls made in Vimo can include `history` with `conversation_id`, `turn_id`,
+and `create`. Accepted criteria turns, previews, and confirmations are saved in
+the owner's conversation. Reopening History restores the latest saved draft
+and links to specific saved selection runs.
+Only the selection endpoints can save a selection.
+An unresolved First Aid request or an explicitly quoted skill may return
+`choose_catalog_skill`, allowing the user to select an active skill in Vimo
+without losing the other criteria.
+
+Automatic selection is available for an empty, active volunteer shortlist.
+`POST /{id}/selection/preview` accepts the shortlist `version`, structured
+`criteria`, `method` (`all` or `draw`), and `capacity` for a draw. Include a
+`rationale` for age or geography criteria. The preview returns counts, criteria
+labels and a digest binding the criteria to the eligible pool. If an hours
+criterion applies, volunteers without verified hours records are excluded.
+The preview counts volunteers in scope who lack evidence for at least one
+applicable criterion separately.
+`POST /{id}/selection/apply` also takes the digest as `preview_digest` and a
+client-generated UUID `run_id`. Retry with the same body after a transport
+failure. If the policy or pool changed, preview again. The server saves the
+selection atomically and locks manual membership changes after the first run.
+To revise a saved selection, preview and confirm with the current shortlist
+version and `previous_run_id` set to its latest run. Confirmation replaces the
+current membership while preserving previous runs and their waitlist order.
+Each run supports up to 5,000
+eligible people. Waitlist order is recorded for review and does not advance
+automatically.
+
+`GET /{id}/selection/report` downloads a private PDF with the run ID, criteria,
+counts, roster and waitlist order, and UTC selection and report generation
+timestamps. It rechecks current owner access, criterion permissions and live
+volunteer scope. Candidate names reflect the records visible at export time.
+Pass `run_id` to reports and results to read a specific saved run.
+Vimo uses `GET /{id}/selection/results?group=selected` and `group=waitlist`
+to show paginated rosters in the chat. The rosters use the same access checks
+as the PDF and preserve the saved draw positions.
+Shortlist deletion also removes its stored selection snapshot.
+
+Owners with shortlist access can permanently delete an active or archived
+shortlist using `DELETE /api/v1/volunteer-shortlists/{id}` with its current
+`version` and optional `kind`. Deletion removes its saved memberships in the
+same transaction, records an audit event, and leaves volunteer accounts intact.
+
+Paths are principally under `/api/v1`. Owner, admin and coordinator variants have distinct contracts. Event management, registration, attendance and post-completion event-report endpoints are implemented; service-hour endpoints are not. Vimo's chat capabilities are described above.
 
 ## Client transport
 
@@ -180,3 +257,18 @@ Administrator verification policies use `GET/PUT /api/v1/admin/portfolio-review-
 `POST /api/v1/me/account/username-availability` requires an active authenticated account and `profile.update`. Body: `{ "username": "pema.dorji" }`; response data: `{ "username": "pema.dorji", "available": true }`. The bounded, normalized input uses the same format as account editing. The server excludes the current account and retained deleted accounts, returns no identity information, and sends `Cache-Control: no-store`. The lookup uses `SELECT EXISTS` against the existing partial unique `lower(username)` index, with no table-wide counts or name-prefix scans. Availability is advisory; saving still claims the name under the unique index and returns 409 with `detail.code = USERNAME_TAKEN` on a conflict, including concurrent saves. Usernames are sent in the request body rather than query URLs.
 
 Public volunteer/applicant registration without an explicit username creates a normalized name prefix plus a random 12-character hexadecimal suffix, for example `pema.dorji.a4b519f62c30`. Names without ASCII letters/numbers use `volunteer` as the prefix. Generation performs no prefix search or population count, and length remains within the 100-character contract. A database username collision rolls back and retries with a new suffix, up to five attempts; the password hash is computed once. Duplicate email or explicitly chosen username conflicts remain 409. Existing usernames are retained. No schema migration is required.
+
+### Authenticator apps
+
+When an account has an enrolled authenticator, `POST /api/v1/auth/login`
+returns `data.challenge_token` after password verification. Submit that token
+and a TOTP or recovery code to `POST /api/v1/auth/mfa/login` to obtain the
+usual access token and refresh cookie. The challenge expires after five minutes
+and can be completed once.
+
+Authenticated users manage their own factor through `GET /api/v1/auth/mfa`
+and `POST /api/v1/auth/mfa/{setup,confirm,disable}`. Setup requires the
+current password and returns the private QR and manual setup key. Confirmation
+requires an authenticator code and returns one-time recovery codes plus a
+replacement session. Disabling requires the current password and an
+authenticator or recovery code and signs the user out.

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, ClassVar
 
-from sqlalchemy import CheckConstraint, DateTime, String, func, text
+from sqlalchemy import CheckConstraint, DateTime, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -18,9 +18,7 @@ class Country(Base):
     __mapper_args__: ClassVar[dict] = {"eager_defaults": True}  # type: ignore[misc]
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    iso2: Mapped[str] = mapped_column(String(2), unique=True)
-    iso3: Mapped[str] = mapped_column(String(3), unique=True)
-    numeric_code: Mapped[str | None] = mapped_column(String(3))
+    is_bhutan: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     name: Mapped[str] = mapped_column(String(CATALOG_NAME_MAX_LENGTH))
     official_name: Mapped[str | None] = mapped_column(String(CATALOG_NAME_MAX_LENGTH))
     is_active: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
@@ -42,11 +40,11 @@ class Country(Base):
     )
 
     __table_args__ = (
-        CheckConstraint("iso2 ~ '^[A-Z]{2}$'", name="ck_countries_iso2"),
-        CheckConstraint("iso3 ~ '^[A-Z]{3}$'", name="ck_countries_iso3"),
-        CheckConstraint(
-            "numeric_code IS NULL OR numeric_code ~ '^[0-9]{3}$'",
-            name="ck_countries_numeric",
+        Index(
+            "uq_countries_bhutan",
+            "is_bhutan",
+            unique=True,
+            postgresql_where=text("is_bhutan"),
         ),
         CheckConstraint("length(btrim(name)) > 0", name="ck_countries_name"),
     )

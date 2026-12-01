@@ -53,6 +53,23 @@ describe("LoginForm", () => {
     expect(navigation.replace).toHaveBeenCalledWith("/dashboard")
   })
 
+  it("asks for the second factor before navigating", async () => {
+    mutation.mutateAsync.mockResolvedValue({
+      challengeToken: "synthetic-challenge",
+    })
+    const user = userEvent.setup()
+    render(<LoginForm />)
+    await user.type(screen.getByLabelText("Email"), "person@example.com")
+    await user.type(screen.getByLabelText("Password"), "valid-password")
+    await user.click(screen.getByRole("button", { name: "Login" }))
+    expect(
+      await screen.findByLabelText("Authenticator or recovery code")
+    ).toBeVisible()
+    expect(navigation.replace).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: "Back to sign in" }))
+    expect(screen.getByLabelText("Password")).toHaveValue("")
+  })
+
   it("retains credentials and stays on the page after a rejected login", async () => {
     mutation.mutateAsync.mockRejectedValue(new Error("Invalid credentials"))
     const user = userEvent.setup()

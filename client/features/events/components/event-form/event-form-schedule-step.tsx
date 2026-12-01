@@ -318,7 +318,11 @@ export function EventFormScheduleStep({
             label: timeZone,
           }))}
         >
-          <SelectTrigger id="event-time-zone" className="w-full bg-card">
+          <SelectTrigger
+            id="event-time-zone"
+            aria-invalid={Boolean(fieldErrors.timezoneName)}
+            className="w-full bg-card"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent searchable>
@@ -329,6 +333,9 @@ export function EventFormScheduleStep({
             ))}
           </SelectContent>
         </Select>
+        {fieldErrors.timezoneName && (
+          <FieldError>{fieldErrors.timezoneName}</FieldError>
+        )}
         <p className="text-xs text-muted-foreground">
           Start, end, and registration deadline times use this time zone. The
           times you enter are interpreted as local clock times in this zone.
@@ -343,6 +350,7 @@ export function EventFormScheduleStep({
         </Label>
         <Calendar
           id="event-start"
+          futureYears={1}
           value={localDatePart(values.startAt)}
           timeValue={localTimePart(values.startAt, "")}
           timeLabel="Start time"
@@ -377,6 +385,7 @@ export function EventFormScheduleStep({
         </Label>
         <Calendar
           id="event-end"
+          futureYears={1}
           value={localDatePart(values.endAt)}
           timeValue={localTimePart(values.endAt, "")}
           timeLabel="End time"
@@ -410,6 +419,11 @@ export function EventFormScheduleStep({
           <FieldError id="event-end-error">{fieldErrors.endAt}</FieldError>
         )}
       </div>
+      {fieldErrors.schedule && (
+        <div className="sm:col-span-2">
+          <FieldError>{fieldErrors.schedule}</FieldError>
+        </div>
+      )}
       {spansDates && (
         <div className="flex items-start gap-3 rounded-md border bg-card p-3 sm:col-span-2">
           <Checkbox
@@ -516,6 +530,7 @@ export function EventFormScheduleStep({
                   </Label>
                   <Calendar
                     id={"session-" + index + "-date"}
+                    futureYears={1}
                     value={session.date}
                     onValueChange={(date) => updateSession(index, { date })}
                     disabled={(date) =>
@@ -605,11 +620,6 @@ export function EventFormScheduleStep({
               Add another day
             </Button>
           </div>
-          {fieldErrors.serviceHours && (
-            <FieldError id="event-service-hours-error">
-              {fieldErrors.serviceHours}
-            </FieldError>
-          )}
         </div>
       )}
       <div className="space-y-2 sm:col-span-2">
@@ -667,7 +677,11 @@ export function EventFormScheduleStep({
             { value: "HYBRID", label: "Hybrid" },
           ]}
         >
-          <SelectTrigger id="event-format" className="w-full bg-card">
+          <SelectTrigger
+            id="event-format"
+            aria-invalid={Boolean(fieldErrors.participationFormat)}
+            className="w-full bg-card"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -676,6 +690,9 @@ export function EventFormScheduleStep({
             <SelectItem value="HYBRID">Hybrid</SelectItem>
           </SelectContent>
         </Select>
+        {fieldErrors.participationFormat && (
+          <FieldError>{fieldErrors.participationFormat}</FieldError>
+        )}
       </div>
       {values.participationFormat === "IN_PERSON" && (
         <>

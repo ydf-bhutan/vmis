@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useLogin } from "@/features/auth/hooks/use-login"
+import { AuthenticatorLogin } from "./authenticator-login"
 import { useTurnstile } from "./turnstile"
 import type { VerificationSession } from "@/features/auth/api/auth-api"
 import { EmailVerification } from "@/features/registration/components/email-verification"
@@ -24,9 +25,10 @@ const loginSchema = z.object({
 
 export function LoginForm() {
   const router = useRouter()
-  const turnstile = useTurnstile()
+  const turnstile = useTurnstile("login")
   const login = useLogin(turnstile.getToken)
   const queryClient = useQueryClient()
+  const [challenge, setChallenge] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [validationError, setValidationError] = useState("")
   const [verification, setVerification] = useState<VerificationSession | null>(
@@ -62,6 +64,10 @@ export function LoginForm() {
         password,
         registrationIntent,
       })
+      if (result && "challengeToken" in result) {
+        setChallenge(result.challengeToken)
+        return
+      }
       if (result?.verificationRequired) {
         setVerification(result)
         return
@@ -71,6 +77,11 @@ export function LoginForm() {
       // The mutation renders the API error below the password field.
     }
   }
+
+  if (challenge)
+    return (
+      <AuthenticatorLogin ticket={challenge} onBack={() => setChallenge("")} />
+    )
 
   if (verification)
     return (
@@ -97,7 +108,7 @@ export function LoginForm() {
         <div className="flex flex-col gap-2">
           <Label
             htmlFor="email"
-            className="text-xs font-medium text-foreground"
+            className="text-sm font-medium text-foreground"
           >
             Email
           </Label>
@@ -108,7 +119,7 @@ export function LoginForm() {
             autoComplete="email"
             placeholder="m@example.com"
             disabled={login.isPending}
-            className="border-input bg-background/40 px-2 text-xs shadow-none placeholder:text-muted-foreground focus-visible:bg-card/75"
+            className="bg-card"
           />
         </div>
 
@@ -116,13 +127,13 @@ export function LoginForm() {
           <div className="flex items-center justify-between gap-3">
             <Label
               htmlFor="password"
-              className="text-xs font-medium text-foreground"
+              className="text-sm font-medium text-foreground"
             >
               Password
             </Label>
             <Link
               href="/forgot-password"
-              className="text-xs font-medium text-foreground transition-colors hover:text-primary-text focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="text-sm font-medium text-foreground underline-offset-4 hover:text-primary-text hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               Forgot password?
             </Link>
@@ -134,7 +145,7 @@ export function LoginForm() {
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               disabled={login.isPending}
-              className="border-input bg-background/40 px-2 pr-11 text-xs shadow-none focus-visible:bg-card/75"
+              className="bg-card pr-9"
             />
             <Button
               variant="ghost"
@@ -161,12 +172,12 @@ export function LoginForm() {
         </div>
 
         {validationError ? (
-          <p role="alert" className="text-xs text-error-foreground">
+          <p role="alert" className="text-sm text-error-foreground">
             {validationError}
           </p>
         ) : null}
         {login.isError ? (
-          <p role="alert" className="text-xs text-error-foreground">
+          <p role="alert" className="text-sm text-error-foreground">
             {login.error.message}
           </p>
         ) : null}
@@ -176,16 +187,16 @@ export function LoginForm() {
           type="submit"
           loading={login.isPending}
           disabled={login.isPending || !turnstile.ready}
-          className="w-full bg-primary-button text-xs font-medium text-primary-button-foreground hover:bg-primary-button-hover"
+          className="w-full"
         >
           {login.isPending ? "Signing in..." : "Login"}
         </Button>
       </form>
 
-      <p className="mt-5 text-center text-xs text-muted-foreground">
+      <p className="mt-6 text-center text-sm text-muted-foreground">
         Don&apos;t have an account?{" "}
         <Link
-          href="/register"
+          href="/signup"
           className="text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           Sign up

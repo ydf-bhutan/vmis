@@ -4,7 +4,7 @@ import base64
 import io
 import uuid
 import zipfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
@@ -632,6 +632,10 @@ async def test_event_audience_and_onboarding_gate(events):
 
     district = await published_event(w, as_user="applicant")
     assert [item["id"] for item in district["audience_dzongkhags"]] == [w["area"]]
+    assert district["status"] == "PENDING_APPROVAL"
+    await flows.call(
+        w, "POST", f"/events/{district['id']}/review", {"decision": "APPROVE"}
+    )
     rows = await flows.call(w, "GET", "/events/opportunities", as_user="volunteer")
     assert district["id"] in {row["id"] for row in rows}
     assert scoped["id"] not in {row["id"] for row in rows}
@@ -665,6 +669,51 @@ async def test_event_audience_and_onboarding_gate(events):
         as_user="other_volunteer",
         expected=404,
     )
+
+
+async def test_waitlist_promotes_after_confirmed_volunteer_withdraws(events):
+    w = events
+    db = w["db"]
+    w["settings"].onboarding_consent_policy = "NONE"
+    w["settings"].onboarding_allow_independent_volunteers = True
+    profile = await db.get(UserProfile, w["users"]["other_volunteer"])
+    profile.nationality_country_id = uuid.UUID(w["country"])
+    profile.cid_status = "NO_CID"
+    await db.commit()
+
+    event = await published_event(w, audience={"capacity": 1})
+    path = f"/events/{event['id']}"
+    confirmed = await flows.call(
+        w, "POST", f"{path}/registrations", as_user="volunteer", expected=201
+    )
+    assert confirmed["status"] == "REGISTERED"
+    await flows.call(
+        w, "POST", f"{path}/registrations", as_user="other_volunteer", expected=409
+    )
+    queued = await flows.call(
+        w,
+        "POST",
+        f"{path}/registrations/waitlist",
+        as_user="other_volunteer",
+        expected=201,
+    )
+    assert queued["status"] == "WAITLISTED"
+    detail = await flows.call(
+        w, "GET", f"{path}/volunteer-view", as_user="other_volunteer"
+    )
+    assert detail["current_user_waitlist_position"] == 1
+    await flows.call(
+        w,
+        "DELETE",
+        f"{path}/registrations/me",
+        {"reason": "Unable to attend"},
+        as_user="volunteer",
+    )
+    detail = await flows.call(
+        w, "GET", f"{path}/volunteer-view", as_user="other_volunteer"
+    )
+    assert detail["current_user_registration_status"] == "REGISTERED"
+    assert detail["current_user_waitlist_position"] is None
 
 
 async def test_public_coordinator_publication_requires_live_appointment(events):
@@ -1037,6 +1086,21 @@ async def test_shortlist_owner_scope_and_membership(events):
     assert any(
         item["id"] == row["id"] and item["volunteer_count"] == 1 for item in listed
     )
+    stale = await w["client"].request(
+        "DELETE",
+        f"/api/v1{path}",
+        json={"version": row["version"]},
+        headers=w["headers"]["admin"],
+    )
+    assert stale.status_code == 409
+    removed = await w["client"].request(
+        "DELETE",
+        f"/api/v1{path}",
+        json={"version": added["version"]},
+        headers=w["headers"]["admin"],
+    )
+    assert removed.status_code == 204
+    await flows.call(w, "GET", path, expected=404)
 
 
 async def test_coordinator_shortlist_requires_live_appointment_and_merges_hours(events):
@@ -1177,6 +1241,12 @@ async def test_shortlist_filters_use_approved_skills_and_verified_hours(events):
     )
     assert [row["user_id"] for row in rows] == [str(w["users"]["volunteer"])]
     assert float(rows[0]["verified_participation_hours"]) == 5
+    directory_rows = await flows.call(
+        w,
+        "GET",
+        f"/admin/volunteers?skill_id={skill.id}&min_hours=4&max_hours=6&page_size=1",
+    )
+    assert [row["user_id"] for row in directory_rows] == [str(w["users"]["volunteer"])]
     assert not await flows.call(w, "GET", f"{path}?skill_id={skill.id}&min_hours=6")
     zero = await flows.call(w, "GET", f"{path}?max_hours=0")
     assert str(w["users"]["other_volunteer"]) in [row["user_id"] for row in zero]
@@ -1186,6 +1256,107 @@ async def test_shortlist_filters_use_approved_skills_and_verified_hours(events):
     volunteer.status = UserStatus.SUSPENDED
     await db.commit()
     assert not await flows.call(w, "GET", f"{path}?skill_id={skill.id}")
+
+
+async def test_shortlist_filters_current_location_and_active_membership(events):
+    from app.modules.organizations.models import OrganizationMembership
+
+    w = events
+    db = w["db"]
+    area_id = uuid.UUID(w["area"])
+    child = await db.scalar(
+        select(Location).where(Location.parent_id == area_id).limit(1)
+    )
+    assert child is not None
+    profile = await db.get(UserProfile, w["users"]["volunteer"])
+    profile.country_id = child.country_id
+    profile.location_id = child.id
+    org = await flows.organization(w)
+    db.add(
+        OrganizationMembership(
+            user_id=w["users"]["volunteer"],
+            organization_id=uuid.UUID(org["id"]),
+            status="ACTIVE",
+            is_primary=False,
+        )
+    )
+    db.add(
+        OrganizationMembership(
+            user_id=w["users"]["other_volunteer"],
+            organization_id=uuid.UUID(org["id"]),
+            status="PENDING",
+            is_primary=False,
+        )
+    )
+    await db.commit()
+    shortlist = await flows.call(
+        w, "POST", "/volunteer-shortlists", {"name": "Location filters"}, expected=201
+    )
+    path = f"/volunteer-shortlists/{shortlist['id']}/volunteers"
+    rows = await flows.call(
+        w,
+        "GET",
+        f"{path}?country_id={child.country_id}&location_id={area_id}&organization_id={org['id']}&page_size=1",
+    )
+    assert [row["user_id"] for row in rows] == [str(w["users"]["volunteer"])]
+    rows = await flows.call(w, "GET", f"{path}?organization_id={org['id']}")
+    assert str(w["users"]["other_volunteer"]) not in [row["user_id"] for row in rows]
+    assert not await flows.call(w, "GET", f"{path}?country_id={uuid.uuid4()}")
+
+
+async def test_shortlist_age_and_qualification_filters(events, monkeypatch):
+    from app.modules.qualifications.models import Qualification
+
+    w = events
+    db = w["db"]
+    monkeypatch.setattr(
+        "app.modules.volunteer_shortlists.repositories.business_today",
+        lambda: date(2025, 2, 28),
+    )
+    monkeypatch.setattr(
+        "app.modules.volunteers.routers.directory.business_today",
+        lambda: date(2025, 2, 28),
+    )
+    qualification = Qualification(name=f"Qualification {uuid.uuid4()}")
+    db.add(qualification)
+    await db.flush()
+    profile = await db.get(UserProfile, w["users"]["volunteer"])
+    profile.date_of_birth = date(2000, 2, 29)
+    profile.programme_id = uuid.uuid4()
+    profile.programme_created_at = profile.programme_updated_at = datetime.now(UTC)
+    profile.qualification_id = qualification.id
+    await db.commit()
+    shortlist = await flows.call(
+        w,
+        "POST",
+        "/volunteer-shortlists",
+        {"name": "Age and qualification"},
+        expected=201,
+    )
+    path = f"/volunteer-shortlists/{shortlist['id']}/volunteers"
+    rows = await flows.call(
+        w, "GET", f"{path}?min_age=24&max_age=24&qualification_id={qualification.id}"
+    )
+    assert [row["user_id"] for row in rows] == [str(profile.user_id)]
+    directory_rows = await flows.call(
+        w,
+        "GET",
+        f"/admin/volunteers?min_age=24&max_age=24&qualification_id={qualification.id}",
+    )
+    assert [row["user_id"] for row in directory_rows] == [str(profile.user_id)]
+    assert not await flows.call(
+        w, "GET", f"{path}?min_age=25&qualification_id={qualification.id}"
+    )
+    await flows.call(w, "GET", f"{path}?min_age=25&max_age=24", expected=422)
+    await flows.call(w, "GET", f"{path}?max_age=121", expected=422)
+    monkeypatch.setattr(
+        "app.modules.volunteer_shortlists.repositories.business_today",
+        lambda: date(2025, 3, 1),
+    )
+    rows = await flows.call(
+        w, "GET", f"{path}?min_age=25&max_age=25&qualification_id={qualification.id}"
+    )
+    assert [row["user_id"] for row in rows] == [str(profile.user_id)]
 
 
 async def test_cluster_dzongkhag_admin_report_handoff(events):

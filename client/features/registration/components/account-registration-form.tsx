@@ -19,7 +19,7 @@ import { registrationDestination } from "../data/registration-paths"
 
 export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
   const router = useRouter()
-  const turnstile = useTurnstile()
+  const turnstile = useTurnstile("signup")
   const session = useRegistrationAccount(turnstile.getToken)
   const [draft, setDraft] = useState<PersonalDraft>(initialDraft)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -89,7 +89,13 @@ export function AccountRegistrationForm({ kind }: { kind?: CoordinatorKind }) {
     />
   )
   return (
-    <div className="w-full space-y-5">
+    <div
+      className={
+        session.account
+          ? "w-full space-y-5"
+          : "mx-auto w-full max-w-sm space-y-5"
+      }
+    >
       {session.account ? (
         <EmailVerification
           email={session.account.email}

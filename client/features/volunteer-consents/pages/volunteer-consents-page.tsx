@@ -150,7 +150,7 @@ function ConsentList({ initialSearch }: { initialSearch: string }) {
             setPage(1)
           }}
           options={[
-            { value: "all", label: "All statuses" },
+            { value: "all", label: "Status" },
             ...["PENDING", "REVISION_REQUIRED", "VERIFIED", "REJECTED"].map(
               (value) => ({
                 value,

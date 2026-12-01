@@ -16,17 +16,31 @@ async function main() {
   })
   const errors = []
   const chatRequests = []
+  const shortlistId = "2d5b8dc3-c85c-4217-a3a9-28af41be045a"
+  const run = {
+    id: "6b5d7c9e-71e6-4c89-9192-48fa7ed8039e",
+    method: "draw",
+    eligible_count: 3,
+    selected_count: 2,
+    capacity: 2,
+    applied_at: "2026-11-29T09:00:00Z",
+  }
+  let selectionSaved = false
+  const shortlistPrompt = "Pick two volunteers with 20 verified hours."
   const conversations = new Map()
+  function saveShortlistStep(ref, prompt, answer, details, hidePrompt = false) {
+    assert(ref)
+    const conversation = conversations.get(ref.conversation_id)
+    assert(conversation)
+    conversation.turns.push({
+      id: ref.turn_id, prompt, answer, status: "complete",
+      capability: "volunteer_shortlisting",
+      shortlist: { id: shortlistId, ...details },
+      hide_prompt: hidePrompt,
+    })
+  }
   let checks = 0
   let failNext = false
-  let approvals = 0
-  const review = {
-    proposal_id: "ad137a21-5346-4715-9f8b-6686ade34ed9",
-    username: "tashi",
-    current_name: "Tashi",
-    proposed_name: "Tashi Dorji",
-    expires_at: "2030-01-01T00:00:00Z",
-  }
   const markdownAnswer =
     "Hello **from Vimo**\n\n| Item | Details |\n| --- | --- |\n| A | " +
     "verylongvalue".repeat(25) +
@@ -81,15 +95,13 @@ async function main() {
           prompt: input.content,
           answer: failNext ? null : markdownAnswer,
           status: failNext ? "interrupted" : "complete",
-          proposal:
-            !failNext && input.content === "Hello"
-              ? { ...review, status: "pending" }
-              : null,
+          capability:
+            input.content === shortlistPrompt ? "volunteer_shortlisting" : null,
         })
         conversations.set(conversation.id, conversation)
         const frames = failNext
           ? 'event: start\ndata: {}\n\nevent: delta\ndata: {"text":"Partial"}\n\nevent: error\ndata: {"message":"Provider unavailable"}\n\n'
-          : `event: start\ndata: {}\n\nevent: thinking\ndata: {"text":"Considering the request"}\n\nevent: delta\ndata: ${JSON.stringify({ text: markdownAnswer.slice(0, 12) })}\n\nevent: delta\ndata: ${JSON.stringify({ text: markdownAnswer.slice(12) })}\n\n${input.content === "Hello" ? `event: name_proposal\ndata: ${JSON.stringify(review)}\n\n` : ""}event: done\ndata: {}\n\n`
+          : `event: start\ndata: {}\n\nevent: thinking\ndata: {"text":"Considering the request"}\n\nevent: delta\ndata: ${JSON.stringify({ text: markdownAnswer.slice(0, 12) })}\n\nevent: delta\ndata: ${JSON.stringify({ text: markdownAnswer.slice(12) })}\n\n${input.content === shortlistPrompt ? `event: capability\ndata: {"name":"volunteer_shortlisting"}\n\n` : ""}event: done\ndata: {}\n\n`
         failNext = false
         return route.fulfill({
           status: 200,
@@ -122,16 +134,6 @@ async function main() {
           items: turns.slice(begin, end),
           next_before: begin ? begin + 1 : null,
         }
-      } else if (
-        endpoint.endsWith(
-          `/assistant/name-proposals/${review.proposal_id}/approve`
-        )
-      ) {
-        approvals++
-        conversations.get(
-          chatRequests[0].conversation_id
-        ).turns[0].proposal.status = "applied"
-        data = { status: "applied" }
       } else if (endpoint.endsWith("/auth/refresh"))
         data = { access_token: "synthetic-token", token_type: "bearer" }
       else if (endpoint.endsWith("/auth/me"))
@@ -143,7 +145,63 @@ async function main() {
           status: "ACTIVE",
           permissions,
         }
-      else if (endpoint.endsWith("/notifications/unread-count"))
+      else if (endpoint.endsWith("/me/service-hours"))
+        data = { badges: [], records: [], total_verified_hours: 0 }
+      else if (endpoint.endsWith("/volunteer-shortlists")) {
+        data = [{ id: shortlistId, name: "Response team" }]
+      } else if (endpoint.endsWith(`/volunteer-shortlists/${shortlistId}`)) {
+        data = {
+          id: shortlistId,
+          name: "Response team",
+          status: "ACTIVE",
+          purpose: "",
+          version: selectionSaved ? 2 : 1,
+          volunteer_count: selectionSaved ? 2 : 0,
+          selection: selectionSaved ? run : null,
+        }
+      } else if (endpoint.endsWith("/interpret")) {
+        const { hours_bound, request: criteriaRequest, conversational, history, reply_text, hide_history_prompt } = request.postDataJSON()
+        assert.equal(conversational, true)
+        data = criteriaRequest === "Add maximum age limit to 24"
+          ? { outcome: "match", min_hours: "20", method: "draw", capacity: 2, additional_criteria: { max_age: "24" } }
+          : hours_bound
+          ? { outcome: "match", min_hours: "20", method: "draw", capacity: 2 }
+          : {
+              outcome: "clarify",
+              hours_to_clarify: "20",
+              question: "How should I apply 20 verified hours?",
+            }
+        saveShortlistStep(history, reply_text ?? criteriaRequest, data.question ?? "Shortlist criteria updated.", {
+          kind: "criteria", intent: data.outcome === "match" ? data : undefined,
+        }, hide_history_prompt)
+      } else if (endpoint.endsWith("/selection/preview")) {
+        assert.equal(request.postDataJSON().criteria.min_hours, "20")
+        data = {
+          digest: "preview",
+          eligible_count: 3,
+          selected_count: 2,
+          criteria_labels: { min_hours: "20" },
+        }
+        saveShortlistStep(request.postDataJSON().history, "Preview selection", "3 eligible, 2 selected, 1 waitlisted.", {
+          kind: "preview", labels: data.criteria_labels,
+        })
+      } else if (endpoint.endsWith("/selection/apply")) {
+        assert.equal(request.postDataJSON().preview_digest, "preview")
+        selectionSaved = true
+        data = run
+        saveShortlistStep(request.postDataJSON().history, "Run selection", "Selection saved.", { kind: "selection", run })
+      } else if (endpoint.endsWith("/selection/results")) {
+        data = [
+          { position: 1, name: "Synthetic Volunteer", username: "fixture" },
+        ]
+      } else if (endpoint.endsWith("/selection/report")) {
+        return route.fulfill({
+          status: 200,
+          headers,
+          contentType: "application/pdf",
+          body: "%PDF-1.4 synthetic report",
+        })
+      } else if (endpoint.endsWith("/notifications/unread-count"))
         data = { count: 0 }
       else if (endpoint.endsWith("/me/onboarding-status"))
         data = {
@@ -274,14 +332,6 @@ async function main() {
     await prompt.fill("Hello")
     await page.getByRole("button", { name: "Send", exact: true }).click()
     await responses.first().locator("strong").getByText("from Vimo").waitFor()
-    await responses.first().getByText("New name: Tashi Dorji").waitFor()
-    assert.equal(approvals, 0)
-    await responses
-      .first()
-      .getByRole("button", { name: "Confirm name change" })
-      .click()
-    await page.getByText("Confirmed", { exact: true }).waitFor()
-    assert.equal(approvals, 1)
     assert.equal(await responses.first().getByRole("table").count(), 1)
     await page.setViewportSize({ width: 320, height: 740 })
     await noOverflow()
@@ -335,7 +385,6 @@ async function main() {
       .getByRole("button", { name: "Hello", exact: true })
       .click()
     await page.getByRole("button", { name: "Load earlier messages" }).click()
-    await page.getByText("Confirmed", { exact: true }).waitFor()
     assert.equal(await responses.count(), 3)
     await prompt.fill("Unsent draft")
     await page
@@ -409,6 +458,7 @@ async function main() {
     const panel = page.getByRole("dialog", { name: "Vimo assistant" })
     await panel.waitFor()
     await prompt.fill("Keep this message")
+    await page.addStyleTag({ content: "nextjs-portal { pointer-events: none !important; }" })
     await page.getByRole("button", { name: "Close Vimo" }).click()
     await panel.waitFor({ state: "hidden" })
     await launcher.click()
@@ -469,6 +519,62 @@ async function main() {
     })
     await page.waitForTimeout(500)
     assert.equal(await page.getByRole("textbox", { name: "Model" }).count(), 0)
+    permissions = ["volunteers.read_all", "hours.read"]
+    await page.goto(`${web}/dashboard/assistant`, {
+      waitUntil: "domcontentloaded",
+    })
+    await prompt.fill(shortlistPrompt)
+    await page.getByRole("button", { name: "Send", exact: true }).click()
+    const capability = page.getByRole("region", {
+      name: "Volunteer shortlisting",
+    })
+    await capability
+      .getByRole("button", { name: "Response team", exact: true })
+      .click()
+    const workflow = capability.getByRole("region", {
+      name: "Vimo shortlist search",
+    })
+    assert.equal(await page.getByRole("textbox", { name: "Your message" }).count(), 1)
+    assert.equal(await workflow.getByRole("textbox", { name: "Shortlist criteria" }).count(), 0)
+    await workflow.getByRole("button", { name: "At least 20 hours" }).waitFor().catch(async (error) => {
+      console.error("Shortlisting state:", await capability.innerText())
+      throw error
+    })
+    await prompt.fill("At least 20 hours")
+    await page.getByRole("button", { name: "Send", exact: true }).click()
+    await workflow.getByRole("button", { name: "Review selection" }).click()
+    await workflow.getByRole("button", { name: "Preview selection" }).click()
+    assert.equal(selectionSaved, false)
+    await workflow.getByRole("button", { name: "Run selection" }).click()
+    await workflow.getByText("Synthetic Volunteer").waitFor()
+    const download = page.waitForEvent("download")
+    await workflow
+      .getByRole("button", { name: "Download selection PDF" })
+      .click()
+    assert.equal(
+      (await download).suggestedFilename(),
+      `volunteer-selection-${run.id}.pdf`
+    )
+    await prompt.fill("Add maximum age limit to 24")
+    await page.getByRole("button", { name: "Send", exact: true }).click()
+    await workflow.getByText("Maximum age", { exact: true }).waitFor()
+    const header = capability.getByRole("heading", { name: "Response team" })
+    const message = workflow.getByText("Add maximum age limit to 24")
+    assert.equal(await header.evaluate((element) => element.parentElement.contains(element.closest("section").querySelector('[role="log"]'))), false)
+    assert(await message.isVisible())
+    assert(page.url().endsWith("/dashboard/assistant"))
+    await noOverflow()
+    await page.screenshot({
+      path: path.join(output, "chat-shortlisting-320.png"),
+      animations: "disabled",
+    })
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await page.getByRole("button", { name: /conversation history/i }).click()
+    await page.getByText(shortlistPrompt, { exact: true }).click()
+    await page.getByText("Add maximum age limit to 24", { exact: true }).waitFor()
+    await page.getByText("Maximum age", { exact: true }).waitFor()
+    await page.getByRole("button", { name: "Download selection PDF" }).waitFor()
+    checks++
     assert.equal(errors.length, 0, errors.join("\n"))
     checks++
     console.log(

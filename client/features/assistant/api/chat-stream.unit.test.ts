@@ -86,6 +86,27 @@ describe("Vimo streaming transport", () => {
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({
       messages: [{ role: "user", content: "hello" }],
       session_id: sessionId,
+      request_id: expect.stringMatching(/^[\da-f-]{36}$/),
+    })
+  })
+
+  it("recognizes daily quota errors from the stream", async () => {
+    const wire =
+      'event: error\ndata: {"code":"vimo_daily_quota","message":"Vimo resets at midnight Bhutan time.","resets_at":"2026-12-01T00:00:00+06:00"}\n\n'
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(responseFrom([new TextEncoder().encode(wire)]))
+    )
+    await expect(
+      streamChat(
+        [{ role: "user", content: "hello" }],
+        new AbortController().signal,
+        vi.fn()
+      )
+    ).rejects.toMatchObject({
+      status: 429,
+      code: "vimo_daily_quota",
+      message: "Vimo resets at midnight Bhutan time.",
     })
   })
 

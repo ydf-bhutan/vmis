@@ -41,7 +41,7 @@ async def test_verified_volunteer_with_active_membership_is_eligible(monkeypatch
         cid_status="NO_CID",
     )
     db = AsyncMock()
-    rows = {User: user, Country: SimpleNamespace(iso2="BT", is_active=True)}
+    rows = {User: user, Country: SimpleNamespace(is_bhutan=True, is_active=True)}
     db.get.side_effect = lambda model, _id: rows.get(model, profile)
     db.scalar.return_value = SimpleNamespace(status="ACTIVE")
     monkeypatch.setattr(eligibility, "current_consent", AsyncMock(return_value=None))

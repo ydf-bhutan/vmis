@@ -9,8 +9,8 @@ Pages, sidebar entries and actions respect separate read/create/update/deactivat
 ## List controls
 
 All Categories & Frameworks status controls use `components/catalog-status-filter.tsx`:
-the ListFilter icon, **Status: All / Active / Inactive** trigger, and the same
-All statuses / Active / Inactive options. Additional badge/geography facets stay
+the ListFilter icon, **Status / Status: Active / Status: Inactive** trigger, and the same
+Status / Active / Inactive options. Additional badge/geography facets stay
 under **More filters**. Geography retains its `locations.read_inactive` permission
 requirement for the All and Inactive choices.
 

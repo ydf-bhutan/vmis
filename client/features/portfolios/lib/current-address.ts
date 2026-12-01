@@ -4,7 +4,7 @@ export function currentAddress(data: Portfolio): string {
   return [
     data.country?.name,
     ...data.location_path.map((node) => node.name),
-    data.country?.iso2 !== "BT" ? data.profile?.address_text : null,
+    !data.country?.is_bhutan ? data.profile?.address_text : null,
   ]
     .filter(Boolean)
     .join(" / ")

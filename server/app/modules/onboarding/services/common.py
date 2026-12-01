@@ -10,11 +10,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.modules.coordinators.eligibility import effective_account_roles
 from app.modules.files.policies.access import FileActor
 from app.modules.onboarding.models import AuditLog, WorkflowEvent
 from app.modules.permissions.repositories.permissions import get_user_permission_codes
 from app.modules.permissions.services.authorization import get_current_user
-from app.modules.roles.models import Role, UserRole
+from app.modules.roles.models import Role
 from app.modules.users.models import User
 from app.modules.users.repositories.users import undeleted_user_exists
 
@@ -39,15 +40,7 @@ class WorkflowActor(FileActor):
 
 
 async def active_roles(db: AsyncSession, user_id: uuid.UUID) -> set[str]:
-    rows = await db.scalars(
-        select(Role.code)
-        .join(UserRole, UserRole.role_id == Role.id)
-        .where(
-            UserRole.user_id == user_id,
-            Role.is_active.is_(True),
-            (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now()),
-        )
-    )
+    rows = await db.scalars(effective_account_roles(user_id, now(), Role.code))
     return set(rows)
 
 

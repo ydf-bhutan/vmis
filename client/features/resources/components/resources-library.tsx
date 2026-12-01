@@ -159,7 +159,7 @@ export function ResourcesLibrary() {
     <section
       id="resource-library"
       aria-labelledby="resource-library-title"
-      className="scroll-mt-28 bg-background px-5 py-12 sm:scroll-mt-32 sm:px-8 sm:py-16"
+      className="scroll-mt-28 bg-[#fffdfa] px-4 py-16 sm:scroll-mt-32 sm:px-6 sm:py-20 lg:px-8 lg:py-24"
     >
       <div className="mx-auto max-w-7xl space-y-8">
         <div className="max-w-2xl space-y-3">

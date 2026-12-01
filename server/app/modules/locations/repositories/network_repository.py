@@ -30,7 +30,6 @@ from app.modules.organizations.models.organization_type import OrganizationType
 from app.modules.users.models.enums import GenderCode, UserStatus
 from app.modules.users.models.user import User
 from app.modules.users.models.user_profile import UserProfile
-from app.modules.volunteers.models.profile import VolunteerProfile
 
 
 @dataclass(frozen=True)
@@ -44,7 +43,7 @@ class Area:
 async def overview(
     db: AsyncSession,
 ) -> tuple[NetworkOverview, dict[uuid.UUID, DzongkhagNetworkDetail]]:
-    country_id = await db.scalar(select(Country.id).where(Country.iso2 == "BT"))
+    country_id = await db.scalar(select(Country.id).where(Country.is_bhutan.is_(True)))
     if country_id is None:
         return NetworkOverview(national=NetworkCounts(), dzongkhags=[]), {}
 
@@ -88,11 +87,13 @@ async def overview(
 
     volunteer_rows = await db.execute(
         select(
-            UserProfile.location_id, UserProfile.gender, func.count(VolunteerProfile.id)
+            UserProfile.location_id,
+            UserProfile.gender,
+            func.count(UserProfile.programme_id),
         )
-        .join(User, User.id == VolunteerProfile.user_id)
-        .join(UserProfile, UserProfile.user_id == User.id)
+        .join(User, User.id == UserProfile.user_id)
         .where(
+            UserProfile.programme_id.is_not(None),
             UserProfile.country_id == country_id,
             User.status == UserStatus.ACTIVE,
             User.deleted_at.is_(None),

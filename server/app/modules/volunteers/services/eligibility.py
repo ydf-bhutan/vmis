@@ -77,7 +77,7 @@ async def calculate(
         and profile.phone
         and nationality
         and nationality.is_active
-        and (nationality.iso2 != "BT" or profile.cid_status in {"HAS_CID", "NO_CID"})
+        and (not nationality.is_bhutan or profile.cid_status in {"HAS_CID", "NO_CID"})
     )
     reasons = []
     for condition, reason in [

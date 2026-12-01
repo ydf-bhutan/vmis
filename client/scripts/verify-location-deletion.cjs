@@ -17,9 +17,7 @@ const bt = {
   ...stamp,
   id: uid(1),
   name: "Bhutan",
-  iso2: "BT",
-  iso3: "BTN",
-  numeric_code: "064",
+  is_bhutan: true,
   official_name: null,
   structured_locations_enabled: true,
 }
@@ -27,8 +25,7 @@ const india = {
   ...bt,
   id: uid(2),
   name: "India",
-  iso2: "IN",
-  iso3: "IND",
+  is_bhutan: false,
   structured_locations_enabled: false,
 }
 const types = ["DZONGKHAG", "GEWOG", "CHIWOG"].map((code, i) => ({

@@ -11,6 +11,7 @@ import type {
   Assignment,
   ApplicationFilters,
   CoordinatorFilters,
+  ScopedClusterCoordinator,
 } from "../types/coordinator"
 import { listQuery } from "@/features/management/lib/workflow"
 const base = "/api/v1/admin"
@@ -29,27 +30,62 @@ export const getApplication = async (id: string, signal?: AbortSignal) =>
       { signal }
     )
   ).data
+type ReviewDecision = {
+  id: string
+  action: "approve" | "request-revision" | "reject"
+  comment?: string
+}
+
 export const reviewApplication = async ({
   id,
   action,
   comment,
-}: {
-  id: string
-  action: "approve" | "request-revision" | "reject"
-  comment?: string
-}) =>
+}: ReviewDecision) =>
   (
     await request<ApiResponse<CoordinatorApplication>>(
       `${base}/coordinator-applications/${encodeURIComponent(id)}/${action}`,
-      { method: "POST", body: JSON.stringify({ comment }) }
+      {
+        method: "POST",
+        body: JSON.stringify({ comment }),
+      }
     )
   ).data
+
+export const reviewPseaCertificate = async ({
+  id,
+  action,
+  comment,
+  version,
+}: ReviewDecision & { version: number }) => {
+  if (!Number.isSafeInteger(version) || version < 1) {
+    throw new Error(
+      "Refresh the application to load the current certificate before reviewing it."
+    )
+  }
+  return (
+    await request<ApiResponse<CoordinatorApplication>>(
+      `${base}/coordinator-applications/${encodeURIComponent(id)}/psea-certificate/${action}`,
+      {
+        method: "POST",
+        body: JSON.stringify({ comment, version }),
+      }
+    )
+  ).data
+}
 export const getCoordinators = (
   filters: CoordinatorFilters,
   signal?: AbortSignal
 ) =>
   request<PaginatedApiResponse<Coordinator>>(
     `${base}/coordinators${listQuery(filters)}`,
+    { signal }
+  )
+export const getScopedClusterCoordinators = (
+  filters: PaginationParams & { search: string },
+  signal?: AbortSignal
+) =>
+  request<PaginatedApiResponse<ScopedClusterCoordinator>>(
+    `${base}/coordinators/scoped${listQuery(filters)}`,
     { signal }
   )
 export const getCoordinator = async (id: string, signal?: AbortSignal) =>

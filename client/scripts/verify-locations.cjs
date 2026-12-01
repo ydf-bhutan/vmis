@@ -70,24 +70,15 @@ async function main() {
   const country = {
     name: " Sample ",
     official_name: "",
-    iso2: " ab ",
-    iso3: "abc",
-    numeric_code: "007",
     structured_locations_enabled: true,
     is_active: true,
   }
-  check(() => assert.equal(schemas.countrySchema.parse(country).iso2, "AB"))
+  check(() => assert.equal(schemas.countrySchema.parse(country).name, "Sample"))
   check(() =>
     assert.equal(schemas.countrySchema.parse(country).official_name, null)
   )
   check(() =>
-    assert(!schemas.countrySchema.safeParse({ ...country, iso2: "A" }).success)
-  )
-  check(() =>
-    assert(
-      !schemas.countrySchema.safeParse({ ...country, numeric_code: "7" })
-        .success
-    )
+    assert(!schemas.countrySchema.safeParse({ ...country, name: "" }).success)
   )
   const area = {
     country_id: countryId,

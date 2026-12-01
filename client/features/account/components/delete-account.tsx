@@ -92,8 +92,7 @@ export function DeleteAccount() {
               Your access will be revoked on all devices and this account cannot
               be reactivated. Your identity, profile, historical activity and
               audit records will be retained. This does not erase your personal
-              data. Administrator accounts and accounts with active coordinator
-              assignments cannot be deleted until those are resolved.
+              data. Any active coordinator assignments will end.
             </AlertDialogDescription>
             <form
               onSubmit={(event) => void submit(event)}

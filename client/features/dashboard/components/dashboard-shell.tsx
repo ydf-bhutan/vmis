@@ -6,7 +6,10 @@ import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { Award, PartyPopper } from "lucide-react"
 import { NotificationBell } from "@/features/notifications/components/notification-bell"
-import { AssistantLauncher } from "@/features/assistant/components/assistant-launcher"
+import {
+  AssistantDockLayout,
+  AssistantLauncher,
+} from "@/features/assistant/components/assistant-launcher"
 import { AssistantSessionProvider } from "@/features/assistant/components/assistant-session"
 import { useCurrentUser } from "@/features/users/hooks/use-current-user"
 import {
@@ -24,7 +27,6 @@ import { NavigationSearch, NavigationSearchProvider } from "./navigation-search"
 import { CatalogNavigation } from "./catalog-navigation"
 import { DashboardRouteGate } from "@/features/permissions/components/dashboard-route-gate"
 import { useRoles } from "@/features/permissions/hooks/use-roles"
-import { UserAccountMenu } from "@/features/users/components/user-account-menu"
 import {
   useAcknowledgeBadgeCelebration,
   useMyServiceHours,
@@ -465,8 +467,6 @@ function DashboardHeader() {
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <NavigationSearch compact />
         <AssistantLauncher />
-        {user && <UserAccountMenu user={user} />}
-
         <NotificationBell />
       </div>
     </header>
@@ -596,9 +596,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
           <SidebarInset className="min-w-0 bg-background">
             <DashboardHeader />
-            <div className="min-w-0 flex-1">
+            <AssistantDockLayout>
               <DashboardRouteGate>{children}</DashboardRouteGate>
-            </div>
+            </AssistantDockLayout>
           </SidebarInset>
         </NavigationSearchProvider>
       </SidebarProvider>

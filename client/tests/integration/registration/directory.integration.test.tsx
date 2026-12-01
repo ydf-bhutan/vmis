@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { http, HttpResponse } from "msw/http"
 import { describe, expect, it } from "vitest"
+import { useRegistrationOptions } from "@/features/registration/hooks/use-registration-options"
 import { useRegistrationDirectory } from "@/features/registration/hooks/use-registration-directory"
 import { createTestQueryClient } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
@@ -16,6 +17,40 @@ function paged(data: unknown[], page: number, hasNext = false) {
 }
 
 describe("public registration directory", () => {
+  it("loads only onboarding options for multiple policy consumers", async () => {
+    let requests = 0
+    server.use(
+      http.get(`${origin}/api/v1/onboarding/options`, () => {
+        requests++
+        return HttpResponse.json({
+          data: { membership_requires_verification: true },
+        })
+      })
+    )
+    const queryClient = createTestQueryClient()
+    const { result, unmount } = renderHook(
+      () => ({
+        first: useRegistrationOptions(),
+        second: useRegistrationOptions(),
+      }),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        ),
+      }
+    )
+
+    await waitFor(() => expect(result.current.first.isSuccess).toBe(true))
+    expect(result.current.second.data?.membership_requires_verification).toBe(
+      true
+    )
+    expect(requests).toBe(1)
+    unmount()
+    queryClient.clear()
+  })
+
   it("combines paginated countries and catalogs with Bhutan districts", async () => {
     const countryPages: string[] = []
     server.use(
@@ -23,8 +58,8 @@ describe("public registration directory", () => {
         const page = new URL(request.url).searchParams.get("page") ?? ""
         countryPages.push(page)
         return page === "1"
-          ? paged([{ id: "bhutan", iso2: "BT", name: "Bhutan" }], 1, true)
-          : paged([{ id: "india", iso2: "IN", name: "India" }], 2)
+          ? paged([{ id: "bhutan", is_bhutan: true, name: "Bhutan" }], 1, true)
+          : paged([{ id: "india", is_bhutan: false, name: "India" }], 2)
       }),
       http.get(`${origin}/api/v1/organization-types`, () =>
         HttpResponse.json({ data: [{ id: "type-1", name: "School" }] })

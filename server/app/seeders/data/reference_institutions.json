@@ -1,0 +1,932 @@
+[
+  {
+    "name": "Autsho Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/78",
+    "dzongkhag": "Lhuentse",
+    "gewog": "Tsenkhar",
+    "chiwog": "Autsho Chharbi",
+    "location_code": "BT-C-06-008-004"
+  },
+  {
+    "name": "Babesa HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/266",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Bajothang HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/400",
+    "dzongkhag": "Wangdue Phodrang",
+    "gewog": "Thedtsho",
+    "location_code": "BT-G-19-015",
+    "note": "Chiwog could not be assigned from the campus point."
+  },
+  {
+    "name": "Bayling CS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/343",
+    "dzongkhag": "Trashi Yangtse",
+    "gewog": "Yangtse",
+    "chiwog": "Bayling",
+    "location_code": "BT-C-16-008-001"
+  },
+  {
+    "name": "BFF Academy",
+    "type": "SCHOOL",
+    "source": "https://bhutanfootball.org/bff-academy/message-from-principal/",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Changjiji, Thimphu Thromde"
+  },
+  {
+    "name": "Bitekha Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/129",
+    "dzongkhag": "Paro",
+    "gewog": "Naja",
+    "chiwog": "Bueltikha Jagoen",
+    "location_code": "BT-C-08-007-002"
+  },
+  {
+    "name": "Bjishong Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/67",
+    "dzongkhag": "Gasa",
+    "gewog": "Khamaed",
+    "chiwog": "Damji",
+    "location_code": "BT-C-04-001-003"
+  },
+  {
+    "name": "Buli Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/443",
+    "dzongkhag": "Zhemgang",
+    "gewog": "Nangkor",
+    "chiwog": "Buli",
+    "location_code": "BT-C-20-004-002"
+  },
+  {
+    "name": "Changangkha MSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/269",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Chaskhar CS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/98",
+    "dzongkhag": "Mongar",
+    "gewog": "Chaskhar",
+    "chiwog": "Borphai Chagsakhar",
+    "location_code": "BT-C-07-003-004"
+  },
+  {
+    "name": "Choekhorling MSS",
+    "type": "SCHOOL",
+    "source": "https://www.sarpang.gov.bt/choekhorling-middle-secondary-school/",
+    "dzongkhag": "Sarpang",
+    "gewog": "Dekiling",
+    "chiwog": "Chhoekhorling",
+    "location_code": "BT-C-13-003-005"
+  },
+  {
+    "name": "Chukha Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/48",
+    "dzongkhag": "Chhukha",
+    "gewog": "Bjagchhog",
+    "chiwog": "Tsimalakha Tsimasham",
+    "location_code": "BT-C-02-001-002"
+  },
+  {
+    "name": "Chumey Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/2",
+    "dzongkhag": "Bumthang",
+    "gewog": "Chhume",
+    "chiwog": "Phurjoen",
+    "location_code": "BT-C-01-002-003"
+  },
+  {
+    "name": "Chumigthang MSS",
+    "type": "SCHOOL",
+    "source": "https://www.bbs.bt/33672/",
+    "dzongkhag": "Chhukha",
+    "gewog": "Samphelling",
+    "location_code": "BT-G-02-011",
+    "note": "Ahalley village"
+  },
+  {
+    "name": "Chundu Armed Forces Public School",
+    "type": "SCHOOL",
+    "source": "https://sites.google.com/education.gov.bt/cafps/about-us",
+    "dzongkhag": "Haa",
+    "gewog": "Bji",
+    "location_code": "BT-G-05-001"
+  },
+  {
+    "name": "Dagapela MSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/64",
+    "dzongkhag": "Dagana",
+    "gewog": "Tsendagang",
+    "chiwog": "Norbuzingkha",
+    "location_code": "BT-C-03-013-004"
+  },
+  {
+    "name": "Damphu CS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/389",
+    "dzongkhag": "Tsirang",
+    "location_code": "BT-C-18-004-004",
+    "note": "The UNESCO club school address and campus point agree on Kilkhorthang.",
+    "gewog": "Kilkhorthang",
+    "chiwog": "Dekidling",
+    "alternate_source": "https://www.exteriores.gob.es/RepresentacionesPermanentes/unesco/es/UNESCO%20en%20Espa%C3%B1a/Documentos/Red%20civil/Lista%20de%20Asociaciones%20y%20Clubes%20de%20UNESCO%20de%20Octubre%20de%202024.pdf"
+  },
+  {
+    "name": "Darla Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/26",
+    "dzongkhag": "Chhukha",
+    "gewog": "Darla",
+    "chiwog": "Tagp-thang-boog",
+    "location_code": "BT-C-02-004-001"
+  },
+  {
+    "name": "Dashiding Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/168",
+    "dzongkhag": "Punakha",
+    "gewog": "Barp",
+    "chiwog": "Gamakha Sebtokha",
+    "location_code": "BT-C-10-001-005",
+    "aliases": [
+      "Dashiding HSS"
+    ]
+  },
+  {
+    "name": "Dashiding HSS",
+    "type": "SCHOOL",
+    "source": "https://www.dashidinghss.edu.bt/school-profile",
+    "dzongkhag": "Punakha",
+    "location_code": "10",
+    "note": "Likely alias of Dashiding Higher Secondary School; confirm before inserting a second record",
+    "review_required": true
+  },
+  {
+    "name": "Dekiling MSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/239",
+    "dzongkhag": "Sarpang",
+    "gewog": "Dekiling",
+    "chiwog": "Dekidling",
+    "location_code": "BT-C-13-003-003"
+  },
+  {
+    "name": "Dorokha Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/217",
+    "dzongkhag": "Samtse",
+    "gewog": "Dophoogchen",
+    "chiwog": "Manigang Thingyersa",
+    "location_code": "BT-C-12-002-003"
+  },
+  {
+    "name": "Dr Tobgyel",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/272",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Druk School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/273",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Drukjeygang HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/55",
+    "dzongkhag": "Dagana",
+    "gewog": "Drujegang",
+    "chiwog": "Pangna Patala",
+    "location_code": "BT-C-03-002-001"
+  },
+  {
+    "name": "Dungtse Central School",
+    "type": "SCHOOL",
+    "source": "https://www.bhutanaudit.gov.bt/wp-content/uploads/2020/11/Review_Report_of_AAR_2018.pdf#page=113",
+    "dzongkhag": "Trashigang",
+    "gewog": "Phongmed",
+    "location_code": "BT-G-15-008"
+  },
+  {
+    "name": "ELC High School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/274",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Garpawoong Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/192",
+    "dzongkhag": "Samdrup Jongkhar",
+    "gewog": "Dewathang",
+    "chiwog": "Bangtsho",
+    "location_code": "BT-C-11-001-003"
+  },
+  {
+    "name": "Gasa Primary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/68",
+    "dzongkhag": "Gasa",
+    "gewog": "Khatoed",
+    "chiwog": "Chhogley Phulakha",
+    "location_code": "BT-C-04-002-001"
+  },
+  {
+    "name": "Gaselo Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/405",
+    "dzongkhag": "Wangdue Phodrang",
+    "gewog": "Gasetsho Gom",
+    "chiwog": "Dabchhaykha Matshigkha",
+    "location_code": "BT-C-19-006-005"
+  },
+  {
+    "name": "Gedu College of Business Studies",
+    "type": "COLLEGE_UNIVERSITY",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/461",
+    "dzongkhag": "Chhukha",
+    "gewog": "Bongo",
+    "chiwog": "Gedu Miritsemo",
+    "location_code": "BT-C-02-002-003"
+  },
+  {
+    "name": "Gedu HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/28",
+    "dzongkhag": "Chhukha",
+    "gewog": "Bongo",
+    "chiwog": "Gedu Miritsemo",
+    "location_code": "BT-C-02-002-003"
+  },
+  {
+    "name": "Gelephu HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/248",
+    "dzongkhag": "Sarpang",
+    "location_code": "13",
+    "note": "Gelephu Thromde"
+  },
+  {
+    "name": "Gelephu Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/249",
+    "dzongkhag": "Sarpang",
+    "location_code": "13",
+    "note": "Gelephu Thromde"
+  },
+  {
+    "name": "Genekha PS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/259",
+    "dzongkhag": "Thimphu",
+    "location_code": "BT-C-14-003-003",
+    "gewog": "Genekha",
+    "chiwog": "Zhanglegkha"
+  },
+  {
+    "name": "Gesarling HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/56",
+    "dzongkhag": "Dagana",
+    "gewog": "Gesarling",
+    "chiwog": "Gesarling",
+    "location_code": "BT-C-03-003-003"
+  },
+  {
+    "name": "Gomdar CS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/193",
+    "dzongkhag": "Samdrup Jongkhar",
+    "gewog": "Gomdar",
+    "chiwog": "Gomdar Richhanglu",
+    "location_code": "BT-C-11-002-002"
+  },
+  {
+    "name": "Gomtu HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/220",
+    "dzongkhag": "Samtse",
+    "gewog": "Phuentshogpelri",
+    "chiwog": "Jangchhogling Lachhungthang",
+    "location_code": "BT-C-12-008-003"
+  },
+  {
+    "name": "Gongzim Ugyen Dorji HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/72",
+    "dzongkhag": "Haa",
+    "gewog": "Katsho",
+    "chiwog": "Wangtsa",
+    "location_code": "BT-C-05-003-005"
+  },
+  {
+    "name": "Gyalpoizhing HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/102",
+    "dzongkhag": "Mongar",
+    "gewog": "Mongar",
+    "chiwog": "Gyalpoizhing Wangling",
+    "location_code": "BT-C-07-009-006"
+  },
+  {
+    "name": "Jakar Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/6",
+    "dzongkhag": "Bumthang",
+    "gewog": "Chhoekhor",
+    "chiwog": "Dawathang Dorjibi Kashingtsawa",
+    "location_code": "BT-C-01-001-004"
+  },
+  {
+    "name": "Jampeling CS",
+    "type": "SCHOOL",
+    "source": "https://www.archivesouthasia.com/BT/jampeling-central-school_1B",
+    "dzongkhag": "Trashigang",
+    "gewog": "Kanglung",
+    "location_code": "BT-G-15-003",
+    "note": "Campus at Rongthung"
+  },
+  {
+    "name": "Jigme Namgyel LSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/277",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Jigme Namgyel PS",
+    "type": "SCHOOL",
+    "source": "https://thimphucity.bt/thromde-education/",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Possible alias of Jigme Namgyel LSS; exact institution unconfirmed",
+    "review_required": true
+  },
+  {
+    "name": "Jigmechoeling Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://www.sarpang.gov.bt/jigmechoeling-middle-secondary-school/",
+    "dzongkhag": "Sarpang",
+    "gewog": "Jigmechholing",
+    "chiwog": "Gongduegang",
+    "location_code": "BT-C-13-006-002"
+  },
+  {
+    "name": "Kabesa MSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/170",
+    "dzongkhag": "Punakha",
+    "gewog": "Kabisa",
+    "chiwog": "Chhoetennyingpo Uesarkha",
+    "location_code": "BT-C-10-006-001"
+  },
+  {
+    "name": "Kengkhar MSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/105",
+    "dzongkhag": "Mongar",
+    "gewog": "Kengkhar",
+    "chiwog": "Dogtang Mooroong",
+    "location_code": "BT-C-07-008-002"
+  },
+  {
+    "name": "Khangku Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/137",
+    "dzongkhag": "Paro",
+    "gewog": "Wangchang",
+    "chiwog": "Changmedthangka Khangkhu",
+    "location_code": "BT-C-08-010-002"
+  },
+  {
+    "name": "Khuruthang Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/171",
+    "dzongkhag": "Punakha",
+    "gewog": "Guma",
+    "chiwog": "Guma Wolakha",
+    "location_code": "BT-C-10-005-005"
+  },
+  {
+    "name": "Khuruthang Youth Center",
+    "type": "YOUTH_GROUP",
+    "source": "https://bhutan.un.org/en/127072-khuruthang-youth-centre",
+    "dzongkhag": "Punakha",
+    "location_code": "10",
+    "note": "Khuruthang"
+  },
+  {
+    "name": "Kuzhugchen Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/262",
+    "dzongkhag": "Thimphu",
+    "gewog": "Kawang",
+    "chiwog": "Kuzhugchen",
+    "location_code": "BT-C-14-004-002"
+  },
+  {
+    "name": "Lamgong Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/138",
+    "dzongkhag": "Paro",
+    "gewog": "Lamgong",
+    "chiwog": "Jagarthang",
+    "location_code": "BT-C-08-005-003"
+  },
+  {
+    "name": "Laya Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/69",
+    "dzongkhag": "Gasa",
+    "gewog": "Laya",
+    "location_code": "BT-C-04-003-003",
+    "chiwog": "Neylug"
+  },
+  {
+    "name": "Lhamoizingkha CS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/58",
+    "dzongkhag": "Dagana",
+    "gewog": "Lhamoi Zingkha",
+    "chiwog": "Loongilsa",
+    "location_code": "BT-C-03-009-004"
+  },
+  {
+    "name": "Lhuntse HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/88",
+    "dzongkhag": "Lhuentse",
+    "gewog": "Gangzur",
+    "chiwog": "Jang Ngar",
+    "location_code": "BT-C-06-001-005"
+  },
+  {
+    "name": "Losel Gyatsho Academy",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/449",
+    "dzongkhag": "Sarpang",
+    "gewog": "Gelephu",
+    "chiwog": "Pelrithangkha Toed",
+    "location_code": "BT-C-13-005-001"
+  },
+  {
+    "name": "Lungtenphu MSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/283",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Lungtenzampa MSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/284",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Martshala Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/197",
+    "dzongkhag": "Samdrup Jongkhar",
+    "gewog": "Martshala",
+    "chiwog": "Martshala",
+    "location_code": "BT-C-11-005-003"
+  },
+  {
+    "name": "Minjey Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/86",
+    "dzongkhag": "Lhuentse",
+    "gewog": "Minjay",
+    "chiwog": "Minjey Wangzhing",
+    "location_code": "BT-C-06-007-005"
+  },
+  {
+    "name": "Mongar Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/110",
+    "dzongkhag": "Mongar",
+    "gewog": "Mongar",
+    "chiwog": "Phosorong",
+    "location_code": "BT-C-07-009-005"
+  },
+  {
+    "name": "Motithang HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/285",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "My Gakidh Village School",
+    "type": "SCHOOL",
+    "source": "https://www.schoolandcollegelistings.com/BT/Punakha/136978310473421/My-Gakidh-Village-School",
+    "dzongkhag": "Punakha",
+    "location_code": "10",
+    "note": "Reported at Talhogang"
+  },
+  {
+    "name": "Nangkor HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/156",
+    "dzongkhag": "Pema Gatshel",
+    "gewog": "Shumar",
+    "chiwog": "Nangkor",
+    "location_code": "BT-C-09-009-003"
+  },
+  {
+    "name": "Nazhoen Pelri Hub, Gelephu",
+    "type": "YOUTH_GROUP",
+    "source": "https://www.bbs.bt/184490/",
+    "dzongkhag": "Sarpang",
+    "location_code": "13",
+    "note": "Gelephu Thromde"
+  },
+  {
+    "name": "Nazhoen Pelri School",
+    "type": "SCHOOL",
+    "source": "https://nazhoenpelri.com/",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu"
+  },
+  {
+    "name": "Norbugang Primary School",
+    "type": "SCHOOL",
+    "source": "https://samtse.gov.bt/pages/civil/norbugang-chengmari-gewog/",
+    "note": "Two schools have this name, in Samtse and Pema Gatshel; source list gives no district",
+    "review_required": true,
+    "alternate_source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/159"
+  },
+  {
+    "name": "Norbuling Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/253",
+    "dzongkhag": "Sarpang",
+    "gewog": "Sherzhong",
+    "chiwog": "Norbuling",
+    "location_code": "BT-C-13-009-004"
+  },
+  {
+    "name": "Pangrizampa School",
+    "type": "SCHOOL",
+    "source": "https://sites.google.com/education.gov.bt/thimthromeducationdivision/private-ngo-schools/pangrizampa-school",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Listed by Thimphu Thromde Education Division. The campus Gewog and Chiwog remain unconfirmed."
+  },
+  {
+    "name": "Peljorling HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/227",
+    "dzongkhag": "Samtse",
+    "gewog": "Tashicholing",
+    "chiwog": "Norjangsa Peljorling",
+    "location_code": "BT-C-12-012-004"
+  },
+  {
+    "name": "Pelkhil High School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/286",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Pelrithang HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/243",
+    "dzongkhag": "Sarpang",
+    "gewog": "Gelephu",
+    "chiwog": "Pelrithangkha Maed",
+    "location_code": "BT-C-13-005-002"
+  },
+  {
+    "name": "Pemagatshe MSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/160",
+    "dzongkhag": "Pema Gatshel",
+    "location_code": "09",
+    "note": "School layer and boundary disagree on Gewog."
+  },
+  {
+    "name": "Phobjikha Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/411",
+    "dzongkhag": "Wangdue Phodrang",
+    "gewog": "Gangteng",
+    "chiwog": "Tapaiteng Uega",
+    "location_code": "BT-C-19-005-004"
+  },
+  {
+    "name": "Phuntsholing Primary School",
+    "type": "SCHOOL",
+    "source": "https://phuenthrom.bt/prhss/",
+    "dzongkhag": "Chhukha",
+    "location_code": "02",
+    "note": "Phuentsholing Thromde"
+  },
+  {
+    "name": "Phuntsholing Rigsar HSS",
+    "type": "SCHOOL",
+    "source": "https://phuenthrom.bt/prhss/",
+    "dzongkhag": "Chhukha",
+    "location_code": "02",
+    "note": "Phuentsholing Thromde"
+  },
+  {
+    "name": "Phuntshopelri Primary School",
+    "type": "SCHOOL",
+    "source": "https://sites.google.com/education.gov.bt/samtse-sherig/primary-schools/phuntshopelri-ps",
+    "dzongkhag": "Samtse",
+    "gewog": "Phuentshogpelri",
+    "location_code": "BT-G-12-008"
+  },
+  {
+    "name": "Punakha HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/179",
+    "dzongkhag": "Punakha",
+    "gewog": "Guma",
+    "chiwog": "Changyuel Loongsilgang Tashijong",
+    "location_code": "BT-C-10-005-004"
+  },
+  {
+    "name": "Ramjar Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/357",
+    "dzongkhag": "Trashi Yangtse",
+    "gewog": "Ramjar",
+    "chiwog": "Domtshang Doongmaen",
+    "location_code": "BT-C-16-004-001"
+  },
+  {
+    "name": "Royal Thimphu College",
+    "type": "COLLEGE_UNIVERSITY",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/455",
+    "dzongkhag": "Thimphu",
+    "gewog": "Chang",
+    "chiwog": "Gangchhe Talakha",
+    "location_code": "BT-C-14-001-005"
+  },
+  {
+    "name": "Samcholing Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/380",
+    "dzongkhag": "Trongsa",
+    "gewog": "Dragteng",
+    "chiwog": "Samlingkha Toed",
+    "location_code": "BT-C-17-001-004"
+  },
+  {
+    "name": "Samdrup Jongkhar Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://sjmss.edu.bt/wp-content/uploads/2024/06/2024-SJHSS-policy-Edited.pdf#page=5",
+    "dzongkhag": "Samdrup Jongkhar",
+    "location_code": "11",
+    "note": "The school upgraded to Higher Secondary School in 2022.",
+    "aliases": [
+      "Samdrupjongkhar Middle Secondary School",
+      "Samdrupjongkhar Higher Secondary School"
+    ]
+  },
+  {
+    "name": "Samtengang Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/415",
+    "dzongkhag": "Wangdue Phodrang",
+    "gewog": "Nyisho",
+    "chiwog": "Samtengang",
+    "location_code": "BT-C-19-010-004"
+  },
+  {
+    "name": "Samtse Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/228",
+    "dzongkhag": "Samtse",
+    "gewog": "Samtse",
+    "location_code": "BT-G-12-010",
+    "note": "Chiwog could not be assigned from the campus point."
+  },
+  {
+    "name": "Sarpang HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/251",
+    "dzongkhag": "Sarpang",
+    "gewog": "Shompangkha",
+    "chiwog": "Shompangkha",
+    "location_code": "BT-C-13-010-001"
+  },
+  {
+    "name": "Sarpang Middle Secondary School",
+    "type": "SCHOOL",
+    "source": "https://www.sarpang.gov.bt/sarpang-middle-secondary-school/",
+    "dzongkhag": "Sarpang",
+    "gewog": "Shompangkha",
+    "location_code": "BT-C-13-010-001",
+    "chiwog": "Shompangkha"
+  },
+  {
+    "name": "Shari Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/142",
+    "dzongkhag": "Paro",
+    "gewog": "Dopshari",
+    "chiwog": "Rinchhending Sharri",
+    "location_code": "BT-C-08-002-002"
+  },
+  {
+    "name": "Sherubing HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/309",
+    "dzongkhag": "Trashigang",
+    "gewog": "Khaling",
+    "chiwog": "Khaling",
+    "location_code": "BT-C-15-005-001"
+  },
+  {
+    "name": "Sonamthang Central School",
+    "type": "SCHOOL",
+    "source": "https://www.moit.gov.bt/wp-content/uploads/2018/10/RFP-Document-Sonamthang-Geotech.pdf#page=55",
+    "dzongkhag": "Zhemgang",
+    "gewog": "Ngangla",
+    "location_code": "BT-G-20-005",
+    "note": "Sonamthang, Panbang"
+  },
+  {
+    "name": "Tang Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/10",
+    "dzongkhag": "Bumthang",
+    "gewog": "Tang",
+    "chiwog": "Dazur",
+    "location_code": "BT-C-01-003-004"
+  },
+  {
+    "name": "Tashitse Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/329",
+    "dzongkhag": "Trashigang",
+    "gewog": "Lumang",
+    "chiwog": "Riserboo Tsangpo",
+    "location_code": "BT-C-15-006-004"
+  },
+  {
+    "name": "Tencholing Primary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/419",
+    "dzongkhag": "Wangdue Phodrang",
+    "gewog": "Thedtsho",
+    "location_code": "BT-G-19-015",
+    "note": "Chiwog could not be assigned from the campus point."
+  },
+  {
+    "name": "The Royal Academy",
+    "type": "SCHOOL",
+    "source": "https://academy.bt/wp-content/uploads/2014/08/brochure.pdf#page=3",
+    "dzongkhag": "Paro",
+    "location_code": "08",
+    "note": "Pangbisa"
+  },
+  {
+    "name": "Thimphu Primary School",
+    "type": "SCHOOL",
+    "source": "https://thimphucity.bt/thromde-education/",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Tsenkharla Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/367",
+    "dzongkhag": "Trashi Yangtse",
+    "gewog": "Khamdang",
+    "chiwog": "Nombaring Shazam",
+    "location_code": "BT-C-16-003-004"
+  },
+  {
+    "name": "Tshaphel MSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/77",
+    "dzongkhag": "Haa",
+    "gewog": "Uesu",
+    "chiwog": "Geyruna Karnag",
+    "location_code": "BT-C-05-006-002"
+  },
+  {
+    "name": "Tsirangtoe CS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/399",
+    "dzongkhag": "Tsirang",
+    "gewog": "Tsirang Toed",
+    "chiwog": "Tsirang Toed",
+    "location_code": "BT-C-18-012-001"
+  },
+  {
+    "name": "Udzorong Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/337",
+    "dzongkhag": "Trashigang",
+    "gewog": "Uzorong",
+    "chiwog": "Rizor Yerchhilo",
+    "location_code": "BT-C-15-014-003"
+  },
+  {
+    "name": "Ugyen Academy",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/185",
+    "dzongkhag": "Punakha",
+    "gewog": "Guma",
+    "chiwog": "Guma Wolakha",
+    "location_code": "BT-C-10-005-005"
+  },
+  {
+    "name": "Wooling Primary School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/209",
+    "dzongkhag": "Samdrup Jongkhar",
+    "gewog": "Orong",
+    "chiwog": "Jangchhubling",
+    "location_code": "BT-C-11-006-002"
+  },
+  {
+    "name": "Yadi Central School",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/126",
+    "dzongkhag": "Mongar",
+    "gewog": "Ngatshang",
+    "chiwog": "Yadi Yekhar",
+    "location_code": "BT-C-07-011-005"
+  },
+  {
+    "name": "Yangchenphug HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/293",
+    "dzongkhag": "Thimphu",
+    "location_code": "14",
+    "note": "Thimphu Thromde"
+  },
+  {
+    "name": "Yelchen Higher Secondary School",
+    "type": "SCHOOL",
+    "source": "https://sites.google.com/education.gov.bt/pemagatshel-education-sector/schools/yoechen-cs",
+    "dzongkhag": "Pema Gatshel",
+    "gewog": "Nanong",
+    "location_code": "BT-G-09-007",
+    "note": "Former school listed as part of the Yoechen consolidation; confirm separate active campus",
+    "review_required": true
+  },
+  {
+    "name": "Yoechen HSS",
+    "type": "SCHOOL",
+    "source": "https://sites.google.com/education.gov.bt/pemagatshel-education-sector/schools/yoechen-cs",
+    "dzongkhag": "Pema Gatshel",
+    "gewog": "Nanong",
+    "location_code": "BT-G-09-007",
+    "note": "The education sector identifies Yoechen as the successor to Yelchen; current campus Chiwog is unconfirmed.",
+    "aliases": [
+      "Yelchen Higher Secondary School",
+      "Yoechen Central School"
+    ]
+  },
+  {
+    "name": "Zhemgang HSS",
+    "type": "SCHOOL",
+    "source": "https://nsdi.systems.gov.bt/server/rest/services/Hosted/Education_Centers/FeatureServer/0/427",
+    "dzongkhag": "Zhemgang",
+    "gewog": "Trong",
+    "chiwog": "Berti Tagma",
+    "location_code": "BT-C-20-008-002"
+  }
+]

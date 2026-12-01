@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils"
 const navigation = [
   { label: "Home", href: "/" },
   { label: "About us", href: "/about-us" },
+  { label: "Events", href: "/events" },
   { label: "Coordinators", href: "/coordinators" },
   { label: "Resources", href: "/resources" },
 ] as const
@@ -144,7 +145,7 @@ export function Header({
                 size="default"
                 nativeButton={false}
                 render={<Link href="/dashboard" />}
-                className="bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
+                className="hidden bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3 lg:inline-flex"
               >
                 Dashboard
                 <ArrowUpRight data-icon="inline-end" />
@@ -175,7 +176,7 @@ export function Header({
               <Button
                 size="default"
                 nativeButton={false}
-                render={<Link href="/register" />}
+                render={<Link href="/signup" />}
                 className="bg-primary-button px-2.5 text-xs text-primary-button-foreground hover:bg-primary-button-hover sm:px-3"
               >
                 Sign up
@@ -276,7 +277,7 @@ export function Header({
                       nativeButton={false}
                       render={
                         <Link
-                          href="/register"
+                          href="/signup"
                           onClick={() => setMenuOpen(false)}
                         />
                       }

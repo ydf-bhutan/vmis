@@ -8,14 +8,16 @@ import { renderWithProviders } from "@/tests/render"
 import { server } from "@/tests/mocks/server"
 
 const origin = "https://api.vmis.test"
+const now = Date.now()
+const day = 24 * 60 * 60 * 1000
 const opportunity = {
   id: "event-1",
   title: "Community Cleanup",
   description: "Help restore the park",
   event_type_name: "Service",
-  start_at: "2026-11-10T09:00:00Z",
-  end_at: "2026-11-10T12:00:00Z",
-  registration_closes_at: "2026-11-09T00:00:00Z",
+  start_at: new Date(now + 2 * day).toISOString(),
+  end_at: new Date(now + 2 * day + 3 * 60 * 60 * 1000).toISOString(),
+  registration_closes_at: new Date(now + day).toISOString(),
   participation_format: "IN_PERSON",
   venue_name: "City Park",
   capacity: 20,

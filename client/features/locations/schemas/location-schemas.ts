@@ -39,24 +39,6 @@ const coordinate = (min: number, max: number) =>
 export const countrySchema = z.object({
   name: name(CATALOG_NAME_MAX_LENGTH),
   official_name: optionalText(CATALOG_NAME_MAX_LENGTH),
-  iso2: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{2}$/, "ISO 2 must contain exactly two letters."),
-  iso3: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{3}$/, "ISO 3 must contain exactly three letters."),
-  numeric_code: z
-    .string()
-    .trim()
-    .refine(
-      (value) => !value || /^\d{3}$/.test(value),
-      "Numeric code must contain three digits."
-    )
-    .transform((value) => value || null),
   structured_locations_enabled: z.boolean(),
   is_active: z.boolean(),
 })

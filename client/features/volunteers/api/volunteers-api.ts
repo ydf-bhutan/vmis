@@ -14,6 +14,12 @@ export const getVolunteers = (
     account_status?: string
     country_id?: string
     location_id?: string
+    qualification_id?: string
+    skill_id?: string
+    min_age?: string
+    max_age?: string
+    min_hours?: string
+    max_hours?: string
   },
   signal?: AbortSignal
 ) =>

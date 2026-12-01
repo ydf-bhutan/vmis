@@ -114,12 +114,12 @@ async def reviewer_record(
                 Membership.id == identifier,
                 undeleted_user_exists(Membership.user_id),
                 or_(
-                    membership_scope(actor, settings),
+                    membership_scope(actor, settings, read_only=True),
                     and_(
                         Membership.status.in_(
                             ["ACTIVE", "INACTIVE", "LEFT", "REMOVED"]
                         ),
-                        managed_membership_scope(actor),
+                        managed_membership_scope(actor, read_only=True),
                     ),
                 ),
             )

@@ -1,10 +1,10 @@
 """Account identity/security only; programme data belongs to portfolios."""
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.coordinators.eligibility import effective_account_roles
 from app.modules.onboarding.services.common import WorkflowActor, now
-from app.modules.roles.models import Role, UserRole
+from app.modules.roles.models import Role
 from app.modules.users.models import User, UserProfile
 from app.modules.users.schemas.account import AccountSettingsRead
 from app.modules.users.schemas.management import UserRoleRead
@@ -18,14 +18,9 @@ async def settings_view(
     roles = (
         (
             await db.execute(
-                select(Role.id, Role.code, Role.name)
-                .join(UserRole, UserRole.role_id == Role.id)
-                .where(
-                    UserRole.user_id == user.id,
-                    Role.is_active.is_(True),
-                    (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now()),
-                )
-                .order_by(Role.name)
+                effective_account_roles(
+                    user.id, now(), Role.id, Role.code, Role.name
+                ).order_by(Role.name)
             )
         )
         .mappings()

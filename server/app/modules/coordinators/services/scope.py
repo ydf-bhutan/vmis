@@ -6,6 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.config import Settings
+from app.modules.coordinators.eligibility import (
+    assignment_has_clearance,
+    assignment_in_term,
+    effective_role_code,
+)
 from app.modules.coordinators.models import (
     AdministrativeAreaCoordinatorAssignment as ACA,
 )
@@ -19,7 +24,12 @@ from app.modules.users.models import User, UserProfile, UserStatus
 from app.modules.volunteers.models import VolunteerConsent
 
 
-def role_exists(user_id: uuid.UUID | SQLColumnExpression[uuid.UUID], code: str):
+def role_exists(
+    user_id: uuid.UUID | SQLColumnExpression[uuid.UUID],
+    code: str,
+    *,
+    read_only: bool = False,
+):
     account = aliased(User)
     return exists(
         select(UserRole.user_id)
@@ -27,7 +37,14 @@ def role_exists(user_id: uuid.UUID | SQLColumnExpression[uuid.UUID], code: str):
         .join(account, account.id == UserRole.user_id)
         .where(
             UserRole.user_id == user_id,
-            Role.code == code,
+            (
+                Role.code
+                if read_only
+                else effective_role_code(
+                    Role.code, UserRole.user_id, now(), correlate=(UserRole,)
+                )
+            )
+            == code,
             Role.is_active.is_(True),
             account.status == UserStatus.ACTIVE,
             (UserRole.expires_at.is_(None)) | (UserRole.expires_at > now()),
@@ -35,39 +52,40 @@ def role_exists(user_id: uuid.UUID | SQLColumnExpression[uuid.UUID], code: str):
     )
 
 
-def live_assignment(model):
-    return (
-        model.is_active.is_(True)
-        & (model.started_at <= now())
-        & ((model.ended_at.is_(None)) | (model.ended_at > now()))
+def live_assignment(model, *, read_only: bool = False):
+    return assignment_in_term(model, now()) & assignment_has_clearance(
+        model, require_certificate=not read_only
     )
 
 
-def organization_scope(user_id: uuid.UUID):
+def organization_scope(user_id: uuid.UUID, *, read_only: bool = False):
     return (
         select(OCA.organization_id)
         .join(Organization, Organization.id == OCA.organization_id)
         .where(
             OCA.user_id == user_id,
-            live_assignment(OCA),
+            live_assignment(OCA, read_only=read_only),
             Organization.status == "ACTIVE",
-            role_exists(user_id, "CLUSTER_COORDINATOR"),
+            role_exists(user_id, "CLUSTER_COORDINATOR", read_only=read_only),
         )
     )
 
 
-def area_scope(user_id: uuid.UUID):
+def area_scope(user_id: uuid.UUID, *, read_only: bool = False):
     return select(ACA.administrative_area_id).where(
         ACA.user_id == user_id,
-        live_assignment(ACA),
-        role_exists(user_id, "DZONGKHAG_COORDINATOR"),
+        live_assignment(ACA, read_only=read_only),
+        role_exists(user_id, "DZONGKHAG_COORDINATOR", read_only=read_only),
     )
 
 
-def area_descendants(user_id: uuid.UUID):
+def area_descendants(user_id: uuid.UUID, *, read_only: bool = False):
     tree = (
         select(Location.id, literal(0).label("depth"))
-        .where(Location.id.in_(area_scope(user_id)), Location.is_active.is_(True))
+        .where(
+            Location.id.in_(area_scope(user_id, read_only=read_only)),
+            Location.is_active.is_(True),
+        )
         .cte(recursive=True)
     )
     tree = tree.union_all(
@@ -78,16 +96,18 @@ def area_descendants(user_id: uuid.UUID):
     return select(tree.c.id)
 
 
-def volunteer_scope(actor: WorkflowActor):
+def volunteer_scope(actor: WorkflowActor, *, read_only: bool = False):
     """Scope personal profiles through current affiliations and live assignments."""
     if "volunteers.read_all" in actor.permissions:
         return literal(True)
-    areas = area_descendants(actor.user_id)
+    areas = area_descendants(actor.user_id, read_only=read_only)
     affiliation = exists(
         select(Membership.id).where(
             Membership.user_id == User.id,
             Membership.status == "ACTIVE",
-            Membership.organization_id.in_(organization_scope(actor.user_id)),
+            Membership.organization_id.in_(
+                organization_scope(actor.user_id, read_only=read_only)
+            ),
         )
     )
     area_affiliation = exists(
@@ -111,7 +131,7 @@ def volunteer_scope(actor: WorkflowActor):
     return affiliation | area_affiliation | personal_area
 
 
-def authorized_volunteers(actor: WorkflowActor):
+def authorized_volunteers(actor: WorkflowActor, *, read_only: bool = False):
     actor.require(
         "volunteers.read_all"
         if "volunteers.read_all" in actor.permissions
@@ -120,7 +140,7 @@ def authorized_volunteers(actor: WorkflowActor):
     return select(User).where(
         User.deleted_at.is_(None),
         User.volunteer_enrolled_at.is_not(None),
-        volunteer_scope(actor),
+        volunteer_scope(actor, read_only=read_only),
     )
 
 
@@ -150,7 +170,7 @@ def consent_scope(actor: WorkflowActor, settings: Settings, *, review: bool = Fa
         )
     )
     allowed = primary & VolunteerConsent.organization_id.in_(
-        organization_scope(actor.user_id)
+        organization_scope(actor.user_id, read_only=not review)
     )
     if settings.onboarding_consent_fallback == "ADMIN_AND_AREA":
         org_location = (
@@ -166,7 +186,7 @@ def consent_scope(actor: WorkflowActor, settings: Settings, *, review: bool = Fa
         from sqlalchemy import func
 
         area_allowed = func.coalesce(org_location, own_location).in_(
-            area_descendants(actor.user_id)
+            area_descendants(actor.user_id, read_only=not review)
         )
         allowed = allowed | (
             (~cluster_eligible_for_organization(VolunteerConsent.organization_id))
@@ -175,10 +195,10 @@ def consent_scope(actor: WorkflowActor, settings: Settings, *, review: bool = Fa
     return allowed
 
 
-def managed_organization_scope(user_id: uuid.UUID):
+def managed_organization_scope(user_id: uuid.UUID, *, read_only: bool = False):
     return (Organization.status == "ACTIVE") & or_(
-        Organization.id.in_(organization_scope(user_id)),
-        Organization.location_id.in_(area_descendants(user_id)),
+        Organization.id.in_(organization_scope(user_id, read_only=read_only)),
+        Organization.location_id.in_(area_descendants(user_id, read_only=read_only)),
     )
 
 
@@ -200,7 +220,7 @@ async def require_managed_organization(
         await db.scalar(
             select(Organization.id).where(
                 Organization.id == organization_id,
-                managed_organization_scope(actor.user_id),
+                managed_organization_scope(actor.user_id, read_only=not write),
             )
         )
         is None
@@ -208,25 +228,33 @@ async def require_managed_organization(
         raise HTTPException(404, "Organization / Institution not found")
 
 
-def managed_membership_scope(actor: WorkflowActor):
+def managed_membership_scope(actor: WorkflowActor, *, read_only: bool = False):
     if "organizations.memberships.manage" in actor.permissions:
         return literal(True)
     return Membership.organization_id.in_(
-        select(Organization.id).where(managed_organization_scope(actor.user_id))
+        select(Organization.id).where(
+            managed_organization_scope(actor.user_id, read_only=read_only)
+        )
     )
 
 
-def membership_scope(actor: WorkflowActor, settings: Settings):
+def membership_scope(
+    actor: WorkflowActor, settings: Settings, *, read_only: bool = False
+):
     if "organizations.memberships.manage" in actor.permissions:
         return literal(True)
     if settings.onboarding_review_destination == "ADMIN":
         return literal(False)
     return or_(
-        Membership.organization_id.in_(organization_scope(actor.user_id)),
+        Membership.organization_id.in_(
+            organization_scope(actor.user_id, read_only=read_only)
+        ),
         Membership.organization_id.in_(
             select(Organization.id).where(
                 Organization.status == "ACTIVE",
-                Organization.location_id.in_(area_descendants(actor.user_id)),
+                Organization.location_id.in_(
+                    area_descendants(actor.user_id, read_only=read_only)
+                ),
             )
         ),
     )
@@ -273,7 +301,7 @@ async def validate_area(db: AsyncSession, area_id: uuid.UUID) -> Location:
             Location.is_active.is_(True),
             LocationType.is_active.is_(True),
             Country.is_active.is_(True),
-            Country.iso2 == "BT",
+            Country.is_bhutan.is_(True),
             LocationType.code == "DZONGKHAG",
         )
         .with_for_update(of=Location)

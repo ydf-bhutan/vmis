@@ -486,9 +486,11 @@ GUIDES = (
         "Build and manage a volunteer shortlist",
         "Open Volunteer Shortlisting. Create or open a shortlist, set the relevant criteria "
         "and review matches within your scope. Use the candidate actions to add or update "
-        "selections. If Ask Vimo is available in the shortlist editor, describe the "
-        "volunteers you need and review the returned matches before adding anyone.",
+        "selections. To use Vimo, open the assistant and describe the volunteers you need. "
+        "Choose or create a shortlist, review Vimo's criteria and preview the selection. "
+        "Confirm to save the result, then view the roster or download the PDF in the chat.",
         "people.shortlists",
+        version=2,
         any_permissions=("volunteers.read_all", "volunteers.read_scoped"),
     ),
     Guide(
@@ -770,20 +772,22 @@ GUIDES = (
         "Use Ask Vimo and return to a conversation",
         "Open Ask Vimo and ask a specific question about VMIS. Vimo can cite relevant "
         "platform guides and the pages they describe. Use chat history to reopen your own "
-        "conversations, or start a new chat for a separate topic. Vimo can also search "
-        "accounts within your access and prepare eligible name changes for confirmation. "
+        "conversations, or start a new chat for a separate topic. To shortlist volunteers, "
+        "describe who you need and choose a shortlist when Vimo asks. "
         "Keep passwords and verification codes out of chat.",
         "assistant.chat",
+        version=2,
     ),
     Guide(
         "assistant.settings",
         "Configure the Vimo chat provider",
         "Open Assistant Settings to see the current provider and model options. With "
         "settings write access, choose an available provider and model that supports tools, "
-        "supply the required configuration securely and save. Guide search, user lookup and "
-        "name-change actions still apply the signed-in user's permissions.",
+        "supply the required configuration securely and save. Guidance and shortlisting "
+        "apply the signed-in user's current permissions.",
         "assistant.settings",
         permissions=("assistant.settings.read",),
+        version=2,
     ),
     Guide(
         "catalog.sdgs",

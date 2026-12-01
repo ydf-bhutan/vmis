@@ -121,7 +121,7 @@ async def workflow(files_api, monkeypatch):
         .join(Country, Country.id == Location.country_id)
         .join(LocationType, LocationType.id == Location.location_type_id)
         .where(
-            Country.iso2 == "BT",
+            Country.is_bhutan.is_(True),
             LocationType.code == "DZONGKHAG",
             Location.name == "Thimphu",
         )
@@ -189,9 +189,6 @@ async def application(
         "application_type": "ADMINISTRATIVE_AREA" if area else "ORGANIZATION",
         "reason": "Support VMIS",
         "supporting_file_id": await ready_document(w, as_user, "COORDINATOR_DOCUMENT"),
-        "psea_certificate_file_id": await ready_document(
-            w, as_user, "COORDINATOR_DOCUMENT"
-        ),
     }
     body.update(
         {"administrative_area_id": w["area"]}
@@ -210,6 +207,23 @@ async def application(
 async def approve_coordinator(w, org_id=None, *, as_user="applicant", area=False):
     row = await application(w, org_id, as_user=as_user, area=area)
     await call(w, "POST", f"/admin/coordinator-applications/{row['id']}/approve", {})
+    submitted = await call(
+        w,
+        "PUT",
+        f"/me/coordinator-applications/{row['id']}/psea-certificate",
+        {
+            "psea_certificate_file_id": await ready_document(
+                w, as_user, "COORDINATOR_DOCUMENT"
+            )
+        },
+        as_user=as_user,
+    )
+    await call(
+        w,
+        "POST",
+        f"/admin/coordinator-applications/{row['id']}/psea-certificate/approve",
+        {"version": submitted["psea_version"]},
+    )
     return row
 
 
